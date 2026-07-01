@@ -1,0 +1,46 @@
+<?php
+
+use App\Http\Controllers\Auth\AuthenticatedSessionController;
+use App\Http\Controllers\Auth\NewPasswordController;
+use App\Http\Controllers\Auth\PasswordController;
+use App\Http\Controllers\Auth\PasswordResetLinkController;
+use App\Http\Controllers\Auth\RegisteredUserController;
+use App\Http\Controllers\ActivityLogController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DocumentController;
+use App\Http\Controllers\PackagingController;
+use App\Http\Controllers\ProjectController;
+use App\Http\Controllers\OrderController;
+use Illuminate\Support\Facades\Route;
+
+Route::get('/', static fn () => redirect()->route('login'));
+
+Route::middleware('guest')->group(static function (): void {
+    Route::get('/register', [RegisteredUserController::class, 'create'])->name('register');
+    Route::post('/register', [RegisteredUserController::class, 'store']);
+
+    Route::get('/login', [AuthenticatedSessionController::class, 'create'])->name('login');
+    Route::post('/login', [AuthenticatedSessionController::class, 'store']);
+
+    Route::get('/forgot-password', [PasswordResetLinkController::class, 'create'])->name('password.request');
+    Route::post('/forgot-password', [PasswordResetLinkController::class, 'store'])->name('password.email');
+
+    Route::get('/reset-password/{token}', [NewPasswordController::class, 'create'])->name('password.reset');
+    Route::post('/reset-password', [NewPasswordController::class, 'store'])->name('password.store');
+});
+
+Route::middleware('auth')->group(static function (): void {
+    Route::get('/dashboard', DashboardController::class)->name('dashboard');
+    Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
+    Route::get('/profile', [PasswordController::class, 'edit'])->name('profile.edit');
+    Route::put('/password', [PasswordController::class, 'update'])->name('password.update');
+    Route::get('/activity-logs', [ActivityLogController::class, 'index'])->name('activity-logs.index');
+
+    Route::resource('projects', ProjectController::class)->except(['show']);
+    Route::post('/orders/bulk-delete', [OrderController::class, 'bulkDestroy'])->name('orders.bulk-delete');
+    Route::resource('orders', OrderController::class)->except(['show']);
+    Route::post('/orders/import', [OrderController::class, 'import'])->name('orders.import');
+    Route::patch('/orders/{order}/packaging', [PackagingController::class, 'update'])->name('orders.packaging.update');
+    Route::post('/orders/{order}/label', [DocumentController::class, 'label'])->name('orders.label');
+    Route::post('/orders/{order}/invoice', [DocumentController::class, 'invoice'])->name('orders.invoice');
+});

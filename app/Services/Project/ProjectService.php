@@ -1,0 +1,72 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Project;
+
+use App\Contracts\Repositories\ProjectRepositoryInterface;
+use App\Models\Project;
+use App\Services\Contracts\ProjectServiceInterface;
+use App\Services\Logging\ActivityLogger;
+use App\Support\Module;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+
+final class ProjectService implements ProjectServiceInterface
+{
+    public function __construct(
+        private readonly ProjectRepositoryInterface $projects,
+        private readonly ActivityLogger $activityLogger
+    ) {
+    }
+
+    public function paginate(string $term = '', int $perPage = 15): LengthAwarePaginator
+    {
+        return $this->projects->search($term, $perPage);
+    }
+
+    public function create(array $data): Project
+    {
+        $project = $this->projects->create($data);
+
+        $this->activityLogger->record(
+            module: Module::PROJECTS,
+            action: 'create',
+            newValue: $project->toArray(),
+            status: 'success'
+        );
+
+        return $project;
+    }
+
+    public function update(Project $project, array $data): Project
+    {
+        $before = $project->toArray();
+        $updated = $this->projects->update($project, $data);
+
+        $this->activityLogger->record(
+            module: Module::PROJECTS,
+            action: 'update',
+            previousValue: $before,
+            newValue: $updated->toArray(),
+            status: 'success'
+        );
+
+        return $updated;
+    }
+
+    public function delete(Project $project): bool
+    {
+        $before = $project->toArray();
+        $deleted = $this->projects->delete($project);
+
+        $this->activityLogger->record(
+            module: Module::PROJECTS,
+            action: 'delete',
+            previousValue: $before,
+            status: $deleted ? 'success' : 'failed'
+        );
+
+        return $deleted;
+    }
+}
+
