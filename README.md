@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Plantsguru Orders System
 
 Production-ready order automation platform for Plantsguru, built with Laravel 12, SQLite by default, and a modular architecture that can grow into MySQL without structural changes.
@@ -15,3 +16,6 @@ The workspace is being bootstrapped from scratch. The first module being laid do
 - Queue-ready background processing
 - REST-first backend with server-rendered UI using HTMX
 
+=======
+# plantsguru-shipment
+>>>>>>> 2ee7ae163f3e0b46c7d9f3a9600e6a526a9c8eed
