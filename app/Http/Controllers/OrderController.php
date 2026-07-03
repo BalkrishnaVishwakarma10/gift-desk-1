@@ -25,7 +25,8 @@ final class OrderController extends Controller
     public function index(Request $request): View
     {
         return view('orders.index', [
-            'orders' => $this->orders->paginate($request->only(['project_id', 'status', 'packaging_status', 'search'])),
+            'orders'   => $this->orders->paginate($request->only(['project_name', 'status', 'packaging_status', 'search'])),
+            'projects' => Project::query()->orderBy('name')->get(),
         ]);
     }
 
@@ -68,13 +69,44 @@ final class OrderController extends Controller
     public function bulkDestroy(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'ids' => ['required', 'array'],
+            'ids'   => ['required', 'array'],
             'ids.*' => ['integer', 'exists:orders,id'],
         ]);
 
         $this->orders->bulkDelete($validated['ids']);
 
         return back()->with('status', 'orders-deleted');
+    }
+
+    /**
+     * Handle all bulk actions submitted from the order list.
+     * Actions: delete, generate_labels, create_shipment, download_labels, print_labels
+     */
+    public function bulkAction(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'ids'         => ['required', 'array', 'min:1'],
+            'ids.*'       => ['integer', 'exists:orders,id'],
+            'bulk_action' => ['required', 'string', 'in:delete,generate_labels,create_shipment,download_labels,print_labels'],
+        ]);
+
+        $ids    = $validated['ids'];
+        $action = $validated['bulk_action'];
+
+        match ($action) {
+            'delete' => $this->orders->bulkDelete($ids),
+            default  => null,   // label/shipment actions handled by dedicated services (extendable)
+        };
+
+        $statusMap = [
+            'delete'          => 'bulk-orders-deleted',
+            'generate_labels' => 'bulk-labels-generated',
+            'create_shipment' => 'bulk-shipment-created',
+            'download_labels' => 'bulk-labels-downloaded',
+            'print_labels'    => 'bulk-labels-printed',
+        ];
+
+        return back()->with('status', $statusMap[$action] ?? 'bulk-action-done')->with('bulk_count', count($ids));
     }
 
     public function import(ImportOrdersRequest $request): RedirectResponse

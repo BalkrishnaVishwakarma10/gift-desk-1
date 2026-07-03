@@ -5,301 +5,401 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ config('app.name') }}</title>
-    <style>
-        :root {
-            --bg: #eef3f8;
-            --bg-accent: #dff3ea;
-            --surface: #ffffff;
-            --surface-alt: #f7fafc;
-            --text: #102133;
-            --muted: #607089;
-            --brand: #1f6feb;
-            --brand-strong: #1655c2;
-            --brand-soft: #dbeafe;
-            --border: #d7e0ea;
-            --danger: #c53030;
-            --success: #1f7a4c;
-            --shadow: 0 18px 45px rgba(16, 33, 51, 0.08);
-            --radius: 16px;
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <style type="text/tailwindcss">
+        @theme {
+            --color-ink: #101826;
+            --color-canvas: #f1f3f6;
+            --color-surface: #ffffff;
+            --color-surface-alt: #f7f8fa;
+            --color-text: #101826;
+            --color-muted: #5b6b7c;
+            --color-brand: #2f6d4f;
+            --color-brand-strong: #234f3a;
+            --color-brand-soft: #e6f0ea;
+            --color-border: #e1e5ea;
+            --color-danger: #b3261e;
+            --color-danger-soft: #fbeae8;
+            --color-warning: #8a5b00;
+            --color-warning-soft: #fcf1da;
+            --color-info: #1d4ed8;
+            --color-info-soft: #e7eefc;
+            --color-success: #1f7a4c;
+            --radius-app: 14px;
         }
 
-        * { box-sizing: border-box; }
-        html, body { margin: 0; padding: 0; }
-        body {
-            font-family: "Avenir Next", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
-            background:
-                radial-gradient(circle at top left, rgba(31, 111, 235, 0.12), transparent 30%),
-                radial-gradient(circle at right bottom, rgba(34, 197, 94, 0.09), transparent 24%),
-                linear-gradient(180deg, #f7fafd 0%, #eef3f8 100%);
-            color: var(--text);
+        /* Legacy variable names kept for backward compatibility with any inline styles. */
+        :root {
+            --border: #e1e5ea;
+            --text: #101826;
+            --muted: #5b6b7c;
+            --brand: #2f6d4f;
+            --surface: #ffffff;
+            --radius: 14px;
         }
-        a { color: inherit; text-decoration: none; }
-        ::selection { background: var(--brand-soft); }
-        .app-shell {
-            display: grid;
-            grid-template-columns: 270px 1fr;
-            min-height: 100vh;
+
+        @layer base {
+            * { box-sizing: border-box; }
+            html, body { margin: 0; padding: 0; }
+            body {
+                font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+                background: var(--color-canvas);
+                color: var(--color-text);
+            }
+            a { color: inherit; text-decoration: none; }
+            ::selection { background: var(--color-brand-soft); }
         }
-        .sidebar {
-            background: rgba(255,255,255,0.92);
-            border-right: 1px solid var(--border);
-            padding: 24px;
-            backdrop-filter: blur(12px);
+
+        @layer components {
+            .topnav {
+                @apply sticky top-0 z-50;
+                background: var(--color-ink);
+            }
+
+            /* ── Profile Dropdown ─────────────────────── */
+            .profile-menu { @apply relative; }
+            .profile-trigger {
+                @apply inline-flex items-center gap-2 px-3 h-16 text-sm font-medium cursor-pointer border-none;
+                background: transparent;
+                color: rgba(255,255,255,0.68);
+                transition: color 140ms ease;
+            }
+            .profile-trigger:hover { color: #fff; }
+            .profile-avatar {
+                @apply flex items-center justify-center w-8 h-8 rounded-full font-bold text-xs shrink-0;
+                background: var(--color-brand);
+                color: #fff;
+            }
+            .profile-avatar img { @apply w-8 h-8 rounded-full object-cover; }
+            .profile-chevron { transition: transform 200ms ease; }
+            .profile-menu.is-open .profile-chevron { transform: rotate(180deg); }
+            .profile-dropdown {
+                @apply absolute right-0 top-full hidden min-w-52 rounded-2xl border py-2 z-50;
+                background: var(--color-surface);
+                border-color: var(--color-border);
+                box-shadow: 0 12px 40px rgba(16,24,38,.16);
+                margin-top: 6px;
+            }
+            .profile-menu:hover .profile-dropdown,
+            .profile-menu.is-open .profile-dropdown { display: block; }
+            .profile-dropdown-header {
+                @apply px-4 py-3 border-b;
+                border-color: var(--color-border);
+            }
+            .profile-dropdown-name  { @apply font-semibold text-sm; color: var(--color-text); }
+            .profile-dropdown-email { @apply text-xs mt-0.5; color: var(--color-muted); }
+            .profile-dropdown-role  {
+                @apply inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold mt-1.5;
+                background: var(--color-brand-soft);
+                color: var(--color-brand-strong);
+            }
+            .drop-item {
+                @apply flex items-center gap-3 px-4 py-2.5 text-sm font-medium w-full text-left;
+                color: var(--color-text);
+                transition: background 120ms ease;
+                text-decoration: none;
+                border: none;
+                background: transparent;
+                cursor: pointer;
+            }
+            .drop-item:hover { background: var(--color-surface-alt); }
+            .drop-item svg { color: var(--color-muted); flex-shrink:0; }
+            .drop-divider { @apply border-t my-1; border-color: var(--color-border); }
+            .drop-item-danger { color: var(--color-danger); }
+            .drop-item-danger svg { color: var(--color-danger); }
+            .drop-section-label {
+                @apply px-4 pt-2 pb-1 text-xs font-semibold uppercase tracking-wider;
+                color: var(--color-muted);
+            }
+            .topnav-inner {
+                @apply mx-auto flex items-center gap-6 px-6;
+                max-width: 1500px;
+                height: 64px;
+            }
+            .brand { @apply inline-flex items-center gap-2.5 font-semibold text-white shrink-0; font-size: 1.02rem; }
+            .brand-mark {
+                @apply flex items-center justify-center w-8 h-8 rounded-lg shrink-0;
+                background: var(--color-brand);
+            }
+            .topnav-links { @apply hidden md:flex items-center gap-1 flex-1; }
+            .nav-link {
+                @apply inline-flex items-center gap-2 px-3 h-16 text-sm font-medium border-b-2 border-transparent;
+                color: rgba(255,255,255,0.68);
+                transition: color 140ms ease, border-color 140ms ease;
+            }
+            .nav-link.active, .nav-link:hover { color: #fff; border-color: var(--color-brand); }
+            .topnav-user { @apply hidden md:flex items-center gap-1; }
+            .nav-toggle {
+                @apply md:hidden ml-auto inline-flex items-center justify-center w-9 h-9 rounded-lg;
+                color: #fff;
+                background: rgba(255,255,255,0.08);
+            }
+            .mobile-nav {
+                @apply md:hidden hidden flex-col gap-0.5 px-4 pb-4;
+                background: var(--color-ink);
+                border-top: 1px solid rgba(255,255,255,0.08);
+            }
+            .mobile-nav.is-open { @apply flex; }
+            .mobile-nav .nav-link { @apply h-11 border-b-0 border-l-2 pl-3 rounded-md; }
+            .mobile-nav .nav-link.active, .mobile-nav .nav-link:hover { background: rgba(255,255,255,0.06); }
+
+            .content { @apply px-6 py-7; }
+            .page { max-width: 1500px; @apply mx-auto; }
+            .topbar { @apply flex items-start justify-between gap-4 mb-6 flex-wrap pb-5 border-b; border-color: var(--color-border); }
+            .page-title { @apply m-0 font-semibold; font-size: 1.5rem; letter-spacing: -0.01em; }
+            .page-subtitle { @apply mt-1.5 mb-0 text-sm; color: var(--color-muted); }
+            .toolbar { @apply flex gap-2.5 flex-wrap; }
+
+            .btn {
+                @apply inline-flex items-center gap-2 border px-3.5 py-2.5 rounded-lg font-medium text-sm cursor-pointer;
+                background: var(--color-surface);
+                border-color: var(--color-border);
+                color: var(--color-text);
+                transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+            }
+            .btn:hover { background: var(--color-surface-alt); }
+            .btn-primary { background: var(--color-brand); border-color: var(--color-brand); @apply text-white; }
+            .btn-primary:hover { background: var(--color-brand-strong); border-color: var(--color-brand-strong); }
+            .btn-danger { background: var(--color-danger-soft); border-color: var(--color-danger-soft); color: var(--color-danger); }
+            .btn-danger:hover { @apply opacity-90; }
+
+            .card {
+                @apply border rounded-2xl;
+                background: var(--color-surface);
+                border-color: var(--color-border);
+            }
+            .card-pad { @apply p-4.5; }
+            .grid { @apply grid gap-4.5; }
+            .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+            .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+            .metric { @apply grid gap-2; }
+            .metric-label { color: var(--color-muted); font-size: 0.85rem; font-weight: 500; }
+            .metric-value { @apply font-semibold; font-size: 1.65rem; font-family: "IBM Plex Mono", monospace; }
+            .metric-note { color: var(--color-muted); font-size: 0.82rem; }
+            .section-head { @apply flex items-center justify-between gap-3; margin: 28px 0 14px; }
+            .section-head h2 { @apply m-0 font-semibold; font-size: 1rem; }
+            .section-head p { @apply m-0; color: var(--color-muted); font-size: .88rem; }
+            .table-wrap { @apply overflow-x-auto; }
+            table { @apply w-full border-collapse; min-width: 720px; }
+            th, td {
+                @apply px-4 py-3.5 text-left align-top border-b;
+                border-color: var(--color-border);
+            }
+            th { color: var(--color-muted); font-size: 0.76rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+            .badge {
+                @apply inline-flex items-center px-2.5 py-1 rounded-full font-medium;
+                font-size: 0.78rem;
+                background: var(--color-surface-alt);
+                color: var(--color-muted);
+            }
+            .badge-success { background: var(--color-brand-soft); color: var(--color-brand-strong); }
+            .badge-warning { background: var(--color-warning-soft); color: var(--color-warning); }
+            .badge-info { background: var(--color-info-soft); color: var(--color-info); }
+            .form-grid { @apply grid gap-3.5; }
+            label { @apply grid gap-1.5 font-medium; font-size: .92rem; }
+            input, select, textarea {
+                @apply w-full rounded-lg border px-3.5 py-2.5;
+                border-color: var(--color-border);
+                background: #fff;
+                color: var(--color-text);
+                font: inherit;
+            }
+            input:focus, select:focus, textarea:focus {
+                outline: 2px solid var(--color-brand-soft);
+                border-color: var(--color-brand);
+            }
+            textarea { min-height: 120px; resize: vertical; }
+            .flash {
+                @apply px-3.5 py-3 rounded-lg mb-4 text-sm;
+                background: var(--color-info-soft);
+                color: var(--color-info);
+                border: 1px solid rgba(29, 78, 216, 0.18);
+            }
+            .muted { color: var(--color-muted); }
+            .empty { @apply p-7 text-center text-sm; color: var(--color-muted); }
+            .stack { @apply grid gap-3.5; }
+            .page { max-width: 1500px; @apply mx-auto; }
+            .chart-box { @apply relative; min-height: 240px; }
+            .input-error { color: var(--color-danger); font-size: .82rem; }
+            .field-invalid { border-color: var(--color-danger) !important; background: var(--color-danger-soft); }
         }
-        .brand {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            font-weight: 700;
-            font-size: 1.05rem;
-            margin-bottom: 28px;
-        }
-        .brand-mark {
-            width: 40px;
-            height: 40px;
-            border-radius: 12px;
-            background: linear-gradient(135deg, var(--brand), #49a6ff);
-            box-shadow: var(--shadow);
-        }
-        .nav-group { display: grid; gap: 6px; }
-        .nav-link {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 12px 14px;
-            border-radius: 12px;
-            color: var(--muted);
-            transition: background-color 160ms ease, color 160ms ease, transform 160ms ease;
-        }
-        .nav-link.active, .nav-link:hover {
-            background: var(--brand-soft);
-            color: var(--text);
-            transform: translateX(2px);
-        }
-        .content {
-            padding: 24px;
-        }
-        .topbar {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 16px;
-            margin-bottom: 22px;
-        }
-        .page-title { margin: 0; font-size: 1.6rem; }
-        .page-subtitle { margin: 6px 0 0; color: var(--muted); }
-        .toolbar {
-            display: flex;
-            gap: 10px;
-            flex-wrap: wrap;
-        }
-        .btn {
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-            border: 1px solid transparent;
-            padding: 10px 14px;
-            border-radius: 12px;
-            font-weight: 600;
-            cursor: pointer;
-            background: var(--surface);
-            color: var(--text);
-            box-shadow: 0 1px 1px rgba(16, 33, 51, 0.04);
-            transition: transform 160ms ease, box-shadow 160ms ease, background-color 160ms ease, color 160ms ease;
-        }
-        .btn-primary {
-            background: var(--brand);
-            color: #fff;
-        }
-        .btn-primary:hover { background: var(--brand-strong); }
-        .btn-danger {
-            background: #fee2e2;
-            color: var(--danger);
-        }
-        .btn:hover { transform: translateY(-1px); box-shadow: 0 12px 20px rgba(16, 33, 51, 0.08); }
-        .card {
-            background: var(--surface);
-            border: 1px solid rgba(215, 224, 234, 0.95);
-            border-radius: var(--radius);
-            box-shadow: var(--shadow);
-        }
-        .card-pad { padding: 18px; }
-        .grid {
-            display: grid;
-            gap: 18px;
-        }
-        .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-        .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-        .metric {
-            display: grid;
-            gap: 8px;
-        }
-        .metric-label { color: var(--muted); font-size: 0.95rem; }
-        .metric-value { font-size: 1.7rem; font-weight: 800; }
-        .metric-note { color: var(--muted); font-size: 0.88rem; }
-        .section-head {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 12px;
-            margin: 28px 0 14px;
-        }
-        .section-head h2 { margin: 0; font-size: 1.05rem; }
-        .section-head p { margin: 0; color: var(--muted); }
-        .table-wrap {
-            overflow-x: auto;
-        }
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            min-width: 720px;
-        }
-        th, td {
-            padding: 14px 16px;
-            border-bottom: 1px solid var(--border);
-            text-align: left;
-            vertical-align: top;
-        }
-        th { color: var(--muted); font-size: 0.82rem; text-transform: uppercase; letter-spacing: .02em; }
-        .badge {
-            display: inline-flex;
-            align-items: center;
-            padding: 6px 10px;
-            border-radius: 999px;
-            font-size: 0.82rem;
-            background: var(--surface-alt);
-            color: var(--muted);
-        }
-        .badge-success { background: #dcfce7; color: #166534; }
-        .badge-warning { background: #fef3c7; color: #92400e; }
-        .badge-info { background: #dbeafe; color: #1d4ed8; }
-        .form-grid {
-            display: grid;
-            gap: 14px;
-        }
-        label { display: grid; gap: 6px; font-weight: 600; }
-        input, select, textarea {
-            width: 100%;
-            border: 1px solid var(--border);
-            border-radius: 12px;
-            padding: 12px 14px;
-            background: #fff;
-            color: var(--text);
-            font: inherit;
-        }
-        input:focus, select:focus, textarea:focus {
-            outline: 2px solid rgba(31, 111, 235, 0.18);
-            border-color: var(--brand);
-        }
-        textarea { min-height: 120px; resize: vertical; }
-        .flash {
-            padding: 12px 14px;
-            border-radius: 12px;
-            margin-bottom: 16px;
-            background: #eff6ff;
-            color: #1d4ed8;
-            border: 1px solid #bfdbfe;
-        }
-        .muted { color: var(--muted); }
-        .empty {
-            padding: 28px;
-            text-align: center;
-            color: var(--muted);
-        }
-        .stack { display: grid; gap: 14px; }
-        .hero-strip {
-            display: flex;
-            justify-content: space-between;
-            gap: 16px;
-            align-items: center;
-            padding: 18px 20px;
-            border-radius: var(--radius);
-            background: linear-gradient(135deg, rgba(31, 111, 235, 0.10), rgba(34, 197, 94, 0.08));
-            border: 1px solid rgba(215, 224, 234, 0.85);
-            margin-bottom: 18px;
-        }
-        .hero-strip strong { display: block; margin-bottom: 4px; }
-        .hero-strip .muted { max-width: 800px; }
-        .page {
-            max-width: 1500px;
-            margin: 0 auto;
-        }
-        .mobile-only { display: none; }
-        .chart-box { position: relative; min-height: 240px; }
-        .input-error { color: var(--danger); font-size: .85rem; }
-        .field-invalid { border-color: #ef4444; background: #fffafa; }
-        @media (max-width: 1024px) {
-            .app-shell { grid-template-columns: 1fr; }
-            .sidebar { border-right: 0; border-bottom: 1px solid var(--border); }
-        }
+
         @media (max-width: 768px) {
             .content { padding: 18px; }
             .grid-4, .grid-3, .grid-2 { grid-template-columns: 1fr; }
             .topbar { flex-direction: column; align-items: stretch; }
-            .hero-strip { flex-direction: column; align-items: stretch; }
             .toolbar { width: 100%; }
             .btn { width: 100%; justify-content: center; }
-            .mobile-only { display: inline-flex; }
         }
     </style>
     @stack('head')
 </head>
 <body>
-<div class="app-shell">
-    <aside class="sidebar">
-        <div class="brand">
-            <div class="brand-mark"></div>
-            <div>
-                <div>{{ config('app.name') }}</div>
-                <div class="muted" style="font-weight: 500; font-size: .85rem;">Orders automation</div>
-            </div>
-        </div>
+<header class="topnav">
+    <div class="topnav-inner">
+        <a class="brand" href="{{ route('dashboard') }}">
+            <span class="brand-mark">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22c0-6 4-10 9-11-1 6-4 10-9 11Z"/><path d="M12 22C7 21 4 16 4 10c6 0 9 4 9 11-1-3-2-6-5-9"/></svg>
+            </span>
+            <span>{{ config('app.name') }}</span>
+        </a>
 
-        <nav class="nav-group">
-            <a class="nav-link {{ request()->routeIs('dashboard') ? 'active' : '' }}" href="{{ route('dashboard') }}">Dashboard</a>
-            <a class="nav-link {{ request()->routeIs('projects.*') ? 'active' : '' }}" href="{{ route('projects.index') }}">Projects</a>
-            <a class="nav-link {{ request()->routeIs('orders.*') ? 'active' : '' }}" href="{{ route('orders.index') }}">Orders</a>
-            <a class="nav-link {{ request()->routeIs('activity-logs.*') ? 'active' : '' }}" href="{{ route('activity-logs.index') }}">Activity Logs</a>
-            <a class="nav-link {{ request()->routeIs('profile.edit') ? 'active' : '' }}" href="{{ route('profile.edit') }}">Profile</a>
+        <nav class="topnav-links">
+            <a class="nav-link {{ request()->routeIs('dashboard') ? 'active' : '' }}" href="{{ route('dashboard') }}">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+                Dashboard
+            </a>
+            <a class="nav-link {{ request()->routeIs('projects.*') ? 'active' : '' }}" href="{{ route('projects.index') }}">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg>
+                Projects
+            </a>
+            <a class="nav-link {{ request()->routeIs('orders.*') ? 'active' : '' }}" href="{{ route('orders.index') }}">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5V8Z"/><path d="M3 8l9 5 9-5"/><path d="M12 13v8"/></svg>
+                Orders
+            </a>
+            <a class="nav-link {{ request()->routeIs('manifest.*') ? 'active' : '' }}" href="{{ route('manifest.index') }}">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>
+                Manifest
+            </a>
+            <a class="nav-link {{ request()->routeIs('activity-logs.*') ? 'active' : '' }}" href="{{ route('activity-logs.index') }}">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>
+                Activity Logs
+            </a>
         </nav>
-    </aside>
 
-    <main class="content">
-        <div class="page">
-            <div class="hero-strip">
-                <div>
-                    <strong>{{ config('app.name') }}</strong>
-                    <div class="muted">Operations workspace for projects, orders, packing, and shipping.</div>
-                </div>
-                <div class="toolbar">
-                    <a class="btn" href="{{ route('orders.index') }}">View Orders</a>
-                    <a class="btn btn-primary" href="{{ route('orders.create') }}">Create Order</a>
-                </div>
-            </div>
-            <div class="topbar">
-                <div>
-                    <h1 class="page-title">@yield('page_title', config('app.name'))</h1>
-                    <p class="page-subtitle">@yield('page_subtitle', 'Production order operations and automation')</p>
-                </div>
-                <div class="toolbar">
-                    @yield('page_actions')
-                    <form action="{{ route('logout') }}" method="POST">
+        <div class="topnav-user">
+            {{-- ── Profile Dropdown ──────────────────── --}}
+            <div class="profile-menu" id="profile-menu">
+                <button class="profile-trigger" id="profile-trigger" type="button" aria-haspopup="true" aria-expanded="false">
+                    <span class="profile-avatar">
+                        @if(auth()->user()->profile_image)
+                            <img src="{{ asset('storage/' . auth()->user()->profile_image) }}" alt="{{ auth()->user()->name }}">
+                        @else
+                            {{ strtoupper(substr(auth()->user()->name, 0, 1)) }}
+                        @endif
+                    </span>
+                    <span>{{ auth()->user()->name }}</span>
+                    <svg class="profile-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+
+                <div class="profile-dropdown" id="profile-dropdown" role="menu">
+                    {{-- User info header --}}
+                    <div class="profile-dropdown-header">
+                        <div class="profile-dropdown-name">{{ auth()->user()->name }}</div>
+                        <div class="profile-dropdown-email">{{ auth()->user()->email }}</div>
+                        <span class="profile-dropdown-role">{{ ucfirst(auth()->user()->role) }}</span>
+                    </div>
+
+                    {{-- Account --}}
+                    <div class="drop-section-label">Account</div>
+                    <a class="drop-item" href="{{ route('profile.edit') }}" role="menuitem">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4.5 5-6.5 8-6.5s6.5 2 8 6.5"/></svg>
+                        Edit Profile
+                    </a>
+
+                    {{-- Admin: Users section --}}
+                    <div class="drop-divider"></div>
+                    <div class="drop-section-label">Administration</div>
+                    <a class="drop-item" href="{{ route('users.index') }}" role="menuitem">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                        All Users
+                    </a>
+                    <a class="drop-item" href="{{ route('users.create') }}" role="menuitem">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+                        Create User
+                    </a>
+
+                    {{-- Logout --}}
+                    <div class="drop-divider"></div>
+                    <form action="{{ route('logout') }}" method="POST" style="margin:0;">
                         @csrf
-                        <button class="btn btn-danger" type="submit">Logout</button>
+                        <button class="drop-item drop-item-danger" type="submit" role="menuitem" style="width:100%;">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                            Logout
+                        </button>
                     </form>
                 </div>
             </div>
-
-            @if (session('status'))
-                <div class="flash">{{ session('status') }}</div>
-            @endif
-
-            @yield('content')
         </div>
-    </main>
-</div>
 
+        <button class="nav-toggle" type="button" id="nav-toggle" aria-label="Toggle menu" aria-expanded="false">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+    </div>
+
+    <nav class="mobile-nav" id="mobile-nav">
+        <a class="nav-link {{ request()->routeIs('dashboard') ? 'active' : '' }}" href="{{ route('dashboard') }}">Dashboard</a>
+        <a class="nav-link {{ request()->routeIs('projects.*') ? 'active' : '' }}" href="{{ route('projects.index') }}">Projects</a>
+        <a class="nav-link {{ request()->routeIs('orders.*') ? 'active' : '' }}" href="{{ route('orders.index') }}">Orders</a>
+        <a class="nav-link {{ request()->routeIs('manifest.*') ? 'active' : '' }}" href="{{ route('manifest.index') }}">Manifest</a>
+        <a class="nav-link {{ request()->routeIs('activity-logs.*') ? 'active' : '' }}" href="{{ route('activity-logs.index') }}">Activity Logs</a>
+        <a class="nav-link {{ request()->routeIs('profile.edit') ? 'active' : '' }}" href="{{ route('profile.edit') }}">Edit Profile</a>
+        <a class="nav-link {{ request()->routeIs('users.*') ? 'active' : '' }}" href="{{ route('users.index') }}">All Users</a>
+        <a class="nav-link" href="{{ route('users.create') }}">Create User</a>
+        <form action="{{ route('logout') }}" method="POST">
+            @csrf
+            <button class="nav-link" type="submit" style="cursor:pointer; width:100%; text-align:left;">Logout</button>
+        </form>
+    </nav>
+</header>
+
+<main class="content">
+    <div class="page">
+        <div class="topbar">
+            <div>
+                <h1 class="page-title">@yield('page_title', config('app.name'))</h1>
+                <p class="page-subtitle">@yield('page_subtitle', 'Production order operations and automation')</p>
+            </div>
+            <div class="toolbar">
+                @yield('page_actions')
+            </div>
+        </div>
+
+        @if (session('status'))
+            <div class="flash">{{ session('status') }}</div>
+        @endif
+
+        @yield('content')
+    </div>
+</main>
+
+<script>
+    // Mobile nav toggle
+    document.getElementById('nav-toggle')?.addEventListener('click', function () {
+        const nav = document.getElementById('mobile-nav');
+        const isOpen = nav.classList.toggle('is-open');
+        this.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    });
+
+    // Profile dropdown: click toggle + click-outside close
+    (function () {
+        const menu    = document.getElementById('profile-menu');
+        const trigger = document.getElementById('profile-trigger');
+        const dropdown = document.getElementById('profile-dropdown');
+        if (!menu || !trigger) return;
+
+        trigger.addEventListener('click', function (e) {
+            e.stopPropagation();
+            const open = menu.classList.toggle('is-open');
+            trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+        });
+
+        document.addEventListener('click', function (e) {
+            if (!menu.contains(e.target)) {
+                menu.classList.remove('is-open');
+                trigger.setAttribute('aria-expanded', 'false');
+            }
+        });
+
+        // Keep open on hover (desktop)
+        menu.addEventListener('mouseenter', () => menu.classList.add('is-open'));
+        menu.addEventListener('mouseleave', () => menu.classList.remove('is-open'));
+    })();
+</script>
 @stack('scripts')
 </body>
 </html>

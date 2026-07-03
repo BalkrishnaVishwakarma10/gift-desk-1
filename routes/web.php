@@ -12,6 +12,8 @@ use App\Http\Controllers\PackagingController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\OrderController;
+use App\Http\Controllers\ManifestController;
+use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', static fn () => redirect()->route('login'));
@@ -40,9 +42,20 @@ Route::middleware('auth')->group(static function (): void {
 
     Route::resource('projects', ProjectController::class)->except(['show']);
     Route::post('/orders/bulk-delete', [OrderController::class, 'bulkDestroy'])->name('orders.bulk-delete');
+    Route::post('/orders/bulk-action', [OrderController::class, 'bulkAction'])->name('orders.bulk-action');
     Route::resource('orders', OrderController::class)->except(['show']);
     Route::post('/orders/import', [OrderController::class, 'import'])->name('orders.import');
     Route::patch('/orders/{order}/packaging', [PackagingController::class, 'update'])->name('orders.packaging.update');
     Route::post('/orders/{order}/label', [DocumentController::class, 'label'])->name('orders.label');
     Route::post('/orders/{order}/invoice', [DocumentController::class, 'invoice'])->name('orders.invoice');
+
+    // Manifest routes
+    Route::get('/manifest', [ManifestController::class, 'index'])->name('manifest.index');
+    Route::get('/manifest/create', [ManifestController::class, 'create'])->name('manifest.create');
+    Route::post('/manifest/scan', [ManifestController::class, 'scan'])->name('manifest.scan');
+    Route::post('/manifest', [ManifestController::class, 'store'])->name('manifest.store');
+    Route::get('/manifest/{manifest}', [ManifestController::class, 'show'])->name('manifest.show');
+
+    // User management routes
+    Route::resource('users', UserController::class)->except(['show']);
 });

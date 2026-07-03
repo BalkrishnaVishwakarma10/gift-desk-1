@@ -60,5 +60,10 @@ final class Order extends Model
     {
         return $this->hasMany(ShipmentLog::class);
     }
+
+    public function manifestItems(): HasMany
+    {
+        return $this->hasMany(ManifestItem::class);
+    }
 }
 

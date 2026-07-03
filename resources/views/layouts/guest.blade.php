@@ -5,145 +5,133 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ config('app.name') }}</title>
-    <style>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <style type="text/tailwindcss">
+        @theme {
+            --color-ink: #101826;
+            --color-canvas: #f1f3f6;
+            --color-surface: #ffffff;
+            --color-text: #101826;
+            --color-muted: #5b6b7c;
+            --color-brand: #2f6d4f;
+            --color-brand-strong: #234f3a;
+            --color-brand-soft: #e6f0ea;
+            --color-border: #e1e5ea;
+            --color-danger: #b3261e;
+            --color-danger-soft: #fbeae8;
+            --radius-app: 16px;
+        }
         :root {
-            --bg: #eff4f9;
-            --surface: rgba(255, 255, 255, 0.95);
-            --text: #102133;
-            --muted: #5f7088;
-            --brand: #1f6feb;
-            --brand-strong: #1655c2;
-            --brand-soft: #dbeafe;
-            --border: #d7e0ea;
-            --danger: #c53030;
-            --shadow: 0 24px 60px rgba(16, 33, 51, 0.14);
-            --radius: 22px;
+            --border: #e1e5ea;
+            --text: #101826;
+            --muted: #5b6b7c;
+            --brand: #2f6d4f;
+            --surface: #ffffff;
         }
         * { box-sizing: border-box; }
         html, body { margin: 0; min-height: 100%; }
         body {
-            font-family: "Avenir Next", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
-            color: var(--text);
-            background:
-                radial-gradient(circle at top left, rgba(31, 111, 235, 0.18), transparent 26%),
-                radial-gradient(circle at bottom right, rgba(34, 197, 94, 0.14), transparent 22%),
-                linear-gradient(180deg, #f8fbfe 0%, var(--bg) 100%);
+            font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+            color: var(--color-text);
+            background: var(--color-canvas);
         }
         a { color: inherit; text-decoration: none; }
-        .guest-shell {
-            min-height: 100vh;
-            display: grid;
-            grid-template-columns: 1.1fr 0.9fr;
+
+        @layer components {
+            .guest-shell {
+                @apply grid;
+                min-height: 100vh;
+                grid-template-columns: 1.1fr 0.9fr;
+            }
+            .guest-hero {
+                @apply flex items-center justify-center p-10;
+                background: var(--color-ink);
+                color: #fff;
+            }
+            .guest-panel { @apply flex items-center justify-center p-8; }
+            .hero-card { @apply w-full p-8; max-width: 560px; }
+            .brand { @apply inline-flex items-center gap-2.5 font-semibold mb-6; }
+            .brand-mark {
+                @apply flex items-center justify-center w-10 h-10 rounded-xl;
+                background: var(--color-brand);
+            }
+            .hero-title {
+                font-size: clamp(2rem, 3.4vw, 3.1rem);
+                line-height: 1.08;
+                margin: 0 0 16px;
+                letter-spacing: -0.02em;
+                font-weight: 600;
+            }
+            .hero-copy { color: rgba(255,255,255,0.68); max-width: 52ch; font-size: 1rem; line-height: 1.65; }
+            .hero-points { @apply grid gap-3 mt-7; }
+            .point {
+                @apply flex gap-3 rounded-xl;
+                padding: 14px 16px;
+                background: rgba(255,255,255,0.06);
+                border: 1px solid rgba(255,255,255,0.1);
+            }
+            .point strong { @apply block mb-1; font-weight: 600; }
+            .point span { color: rgba(255,255,255,0.6); font-size: .9rem; }
+            .panel-card {
+                @apply border p-7.5;
+                width: min(100%, 460px);
+                background: var(--color-surface);
+                border-color: var(--color-border);
+                border-radius: var(--radius-app);
+            }
+            .page-title { @apply m-0 font-semibold; font-size: 1.5rem; letter-spacing: -0.01em; }
+            .page-subtitle { color: var(--color-muted); margin: 6px 0 0; font-size: .92rem; }
+            .form-grid { @apply grid gap-3.5 mt-5.5; }
+            .grid-2 { @apply grid gap-3.5; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            label { @apply grid gap-1.5 font-medium; font-size: .9rem; }
+            input, select, textarea {
+                @apply w-full rounded-lg border px-3.5 py-2.5;
+                border-color: var(--color-border);
+                background: #fff;
+                color: var(--color-text);
+                font: inherit;
+            }
+            input:focus, select:focus, textarea:focus {
+                outline: 2px solid var(--color-brand-soft);
+                border-color: var(--color-brand);
+            }
+            .btn {
+                @apply inline-flex items-center justify-center gap-2 border font-medium cursor-pointer text-sm;
+                padding: 10px 16px;
+                border-radius: 10px;
+                background: var(--color-surface);
+                border-color: var(--color-border);
+                color: var(--color-text);
+                transition: background-color 140ms ease;
+            }
+            .btn:hover { background: var(--color-canvas); }
+            .btn-primary { background: var(--color-brand); border-color: var(--color-brand); @apply text-white; }
+            .btn-primary:hover { background: var(--color-brand-strong); border-color: var(--color-brand-strong); }
+            .toolbar { @apply flex gap-2.5 flex-wrap mt-1.5; }
+            .muted { color: var(--color-muted); }
+            .flash {
+                @apply mt-4.5 text-sm;
+                padding: 12px 14px;
+                border-radius: 10px;
+                background: #eff6ff;
+                color: #1d4ed8;
+                border: 1px solid #bfdbfe;
+            }
+            .error-list {
+                padding: 12px 14px;
+                border-radius: 10px;
+                background: var(--color-danger-soft);
+                border: 1px solid rgba(179, 38, 30, 0.2);
+                color: var(--color-danger);
+                font-size: .9rem;
+            }
+            .input-error { color: var(--color-danger); font-size: .82rem; }
+            .field-invalid { border-color: var(--color-danger) !important; background: var(--color-danger-soft); }
         }
-        .guest-hero, .guest-panel {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 32px;
-        }
-        .guest-hero {
-            color: #0f172a;
-        }
-        .hero-card {
-            max-width: 620px;
-            width: 100%;
-            padding: 32px;
-        }
-        .brand {
-            display: inline-flex;
-            align-items: center;
-            gap: 12px;
-            font-weight: 800;
-            margin-bottom: 20px;
-        }
-        .brand-mark {
-            width: 46px;
-            height: 46px;
-            border-radius: 14px;
-            background: linear-gradient(135deg, var(--brand), #49a6ff);
-            box-shadow: var(--shadow);
-        }
-        .hero-title {
-            font-size: clamp(2.4rem, 4vw, 4.4rem);
-            line-height: .95;
-            margin: 0 0 16px;
-            letter-spacing: -0.05em;
-        }
-        .hero-copy { color: var(--muted); max-width: 56ch; font-size: 1.06rem; line-height: 1.65; }
-        .hero-points { display: grid; gap: 12px; margin-top: 28px; }
-        .point {
-            display: flex;
-            gap: 12px;
-            padding: 14px 16px;
-            background: rgba(255,255,255,0.6);
-            border: 1px solid rgba(215, 224, 234, 0.9);
-            border-radius: 16px;
-            backdrop-filter: blur(10px);
-        }
-        .point strong { display: block; margin-bottom: 4px; }
-        .point span { color: var(--muted); font-size: .95rem; }
-        .panel-card {
-            width: min(100%, 500px);
-            padding: 30px;
-            background: var(--surface);
-            border: 1px solid rgba(215, 224, 234, 0.95);
-            border-radius: var(--radius);
-            box-shadow: var(--shadow);
-        }
-        .page-title { margin: 0; font-size: 1.8rem; letter-spacing: -0.03em; }
-        .page-subtitle { margin: 8px 0 0; color: var(--muted); }
-        .form-grid { display: grid; gap: 14px; margin-top: 22px; }
-        .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-        label { display: grid; gap: 6px; font-weight: 600; }
-        input, select, textarea {
-            width: 100%;
-            border: 1px solid var(--border);
-            border-radius: 12px;
-            padding: 12px 14px;
-            background: #fff;
-            color: var(--text);
-            font: inherit;
-        }
-        input:focus, select:focus, textarea:focus {
-            outline: 2px solid rgba(31, 111, 235, 0.18);
-            border-color: var(--brand);
-        }
-        .btn {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 8px;
-            border: 1px solid transparent;
-            padding: 11px 16px;
-            border-radius: 12px;
-            font-weight: 700;
-            cursor: pointer;
-            background: var(--surface);
-            color: var(--text);
-            transition: transform 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
-        }
-        .btn:hover { transform: translateY(-1px); box-shadow: 0 12px 20px rgba(16, 33, 51, 0.08); }
-        .btn-primary { background: var(--brand); color: #fff; }
-        .btn-primary:hover { background: var(--brand-strong); }
-        .toolbar { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
-        .muted { color: var(--muted); }
-        .flash {
-            padding: 12px 14px;
-            border-radius: 12px;
-            margin-top: 18px;
-            background: #eff6ff;
-            color: #1d4ed8;
-            border: 1px solid #bfdbfe;
-        }
-        .error-list {
-            padding: 12px 14px;
-            border-radius: 12px;
-            background: #fef2f2;
-            border: 1px solid #fecaca;
-            color: var(--danger);
-        }
-        .input-error { color: var(--danger); font-size: .85rem; }
-        .field-invalid { border-color: #ef4444; background: #fffafa; }
+
         @media (max-width: 980px) {
             .guest-shell { grid-template-columns: 1fr; }
             .guest-hero { padding-bottom: 0; }
@@ -162,16 +150,14 @@
     <section class="guest-hero">
         <div class="hero-card">
             <div class="brand">
-                <div class="brand-mark"></div>
-                <div>
-                    <div>{{ config('app.name') }}</div>
-                    <div class="muted" style="font-weight: 500; font-size: .85rem;">Operations frontend</div>
-                </div>
+                <span class="brand-mark">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22c0-6 4-10 9-11-1 6-4 10-9 11Z"/><path d="M12 22C7 21 4 16 4 10c6 0 9 4 9 11-1-3-2-6-5-9"/></svg>
+                </span>
+                <div>{{ config('app.name') }}</div>
             </div>
             <h1 class="hero-title">Keep the order flow moving without losing track.</h1>
             <p class="hero-copy">
-                Manage projects, create orders, update packaging, and prepare labels from one clean interface.
-                The frontend is now split into a proper public and authenticated experience.
+                Manage projects, create orders, update packaging, and prepare labels from one operations workspace.
             </p>
             <div class="hero-points">
                 <div class="point"><div>01</div><div><strong>Project control</strong><span>Track client work, timelines, and status.</span></div></div>

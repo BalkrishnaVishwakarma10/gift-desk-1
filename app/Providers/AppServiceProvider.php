@@ -22,6 +22,8 @@ use App\Services\Documents\DocumentService;
 use App\Services\Dashboard\DashboardService;
 use App\Services\ActivityLogs\ActivityLogService;
 use App\Services\Auth\AuthService;
+use App\Services\Contracts\ManifestServiceInterface;
+use App\Services\Manifest\ManifestService;
 use Illuminate\Support\ServiceProvider;
 
 final class AppServiceProvider extends ServiceProvider
@@ -37,5 +39,6 @@ final class AppServiceProvider extends ServiceProvider
         $this->app->bind(DashboardServiceInterface::class, DashboardService::class);
         $this->app->bind(ActivityLogServiceInterface::class, ActivityLogService::class);
         $this->app->bind(AuthServiceInterface::class, AuthService::class);
+        $this->app->bind(ManifestServiceInterface::class, ManifestService::class);
     }
 }

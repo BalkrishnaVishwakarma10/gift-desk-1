@@ -20,7 +20,9 @@ final class OrderRepository implements OrderRepositoryInterface
     {
         return Order::query()
             ->with('project')
-            ->when($filters['project_id'] ?? null, fn ($query, $projectId) => $query->where('project_id', $projectId))
+            ->when($filters['project_name'] ?? null, fn ($query, $name) => $query->whereHas(
+                'project', fn ($q) => $q->where('name', 'like', '%' . $name . '%')
+            ))
             ->when($filters['status'] ?? null, fn ($query, $status) => $query->where('status', $status))
             ->when($filters['packaging_status'] ?? null, fn ($query, $packagingStatus) => $query->where('packaging_status', $packagingStatus))
             ->when($filters['search'] ?? '', function ($query, string $term): void {
