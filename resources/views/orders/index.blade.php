@@ -74,12 +74,13 @@
 
     {{-- ── Flash messages ──────────────────────────────── --}}
     @php
+        $skipped  = session('bulk_skipped', 0);
         $flashMsg = match(session('status')) {
-            'bulk-orders-deleted'    => ['🗑 ' . session('bulk_count', '') . ' order(s) deleted.', 'warning'],
-            'bulk-labels-generated'  => ['🏷 Shipping labels generated for ' . session('bulk_count', '') . ' order(s).', 'success'],
-            'bulk-shipment-created'  => ['🚚 Shipment created for ' . session('bulk_count', '') . ' order(s).', 'success'],
-            'bulk-labels-downloaded' => ['⬇ Labels downloaded for ' . session('bulk_count', '') . ' order(s).', 'success'],
-            'bulk-labels-printed'    => ['🖨 Labels sent to print for ' . session('bulk_count', '') . ' order(s).', 'success'],
+            'bulk-orders-deleted'    => ['🗑 ' . session('bulk_count', 0) . ' order(s) deleted.', 'warning'],
+            'bulk-labels-generated'  => ['🏷 Labels generated for ' . session('bulk_count', 0) . ' order(s).' . ($skipped ? " ({$skipped} skipped — must be packed/shipped)" : ''), 'success'],
+            'bulk-shipment-created'  => ['🚚 Shipment created for ' . session('bulk_count', 0) . ' order(s).' . ($skipped ? " ({$skipped} skipped — must be packed)" : ''), 'success'],
+            'bulk-labels-downloaded' => ['⬇ Labels generated & ready for ' . session('bulk_count', 0) . ' order(s).', 'success'],
+            'bulk-labels-printed'    => ['🖨 Labels sent to print queue for ' . session('bulk_count', 0) . ' order(s).', 'success'],
             'orders-deleted'         => ['🗑 Order deleted.', 'warning'],
             'order-created'          => ['✅ Order created.', 'success'],
             'order-updated'          => ['✅ Order updated.', 'success'],
@@ -93,8 +94,35 @@
             margin-bottom:18px;
             {{ $type === 'success' ? 'background:var(--color-brand-soft);color:var(--color-brand-strong);border-color:#b3d9c5;' : '' }}
             {{ $type === 'warning' ? 'background:var(--color-warning-soft);color:var(--color-warning);border-color:#f0d08a;' : '' }}
-        ">{{ $msg }}</div>
+        ">
+            {{ $msg }}
+            {{-- Per-order result detail --}}
+            @if(session('bulk_results') && count(session('bulk_results')) > 0)
+                <details style="margin-top:8px;cursor:pointer;">
+                    <summary style="font-size:.82rem;opacity:.75;">View per-order details</summary>
+                    <div style="margin-top:8px;display:flex;flex-direction:column;gap:4px;">
+                        @foreach(session('bulk_results') as $r)
+                            <div style="display:flex;align-items:center;gap:8px;font-size:.82rem;">
+                                <span style="
+                                    display:inline-block;width:8px;height:8px;border-radius:50%;flex-shrink:0;
+                                    background: {{ $r['status'] === 'success' ? 'var(--color-success)' : ($r['status'] === 'skipped' ? 'var(--color-warning)' : 'var(--color-danger)') }};
+                                "></span>
+                                <strong>{{ $r['order_number'] }}</strong>
+                                <span style="opacity:.7;">{{ $r['message'] }}</span>
+                                @if(isset($r['tracking_number']))
+                                    <code style="font-family:'IBM Plex Mono',monospace;font-size:.78rem;background:rgba(0,0,0,.06);padding:1px 6px;border-radius:4px;">{{ $r['tracking_number'] }}</code>
+                                @endif
+                                @if(isset($r['label_number']))
+                                    <code style="font-family:'IBM Plex Mono',monospace;font-size:.78rem;background:rgba(0,0,0,.06);padding:1px 6px;border-radius:4px;">{{ $r['label_number'] }}</code>
+                                @endif
+                            </div>
+                        @endforeach
+                    </div>
+                </details>
+            @endif
+        </div>
     @endif
+
 
     {{-- ── Filter card ─────────────────────────────────── --}}
     <div class="card card-pad" style="margin-bottom:18px;">

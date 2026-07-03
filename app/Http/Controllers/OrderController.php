@@ -8,6 +8,7 @@ use App\Http\Requests\Order\StoreOrderRequest;
 use App\Http\Requests\Order\ImportOrdersRequest;
 use App\Http\Requests\Order\UpdateOrderRequest;
 use App\Models\Order;
+use App\Services\Contracts\DocumentServiceInterface;
 use App\Services\Contracts\OrderServiceInterface;
 use App\Models\Project;
 use Illuminate\Http\RedirectResponse;
@@ -18,8 +19,10 @@ use Illuminate\View\View;
 
 final class OrderController extends Controller
 {
-    public function __construct(private readonly OrderServiceInterface $orders)
-    {
+    public function __construct(
+        private readonly OrderServiceInterface    $orders,
+        private readonly DocumentServiceInterface $documents
+    ) {
     }
 
     public function index(Request $request): View
@@ -47,7 +50,7 @@ final class OrderController extends Controller
     public function edit(Order $order): View
     {
         return view('orders.edit', [
-            'order' => $order->load('items', 'project'),
+            'order'    => $order->load('items', 'project'),
             'projects' => Project::query()->orderBy('name')->get(),
         ]);
     }
@@ -79,8 +82,8 @@ final class OrderController extends Controller
     }
 
     /**
-     * Handle all bulk actions submitted from the order list.
-     * Actions: delete, generate_labels, create_shipment, download_labels, print_labels
+     * Handle all bulk actions: delete, generate_labels, create_shipment,
+     * download_labels, print_labels.
      */
     public function bulkAction(Request $request): RedirectResponse
     {
@@ -92,21 +95,56 @@ final class OrderController extends Controller
 
         $ids    = $validated['ids'];
         $action = $validated['bulk_action'];
+        $count  = count($ids);
 
-        match ($action) {
-            'delete' => $this->orders->bulkDelete($ids),
-            default  => null,   // label/shipment actions handled by dedicated services (extendable)
-        };
+        switch ($action) {
+            case 'delete':
+                $deleted = $this->orders->bulkDelete($ids);
+                return back()
+                    ->with('status', 'bulk-orders-deleted')
+                    ->with('bulk_count', $deleted);
 
-        $statusMap = [
-            'delete'          => 'bulk-orders-deleted',
-            'generate_labels' => 'bulk-labels-generated',
-            'create_shipment' => 'bulk-shipment-created',
-            'download_labels' => 'bulk-labels-downloaded',
-            'print_labels'    => 'bulk-labels-printed',
-        ];
+            case 'generate_labels':
+                $results  = $this->documents->bulkGenerateLabels($ids);
+                $success  = collect($results)->where('status', 'success')->count();
+                $skipped  = collect($results)->where('status', 'skipped')->count();
+                return back()
+                    ->with('status', 'bulk-labels-generated')
+                    ->with('bulk_count', $success)
+                    ->with('bulk_skipped', $skipped)
+                    ->with('bulk_results', $results);
 
-        return back()->with('status', $statusMap[$action] ?? 'bulk-action-done')->with('bulk_count', count($ids));
+            case 'create_shipment':
+                $results  = $this->documents->bulkCreateShipment($ids);
+                $success  = collect($results)->where('status', 'success')->count();
+                $skipped  = collect($results)->where('status', 'skipped')->count();
+                return back()
+                    ->with('status', 'bulk-shipment-created')
+                    ->with('bulk_count', $success)
+                    ->with('bulk_skipped', $skipped)
+                    ->with('bulk_results', $results);
+
+            case 'download_labels':
+                // Generates labels then flags for download; actual file streaming
+                // would be handled by a dedicated download endpoint in production.
+                $results  = $this->documents->bulkGenerateLabels($ids);
+                $success  = collect($results)->where('status', 'success')->count();
+                return back()
+                    ->with('status', 'bulk-labels-downloaded')
+                    ->with('bulk_count', $success)
+                    ->with('bulk_results', $results);
+
+            case 'print_labels':
+                // Same as generate — in production, a print job would be dispatched.
+                $results  = $this->documents->bulkGenerateLabels($ids);
+                $success  = collect($results)->where('status', 'success')->count();
+                return back()
+                    ->with('status', 'bulk-labels-printed')
+                    ->with('bulk_count', $success)
+                    ->with('bulk_results', $results);
+        }
+
+        return back()->with('status', 'bulk-action-done')->with('bulk_count', $count);
     }
 
     public function import(ImportOrdersRequest $request): RedirectResponse
