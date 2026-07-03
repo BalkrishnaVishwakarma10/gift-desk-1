@@ -318,15 +318,12 @@
                                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5Z"/></svg>
                                     Edit
                                 </a>
-                                <form method="POST" action="{{ route('orders.destroy', $order) }}"
-                                      onsubmit="return confirm('Delete order {{ $order->order_number }}?')">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button class="btn btn-danger" type="submit">
-                                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
-                                        Delete
-                                    </button>
-                                </form>
+                                {{-- Delete uses a standalone JS-driven form (avoids nested form) --}}
+                                <button type="button" class="btn btn-danger"
+                                        onclick="deleteOrder({{ $order->id }}, '{{ addslashes($order->order_number) }}')">
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+                                    Delete
+                                </button>
                             </div>
                         </td>
                     </tr>
@@ -338,6 +335,20 @@
                 </tbody>
             </table>
         </div>
+    </form>
+
+    {{-- Hidden standalone delete form (outside bulk-form to avoid nesting) --}}
+    <form method="POST" id="delete-single-form" style="display:none;">
+        @csrf
+        @method('DELETE')
+    </form>
+
+    {{-- Hidden label-sheet form (opens in new tab) --}}
+    <form method="POST" action="{{ route('orders.bulk-label-sheet') }}" id="label-sheet-form"
+          target="_blank" style="display:none;">
+        @csrf
+        <input type="hidden" name="mode" id="label-sheet-mode" value="">
+        {{-- ids injected by JS --}}
     </form>
 
     <div style="margin-top:16px;">{{ $orders->links() }}</div>
@@ -357,12 +368,12 @@
             Generate Labels
         </button>
 
-        <button type="button" class="bulk-btn" onclick="submitBulk('download_labels')">
+        <button type="button" class="bulk-btn" onclick="openLabelSheet('download_labels')">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
             Download Labels
         </button>
 
-        <button type="button" class="bulk-btn" onclick="submitBulk('print_labels')">
+        <button type="button" class="bulk-btn" onclick="openLabelSheet('print_labels')">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/></svg>
             Print Labels
         </button>
@@ -385,13 +396,16 @@
 @push('scripts')
 <script>
 (function () {
-    const selectAll   = document.getElementById('select-all');
-    const bulkBar     = document.getElementById('bulk-bar');
-    const bulkCount   = document.getElementById('bulk-bar-count');
-    const selectInfo  = document.getElementById('select-info');
-    const selectedCnt = document.getElementById('selected-count');
-    const bulkForm    = document.getElementById('bulk-form');
-    const actionInput = document.getElementById('bulk-action-input');
+    const selectAll    = document.getElementById('select-all');
+    const bulkBar      = document.getElementById('bulk-bar');
+    const bulkCount    = document.getElementById('bulk-bar-count');
+    const selectInfo   = document.getElementById('select-info');
+    const selectedCnt  = document.getElementById('selected-count');
+    const bulkForm     = document.getElementById('bulk-form');
+    const actionInput  = document.getElementById('bulk-action-input');
+    const deleteForm   = document.getElementById('delete-single-form');
+    const sheetForm    = document.getElementById('label-sheet-form');
+    const sheetMode    = document.getElementById('label-sheet-mode');
 
     function getChecked() {
         return [...document.querySelectorAll('.row-cb:checked')];
@@ -401,7 +415,6 @@
         const checked = getChecked();
         const n = checked.length;
 
-        // Bulk bar
         if (n > 0) {
             bulkBar.classList.add('is-visible');
             bulkCount.textContent = n + ' order' + (n !== 1 ? 's' : '') + ' selected';
@@ -409,16 +422,13 @@
             bulkBar.classList.remove('is-visible');
         }
 
-        // Info above table
         selectInfo.style.display = n > 0 ? '' : 'none';
         selectedCnt.textContent = n;
 
-        // Row highlight
         document.querySelectorAll('.row-cb').forEach(cb => {
             cb.closest('tr').classList.toggle('is-selected', cb.checked);
         });
 
-        // Select-all indeterminate state
         const total = document.querySelectorAll('.row-cb').length;
         selectAll.indeterminate = n > 0 && n < total;
         selectAll.checked = total > 0 && n === total;
@@ -435,27 +445,56 @@
         cb.addEventListener('change', updateBar);
     });
 
-    // Submit bulk action
+    // ── Single order delete (no nested form needed) ──────────────────
+    window.deleteOrder = function(id, orderNum) {
+        if (!confirm('Delete order ' + orderNum + '? This cannot be undone.')) return;
+        const url = '{{ url("/orders") }}/' + id;
+        deleteForm.action = url;
+        deleteForm.submit();
+    };
+
+    // ── Bulk action submit ───────────────────────────────────────────
     window.submitBulk = function (action, confirmNeeded = false) {
         const checked = getChecked();
         if (checked.length === 0) return;
 
         if (confirmNeeded) {
-            if (!confirm(`Delete ${checked.length} order(s)? This cannot be undone.`)) return;
+            if (!confirm('Delete ' + checked.length + ' order(s)? This cannot be undone.')) return;
         }
 
         actionInput.value = action;
         bulkForm.submit();
     };
 
-    // Clear selection
+    // ── Open label sheet in new tab ──────────────────────────────────
+    window.openLabelSheet = function(mode) {
+        const checked = getChecked();
+        if (checked.length === 0) { alert('Please select at least one order.'); return; }
+
+        // Remove previous id inputs
+        sheetForm.querySelectorAll('input[name="ids[]"]').forEach(el => el.remove());
+
+        // Inject selected IDs
+        checked.forEach(cb => {
+            const inp = document.createElement('input');
+            inp.type  = 'hidden';
+            inp.name  = 'ids[]';
+            inp.value = cb.value;
+            sheetForm.appendChild(inp);
+        });
+
+        sheetMode.value = mode;
+        sheetForm.submit();    // target="_blank" → opens in new tab
+    };
+
+    // ── Clear selection ──────────────────────────────────────────────
     window.clearSelection = function () {
         document.querySelectorAll('.row-cb').forEach(cb => cb.checked = false);
         selectAll.checked = false;
         updateBar();
     };
 
-    // Add some bottom padding to page when bulk bar is visible so content isn't hidden
+    // Add bottom padding when bulk bar visible so content isn't hidden
     const observer = new MutationObserver(() => {
         document.body.style.paddingBottom = bulkBar.classList.contains('is-visible') ? '80px' : '';
     });

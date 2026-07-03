@@ -125,26 +125,42 @@ final class OrderController extends Controller
                     ->with('bulk_results', $results);
 
             case 'download_labels':
-                // Generates labels then flags for download; actual file streaming
-                // would be handled by a dedicated download endpoint in production.
-                $results  = $this->documents->bulkGenerateLabels($ids);
-                $success  = collect($results)->where('status', 'success')->count();
-                return back()
-                    ->with('status', 'bulk-labels-downloaded')
-                    ->with('bulk_count', $success)
-                    ->with('bulk_results', $results);
-
             case 'print_labels':
-                // Same as generate — in production, a print job would be dispatched.
-                $results  = $this->documents->bulkGenerateLabels($ids);
-                $success  = collect($results)->where('status', 'success')->count();
+                // Generate labels for any that don't have one yet, then show the sheet
+                $this->documents->bulkGenerateLabels($ids);
+                // Store IDs in session and redirect to the label sheet (opens in new tab via JS)
+                session(['label_sheet_ids' => $ids, 'label_sheet_mode' => $action]);
                 return back()
-                    ->with('status', 'bulk-labels-printed')
-                    ->with('bulk_count', $success)
-                    ->with('bulk_results', $results);
+                    ->with('status', 'bulk-labels-ready')
+                    ->with('bulk_count', count($ids))
+                    ->with('label_sheet_ids', $ids)
+                    ->with('label_sheet_mode', $action);
         }
 
         return back()->with('status', 'bulk-action-done')->with('bulk_count', $count);
+    }
+
+    /**
+     * Render a printable / downloadable label sheet for selected orders.
+     * Opened in a new browser tab by JS after bulk action completes.
+     */
+    public function bulkLabelSheet(Request $request): \Illuminate\View\View|\Illuminate\Http\Response
+    {
+        $validated = $request->validate([
+            'ids'   => ['required', 'array', 'min:1'],
+            'ids.*' => ['integer', 'exists:orders,id'],
+            'mode'  => ['required', 'string', 'in:download_labels,print_labels'],
+        ]);
+
+        $orders = Order::query()
+            ->with(['project', 'labels' => fn($q) => $q->latest()->limit(1)])
+            ->whereIn('id', $validated['ids'])
+            ->get();
+
+        return view('labels.sheet', [
+            'orders' => $orders,
+            'mode'   => $validated['mode'],
+        ]);
     }
 
     public function import(ImportOrdersRequest $request): RedirectResponse
