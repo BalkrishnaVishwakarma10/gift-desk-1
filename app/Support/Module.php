@@ -17,4 +17,5 @@ final class Module
     public const REPORTS = 'reports';
     public const ACTIVITY_LOGS = 'activity_logs';
     public const SETTINGS = 'settings';
+    public const MANIFEST = 'manifest';
 }
