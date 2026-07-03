@@ -10,8 +10,10 @@ use App\Services\Contracts\OrderServiceInterface;
 use App\Services\Logging\ActivityLogger;
 use App\Support\Module;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use SplFileObject;
 use RuntimeException;
 
@@ -108,14 +110,51 @@ final class OrderService implements OrderServiceInterface
             }
 
             if ($index === 0) {
-                $headers = array_map(static fn ($header) => strtolower(trim((string) $header)), $row);
+                $headers = array_map(static function ($header): string {
+                    $normalized = strtolower(trim((string) $header));
+
+                    return ltrim($normalized, "\xEF\xBB\xBF");
+                }, $row);
+
+                $requiredHeaders = ['order_number', 'customer_name'];
+
+                foreach ($requiredHeaders as $requiredHeader) {
+                    if (! in_array($requiredHeader, $headers, true)) {
+                        throw ValidationException::withMessages([
+                            'csv_file' => 'The CSV file must contain the "' . $requiredHeader . '" column.',
+                        ]);
+                    }
+                }
+
                 continue;
             }
 
             $mapped = [];
             foreach ($headers as $headerIndex => $header) {
-                $mapped[$header] = $row[$headerIndex] ?? null;
+                $value = isset($row[$headerIndex]) ? trim((string) $row[$headerIndex]) : null;
+                $mapped[$header] = $value === '' ? null : $value;
             }
+
+            if (collect($mapped)->filter(static fn ($value) => $value !== null)->isEmpty()) {
+                continue;
+            }
+
+            $mapped['order_number'] = $mapped['order_number'] ?? null;
+            $mapped['customer_name'] = $mapped['customer_name'] ?? null;
+
+            if ($mapped['order_number'] === null || $mapped['customer_name'] === null) {
+                throw ValidationException::withMessages([
+                    'csv_file' => 'Each CSV row must include order number and customer name.',
+                ]);
+            }
+
+            $mapped['order_date'] = $this->normalizeDate($mapped['order_date'] ?? null);
+            $mapped['status'] = $this->normalizeOption($mapped['status'] ?? null, ['pending', 'confirmed', 'cancelled', 'completed'], 'pending');
+            $mapped['packaging_status'] = $this->normalizeOption($mapped['packaging_status'] ?? null, self::PACKAGING_SEQUENCE, 'pending');
+            $mapped['subtotal'] = $this->normalizeDecimal($mapped['subtotal'] ?? null);
+            $mapped['shipping_cost'] = $this->normalizeDecimal($mapped['shipping_cost'] ?? null);
+            $mapped['tax_amount'] = $this->normalizeDecimal($mapped['tax_amount'] ?? null);
+            $mapped['grand_total'] = $this->normalizeDecimal($mapped['grand_total'] ?? null);
 
             $rows->push($mapped);
         }
@@ -123,9 +162,37 @@ final class OrderService implements OrderServiceInterface
         return $rows;
     }
 
+    private function normalizeDate(?string $value): string
+    {
+        if ($value === null) {
+            return now()->toDateString();
+        }
+
+        try {
+            return Carbon::parse($value)->toDateString();
+        } catch (\Throwable) {
+            return now()->toDateString();
+        }
+    }
+
+    private function normalizeOption(?string $value, array $allowed, string $default): string
+    {
+        $normalized = strtolower(trim((string) $value));
+
+        return in_array($normalized, $allowed, true) ? $normalized : $default;
+    }
+
+    private function normalizeDecimal(?string $value): float
+    {
+        if ($value === null || $value === '') {
+            return 0.0;
+        }
+
+        return (float) str_replace(',', '', $value);
+    }
+
     public function canGenerateDocuments(Order $order): bool
     {
         return in_array($order->packaging_status, ['packed', 'shipped'], true);
     }
 }
-

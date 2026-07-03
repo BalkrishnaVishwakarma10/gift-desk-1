@@ -12,6 +12,8 @@ use App\Services\Contracts\OrderServiceInterface;
 use App\Models\Project;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
 final class OrderController extends Controller
@@ -77,29 +79,37 @@ final class OrderController extends Controller
 
     public function import(ImportOrdersRequest $request): RedirectResponse
     {
-        $rows = $this->orders->importCsv($request->file('csv_file')->store('imports', 'local'));
+        $filePath = $request->file('csv_file')->store('imports', 'local');
+        $rows = $this->orders->importCsv($filePath);
+        $projectId = (int) $request->validated()['project_id'];
 
-        foreach ($rows as $row) {
-            $this->orders->create([
-                'project_id' => (int) $request->validated()['project_id'],
-                'order_number' => $row['order_number'] ?? throw new \RuntimeException('Missing order number.'),
-                'customer_name' => $row['customer_name'] ?? '',
-                'customer_email' => $row['customer_email'] ?? null,
-                'customer_phone' => $row['customer_phone'] ?? null,
-                'order_date' => $row['order_date'] ?? now()->toDateString(),
-                'status' => $row['status'] ?? 'pending',
-                'packaging_status' => $row['packaging_status'] ?? 'pending',
-                'courier_name' => $row['courier_name'] ?? null,
-                'shipping_address' => $row['shipping_address'] ?? null,
-                'billing_address' => $row['billing_address'] ?? null,
-                'notes' => $row['notes'] ?? null,
-                'subtotal' => (float) ($row['subtotal'] ?? 0),
-                'shipping_cost' => (float) ($row['shipping_cost'] ?? 0),
-                'tax_amount' => (float) ($row['tax_amount'] ?? 0),
-                'grand_total' => (float) ($row['grand_total'] ?? 0),
-                'imported_from' => 'csv',
-            ]);
-        }
+        DB::transaction(function () use ($rows, $projectId): void {
+            foreach ($rows as $row) {
+                Order::query()->updateOrCreate(
+                    ['order_number' => $row['order_number']],
+                    [
+                        'project_id' => $projectId,
+                        'customer_name' => $row['customer_name'],
+                        'customer_email' => $row['customer_email'] ?? null,
+                        'customer_phone' => $row['customer_phone'] ?? null,
+                        'order_date' => $row['order_date'],
+                        'status' => $row['status'],
+                        'packaging_status' => $row['packaging_status'],
+                        'courier_name' => $row['courier_name'] ?? null,
+                        'shipping_address' => $row['shipping_address'] ?? null,
+                        'billing_address' => $row['billing_address'] ?? null,
+                        'notes' => $row['notes'] ?? null,
+                        'subtotal' => $row['subtotal'],
+                        'shipping_cost' => $row['shipping_cost'],
+                        'tax_amount' => $row['tax_amount'],
+                        'grand_total' => $row['grand_total'],
+                        'imported_from' => 'csv',
+                    ]
+                );
+            }
+        });
+
+        Storage::disk('local')->delete($filePath);
 
         return back()->with('status', 'orders-imported');
     }

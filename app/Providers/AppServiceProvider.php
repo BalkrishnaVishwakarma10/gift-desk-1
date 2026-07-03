@@ -14,12 +14,14 @@ use App\Services\Contracts\PackagingServiceInterface;
 use App\Services\Contracts\DocumentServiceInterface;
 use App\Services\Contracts\DashboardServiceInterface;
 use App\Services\Contracts\ActivityLogServiceInterface;
+use App\Services\Contracts\AuthServiceInterface;
 use App\Services\Project\ProjectService;
 use App\Services\Orders\OrderService;
 use App\Services\Packaging\PackagingService;
 use App\Services\Documents\DocumentService;
 use App\Services\Dashboard\DashboardService;
 use App\Services\ActivityLogs\ActivityLogService;
+use App\Services\Auth\AuthService;
 use Illuminate\Support\ServiceProvider;
 
 final class AppServiceProvider extends ServiceProvider
@@ -34,5 +36,6 @@ final class AppServiceProvider extends ServiceProvider
         $this->app->bind(DocumentServiceInterface::class, DocumentService::class);
         $this->app->bind(DashboardServiceInterface::class, DashboardService::class);
         $this->app->bind(ActivityLogServiceInterface::class, ActivityLogService::class);
+        $this->app->bind(AuthServiceInterface::class, AuthService::class);
     }
 }

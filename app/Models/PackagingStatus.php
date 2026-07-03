@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 final class PackagingStatus extends Model
 {
+    protected $table = 'packaging_status';
+
     protected $fillable = [
         'order_id',
         'status',
