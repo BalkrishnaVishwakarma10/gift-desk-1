@@ -315,7 +315,7 @@
 
                     {{-- Logout --}}
                     <div class="drop-divider"></div>
-                    <form action="{{ route('logout') }}" method="POST" style="margin:0;" onsubmit="return confirm('Are you sure you want to log out?')">
+                    <form action="{{ route('logout') }}" method="POST" style="margin:0;" data-confirm="Are you sure you want to log out?">
                         @csrf
                         <button class="drop-item drop-item-danger" type="submit" role="menuitem" style="width:100%;">
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
@@ -340,7 +340,7 @@
         <a class="nav-link {{ request()->routeIs('profile.edit') ? 'active' : '' }}" href="{{ route('profile.edit') }}">Edit Profile</a>
         <a class="nav-link {{ request()->routeIs('users.*') ? 'active' : '' }}" href="{{ route('users.index') }}">All Users</a>
         <a class="nav-link" href="{{ route('users.create') }}">Create User</a>
-        <form action="{{ route('logout') }}" method="POST" onsubmit="return confirm('Are you sure you want to log out?')">
+        <form action="{{ route('logout') }}" method="POST" data-confirm="Are you sure you want to log out?">
             @csrf
             <button class="nav-link" type="submit" style="cursor:pointer; width:100%; text-align:left;">Logout</button>
         </form>
@@ -399,21 +399,186 @@
         menu.addEventListener('mouseenter', () => menu.classList.add('is-open'));
         menu.addEventListener('mouseleave', () => menu.classList.remove('is-open'));
     })();
+</script>
 
-    // Requirement 6: Display confirmation dialogs before updation actions globally
-    document.addEventListener('submit', function (e) {
-        const form = e.target;
-        const methodInput = form.querySelector('input[name="_method"]');
-        if (methodInput && (methodInput.value === 'PUT' || methodInput.value === 'PATCH')) {
-            // Avoid double prompt on inline status updates in order list
-            if (form.id === 'status-update-form' || form.id === 'packaging-update-form') {
+{{-- Custom confirmation modal --}}
+<div id="custom-confirm-modal" style="
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(15, 23, 42, 0.45);
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+    z-index: 99999;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: opacity 200ms ease;
+">
+    <div class="confirm-card" style="
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        border-radius: 20px;
+        box-shadow: 0 20px 50px rgba(15, 23, 42, 0.18);
+        width: 100%;
+        max-width: 420px;
+        padding: 24px;
+        transform: scale(0.95);
+        transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+        text-align: center;
+    ">
+        <div style="
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            background: var(--color-brand-soft);
+            color: var(--color-brand-strong);
+            margin-bottom: 16px;
+        " id="confirm-icon-wrapper">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        </div>
+        <h3 style="
+            font-size: 1.15rem;
+            font-weight: 700;
+            margin-bottom: 8px;
+            color: var(--color-text);
+        " id="confirm-title">Confirm Action</h3>
+        <p style="
+            font-size: 0.9rem;
+            line-height: 1.5;
+            color: var(--color-muted);
+            margin-bottom: 24px;
+        " id="confirm-message">Are you sure you want to proceed?</p>
+        <div style="
+            display: flex;
+            gap: 12px;
+            justify-content: center;
+        ">
+            <button type="button" class="btn" id="confirm-cancel-btn" style="flex: 1; padding: 10px 16px; font-weight: 600;">Cancel</button>
+            <button type="button" class="btn btn-primary" id="confirm-submit-btn" style="flex: 1; padding: 10px 16px; font-weight: 600;">Confirm</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    (function() {
+        const modal = document.getElementById('custom-confirm-modal');
+        const card = modal.querySelector('.confirm-card');
+        const titleEl = document.getElementById('confirm-title');
+        const msgEl = document.getElementById('confirm-message');
+        const cancelBtn = document.getElementById('confirm-cancel-btn');
+        const submitBtn = document.getElementById('confirm-submit-btn');
+        const iconWrapper = document.getElementById('confirm-icon-wrapper');
+
+        let currentCallback = null;
+
+        window.customConfirm = function(options, callback) {
+            const title = options.title || 'Confirm Action';
+            const message = typeof options === 'string' ? options : options.message;
+            const confirmText = options.confirmText || 'Confirm';
+            const cancelText = options.cancelText || 'Cancel';
+            const isDanger = options.isDanger || false;
+
+            titleEl.textContent = title;
+            msgEl.textContent = message;
+            submitBtn.textContent = confirmText;
+            cancelBtn.textContent = cancelText;
+            currentCallback = callback;
+
+            if (isDanger) {
+                submitBtn.className = 'btn btn-danger';
+                iconWrapper.style.background = 'var(--color-danger-soft)';
+                iconWrapper.style.color = 'var(--color-danger)';
+                iconWrapper.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2M10 11v6M14 11v6"/></svg>';
+            } else {
+                submitBtn.className = 'btn btn-primary';
+                iconWrapper.style.background = 'var(--color-brand-soft)';
+                iconWrapper.style.color = 'var(--color-brand-strong)';
+                iconWrapper.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>';
+            }
+
+            modal.style.display = 'flex';
+            requestAnimationFrame(() => {
+                modal.style.opacity = '1';
+                card.style.transform = 'scale(1)';
+            });
+        };
+
+        function closeConfirm(confirmed) {
+            modal.style.opacity = '0';
+            card.style.transform = 'scale(0.95)';
+            setTimeout(() => {
+                modal.style.display = 'none';
+                if (confirmed && typeof currentCallback === 'function') {
+                    currentCallback();
+                }
+                currentCallback = null;
+            }, 200);
+        }
+
+        cancelBtn.addEventListener('click', () => closeConfirm(false));
+        submitBtn.addEventListener('click', () => closeConfirm(true));
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) closeConfirm(false);
+        });
+
+        // Global forms submit interceptor
+        document.addEventListener('submit', function (e) {
+            const form = e.target;
+
+            // If this form submission has already been confirmed, let it proceed
+            if (form.dataset.confirmed === 'true') {
                 return;
             }
-            if (!confirm('Are you sure you want to save these changes?')) {
-                e.preventDefault();
+
+            let confirmMsg = null;
+            let isDanger = false;
+            let title = 'Confirm Action';
+
+            const methodInput = form.querySelector('input[name="_method"]');
+            const method = methodInput ? methodInput.value.toUpperCase() : form.method.toUpperCase();
+
+            if (form.hasAttribute('data-confirm')) {
+                confirmMsg = form.getAttribute('data-confirm');
+                if (form.querySelector('.btn-danger') || form.classList.contains('form-danger')) {
+                    isDanger = true;
+                    title = 'Confirm Delete';
+                }
+            } else if (method === 'DELETE') {
+                confirmMsg = 'Are you sure you want to delete this? This action cannot be undone.';
+                isDanger = true;
+                title = 'Confirm Delete';
+            } else if (form.action.endsWith('/logout')) {
+                confirmMsg = 'Are you sure you want to log out?';
+                title = 'Log Out';
+            } else if (method === 'PUT' || method === 'PATCH') {
+                // Avoid double prompt on inline status updates in order list
+                if (form.id === 'status-update-form' || form.id === 'packaging-update-form') {
+                    return;
+                }
+                confirmMsg = 'Are you sure you want to save these changes?';
+                title = 'Save Changes';
             }
-        }
-    });
+
+            if (confirmMsg) {
+                e.preventDefault();
+                window.customConfirm({
+                    title: title,
+                    message: confirmMsg,
+                    isDanger: isDanger
+                }, function() {
+                    form.dataset.confirmed = 'true';
+                    form.submit();
+                });
+            }
+        });
+    })();
 </script>
 @stack('scripts')
 </body>

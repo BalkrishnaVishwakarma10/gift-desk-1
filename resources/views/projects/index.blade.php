@@ -71,7 +71,7 @@
                     <td>
                         <div class="toolbar">
                             <a class="btn" href="{{ route('projects.edit', $project) }}">Edit</a>
-                            <form method="POST" action="{{ route('projects.destroy', $project) }}" onsubmit="return confirm('Delete this project?')">
+                            <form method="POST" action="{{ route('projects.destroy', $project) }}" data-confirm="Are you sure you want to delete project '{{ addslashes($project->name) }}'? This action cannot be undone.">
                                 @csrf
                                 @method('DELETE')
                                 <button class="btn btn-danger" type="submit">Delete</button>

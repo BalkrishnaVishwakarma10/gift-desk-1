@@ -495,10 +495,15 @@
 
     // ── Single order delete (no nested form needed) ──────────────────
     window.deleteOrder = function(id, orderNum) {
-        if (!confirm('Delete order ' + orderNum + '? This cannot be undone.')) return;
-        const url = '{{ url("/orders") }}/' + id;
-        deleteForm.action = url;
-        deleteForm.submit();
+        window.customConfirm({
+            title: 'Delete Order',
+            message: 'Delete order ' + orderNum + '? This cannot be undone.',
+            isDanger: true
+        }, function() {
+            const url = '{{ url("/orders") }}/' + id;
+            deleteForm.action = url;
+            deleteForm.submit();
+        });
     };
 
     // ── Inline Status/Packaging Change ────────────────────────────────
@@ -506,22 +511,26 @@
         const newVal = selectEl.value;
         if (!newVal) return;
 
-        if (!confirm('Are you sure you want to change ' + type + ' status to ' + newVal.replace(/_/g, ' ') + '?')) {
-            selectEl.value = '';
-            return;
-        }
+        window.customConfirm({
+            title: 'Change Status',
+            message: 'Are you sure you want to change ' + type + ' status to ' + newVal.replace(/_/g, ' ') + '?',
+            isDanger: false
+        }, function() {
+            if (type === 'status') {
+                const form = document.getElementById('status-update-form');
+                form.action = '{{ url("/orders") }}/' + id + '/status';
+                document.getElementById('status-update-val').value = newVal;
+                form.submit();
+            } else if (type === 'packaging') {
+                const form = document.getElementById('packaging-update-form');
+                form.action = '{{ url("/orders") }}/' + id + '/packaging';
+                document.getElementById('packaging-update-val').value = newVal;
+                form.submit();
+            }
+        });
 
-        if (type === 'status') {
-            const form = document.getElementById('status-update-form');
-            form.action = '{{ url("/orders") }}/' + id + '/status';
-            document.getElementById('status-update-val').value = newVal;
-            form.submit();
-        } else if (type === 'packaging') {
-            const form = document.getElementById('packaging-update-form');
-            form.action = '{{ url("/orders") }}/' + id + '/packaging';
-            document.getElementById('packaging-update-val').value = newVal;
-            form.submit();
-        }
+        // Reset select element so it returns to placeholder
+        selectEl.value = '';
     };
 
     // ── Bulk action submit ───────────────────────────────────────────
@@ -530,11 +539,18 @@
         if (checked.length === 0) return;
 
         if (confirmNeeded) {
-            if (!confirm('Delete ' + checked.length + ' order(s)? This cannot be undone.')) return;
+            window.customConfirm({
+                title: 'Delete Orders',
+                message: 'Delete ' + checked.length + ' order(s)? This cannot be undone.',
+                isDanger: true
+            }, function() {
+                actionInput.value = action;
+                bulkForm.submit();
+            });
+        } else {
+            actionInput.value = action;
+            bulkForm.submit();
         }
-
-        actionInput.value = action;
-        bulkForm.submit();
     };
 
     // ── Open label sheet in new tab ──────────────────────────────────
