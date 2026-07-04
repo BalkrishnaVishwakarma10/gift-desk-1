@@ -14,6 +14,14 @@ final class StoreOrderRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        $this->merge([
+            'status' => $this->status ?? 'pending',
+            'packaging_status' => $this->packaging_status ?? 'pending',
+        ]);
+    }
+
     public function rules(): array
     {
         return [

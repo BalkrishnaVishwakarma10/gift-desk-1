@@ -41,24 +41,7 @@
                 @error('order_date')<small class="input-error">{{ $message }}</small>@enderror
             </label>
         </div>
-        <div class="grid grid-2">
-            <label>
-                <span>Status</span>
-                <select name="status">
-                    @foreach (['pending' => 'Pending', 'confirmed' => 'Confirmed', 'cancelled' => 'Cancelled', 'completed' => 'Completed'] as $value => $label)
-                        <option value="{{ $value }}" @selected(old('status', $order->status ?? 'pending') === $value)>{{ $label }}</option>
-                    @endforeach
-                </select>
-            </label>
-            <label>
-                <span>Packaging Status</span>
-                <select name="packaging_status">
-                    @foreach (['pending' => 'Pending', 'ready_for_packing' => 'Ready for Packing', 'packed' => 'Packed', 'shipped' => 'Shipped'] as $value => $label)
-                        <option value="{{ $value }}" @selected(old('packaging_status', $order->packaging_status ?? 'pending') === $value)>{{ $label }}</option>
-                    @endforeach
-                </select>
-            </label>
-        </div>
+
         <div class="grid grid-4" style="margin-bottom:12px;">
             <label>
                 <span>Length (cm) <span style="color:var(--color-danger);">*</span></span>

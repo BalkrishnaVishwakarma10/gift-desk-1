@@ -40,6 +40,12 @@ final class OrderController extends Controller
         ]);
     }
 
+    public function show(Order $order): View
+    {
+        $order->load(['project']);
+        return view('orders.show', compact('order'));
+    }
+
     public function store(StoreOrderRequest $request): RedirectResponse
     {
         $this->orders->create($request->validated());
