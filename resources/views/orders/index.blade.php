@@ -4,6 +4,10 @@
 @section('page_subtitle', 'Search, import, and manage every order')
 
 @section('page_actions')
+    <button type="button" class="btn btn-secondary" onclick="openImportModal()" style="display:inline-flex; align-items:center; gap:6px; margin-right:8px;">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        Import Orders
+    </button>
     <a class="btn btn-primary" href="{{ route('orders.create') }}">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
         Create Order
@@ -205,17 +209,48 @@
         </form>
     </div>
 
-    {{-- ── Import / Packaging info panels ─────────────── --}}
-    <section class="grid grid-2" style="margin-bottom:18px;">
-        <div class="card card-pad">
-            <div class="section-head" style="margin:0 0 14px;">
-                <div><h2>Bulk Import CSV</h2><p>Upload a CSV file with the order columns.</p></div>
+    {{-- Bulk Import CSV Modal --}}
+    <div id="import-orders-modal" style="
+        display: none;
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(15, 23, 42, 0.45);
+        backdrop-filter: blur(5px);
+        -webkit-backdrop-filter: blur(5px);
+        z-index: 99999;
+        align-items: center;
+        justify-content: center;
+        opacity: 0;
+        transition: opacity 200ms ease;
+    ">
+        <div class="import-card" style="
+            background: var(--color-surface);
+            border: 1px solid var(--color-border);
+            border-radius: 20px;
+            box-shadow: 0 20px 50px rgba(15, 23, 42, 0.18);
+            width: 100%;
+            max-width: 480px;
+            padding: 28px;
+            transform: scale(0.95);
+            transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+        ">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:18px;">
+                <h2 style="font-size:1.3rem; font-weight:700; color:var(--color-text); margin:0;">Bulk Import CSV</h2>
+                <button type="button" onclick="closeImportModal()" style="background:none; border:none; color:var(--color-muted); cursor:pointer; padding:4px;">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
             </div>
+            <p style="font-size:0.9rem; color:var(--color-muted); margin-bottom:20px; line-height:1.5;">
+                Select a project and upload a CSV file with the required order columns (order_number, customer_name, length, width, height, weight).
+            </p>
             <form method="POST" action="{{ route('orders.import') }}" enctype="multipart/form-data" class="form-grid">
                 @csrf
-                <label>
-                    <span>Project</span>
-                    <select name="project_id" required>
+                <label style="margin-bottom:16px;">
+                    <span>Project <span style="color:var(--color-danger);">*</span></span>
+                    <select name="project_id" required style="width:100%;">
                         <option value="">— select project —</option>
                         @foreach ($projects as $project)
                             <option value="{{ $project->id }}" {{ old('project_id') == $project->id ? 'selected' : '' }}>
@@ -224,31 +259,17 @@
                         @endforeach
                     </select>
                 </label>
-                <label>
-                    <span>CSV File</span>
-                    <input type="file" name="csv_file" accept=".csv,.txt" required>
+                <label style="margin-bottom:24px;">
+                    <span>CSV File <span style="color:var(--color-danger);">*</span></span>
+                    <input type="file" name="csv_file" accept=".csv,.txt" required style="width:100%;">
                 </label>
-                <div>
+                <div style="display:flex; gap:12px; justify-content:flex-end;">
+                    <button type="button" class="btn" onclick="closeImportModal()">Cancel</button>
                     <button class="btn btn-primary" type="submit">Import Orders</button>
                 </div>
             </form>
         </div>
-        <div class="card card-pad">
-            <div class="section-head" style="margin:0 0 14px;">
-                <div><h2>Packaging Flow</h2><p>Orders move in one direction only.</p></div>
-            </div>
-            <div style="display:flex;flex-direction:column;gap:10px;">
-                @foreach(['pending'=>['Pending','badge-warning'],'ready_for_packing'=>['Ready for Packing','badge-warning'],'packed'=>['Packed','badge-success'],'shipped'=>['Shipped','badge-info']] as $val=>[$label,$cls])
-                    <div style="display:flex;align-items:center;gap:10px;">
-                        <span class="badge {{ $cls }}">{{ $label }}</span>
-                        @if($val !== 'shipped')
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--color-muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12l7 7 7-7"/></svg>
-                        @endif
-                    </div>
-                @endforeach
-            </div>
-        </div>
-    </section>
+    </div>
 
     {{-- ── Order List ───────────────────────────────────── --}}
     <div class="section-head">
@@ -572,6 +593,27 @@
 
         sheetMode.value = mode;
         sheetForm.submit();    // target="_blank" → opens in new tab
+    };
+
+    // ── Bulk Import CSV Modal Visibility ──────────────────────────────
+    window.openImportModal = function() {
+        const modal = document.getElementById('import-orders-modal');
+        const card = modal.querySelector('.import-card');
+        modal.style.display = 'flex';
+        requestAnimationFrame(() => {
+            modal.style.opacity = '1';
+            card.style.transform = 'scale(1)';
+        });
+    };
+
+    window.closeImportModal = function() {
+        const modal = document.getElementById('import-orders-modal');
+        const card = modal.querySelector('.import-card');
+        modal.style.opacity = '0';
+        card.style.transform = 'scale(0.95)';
+        setTimeout(() => {
+            modal.style.display = 'none';
+        }, 200);
     };
 
     // ── Clear selection ──────────────────────────────────────────────
