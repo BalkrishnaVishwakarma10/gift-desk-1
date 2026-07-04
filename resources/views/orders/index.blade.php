@@ -184,6 +184,12 @@
                         <option value="ready_for_packing"{{ request('shipment_status') === 'ready_for_packing'? 'selected' : '' }}>Ready for Packing</option>
                         <option value="packed"           {{ request('shipment_status') === 'packed'           ? 'selected' : '' }}>Packed</option>
                         <option value="shipped"          {{ request('shipment_status') === 'shipped'          ? 'selected' : '' }}>Shipped</option>
+                        <option value="booked"           {{ request('shipment_status') === 'booked'           ? 'selected' : '' }}>Booked</option>
+                        <option value="manifested"       {{ request('shipment_status') === 'manifested'       ? 'selected' : '' }}>Manifested</option>
+                        <option value="in_transit"       {{ request('shipment_status') === 'in_transit'       ? 'selected' : '' }}>In Transit</option>
+                        <option value="delivered"        {{ request('shipment_status') === 'delivered'        ? 'selected' : '' }}>Delivered</option>
+                        <option value="RTO"              {{ request('shipment_status') === 'RTO'              ? 'selected' : '' }}>RTO</option>
+                        <option value="cancelled"        {{ request('shipment_status') === 'cancelled'        ? 'selected' : '' }}>Cancelled</option>
                     </select>
                 </label>
             </div>
@@ -317,6 +323,12 @@
                             'packed'            => 'badge-success',
                             'shipped'           => 'badge-info',
                             'ready_for_packing' => 'badge-warning',
+                            'booked'            => 'badge-info',
+                            'manifested'        => 'badge-success',
+                            'in_transit'        => 'badge-info',
+                            'delivered'         => 'badge-success',
+                            'RTO'               => 'badge-danger',
+                            'cancelled'         => 'badge-danger',
                             default             => 'badge-warning',
                         };
                     @endphp
@@ -333,8 +345,9 @@
                             <div class="muted" style="font-size:.82rem;">{{ $order->customer_phone ?: 'No phone' }}</div>
                         </td>
                         <td>
-                            <div>{{ $order->city ?: '—' }}</div>
-                            <div class="muted" style="font-size:0.8rem;">{{ $order->pincode ?: '—' }}</div>
+                            <div style="font-size: 0.85rem; max-width: 180px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="{{ $order->shipping_address }}">
+                                {{ $order->shipping_address ?: '—' }}
+                            </div>
                         </td>
                         <td>
                             @if($order->labels->isNotEmpty())

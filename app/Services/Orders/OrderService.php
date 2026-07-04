@@ -19,7 +19,7 @@ use RuntimeException;
 
 final class OrderService implements OrderServiceInterface
 {
-    public const PACKAGING_SEQUENCE = ['pending', 'ready_for_packing', 'packed', 'shipped'];
+    public const PACKAGING_SEQUENCE = ['pending', 'ready_for_packing', 'packed', 'shipped', 'booked', 'manifested', 'in_transit', 'delivered', 'RTO', 'cancelled'];
 
     public function __construct(
         private readonly OrderRepositoryInterface $orders,
