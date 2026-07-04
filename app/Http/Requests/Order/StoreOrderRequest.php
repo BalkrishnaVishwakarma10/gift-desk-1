@@ -18,7 +18,7 @@ final class StoreOrderRequest extends FormRequest
     {
         $this->merge([
             'status' => $this->status ?? 'pending',
-            'packaging_status' => $this->packaging_status ?? 'pending',
+            'packaging_status' => $this->packaging_status ?? 'booked',
         ]);
     }
 
@@ -32,7 +32,7 @@ final class StoreOrderRequest extends FormRequest
             'customer_phone' => ['nullable', 'string', 'max:20'],
             'order_date' => ['required', 'date'],
             'status' => ['required', 'in:pending,confirmed,cancelled,completed'],
-            'packaging_status' => ['required', 'in:pending,ready_for_packing,packed,shipped,booked,manifested,in_transit,delivered,RTO,cancelled'],
+            'packaging_status' => ['required', 'in:booked,manifested,in_transit,delivered,RTO,cancelled'],
             'courier_name' => ['nullable', 'string', 'max:255'],
             'shipping_address' => ['nullable', 'string'],
             'billing_address' => ['nullable', 'string'],

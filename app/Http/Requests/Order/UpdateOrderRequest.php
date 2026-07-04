@@ -29,7 +29,7 @@ final class UpdateOrderRequest extends FormRequest
             'customer_phone' => ['nullable', 'string', 'max:20'],
             'order_date' => ['required', 'date'],
             'status' => ['sometimes', 'required', 'in:pending,confirmed,cancelled,completed'],
-            'packaging_status' => ['sometimes', 'required', 'in:pending,ready_for_packing,packed,shipped,booked,manifested,in_transit,delivered,RTO,cancelled'],
+            'packaging_status' => ['sometimes', 'required', 'in:booked,manifested,in_transit,delivered,RTO,cancelled'],
             'courier_name' => ['nullable', 'string', 'max:255'],
             'shipping_address' => ['nullable', 'string'],
             'billing_address' => ['nullable', 'string'],

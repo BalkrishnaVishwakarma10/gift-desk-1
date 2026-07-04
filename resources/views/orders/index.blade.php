@@ -180,10 +180,6 @@
                     <span>Shipment Status</span>
                     <select name="shipment_status">
                         <option value="">All shipments</option>
-                        <option value="pending"          {{ request('shipment_status') === 'pending'          ? 'selected' : '' }}>Pending</option>
-                        <option value="ready_for_packing"{{ request('shipment_status') === 'ready_for_packing'? 'selected' : '' }}>Ready for Packing</option>
-                        <option value="packed"           {{ request('shipment_status') === 'packed'           ? 'selected' : '' }}>Packed</option>
-                        <option value="shipped"          {{ request('shipment_status') === 'shipped'          ? 'selected' : '' }}>Shipped</option>
                         <option value="booked"           {{ request('shipment_status') === 'booked'           ? 'selected' : '' }}>Booked</option>
                         <option value="manifested"       {{ request('shipment_status') === 'manifested'       ? 'selected' : '' }}>Manifested</option>
                         <option value="in_transit"       {{ request('shipment_status') === 'in_transit'       ? 'selected' : '' }}>In Transit</option>
