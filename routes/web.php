@@ -43,9 +43,11 @@ Route::middleware('auth')->group(static function (): void {
     Route::resource('projects', ProjectController::class)->except(['show']);
     Route::post('/orders/bulk-delete', [OrderController::class, 'bulkDestroy'])->name('orders.bulk-delete');
     Route::post('/orders/bulk-action', [OrderController::class, 'bulkAction'])->name('orders.bulk-action');
+    Route::post('/orders/bulk-label-sheet', [OrderController::class, 'bulkLabelSheet'])->name('orders.bulk-label-sheet');
     Route::resource('orders', OrderController::class)->except(['show']);
     Route::post('/orders/import', [OrderController::class, 'import'])->name('orders.import');
     Route::patch('/orders/{order}/packaging', [PackagingController::class, 'update'])->name('orders.packaging.update');
+    Route::patch('/orders/{order}/status', [OrderController::class, 'updateStatus'])->name('orders.status.update');
     Route::post('/orders/{order}/label', [DocumentController::class, 'label'])->name('orders.label');
     Route::post('/orders/{order}/invoice', [DocumentController::class, 'invoice'])->name('orders.invoice');
 

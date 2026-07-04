@@ -8,6 +8,7 @@ use App\Http\Requests\Order\StoreOrderRequest;
 use App\Http\Requests\Order\ImportOrdersRequest;
 use App\Http\Requests\Order\UpdateOrderRequest;
 use App\Models\Order;
+use App\Services\Contracts\DocumentServiceInterface;
 use App\Services\Contracts\OrderServiceInterface;
 use App\Models\Project;
 use Illuminate\Http\RedirectResponse;
@@ -18,8 +19,10 @@ use Illuminate\View\View;
 
 final class OrderController extends Controller
 {
-    public function __construct(private readonly OrderServiceInterface $orders)
-    {
+    public function __construct(
+        private readonly OrderServiceInterface    $orders,
+        private readonly DocumentServiceInterface $documents
+    ) {
     }
 
     public function index(Request $request): View
@@ -47,7 +50,7 @@ final class OrderController extends Controller
     public function edit(Order $order): View
     {
         return view('orders.edit', [
-            'order' => $order->load('items', 'project'),
+            'order'    => $order->load('items', 'project'),
             'projects' => Project::query()->orderBy('name')->get(),
         ]);
     }
@@ -79,8 +82,8 @@ final class OrderController extends Controller
     }
 
     /**
-     * Handle all bulk actions submitted from the order list.
-     * Actions: delete, generate_labels, create_shipment, download_labels, print_labels
+     * Handle all bulk actions: delete, generate_labels, create_shipment,
+     * download_labels, print_labels.
      */
     public function bulkAction(Request $request): RedirectResponse
     {
@@ -92,21 +95,72 @@ final class OrderController extends Controller
 
         $ids    = $validated['ids'];
         $action = $validated['bulk_action'];
+        $count  = count($ids);
 
-        match ($action) {
-            'delete' => $this->orders->bulkDelete($ids),
-            default  => null,   // label/shipment actions handled by dedicated services (extendable)
-        };
+        switch ($action) {
+            case 'delete':
+                $deleted = $this->orders->bulkDelete($ids);
+                return back()
+                    ->with('status', 'bulk-orders-deleted')
+                    ->with('bulk_count', $deleted);
 
-        $statusMap = [
-            'delete'          => 'bulk-orders-deleted',
-            'generate_labels' => 'bulk-labels-generated',
-            'create_shipment' => 'bulk-shipment-created',
-            'download_labels' => 'bulk-labels-downloaded',
-            'print_labels'    => 'bulk-labels-printed',
-        ];
+            case 'generate_labels':
+                $results  = $this->documents->bulkGenerateLabels($ids);
+                $success  = collect($results)->where('status', 'success')->count();
+                $skipped  = collect($results)->where('status', 'skipped')->count();
+                return back()
+                    ->with('status', 'bulk-labels-generated')
+                    ->with('bulk_count', $success)
+                    ->with('bulk_skipped', $skipped)
+                    ->with('bulk_results', $results);
 
-        return back()->with('status', $statusMap[$action] ?? 'bulk-action-done')->with('bulk_count', count($ids));
+            case 'create_shipment':
+                $results  = $this->documents->bulkCreateShipment($ids);
+                $success  = collect($results)->where('status', 'success')->count();
+                $skipped  = collect($results)->where('status', 'skipped')->count();
+                return back()
+                    ->with('status', 'bulk-shipment-created')
+                    ->with('bulk_count', $success)
+                    ->with('bulk_skipped', $skipped)
+                    ->with('bulk_results', $results);
+
+            case 'download_labels':
+            case 'print_labels':
+                // Generate labels for any that don't have one yet, then show the sheet
+                $this->documents->bulkGenerateLabels($ids);
+                // Store IDs in session and redirect to the label sheet (opens in new tab via JS)
+                session(['label_sheet_ids' => $ids, 'label_sheet_mode' => $action]);
+                return back()
+                    ->with('status', 'bulk-labels-ready')
+                    ->with('bulk_count', count($ids))
+                    ->with('label_sheet_ids', $ids)
+                    ->with('label_sheet_mode', $action);
+        }
+
+        return back()->with('status', 'bulk-action-done')->with('bulk_count', $count);
+    }
+
+    /**
+     * Render a printable / downloadable label sheet for selected orders.
+     * Opened in a new browser tab by JS after bulk action completes.
+     */
+    public function bulkLabelSheet(Request $request): \Illuminate\View\View|\Illuminate\Http\Response
+    {
+        $validated = $request->validate([
+            'ids'   => ['required', 'array', 'min:1'],
+            'ids.*' => ['integer', 'exists:orders,id'],
+            'mode'  => ['required', 'string', 'in:download_labels,print_labels'],
+        ]);
+
+        $orders = Order::query()
+            ->with(['project', 'labels' => fn($q) => $q->latest()->limit(1)])
+            ->whereIn('id', $validated['ids'])
+            ->get();
+
+        return view('labels.sheet', [
+            'orders' => $orders,
+            'mode'   => $validated['mode'],
+        ]);
     }
 
     public function import(ImportOrdersRequest $request): RedirectResponse
@@ -136,6 +190,10 @@ final class OrderController extends Controller
                         'tax_amount' => $row['tax_amount'],
                         'grand_total' => $row['grand_total'],
                         'imported_from' => 'csv',
+                        'length' => $row['length'],
+                        'width' => $row['width'],
+                        'height' => $row['height'],
+                        'weight' => $row['weight'],
                     ]
                 );
             }
@@ -144,6 +202,17 @@ final class OrderController extends Controller
         Storage::disk('local')->delete($filePath);
 
         return back()->with('status', 'orders-imported');
+    }
+
+    public function updateStatus(Request $request, Order $order): RedirectResponse
+    {
+        $validated = $request->validate([
+            'status' => ['required', 'in:pending,confirmed,cancelled,completed'],
+        ]);
+
+        $this->orders->update($order, ['status' => $validated['status']]);
+
+        return back()->with('status', 'order-status-updated');
     }
 
     public function canPrint(Order $order): bool

@@ -116,7 +116,7 @@ final class OrderService implements OrderServiceInterface
                     return ltrim($normalized, "\xEF\xBB\xBF");
                 }, $row);
 
-                $requiredHeaders = ['order_number', 'customer_name'];
+                $requiredHeaders = ['order_number', 'customer_name', 'length', 'width', 'height', 'weight'];
 
                 foreach ($requiredHeaders as $requiredHeader) {
                     if (! in_array($requiredHeader, $headers, true)) {
@@ -141,10 +141,18 @@ final class OrderService implements OrderServiceInterface
 
             $mapped['order_number'] = $mapped['order_number'] ?? null;
             $mapped['customer_name'] = $mapped['customer_name'] ?? null;
+            $mapped['length'] = isset($mapped['length']) ? trim((string) $mapped['length']) : null;
+            $mapped['width'] = isset($mapped['width']) ? trim((string) $mapped['width']) : null;
+            $mapped['height'] = isset($mapped['height']) ? trim((string) $mapped['height']) : null;
+            $mapped['weight'] = isset($mapped['weight']) ? trim((string) $mapped['weight']) : null;
 
-            if ($mapped['order_number'] === null || $mapped['customer_name'] === null) {
+            if ($mapped['order_number'] === null || $mapped['customer_name'] === null ||
+                $mapped['length'] === null || $mapped['length'] === '' ||
+                $mapped['width'] === null || $mapped['width'] === '' ||
+                $mapped['height'] === null || $mapped['height'] === '' ||
+                $mapped['weight'] === null || $mapped['weight'] === '') {
                 throw ValidationException::withMessages([
-                    'csv_file' => 'Each CSV row must include order number and customer name.',
+                    'csv_file' => 'Each CSV row must include order number, customer name, length, width, height, and weight.',
                 ]);
             }
 
@@ -155,6 +163,10 @@ final class OrderService implements OrderServiceInterface
             $mapped['shipping_cost'] = $this->normalizeDecimal($mapped['shipping_cost'] ?? null);
             $mapped['tax_amount'] = $this->normalizeDecimal($mapped['tax_amount'] ?? null);
             $mapped['grand_total'] = $this->normalizeDecimal($mapped['grand_total'] ?? null);
+            $mapped['length'] = $this->normalizeDecimal($mapped['length']);
+            $mapped['width'] = $this->normalizeDecimal($mapped['width']);
+            $mapped['height'] = $this->normalizeDecimal($mapped['height']);
+            $mapped['weight'] = $this->normalizeDecimal($mapped['weight']);
 
             $rows->push($mapped);
         }

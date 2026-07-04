@@ -34,6 +34,7 @@
             <tr>
                 <th>Name</th>
                 <th>Code</th>
+                <th>Products & Pack Size</th>
                 <th>Client</th>
                 <th>Status</th>
                 <th>Orders</th>
@@ -50,6 +51,14 @@
                     </td>
                     <td>{{ $project->code }}</td>
                     <td>
+                        @if($project->product_name)
+                            <div>{{ $project->product_name }}</div>
+                            <div class="muted" style="font-size:0.8rem;">{{ $project->box_pack_size }} per box</div>
+                        @else
+                            <div class="muted">—</div>
+                        @endif
+                    </td>
+                    <td>
                         <div>{{ $project->client_name }}</div>
                         <div class="muted">{{ $project->client_email ?: 'No email' }}</div>
                     </td>
@@ -62,7 +71,7 @@
                     <td>
                         <div class="toolbar">
                             <a class="btn" href="{{ route('projects.edit', $project) }}">Edit</a>
-                            <form method="POST" action="{{ route('projects.destroy', $project) }}" onsubmit="return confirm('Delete this project?')">
+                            <form method="POST" action="{{ route('projects.destroy', $project) }}" data-confirm="Are you sure you want to delete project '{{ addslashes($project->name) }}'? This action cannot be undone.">
                                 @csrf
                                 @method('DELETE')
                                 <button class="btn btn-danger" type="submit">Delete</button>
@@ -72,7 +81,7 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="7">
+                    <td colspan="8">
                         <div class="empty">No projects available yet.</div>
                     </td>
                 </tr>

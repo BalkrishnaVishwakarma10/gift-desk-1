@@ -74,16 +74,19 @@
 
     {{-- ── Flash messages ──────────────────────────────── --}}
     @php
+        $skipped  = session('bulk_skipped', 0);
         $flashMsg = match(session('status')) {
-            'bulk-orders-deleted'    => ['🗑 ' . session('bulk_count', '') . ' order(s) deleted.', 'warning'],
-            'bulk-labels-generated'  => ['🏷 Shipping labels generated for ' . session('bulk_count', '') . ' order(s).', 'success'],
-            'bulk-shipment-created'  => ['🚚 Shipment created for ' . session('bulk_count', '') . ' order(s).', 'success'],
-            'bulk-labels-downloaded' => ['⬇ Labels downloaded for ' . session('bulk_count', '') . ' order(s).', 'success'],
-            'bulk-labels-printed'    => ['🖨 Labels sent to print for ' . session('bulk_count', '') . ' order(s).', 'success'],
+            'bulk-orders-deleted'    => ['🗑 ' . session('bulk_count', 0) . ' order(s) deleted.', 'warning'],
+            'bulk-labels-generated'  => ['🏷 Labels generated for ' . session('bulk_count', 0) . ' order(s).' . ($skipped ? " ({$skipped} skipped — must be packed/shipped)" : ''), 'success'],
+            'bulk-shipment-created'  => ['🚚 Shipment created for ' . session('bulk_count', 0) . ' order(s).' . ($skipped ? " ({$skipped} skipped — must be packed)" : ''), 'success'],
+            'bulk-labels-downloaded' => ['⬇ Labels generated & ready for ' . session('bulk_count', 0) . ' order(s).', 'success'],
+            'bulk-labels-printed'    => ['🖨 Labels sent to print queue for ' . session('bulk_count', 0) . ' order(s).', 'success'],
             'orders-deleted'         => ['🗑 Order deleted.', 'warning'],
             'order-created'          => ['✅ Order created.', 'success'],
             'order-updated'          => ['✅ Order updated.', 'success'],
             'orders-imported'        => ['✅ Orders imported successfully.', 'success'],
+            'order-status-updated'   => ['✅ Order status updated successfully.', 'success'],
+            'packaging-updated'      => ['✅ Packaging status updated successfully.', 'success'],
             default                  => null,
         };
     @endphp
@@ -93,8 +96,35 @@
             margin-bottom:18px;
             {{ $type === 'success' ? 'background:var(--color-brand-soft);color:var(--color-brand-strong);border-color:#b3d9c5;' : '' }}
             {{ $type === 'warning' ? 'background:var(--color-warning-soft);color:var(--color-warning);border-color:#f0d08a;' : '' }}
-        ">{{ $msg }}</div>
+        ">
+            {{ $msg }}
+            {{-- Per-order result detail --}}
+            @if(session('bulk_results') && count(session('bulk_results')) > 0)
+                <details style="margin-top:8px;cursor:pointer;">
+                    <summary style="font-size:.82rem;opacity:.75;">View per-order details</summary>
+                    <div style="margin-top:8px;display:flex;flex-direction:column;gap:4px;">
+                        @foreach(session('bulk_results') as $r)
+                            <div style="display:flex;align-items:center;gap:8px;font-size:.82rem;">
+                                <span style="
+                                    display:inline-block;width:8px;height:8px;border-radius:50%;flex-shrink:0;
+                                    background: {{ $r['status'] === 'success' ? 'var(--color-success)' : ($r['status'] === 'skipped' ? 'var(--color-warning)' : 'var(--color-danger)') }};
+                                "></span>
+                                <strong>{{ $r['order_number'] }}</strong>
+                                <span style="opacity:.7;">{{ $r['message'] }}</span>
+                                @if(isset($r['tracking_number']))
+                                    <code style="font-family:'IBM Plex Mono',monospace;font-size:.78rem;background:rgba(0,0,0,.06);padding:1px 6px;border-radius:4px;">{{ $r['tracking_number'] }}</code>
+                                @endif
+                                @if(isset($r['label_number']))
+                                    <code style="font-family:'IBM Plex Mono',monospace;font-size:.78rem;background:rgba(0,0,0,.06);padding:1px 6px;border-radius:4px;">{{ $r['label_number'] }}</code>
+                                @endif
+                            </div>
+                        @endforeach
+                    </div>
+                </details>
+            @endif
+        </div>
     @endif
+
 
     {{-- ── Filter card ─────────────────────────────────── --}}
     <div class="card card-pad" style="margin-bottom:18px;">
@@ -248,6 +278,7 @@
                     <th>Project</th>
                     <th>Status</th>
                     <th>Packaging</th>
+                    <th>Dimensions & Weight</th>
                     <th>Total</th>
                     <th></th>
                 </tr>
@@ -272,14 +303,45 @@
                         </td>
                         <td>
                             <div>{{ $order->customer_name }}</div>
-                            <div class="muted" style="font-size:.82rem;">{{ $order->customer_email ?: '—' }}</div>
+                            <div class="muted" style="font-size:.82rem;">{{ $order->customer_phone ?: 'No phone' }}</div>
                         </td>
                         <td>{{ optional($order->project)->name ?? '—' }}</td>
                         <td>
-                            <span class="badge">{{ ucfirst($order->status) }}</span>
+                            <div style="display:flex;align-items:center;gap:6px;">
+                                <span class="badge" style="
+                                    {{ $order->status === 'completed' ? 'background:var(--color-brand-soft);color:var(--color-brand-strong);' : '' }}
+                                    {{ $order->status === 'cancelled' ? 'background:var(--color-danger-soft);color:var(--color-danger);' : '' }}
+                                ">{{ ucfirst($order->status) }}</span>
+                                <select onchange="confirmAndChangeStatus(this, {{ $order->id }}, 'status', '{{ $order->status }}')" style="padding: 2px 6px; font-size: 0.75rem; border-radius: 6px; border: 1px solid var(--color-border); background: var(--color-surface); cursor: pointer; color: var(--color-text);">
+                                    <option value="" disabled selected>Action</option>
+                                    <option value="pending" {{ $order->status === 'pending' ? 'disabled' : '' }}>Pending</option>
+                                    <option value="confirmed" {{ $order->status === 'confirmed' ? 'disabled' : '' }}>Confirmed</option>
+                                    <option value="completed" {{ $order->status === 'completed' ? 'disabled' : '' }}>Completed</option>
+                                    <option value="cancelled" {{ $order->status === 'cancelled' ? 'disabled' : '' }}>Cancelled</option>
+                                </select>
+                            </div>
                         </td>
                         <td>
-                            <span class="badge {{ $pkgCls }}">{{ str_replace('_', ' ', $order->packaging_status) }}</span>
+                            <div style="display:flex;align-items:center;gap:6px;">
+                                <span class="badge {{ $pkgCls }}">{{ str_replace('_', ' ', $order->packaging_status) }}</span>
+                                <select onchange="confirmAndChangeStatus(this, {{ $order->id }}, 'packaging', '{{ $order->packaging_status }}')" style="padding: 2px 6px; font-size: 0.75rem; border-radius: 6px; border: 1px solid var(--color-border); background: var(--color-surface); cursor: pointer; color: var(--color-text);">
+                                    <option value="" disabled selected>Action</option>
+                                    <option value="pending" {{ $order->packaging_status === 'pending' ? 'disabled' : '' }}>Pending</option>
+                                    <option value="ready_for_packing" {{ $order->packaging_status === 'ready_for_packing' ? 'disabled' : '' }}>Ready for Packing</option>
+                                    <option value="packed" {{ $order->packaging_status === 'packed' ? 'disabled' : '' }}>Packed</option>
+                                    <option value="shipped" {{ $order->packaging_status === 'shipped' ? 'disabled' : '' }}>Shipped</option>
+                                </select>
+                            </div>
+                        </td>
+                        <td>
+                            @if(isset($order->length) && isset($order->width) && isset($order->height))
+                                <div style="font-size:0.85rem; font-weight: 500;">{{ floatval($order->length) }} × {{ floatval($order->width) }} × {{ floatval($order->height) }} cm</div>
+                            @else
+                                <div class="muted">—</div>
+                            @endif
+                            @if(isset($order->weight))
+                                <div class="muted" style="font-size:0.8rem;">{{ floatval($order->weight) }} kg</div>
+                            @endif
                         </td>
                         <td style="font-family:'IBM Plex Mono',monospace; font-size:.88rem;">
                             ₹{{ number_format((float) $order->grand_total, 2) }}
@@ -290,26 +352,51 @@
                                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5Z"/></svg>
                                     Edit
                                 </a>
-                                <form method="POST" action="{{ route('orders.destroy', $order) }}"
-                                      onsubmit="return confirm('Delete order {{ $order->order_number }}?')">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button class="btn btn-danger" type="submit">
-                                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
-                                        Delete
-                                    </button>
-                                </form>
+                                {{-- Delete uses a standalone JS-driven form (avoids nested form) --}}
+                                <button type="button" class="btn btn-danger"
+                                        onclick="deleteOrder({{ $order->id }}, '{{ addslashes($order->order_number) }}')">
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+                                    Delete
+                                </button>
                             </div>
                         </td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="8"><div class="empty">No orders found. Try adjusting your filters.</div></td>
+                        <td colspan="9"><div class="empty">No orders found. Try adjusting your filters.</div></td>
                     </tr>
                 @endforelse
                 </tbody>
             </table>
         </div>
+    </form>
+
+    {{-- Hidden standalone delete form (outside bulk-form to avoid nesting) --}}
+    <form method="POST" id="delete-single-form" style="display:none;">
+        @csrf
+        @method('DELETE')
+    </form>
+
+    {{-- Hidden label-sheet form (opens in new tab) --}}
+    <form method="POST" action="{{ route('orders.bulk-label-sheet') }}" id="label-sheet-form"
+          target="_blank" style="display:none;">
+        @csrf
+        <input type="hidden" name="mode" id="label-sheet-mode" value="">
+        {{-- ids injected by JS --}}
+    </form>
+
+    {{-- Hidden form for inline status update --}}
+    <form method="POST" id="status-update-form" style="display:none;">
+        @csrf
+        @method('PATCH')
+        <input type="hidden" name="status" id="status-update-val">
+    </form>
+
+    {{-- Hidden form for inline packaging update --}}
+    <form method="POST" id="packaging-update-form" style="display:none;">
+        @csrf
+        @method('PATCH')
+        <input type="hidden" name="status" id="packaging-update-val">
     </form>
 
     <div style="margin-top:16px;">{{ $orders->links() }}</div>
@@ -329,12 +416,12 @@
             Generate Labels
         </button>
 
-        <button type="button" class="bulk-btn" onclick="submitBulk('download_labels')">
+        <button type="button" class="bulk-btn" onclick="openLabelSheet('download_labels')">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
             Download Labels
         </button>
 
-        <button type="button" class="bulk-btn" onclick="submitBulk('print_labels')">
+        <button type="button" class="bulk-btn" onclick="openLabelSheet('print_labels')">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/></svg>
             Print Labels
         </button>
@@ -357,13 +444,16 @@
 @push('scripts')
 <script>
 (function () {
-    const selectAll   = document.getElementById('select-all');
-    const bulkBar     = document.getElementById('bulk-bar');
-    const bulkCount   = document.getElementById('bulk-bar-count');
-    const selectInfo  = document.getElementById('select-info');
-    const selectedCnt = document.getElementById('selected-count');
-    const bulkForm    = document.getElementById('bulk-form');
-    const actionInput = document.getElementById('bulk-action-input');
+    const selectAll    = document.getElementById('select-all');
+    const bulkBar      = document.getElementById('bulk-bar');
+    const bulkCount    = document.getElementById('bulk-bar-count');
+    const selectInfo   = document.getElementById('select-info');
+    const selectedCnt  = document.getElementById('selected-count');
+    const bulkForm     = document.getElementById('bulk-form');
+    const actionInput  = document.getElementById('bulk-action-input');
+    const deleteForm   = document.getElementById('delete-single-form');
+    const sheetForm    = document.getElementById('label-sheet-form');
+    const sheetMode    = document.getElementById('label-sheet-mode');
 
     function getChecked() {
         return [...document.querySelectorAll('.row-cb:checked')];
@@ -373,7 +463,6 @@
         const checked = getChecked();
         const n = checked.length;
 
-        // Bulk bar
         if (n > 0) {
             bulkBar.classList.add('is-visible');
             bulkCount.textContent = n + ' order' + (n !== 1 ? 's' : '') + ' selected';
@@ -381,16 +470,13 @@
             bulkBar.classList.remove('is-visible');
         }
 
-        // Info above table
         selectInfo.style.display = n > 0 ? '' : 'none';
         selectedCnt.textContent = n;
 
-        // Row highlight
         document.querySelectorAll('.row-cb').forEach(cb => {
             cb.closest('tr').classList.toggle('is-selected', cb.checked);
         });
 
-        // Select-all indeterminate state
         const total = document.querySelectorAll('.row-cb').length;
         selectAll.indeterminate = n > 0 && n < total;
         selectAll.checked = total > 0 && n === total;
@@ -407,27 +493,95 @@
         cb.addEventListener('change', updateBar);
     });
 
-    // Submit bulk action
+    // ── Single order delete (no nested form needed) ──────────────────
+    window.deleteOrder = function(id, orderNum) {
+        window.customConfirm({
+            title: 'Delete Order',
+            message: 'Delete order ' + orderNum + '? This cannot be undone.',
+            isDanger: true
+        }, function() {
+            const url = '{{ url("/orders") }}/' + id;
+            deleteForm.action = url;
+            deleteForm.submit();
+        });
+    };
+
+    // ── Inline Status/Packaging Change ────────────────────────────────
+    window.confirmAndChangeStatus = function(selectEl, id, type, currentVal) {
+        const newVal = selectEl.value;
+        if (!newVal) return;
+
+        window.customConfirm({
+            title: 'Change Status',
+            message: 'Are you sure you want to change ' + type + ' status to ' + newVal.replace(/_/g, ' ') + '?',
+            isDanger: false
+        }, function() {
+            if (type === 'status') {
+                const form = document.getElementById('status-update-form');
+                form.action = '{{ url("/orders") }}/' + id + '/status';
+                document.getElementById('status-update-val').value = newVal;
+                form.submit();
+            } else if (type === 'packaging') {
+                const form = document.getElementById('packaging-update-form');
+                form.action = '{{ url("/orders") }}/' + id + '/packaging';
+                document.getElementById('packaging-update-val').value = newVal;
+                form.submit();
+            }
+        });
+
+        // Reset select element so it returns to placeholder
+        selectEl.value = '';
+    };
+
+    // ── Bulk action submit ───────────────────────────────────────────
     window.submitBulk = function (action, confirmNeeded = false) {
         const checked = getChecked();
         if (checked.length === 0) return;
 
         if (confirmNeeded) {
-            if (!confirm(`Delete ${checked.length} order(s)? This cannot be undone.`)) return;
+            window.customConfirm({
+                title: 'Delete Orders',
+                message: 'Delete ' + checked.length + ' order(s)? This cannot be undone.',
+                isDanger: true
+            }, function() {
+                actionInput.value = action;
+                bulkForm.submit();
+            });
+        } else {
+            actionInput.value = action;
+            bulkForm.submit();
         }
-
-        actionInput.value = action;
-        bulkForm.submit();
     };
 
-    // Clear selection
+    // ── Open label sheet in new tab ──────────────────────────────────
+    window.openLabelSheet = function(mode) {
+        const checked = getChecked();
+        if (checked.length === 0) { alert('Please select at least one order.'); return; }
+
+        // Remove previous id inputs
+        sheetForm.querySelectorAll('input[name="ids[]"]').forEach(el => el.remove());
+
+        // Inject selected IDs
+        checked.forEach(cb => {
+            const inp = document.createElement('input');
+            inp.type  = 'hidden';
+            inp.name  = 'ids[]';
+            inp.value = cb.value;
+            sheetForm.appendChild(inp);
+        });
+
+        sheetMode.value = mode;
+        sheetForm.submit();    // target="_blank" → opens in new tab
+    };
+
+    // ── Clear selection ──────────────────────────────────────────────
     window.clearSelection = function () {
         document.querySelectorAll('.row-cb').forEach(cb => cb.checked = false);
         selectAll.checked = false;
         updateBar();
     };
 
-    // Add some bottom padding to page when bulk bar is visible so content isn't hidden
+    // Add bottom padding when bulk bar visible so content isn't hidden
     const observer = new MutationObserver(() => {
         document.body.style.paddingBottom = bulkBar.classList.contains('is-visible') ? '80px' : '';
     });

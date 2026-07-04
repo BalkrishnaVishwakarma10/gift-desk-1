@@ -120,7 +120,7 @@
                             </a>
                             @if ($user->id !== auth()->id())
                                 <form method="POST" action="{{ route('users.destroy', $user) }}"
-                                      onsubmit="return confirm('Delete {{ addslashes($user->name) }}? This cannot be undone.')">
+                                      data-confirm="Delete user '{{ addslashes($user->name) }}'? This cannot be undone.">
                                     @csrf
                                     @method('DELETE')
                                     <button class="btn btn-danger" type="submit">

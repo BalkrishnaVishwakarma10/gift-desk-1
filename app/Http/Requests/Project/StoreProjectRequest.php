@@ -18,7 +18,7 @@ final class StoreProjectRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:255'],
-            'code' => ['required', 'string', 'max:50', Rule::unique('projects', 'code')],
+            'code' => ['nullable', 'string', 'max:50', Rule::unique('projects', 'code')],
             'client_name' => ['required', 'string', 'max:255'],
             'client_email' => ['nullable', 'email', 'max:255'],
             'client_phone' => ['nullable', 'string', 'max:20'],
@@ -27,6 +27,20 @@ final class StoreProjectRequest extends FormRequest
             'start_date' => ['nullable', 'date'],
             'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
             'notes' => ['nullable', 'string'],
+            'product_name' => ['required', 'string', 'max:255'],
+            'box_pack_size' => ['required', 'integer', 'min:1'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'name.required' => 'The project name is mandatory.',
+            'client_name.required' => 'The client name is mandatory.',
+            'product_name.required' => 'Please enter at least one product name.',
+            'box_pack_size.required' => 'The box pack size is mandatory.',
+            'box_pack_size.integer' => 'The box pack size must be a whole number.',
+            'box_pack_size.min' => 'The box pack size must be at least 1.',
         ];
     }
 }

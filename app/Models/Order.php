@@ -33,6 +33,10 @@ final class Order extends Model
         'tax_amount',
         'grand_total',
         'imported_from',
+        'length',
+        'width',
+        'height',
+        'weight',
     ];
 
     protected function casts(): array
@@ -43,6 +47,10 @@ final class Order extends Model
             'shipping_cost' => 'decimal:2',
             'tax_amount' => 'decimal:2',
             'grand_total' => 'decimal:2',
+            'length' => 'decimal:2',
+            'width' => 'decimal:2',
+            'height' => 'decimal:2',
+            'weight' => 'decimal:2',
         ];
     }
 
@@ -59,6 +67,16 @@ final class Order extends Model
     public function shipmentLogs(): HasMany
     {
         return $this->hasMany(ShipmentLog::class);
+    }
+
+    public function labels(): HasMany
+    {
+        return $this->hasMany(Label::class);
+    }
+
+    public function invoices(): HasMany
+    {
+        return $this->hasMany(Invoice::class);
     }
 
     public function manifestItems(): HasMany

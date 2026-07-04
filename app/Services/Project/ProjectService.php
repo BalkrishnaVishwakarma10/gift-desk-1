@@ -26,6 +26,13 @@ final class ProjectService implements ProjectServiceInterface
 
     public function create(array $data): Project
     {
+        if (empty($data['code'])) {
+            $data['code'] = 'PRJ-' . strtoupper(\Illuminate\Support\Str::random(8));
+            while (Project::query()->where('code', $data['code'])->exists()) {
+                $data['code'] = 'PRJ-' . strtoupper(\Illuminate\Support\Str::random(8));
+            }
+        }
+
         $project = $this->projects->create($data);
 
         $this->activityLogger->record(

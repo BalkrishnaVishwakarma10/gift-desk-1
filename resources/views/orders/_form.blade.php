@@ -59,6 +59,28 @@
                 </select>
             </label>
         </div>
+        <div class="grid grid-4" style="margin-bottom:12px;">
+            <label>
+                <span>Length (cm) <span style="color:var(--color-danger);">*</span></span>
+                <input class="@error('length') field-invalid @enderror" type="number" step="0.01" name="length" value="{{ old('length', $order->length ?? '') }}" required>
+                @error('length')<small class="input-error">{{ $message }}</small>@enderror
+            </label>
+            <label>
+                <span>Width (cm) <span style="color:var(--color-danger);">*</span></span>
+                <input class="@error('width') field-invalid @enderror" type="number" step="0.01" name="width" value="{{ old('width', $order->width ?? '') }}" required>
+                @error('width')<small class="input-error">{{ $message }}</small>@enderror
+            </label>
+            <label>
+                <span>Height (cm) <span style="color:var(--color-danger);">*</span></span>
+                <input class="@error('height') field-invalid @enderror" type="number" step="0.01" name="height" value="{{ old('height', $order->height ?? '') }}" required>
+                @error('height')<small class="input-error">{{ $message }}</small>@enderror
+            </label>
+            <label>
+                <span>Weight (kg) <span style="color:var(--color-danger);">*</span></span>
+                <input class="@error('weight') field-invalid @enderror" type="number" step="0.01" name="weight" value="{{ old('weight', $order->weight ?? '') }}" required>
+                @error('weight')<small class="input-error">{{ $message }}</small>@enderror
+            </label>
+        </div>
         <div class="grid grid-3">
             <label><span>Subtotal</span><input class="@error('subtotal') field-invalid @enderror" type="number" step="0.01" name="subtotal" value="{{ old('subtotal', $order->subtotal ?? 0) }}"><small class="input-error">@error('subtotal'){{ $message }}@enderror</small></label>
             <label><span>Shipping Cost</span><input class="@error('shipping_cost') field-invalid @enderror" type="number" step="0.01" name="shipping_cost" value="{{ old('shipping_cost', $order->shipping_cost ?? 0) }}"><small class="input-error">@error('shipping_cost'){{ $message }}@enderror</small></label>
