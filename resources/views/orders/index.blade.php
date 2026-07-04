@@ -85,6 +85,8 @@
             'order-created'          => ['✅ Order created.', 'success'],
             'order-updated'          => ['✅ Order updated.', 'success'],
             'orders-imported'        => ['✅ Orders imported successfully.', 'success'],
+            'order-status-updated'   => ['✅ Order status updated successfully.', 'success'],
+            'packaging-updated'      => ['✅ Packaging status updated successfully.', 'success'],
             default                  => null,
         };
     @endphp
@@ -276,6 +278,7 @@
                     <th>Project</th>
                     <th>Status</th>
                     <th>Packaging</th>
+                    <th>Dimensions & Weight</th>
                     <th>Total</th>
                     <th></th>
                 </tr>
@@ -300,14 +303,45 @@
                         </td>
                         <td>
                             <div>{{ $order->customer_name }}</div>
-                            <div class="muted" style="font-size:.82rem;">{{ $order->customer_email ?: '—' }}</div>
+                            <div class="muted" style="font-size:.82rem;">{{ $order->customer_phone ?: 'No phone' }}</div>
                         </td>
                         <td>{{ optional($order->project)->name ?? '—' }}</td>
                         <td>
-                            <span class="badge">{{ ucfirst($order->status) }}</span>
+                            <div style="display:flex;align-items:center;gap:6px;">
+                                <span class="badge" style="
+                                    {{ $order->status === 'completed' ? 'background:var(--color-brand-soft);color:var(--color-brand-strong);' : '' }}
+                                    {{ $order->status === 'cancelled' ? 'background:var(--color-danger-soft);color:var(--color-danger);' : '' }}
+                                ">{{ ucfirst($order->status) }}</span>
+                                <select onchange="confirmAndChangeStatus(this, {{ $order->id }}, 'status', '{{ $order->status }}')" style="padding: 2px 6px; font-size: 0.75rem; border-radius: 6px; border: 1px solid var(--color-border); background: var(--color-surface); cursor: pointer; color: var(--color-text);">
+                                    <option value="" disabled selected>Action</option>
+                                    <option value="pending" {{ $order->status === 'pending' ? 'disabled' : '' }}>Pending</option>
+                                    <option value="confirmed" {{ $order->status === 'confirmed' ? 'disabled' : '' }}>Confirmed</option>
+                                    <option value="completed" {{ $order->status === 'completed' ? 'disabled' : '' }}>Completed</option>
+                                    <option value="cancelled" {{ $order->status === 'cancelled' ? 'disabled' : '' }}>Cancelled</option>
+                                </select>
+                            </div>
                         </td>
                         <td>
-                            <span class="badge {{ $pkgCls }}">{{ str_replace('_', ' ', $order->packaging_status) }}</span>
+                            <div style="display:flex;align-items:center;gap:6px;">
+                                <span class="badge {{ $pkgCls }}">{{ str_replace('_', ' ', $order->packaging_status) }}</span>
+                                <select onchange="confirmAndChangeStatus(this, {{ $order->id }}, 'packaging', '{{ $order->packaging_status }}')" style="padding: 2px 6px; font-size: 0.75rem; border-radius: 6px; border: 1px solid var(--color-border); background: var(--color-surface); cursor: pointer; color: var(--color-text);">
+                                    <option value="" disabled selected>Action</option>
+                                    <option value="pending" {{ $order->packaging_status === 'pending' ? 'disabled' : '' }}>Pending</option>
+                                    <option value="ready_for_packing" {{ $order->packaging_status === 'ready_for_packing' ? 'disabled' : '' }}>Ready for Packing</option>
+                                    <option value="packed" {{ $order->packaging_status === 'packed' ? 'disabled' : '' }}>Packed</option>
+                                    <option value="shipped" {{ $order->packaging_status === 'shipped' ? 'disabled' : '' }}>Shipped</option>
+                                </select>
+                            </div>
+                        </td>
+                        <td>
+                            @if(isset($order->length) && isset($order->width) && isset($order->height))
+                                <div style="font-size:0.85rem; font-weight: 500;">{{ floatval($order->length) }} × {{ floatval($order->width) }} × {{ floatval($order->height) }} cm</div>
+                            @else
+                                <div class="muted">—</div>
+                            @endif
+                            @if(isset($order->weight))
+                                <div class="muted" style="font-size:0.8rem;">{{ floatval($order->weight) }} kg</div>
+                            @endif
                         </td>
                         <td style="font-family:'IBM Plex Mono',monospace; font-size:.88rem;">
                             ₹{{ number_format((float) $order->grand_total, 2) }}
@@ -329,7 +363,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="8"><div class="empty">No orders found. Try adjusting your filters.</div></td>
+                        <td colspan="9"><div class="empty">No orders found. Try adjusting your filters.</div></td>
                     </tr>
                 @endforelse
                 </tbody>
@@ -349,6 +383,20 @@
         @csrf
         <input type="hidden" name="mode" id="label-sheet-mode" value="">
         {{-- ids injected by JS --}}
+    </form>
+
+    {{-- Hidden form for inline status update --}}
+    <form method="POST" id="status-update-form" style="display:none;">
+        @csrf
+        @method('PATCH')
+        <input type="hidden" name="status" id="status-update-val">
+    </form>
+
+    {{-- Hidden form for inline packaging update --}}
+    <form method="POST" id="packaging-update-form" style="display:none;">
+        @csrf
+        @method('PATCH')
+        <input type="hidden" name="status" id="packaging-update-val">
     </form>
 
     <div style="margin-top:16px;">{{ $orders->links() }}</div>
@@ -451,6 +499,29 @@
         const url = '{{ url("/orders") }}/' + id;
         deleteForm.action = url;
         deleteForm.submit();
+    };
+
+    // ── Inline Status/Packaging Change ────────────────────────────────
+    window.confirmAndChangeStatus = function(selectEl, id, type, currentVal) {
+        const newVal = selectEl.value;
+        if (!newVal) return;
+
+        if (!confirm('Are you sure you want to change ' + type + ' status to ' + newVal.replace(/_/g, ' ') + '?')) {
+            selectEl.value = '';
+            return;
+        }
+
+        if (type === 'status') {
+            const form = document.getElementById('status-update-form');
+            form.action = '{{ url("/orders") }}/' + id + '/status';
+            document.getElementById('status-update-val').value = newVal;
+            form.submit();
+        } else if (type === 'packaging') {
+            const form = document.getElementById('packaging-update-form');
+            form.action = '{{ url("/orders") }}/' + id + '/packaging';
+            document.getElementById('packaging-update-val').value = newVal;
+            form.submit();
+        }
     };
 
     // ── Bulk action submit ───────────────────────────────────────────

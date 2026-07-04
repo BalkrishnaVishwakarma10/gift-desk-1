@@ -10,8 +10,11 @@
             </label>
             <label>
                 <span>Project Code</span>
-                <input class="@error('code') field-invalid @enderror" type="text" name="code" value="{{ old('code', $project->code ?? '') }}" required>
-                @error('code')<small class="input-error">{{ $message }}</small>@enderror
+                @if(isset($project))
+                    <input type="text" name="code" value="{{ $project->code }}" readonly style="background:var(--color-surface-alt);color:var(--color-muted);cursor:not-allowed;">
+                @else
+                    <input type="text" value="Auto-generated" disabled style="background:var(--color-surface-alt);color:var(--color-muted);cursor:not-allowed;">
+                @endif
             </label>
         </div>
         <div class="grid grid-2">
@@ -39,6 +42,18 @@
                         <option value="{{ $value }}" @selected(old('status', $project->status ?? 'active') === $value)>{{ $label }}</option>
                     @endforeach
                 </select>
+            </label>
+        </div>
+        <div class="grid grid-2">
+            <label>
+                <span>Product Name(s) <span style="font-weight:400;color:var(--color-muted);">(comma-separated)</span> <span style="color:var(--color-danger);">*</span></span>
+                <input class="@error('product_name') field-invalid @enderror" type="text" name="product_name" value="{{ old('product_name', $project->product_name ?? '') }}" placeholder="e.g. Bamboo Palm, Neem" required>
+                @error('product_name')<small class="input-error">{{ $message }}</small>@enderror
+            </label>
+            <label>
+                <span>Box Pack Size <span style="font-weight:400;color:var(--color-muted);">(qty per box)</span> <span style="color:var(--color-danger);">*</span></span>
+                <input class="@error('box_pack_size') field-invalid @enderror" type="number" name="box_pack_size" value="{{ old('box_pack_size', $project->box_pack_size ?? '') }}" placeholder="e.g. 20" required min="1">
+                @error('box_pack_size')<small class="input-error">{{ $message }}</small>@enderror
             </label>
         </div>
         <label>

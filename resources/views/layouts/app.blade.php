@@ -315,7 +315,7 @@
 
                     {{-- Logout --}}
                     <div class="drop-divider"></div>
-                    <form action="{{ route('logout') }}" method="POST" style="margin:0;">
+                    <form action="{{ route('logout') }}" method="POST" style="margin:0;" onsubmit="return confirm('Are you sure you want to log out?')">
                         @csrf
                         <button class="drop-item drop-item-danger" type="submit" role="menuitem" style="width:100%;">
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
@@ -340,7 +340,7 @@
         <a class="nav-link {{ request()->routeIs('profile.edit') ? 'active' : '' }}" href="{{ route('profile.edit') }}">Edit Profile</a>
         <a class="nav-link {{ request()->routeIs('users.*') ? 'active' : '' }}" href="{{ route('users.index') }}">All Users</a>
         <a class="nav-link" href="{{ route('users.create') }}">Create User</a>
-        <form action="{{ route('logout') }}" method="POST">
+        <form action="{{ route('logout') }}" method="POST" onsubmit="return confirm('Are you sure you want to log out?')">
             @csrf
             <button class="nav-link" type="submit" style="cursor:pointer; width:100%; text-align:left;">Logout</button>
         </form>
@@ -399,6 +399,21 @@
         menu.addEventListener('mouseenter', () => menu.classList.add('is-open'));
         menu.addEventListener('mouseleave', () => menu.classList.remove('is-open'));
     })();
+
+    // Requirement 6: Display confirmation dialogs before updation actions globally
+    document.addEventListener('submit', function (e) {
+        const form = e.target;
+        const methodInput = form.querySelector('input[name="_method"]');
+        if (methodInput && (methodInput.value === 'PUT' || methodInput.value === 'PATCH')) {
+            // Avoid double prompt on inline status updates in order list
+            if (form.id === 'status-update-form' || form.id === 'packaging-update-form') {
+                return;
+            }
+            if (!confirm('Are you sure you want to save these changes?')) {
+                e.preventDefault();
+            }
+        }
+    });
 </script>
 @stack('scripts')
 </body>

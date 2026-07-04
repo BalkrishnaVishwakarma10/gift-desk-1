@@ -34,6 +34,7 @@
             <tr>
                 <th>Name</th>
                 <th>Code</th>
+                <th>Products & Pack Size</th>
                 <th>Client</th>
                 <th>Status</th>
                 <th>Orders</th>
@@ -49,6 +50,14 @@
                         <div class="muted">{{ $project->description ?: 'No description' }}</div>
                     </td>
                     <td>{{ $project->code }}</td>
+                    <td>
+                        @if($project->product_name)
+                            <div>{{ $project->product_name }}</div>
+                            <div class="muted" style="font-size:0.8rem;">{{ $project->box_pack_size }} per box</div>
+                        @else
+                            <div class="muted">—</div>
+                        @endif
+                    </td>
                     <td>
                         <div>{{ $project->client_name }}</div>
                         <div class="muted">{{ $project->client_email ?: 'No email' }}</div>
@@ -72,7 +81,7 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="7">
+                    <td colspan="8">
                         <div class="empty">No projects available yet.</div>
                     </td>
                 </tr>

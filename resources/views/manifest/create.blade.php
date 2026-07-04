@@ -118,7 +118,7 @@
     </div>
 
     {{-- Finalize --}}
-    <form method="POST" action="{{ route('manifest.store') }}" id="manifest-form">
+    <form method="POST" action="{{ route('manifest.store') }}" id="manifest-form" onsubmit="return confirm('Are you sure you want to finalize this manifest and mark all scanned orders as shipped?')">
         @csrf
         <input type="hidden" name="manifest_id" id="manifest-id-input" value="">
         <div style="display:flex; justify-content:flex-end; gap:10px;">

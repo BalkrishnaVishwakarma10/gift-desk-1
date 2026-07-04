@@ -190,6 +190,10 @@ final class OrderController extends Controller
                         'tax_amount' => $row['tax_amount'],
                         'grand_total' => $row['grand_total'],
                         'imported_from' => 'csv',
+                        'length' => $row['length'],
+                        'width' => $row['width'],
+                        'height' => $row['height'],
+                        'weight' => $row['weight'],
                     ]
                 );
             }
@@ -198,6 +202,17 @@ final class OrderController extends Controller
         Storage::disk('local')->delete($filePath);
 
         return back()->with('status', 'orders-imported');
+    }
+
+    public function updateStatus(Request $request, Order $order): RedirectResponse
+    {
+        $validated = $request->validate([
+            'status' => ['required', 'in:pending,confirmed,cancelled,completed'],
+        ]);
+
+        $this->orders->update($order, ['status' => $validated['status']]);
+
+        return back()->with('status', 'order-status-updated');
     }
 
     public function canPrint(Order $order): bool
