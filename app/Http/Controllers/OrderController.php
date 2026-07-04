@@ -11,6 +11,7 @@ use App\Models\Order;
 use App\Services\Contracts\DocumentServiceInterface;
 use App\Services\Contracts\OrderServiceInterface;
 use App\Models\Project;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -28,7 +29,7 @@ final class OrderController extends Controller
     public function index(Request $request): View
     {
         return view('orders.index', [
-            'orders'   => $this->orders->paginate($request->only(['project_name', 'status', 'packaging_status', 'search'])),
+            'orders'   => $this->orders->paginate($request->only(['project_name', 'printing_status', 'shipment_status', 'search'])),
             'projects' => Project::query()->orderBy('name')->get(),
         ]);
     }
@@ -200,6 +201,8 @@ final class OrderController extends Controller
                         'width' => $row['width'],
                         'height' => $row['height'],
                         'weight' => $row['weight'],
+                        'city' => $row['city'] ?? null,
+                        'pincode' => $row['pincode'] ?? null,
                     ]
                 );
             }
@@ -219,6 +222,20 @@ final class OrderController extends Controller
         $this->orders->update($order, ['status' => $validated['status']]);
 
         return back()->with('status', 'order-status-updated');
+    }
+
+    public function updateDimensions(Request $request, Order $order): JsonResponse
+    {
+        $validated = $request->validate([
+            'length' => ['required', 'numeric', 'min:0.01'],
+            'width' => ['required', 'numeric', 'min:0.01'],
+            'height' => ['required', 'numeric', 'min:0.01'],
+            'weight' => ['required', 'numeric', 'min:0.01'],
+        ]);
+
+        $this->orders->update($order, $validated);
+
+        return response()->json(['success' => true]);
     }
 
     public function canPrint(Order $order): bool

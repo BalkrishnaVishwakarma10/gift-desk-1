@@ -41,6 +41,18 @@
                 @error('order_date')<small class="input-error">{{ $message }}</small>@enderror
             </label>
         </div>
+        <div class="grid grid-2">
+            <label>
+                <span>City</span>
+                <input class="@error('city') field-invalid @enderror" type="text" name="city" value="{{ old('city', $order->city ?? '') }}">
+                @error('city')<small class="input-error">{{ $message }}</small>@enderror
+            </label>
+            <label>
+                <span>Pincode</span>
+                <input class="@error('pincode') field-invalid @enderror" type="text" name="pincode" value="{{ old('pincode', $order->pincode ?? '') }}">
+                @error('pincode')<small class="input-error">{{ $message }}</small>@enderror
+            </label>
+        </div>
 
         <div class="grid grid-4" style="margin-bottom:12px;">
             <label>

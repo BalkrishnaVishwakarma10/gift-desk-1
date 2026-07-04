@@ -42,6 +42,8 @@ final class UpdateOrderRequest extends FormRequest
             'width' => ['required', 'numeric', 'min:0.01'],
             'height' => ['required', 'numeric', 'min:0.01'],
             'weight' => ['required', 'numeric', 'min:0.01'],
+            'city' => ['nullable', 'string', 'max:255'],
+            'pincode' => ['nullable', 'string', 'max:20'],
         ];
     }
 

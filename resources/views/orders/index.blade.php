@@ -328,49 +328,45 @@
                         </td>
                         <td>
                             <strong style="font-family:'IBM Plex Mono',monospace; font-size:.88rem;">{{ $order->order_number }}</strong>
-                            <div class="muted" style="font-size:.8rem;">{{ optional($order->order_date)->format('d M Y') }}</div>
                         </td>
                         <td>
                             <div>{{ $order->customer_name }}</div>
                             <div class="muted" style="font-size:.82rem;">{{ $order->customer_phone ?: 'No phone' }}</div>
                         </td>
-                        <td>{{ optional($order->project)->name ?? '—' }}</td>
+                        <td>{{ optional($order->order_date)->format('d M Y') }}</td>
                         <td>
-                            <div style="display:flex;align-items:center;gap:6px;">
-                                <span class="badge" style="
-                                    {{ $order->status === 'completed' ? 'background:var(--color-brand-soft);color:var(--color-brand-strong);' : '' }}
-                                    {{ $order->status === 'cancelled' ? 'background:var(--color-danger-soft);color:var(--color-danger);' : '' }}
-                                ">{{ ucfirst($order->status) }}</span>
-                                <select onchange="confirmAndChangeStatus(this, {{ $order->id }}, 'status', '{{ $order->status }}')" style="padding: 2px 6px; font-size: 0.75rem; border-radius: 6px; border: 1px solid var(--color-border); background: var(--color-surface); cursor: pointer; color: var(--color-text);">
-                                    <option value="" disabled selected>Action</option>
-                                    <option value="pending" {{ $order->status === 'pending' ? 'disabled' : '' }}>Pending</option>
-                                    <option value="confirmed" {{ $order->status === 'confirmed' ? 'disabled' : '' }}>Confirmed</option>
-                                    <option value="completed" {{ $order->status === 'completed' ? 'disabled' : '' }}>Completed</option>
-                                    <option value="cancelled" {{ $order->status === 'cancelled' ? 'disabled' : '' }}>Cancelled</option>
-                                </select>
-                            </div>
+                            <div>{{ $order->city ?: '—' }}</div>
+                            <div class="muted" style="font-size:0.8rem;">{{ $order->pincode ?: '—' }}</div>
                         </td>
                         <td>
-                            <div style="display:flex;align-items:center;gap:6px;">
-                                <span class="badge {{ $pkgCls }}">{{ str_replace('_', ' ', $order->packaging_status) }}</span>
-                                <select onchange="confirmAndChangeStatus(this, {{ $order->id }}, 'packaging', '{{ $order->packaging_status }}')" style="padding: 2px 6px; font-size: 0.75rem; border-radius: 6px; border: 1px solid var(--color-border); background: var(--color-surface); cursor: pointer; color: var(--color-text);">
-                                    <option value="" disabled selected>Action</option>
-                                    <option value="pending" {{ $order->packaging_status === 'pending' ? 'disabled' : '' }}>Pending</option>
-                                    <option value="ready_for_packing" {{ $order->packaging_status === 'ready_for_packing' ? 'disabled' : '' }}>Ready for Packing</option>
-                                    <option value="packed" {{ $order->packaging_status === 'packed' ? 'disabled' : '' }}>Packed</option>
-                                    <option value="shipped" {{ $order->packaging_status === 'shipped' ? 'disabled' : '' }}>Shipped</option>
-                                </select>
-                            </div>
-                        </td>
-                        <td>
-                            @if(isset($order->length) && isset($order->width) && isset($order->height))
-                                <div style="font-size:0.85rem; font-weight: 500;">{{ floatval($order->length) }} × {{ floatval($order->width) }} × {{ floatval($order->height) }} cm</div>
+                            @if($order->labels->isNotEmpty())
+                                <span class="badge badge-success">Printed</span>
                             @else
-                                <div class="muted">—</div>
+                                <span class="badge badge-warning">Not Printed</span>
                             @endif
-                            @if(isset($order->weight))
-                                <div class="muted" style="font-size:0.8rem;">{{ floatval($order->weight) }} kg</div>
-                            @endif
+                        </td>
+                        <td>
+                            <span class="badge {{ $pkgCls }}">{{ str_replace('_', ' ', $order->packaging_status) }}</span>
+                        </td>
+                        <td>
+                            <div style="display:grid; grid-template-columns: repeat(2, 1fr); gap: 6px; max-width: 155px;" class="dimensions-editor" data-order-id="{{ $order->id }}">
+                                <div style="display:flex; align-items:center; gap:2px;">
+                                    <span style="font-size:0.75rem; color:var(--color-muted); min-width:8px;">L</span>
+                                    <input type="number" step="0.01" value="{{ floatval($order->length) }}" class="dim-input dim-length" style="padding: 2px 4px; font-size: 0.8rem; border-radius: 4px; border: 1px solid var(--color-border); width: 50px; background: var(--color-surface); color: var(--color-text);" onchange="saveDimensions({{ $order->id }})" title="Length">
+                                </div>
+                                <div style="display:flex; align-items:center; gap:2px;">
+                                    <span style="font-size:0.75rem; color:var(--color-muted); min-width:8px;">W</span>
+                                    <input type="number" step="0.01" value="{{ floatval($order->width) }}" class="dim-input dim-width" style="padding: 2px 4px; font-size: 0.8rem; border-radius: 4px; border: 1px solid var(--color-border); width: 50px; background: var(--color-surface); color: var(--color-text);" onchange="saveDimensions({{ $order->id }})" title="Width">
+                                </div>
+                                <div style="display:flex; align-items:center; gap:2px;">
+                                    <span style="font-size:0.75rem; color:var(--color-muted); min-width:8px;">H</span>
+                                    <input type="number" step="0.01" value="{{ floatval($order->height) }}" class="dim-input dim-height" style="padding: 2px 4px; font-size: 0.8rem; border-radius: 4px; border: 1px solid var(--color-border); width: 50px; background: var(--color-surface); color: var(--color-text);" onchange="saveDimensions({{ $order->id }})" title="Height">
+                                </div>
+                                <div style="display:flex; align-items:center; gap:2px;">
+                                    <span style="font-size:0.75rem; color:var(--color-muted); min-width:8px;">Wt</span>
+                                    <input type="number" step="0.01" value="{{ floatval($order->weight) }}" class="dim-input dim-weight" style="padding: 2px 4px; font-size: 0.8rem; border-radius: 4px; border: 1px solid var(--color-border); width: 50px; background: var(--color-surface); color: var(--color-text);" onchange="saveDimensions({{ $order->id }})" title="Weight">
+                                </div>
+                            </div>
                         </td>
                         <td style="font-family:'IBM Plex Mono',monospace; font-size:.88rem;">
                             ₹{{ number_format((float) $order->grand_total, 2) }}
@@ -456,10 +452,6 @@
             Generate Labels
         </button>
 
-        <button type="button" class="bulk-btn" onclick="openLabelSheet('download_labels')">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            Download Labels
-        </button>
 
         <button type="button" class="bulk-btn" onclick="openLabelSheet('print_labels')">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/></svg>
@@ -660,6 +652,54 @@
     window.createShipmentAction = function(event, id, orderNum) {
         event.stopPropagation();
         alert("Create Shipment functionality will be configured after these changes.");
+    };
+
+    window.saveDimensions = function(orderId) {
+        const editor = document.querySelector(`.dimensions-editor[data-order-id="${orderId}"]`);
+        if (!editor) return;
+
+        const length = editor.querySelector('.dim-length').value;
+        const width = editor.querySelector('.dim-width').value;
+        const height = editor.querySelector('.dim-height').value;
+        const weight = editor.querySelector('.dim-weight').value;
+
+        // Perform the patch call
+        fetch(`/orders/${orderId}/dimensions`, {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content'),
+                'Accept': 'application/json'
+            },
+            body: JSON.stringify({ length, width, height, weight })
+        })
+        .then(response => {
+            if (!response.ok) {
+                return response.json().then(err => { throw err; });
+            }
+            return response.json();
+        })
+        .then(data => {
+            if (data.success) {
+                // Flash success color briefly
+                editor.querySelectorAll('.dim-input').forEach(inp => {
+                    inp.style.borderColor = 'var(--color-success)';
+                });
+                setTimeout(() => {
+                    editor.querySelectorAll('.dim-input').forEach(inp => {
+                        inp.style.borderColor = '';
+                    });
+                }, 800);
+            }
+        })
+        .catch(err => {
+            console.error(err);
+            let msg = 'Failed to save dimensions.';
+            if (err.errors) {
+                msg += '\n' + Object.values(err.errors).flat().join('\n');
+            }
+            alert(msg);
+        });
     };
 
     // ── Clear selection ──────────────────────────────────────────────

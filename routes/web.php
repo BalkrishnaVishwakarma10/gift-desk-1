@@ -48,6 +48,7 @@ Route::middleware('auth')->group(static function (): void {
     Route::post('/orders/import', [OrderController::class, 'import'])->name('orders.import');
     Route::patch('/orders/{order}/packaging', [PackagingController::class, 'update'])->name('orders.packaging.update');
     Route::patch('/orders/{order}/status', [OrderController::class, 'updateStatus'])->name('orders.status.update');
+    Route::patch('/orders/{order}/dimensions', [OrderController::class, 'updateDimensions'])->name('orders.dimensions.update');
     Route::post('/orders/{order}/label', [DocumentController::class, 'label'])->name('orders.label');
     Route::post('/orders/{order}/invoice', [DocumentController::class, 'invoice'])->name('orders.invoice');
 

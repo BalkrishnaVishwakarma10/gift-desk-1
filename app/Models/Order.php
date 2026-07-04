@@ -37,6 +37,8 @@ final class Order extends Model
         'width',
         'height',
         'weight',
+        'city',
+        'pincode',
     ];
 
     protected function casts(): array
