@@ -165,27 +165,25 @@
                     </select>
                 </label>
 
-                {{-- Order Status --}}
+                {{-- Printing Status --}}
                 <label>
-                    <span>Order Status</span>
-                    <select name="status">
-                        <option value="">All statuses</option>
-                        <option value="pending"   {{ request('status') === 'pending'   ? 'selected' : '' }}>Pending</option>
-                        <option value="confirmed" {{ request('status') === 'confirmed' ? 'selected' : '' }}>Confirmed</option>
-                        <option value="completed" {{ request('status') === 'completed' ? 'selected' : '' }}>Completed</option>
-                        <option value="cancelled" {{ request('status') === 'cancelled' ? 'selected' : '' }}>Cancelled</option>
+                    <span>Printing Status</span>
+                    <select name="printing_status">
+                        <option value="">All printing</option>
+                        <option value="printed"     {{ request('printing_status') === 'printed'     ? 'selected' : '' }}>Printed</option>
+                        <option value="not_printed" {{ request('printing_status') === 'not_printed' ? 'selected' : '' }}>Not Printed</option>
                     </select>
                 </label>
 
-                {{-- Packaging Status --}}
+                {{-- Shipment Status --}}
                 <label>
-                    <span>Packaging Status</span>
-                    <select name="packaging_status">
-                        <option value="">All packaging</option>
-                        <option value="pending"          {{ request('packaging_status') === 'pending'          ? 'selected' : '' }}>Pending</option>
-                        <option value="ready_for_packing"{{ request('packaging_status') === 'ready_for_packing'? 'selected' : '' }}>Ready for Packing</option>
-                        <option value="packed"           {{ request('packaging_status') === 'packed'           ? 'selected' : '' }}>Packed</option>
-                        <option value="shipped"          {{ request('packaging_status') === 'shipped'          ? 'selected' : '' }}>Shipped</option>
+                    <span>Shipment Status</span>
+                    <select name="shipment_status">
+                        <option value="">All shipments</option>
+                        <option value="pending"          {{ request('shipment_status') === 'pending'          ? 'selected' : '' }}>Pending</option>
+                        <option value="ready_for_packing"{{ request('shipment_status') === 'ready_for_packing'? 'selected' : '' }}>Ready for Packing</option>
+                        <option value="packed"           {{ request('shipment_status') === 'packed'           ? 'selected' : '' }}>Packed</option>
+                        <option value="shipped"          {{ request('shipment_status') === 'shipped'          ? 'selected' : '' }}>Shipped</option>
                     </select>
                 </label>
             </div>
@@ -199,11 +197,11 @@
                     @if(request('project_name'))
                         <span class="filter-active-pill">Project: {{ request('project_name') }}</span>
                     @endif
-                    @if(request('status'))
-                        <span class="filter-active-pill">Status: {{ request('status') }}</span>
+                    @if(request('printing_status'))
+                        <span class="filter-active-pill">Printing: {{ str_replace('_',' ',request('printing_status')) }}</span>
                     @endif
-                    @if(request('packaging_status'))
-                        <span class="filter-active-pill">Packaging: {{ str_replace('_',' ',request('packaging_status')) }}</span>
+                    @if(request('shipment_status'))
+                        <span class="filter-active-pill">Shipment: {{ str_replace('_',' ',request('shipment_status')) }}</span>
                     @endif
                 </div>
                 <div class="toolbar">
@@ -304,9 +302,9 @@
                     </th>
                     <th>Order</th>
                     <th>Customer</th>
-                    <th>Project</th>
-                    <th>Status</th>
-                    <th>Packaging</th>
+                    <th>Address</th>
+                    <th>Printing Status</th>
+                    <th>Shipping Status</th>
                     <th>Dimensions & Weight</th>
                     <th>Total</th>
                     <th></th>
@@ -328,12 +326,12 @@
                         </td>
                         <td>
                             <strong style="font-family:'IBM Plex Mono',monospace; font-size:.88rem;">{{ $order->order_number }}</strong>
+                            <div class="muted" style="font-size:.8rem;">{{ optional($order->project)->name ?? '—' }}</div>
                         </td>
                         <td>
                             <div>{{ $order->customer_name }}</div>
                             <div class="muted" style="font-size:.82rem;">{{ $order->customer_phone ?: 'No phone' }}</div>
                         </td>
-                        <td>{{ optional($order->order_date)->format('d M Y') }}</td>
                         <td>
                             <div>{{ $order->city ?: '—' }}</div>
                             <div class="muted" style="font-size:0.8rem;">{{ $order->pincode ?: '—' }}</div>
