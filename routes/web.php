@@ -51,6 +51,8 @@ Route::middleware('auth')->group(static function (): void {
     Route::patch('/orders/{order}/dimensions', [OrderController::class, 'updateDimensions'])->name('orders.dimensions.update');
     Route::post('/orders/{order}/label', [DocumentController::class, 'label'])->name('orders.label');
     Route::post('/orders/{order}/invoice', [DocumentController::class, 'invoice'])->name('orders.invoice');
+    Route::get('/orders/{order}/shipment', [OrderController::class, 'shipmentForm'])->name('orders.shipment.form');
+    Route::post('/orders/{order}/shipment', [OrderController::class, 'bookShipment'])->name('orders.shipment.book');
 
     // Manifest routes
     Route::get('/manifest', [ManifestController::class, 'index'])->name('manifest.index');
@@ -58,6 +60,9 @@ Route::middleware('auth')->group(static function (): void {
     Route::post('/manifest/scan', [ManifestController::class, 'scan'])->name('manifest.scan');
     Route::post('/manifest', [ManifestController::class, 'store'])->name('manifest.store');
     Route::get('/manifest/{manifest}', [ManifestController::class, 'show'])->name('manifest.show');
+    Route::post('/manifest/{manifest}/finalize', [ManifestController::class, 'finalizeIndividual'])->name('manifest.finalize');
+    Route::post('/manifest/{manifest}/cancel', [ManifestController::class, 'cancelIndividual'])->name('manifest.cancel');
+    Route::post('/manifest/bulk-action', [ManifestController::class, 'bulkAction'])->name('manifest.bulk-action');
 
     // User management routes
     Route::resource('users', UserController::class)->except(['show']);

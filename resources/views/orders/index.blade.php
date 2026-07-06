@@ -180,6 +180,7 @@
                     <span>Shipment Status</span>
                     <select name="shipment_status">
                         <option value="">All shipments</option>
+                        <option value="not_booked"       {{ request('shipment_status') === 'not_booked'       ? 'selected' : '' }}>Pending</option>
                         <option value="booked"           {{ request('shipment_status') === 'booked'           ? 'selected' : '' }}>Booked</option>
                         <option value="manifested"       {{ request('shipment_status') === 'manifested'       ? 'selected' : '' }}>Manifested</option>
                         <option value="in_transit"       {{ request('shipment_status') === 'in_transit'       ? 'selected' : '' }}>In Transit</option>
@@ -203,7 +204,7 @@
                         <span class="filter-active-pill">Printing: {{ str_replace('_',' ',request('printing_status')) }}</span>
                     @endif
                     @if(request('shipment_status'))
-                        <span class="filter-active-pill">Shipment: {{ str_replace('_',' ',request('shipment_status')) }}</span>
+                        <span class="filter-active-pill">Shipment: {{ request('shipment_status') === 'not_booked' ? 'Pending' : str_replace('_',' ',request('shipment_status')) }}</span>
                     @endif
                 </div>
                 <div class="toolbar">
@@ -319,6 +320,7 @@
                             'packed'            => 'badge-success',
                             'shipped'           => 'badge-info',
                             'ready_for_packing' => 'badge-warning',
+                            'not_booked'        => 'badge-warning',
                             'booked'            => 'badge-info',
                             'manifested'        => 'badge-success',
                             'in_transit'        => 'badge-info',
@@ -341,8 +343,8 @@
                             <div class="muted" style="font-size:.82rem;">{{ $order->customer_phone ?: 'No phone' }}</div>
                         </td>
                         <td>
-                            <div style="font-size: 0.85rem; max-width: 180px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="{{ $order->shipping_address }}">
-                                {{ $order->shipping_address ?: '—' }}
+                            <div title="{{ $order->shipping_address }}">
+                                {{ $order->city_and_pincode }}
                             </div>
                         </td>
                         <td>
@@ -354,6 +356,15 @@
                         </td>
                         <td>
                             <span class="badge {{ $pkgCls }}">{{ str_replace('_', ' ', $order->packaging_status) }}</span>
+                            @if ($order->awb_number && $order->latest_shipment_log)
+                                <div style="font-size: 0.8rem; margin-top: 5px; line-height: 1.3;">
+                                    <span class="muted" style="font-weight: 500;">{{ $order->latest_shipment_log->courier_name }}</span>
+                                    <br>
+                                    <a href="{{ $order->tracking_url }}" target="_blank" style="font-family:'IBM Plex Mono',monospace; font-weight:600; text-decoration:underline; color:var(--color-brand);" title="Track Order">
+                                        {{ $order->awb_number }}
+                                    </a>
+                                </div>
+                            @endif
                         </td>
                         <td>
                             <div style="display:grid; grid-template-columns: repeat(2, 1fr); gap: 6px; max-width: 155px;" class="dimensions-editor" data-order-id="{{ $order->id }}">
@@ -396,10 +407,10 @@
                                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
                                         Delete Order
                                     </button>
-                                    <button type="button" class="dropdown-item" onclick="createShipmentAction(event, {{ $order->id }}, '{{ addslashes($order->order_number) }}')" style="display:flex; align-items:center; gap:8px; width:100%; text-align:left; border:none; background:none; padding:10px 14px; font-size:0.85rem; color:var(--color-text); cursor:pointer; transition:background 120ms ease;">
+                                    <a class="dropdown-item" href="{{ route('orders.shipment.form', $order) }}" style="display:flex; align-items:center; gap:8px; padding:10px 14px; font-size:0.85rem; color:var(--color-text); text-decoration:none; transition:background 120ms ease;">
                                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13" rx="1"/><path d="M16 8h4l3 3v5h-7V8Z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
                                         Create Shipment
-                                    </button>
+                                    </a>
                                 </div>
                             </div>
                         </td>

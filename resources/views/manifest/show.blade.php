@@ -21,8 +21,12 @@
             @apply inline-flex items-center px-2.5 py-1 rounded-full font-semibold;
             font-size:.8rem;
         }
-        .pill-finalized { background: var(--color-brand-soft); color: var(--color-brand-strong); }
-        .pill-draft     { background: var(--color-warning-soft); color: var(--color-warning); }
+        .pill-pending    { background: var(--color-warning-soft); color: var(--color-warning); }
+        .pill-manifested { background: var(--color-brand-soft); color: var(--color-brand-strong); }
+        .pill-in_transit { background: var(--color-brand-soft); color: var(--color-brand-strong); }
+        .pill-delivered  { background: var(--color-success-soft); color: var(--color-success); }
+        .pill-RTO        { background: var(--color-warning-soft); color: var(--color-warning); }
+        .pill-cancelled  { background: var(--color-danger-soft); color: var(--color-danger); }
         .sig-block {
             @apply grid gap-10 mt-10;
             grid-template-columns: 1fr 1fr;
@@ -70,8 +74,8 @@
                 <div style="font-size:1.25rem; font-weight:700; margin-bottom:4px; font-family:'IBM Plex Mono',monospace;">
                     MFT-{{ str_pad($manifest->id, 4, '0', STR_PAD_LEFT) }}
                     &nbsp;
-                    <span class="pill {{ $manifest->status === 'finalized' ? 'pill-finalized' : 'pill-draft' }}">
-                        {{ ucfirst($manifest->status) }}
+                    <span class="pill pill-{{ $manifest->status }}">
+                        {{ str_replace('_', ' ', ucfirst($manifest->status)) }}
                     </span>
                 </div>
                 <div class="muted" style="font-size:.88rem;">
@@ -108,8 +112,8 @@
         <div class="report-meta-item">
             <div class="rl">Status</div>
             <div style="margin-top:6px;">
-                <span class="pill {{ $manifest->status === 'finalized' ? 'pill-finalized' : 'pill-draft' }}">
-                    {{ ucfirst($manifest->status) }}
+                <span class="pill pill-{{ $manifest->status }}">
+                    {{ str_replace('_', ' ', ucfirst($manifest->status)) }}
                 </span>
             </div>
         </div>
@@ -155,9 +159,17 @@
                     <td>{{ optional($order)->courier_name ?? '—' }}</td>
                     <td>
                         @php
-                            $cls = match($ps) { 'shipped' => 'badge-info', 'packed' => 'badge-success', default => 'badge-warning' };
+                            $cls = match($ps) {
+                                'manifested' => 'badge-success',
+                                'booked'     => 'badge-warning',
+                                default      => 'badge-warning'
+                            };
+                            $displayStatus = str_replace('_', ' ', $ps ?: '—');
+                            if ($ps === 'booked') {
+                                $displayStatus = 'Pending';
+                            }
                         @endphp
-                        <span class="badge {{ $cls }}">{{ str_replace('_', ' ', $ps ?: '—') }}</span>
+                        <span class="badge {{ $cls }}">{{ $displayStatus }}</span>
                     </td>
                     <td class="muted" style="font-size:.85rem;">
                         {{ $item->scanned_at ? $item->scanned_at->format('d M Y, H:i:s') : '—' }}

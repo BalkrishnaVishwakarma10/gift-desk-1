@@ -118,14 +118,14 @@
     </div>
 
     {{-- Finalize --}}
-    <form method="POST" action="{{ route('manifest.store') }}" id="manifest-form" onsubmit="return confirm('Are you sure you want to finalize this manifest and mark all scanned orders as shipped?')">
+    <form method="POST" action="{{ route('manifest.store') }}" id="manifest-form" onsubmit="return confirm('Are you sure you want to finalize this manifest and mark all scanned orders as manifested?')">
         @csrf
         <input type="hidden" name="manifest_id" id="manifest-id-input" value="">
         <div style="display:flex; justify-content:flex-end; gap:10px;">
             <a class="btn" href="{{ route('manifest.index') }}">Cancel</a>
             <button class="btn btn-primary" id="manifest-btn" type="submit" disabled style="padding-left:20px; padding-right:20px;">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14M5 8a2 2 0 1 0 0-4h14a2 2 0 1 0 0 4M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8"/></svg>
-                Manifest — Mark All Shipped
+                Manifest — Handover Orders
             </button>
         </div>
     </form>
@@ -203,8 +203,8 @@
     }
 
     const statusBadge = {
-        packed:   'badge-success',
-        shipped:  'badge-info',
+        booked:     'badge-warning',
+        manifested: 'badge-success',
     };
 
     function appendRow(item) {
@@ -213,6 +213,11 @@
         scanTableWrap.style.display = '';
         tableHead.style.display = '';
         manifestBtn.disabled = false;
+
+        let displayStatus = item.packaging_status.replace(/_/g, ' ');
+        if (item.packaging_status === 'booked') {
+            displayStatus = 'Pending';
+        }
 
         const cls = statusBadge[item.packaging_status] ?? 'badge-warning';
         const tr = document.createElement('tr');
@@ -223,7 +228,7 @@
             <td>${esc(item.customer_name)}</td>
             <td><code style="font-family:'IBM Plex Mono',monospace;font-size:.85em;background:var(--color-surface-alt);padding:2px 8px;border-radius:6px;">${esc(item.awb_number)}</code></td>
             <td>${esc(item.courier_name)}</td>
-            <td><span class="badge ${cls}">${esc(item.packaging_status.replace(/_/g,' '))}</span></td>
+            <td><span class="badge ${cls}">${esc(displayStatus)}</span></td>
             <td class="muted" style="font-size:.85rem;">${esc(item.scanned_at)}</td>
         `;
         scanTbody.prepend(tr);

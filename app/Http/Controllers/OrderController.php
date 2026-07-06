@@ -242,4 +242,57 @@ final class OrderController extends Controller
     {
         return $this->orders->canGenerateDocuments($order);
     }
+
+    public function shipmentForm(Order $order): \Illuminate\View\View
+    {
+        // Try to parse pincode if order->pincode is empty
+        $pincode = trim($order->pincode ?? '');
+        if ($pincode === '') {
+            $address = $order->shipping_address;
+            if ($address && preg_match('/\b\d{6}\b/', $address, $matches)) {
+                $pincode = $matches[0];
+            }
+        }
+
+        return view('orders.shipment', compact('order', 'pincode'));
+    }
+
+    public function bookShipment(Request $request, Order $order)
+    {
+        $validated = $request->validate([
+            'length' => ['required', 'numeric', 'min:0.01'],
+            'width' => ['required', 'numeric', 'min:0.01'],
+            'height' => ['required', 'numeric', 'min:0.01'],
+            'weight' => ['required', 'numeric', 'min:0.01'],
+            'courier_name' => ['required', 'string', 'in:Delhivery,Shree Maruti,Bluedart,Shipmozo'],
+            'tracking_number' => ['required', 'string', 'max:100'],
+            'pincode' => ['nullable', 'string', 'max:20'],
+        ]);
+
+        // Save order updates
+        $order->update([
+            'length' => $validated['length'],
+            'width' => $validated['width'],
+            'height' => $validated['height'],
+            'weight' => $validated['weight'],
+            'courier_name' => $validated['courier_name'],
+            'packaging_status' => 'booked',
+            'pincode' => $validated['pincode'] ?: $order->pincode,
+        ]);
+
+        // Create ShipmentLog entry
+        \App\Models\ShipmentLog::create([
+            'order_id' => $order->id,
+            'shipment_status' => 'booked',
+            'tracking_number' => $validated['tracking_number'],
+            'courier_name' => $validated['courier_name'],
+            'remarks' => 'Shipment booked via interactive shipment flow.',
+            'metadata' => [
+                'pincode' => $validated['pincode'],
+                'booked_by' => auth()->id(),
+            ],
+        ]);
+
+        return view('orders.shipment_success', compact('order'));
+    }
 }
