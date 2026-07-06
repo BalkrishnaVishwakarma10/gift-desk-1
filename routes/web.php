@@ -44,12 +44,15 @@ Route::middleware('auth')->group(static function (): void {
     Route::post('/orders/bulk-delete', [OrderController::class, 'bulkDestroy'])->name('orders.bulk-delete');
     Route::post('/orders/bulk-action', [OrderController::class, 'bulkAction'])->name('orders.bulk-action');
     Route::post('/orders/bulk-label-sheet', [OrderController::class, 'bulkLabelSheet'])->name('orders.bulk-label-sheet');
-    Route::resource('orders', OrderController::class)->except(['show']);
+    Route::resource('orders', OrderController::class);
     Route::post('/orders/import', [OrderController::class, 'import'])->name('orders.import');
     Route::patch('/orders/{order}/packaging', [PackagingController::class, 'update'])->name('orders.packaging.update');
     Route::patch('/orders/{order}/status', [OrderController::class, 'updateStatus'])->name('orders.status.update');
+    Route::patch('/orders/{order}/dimensions', [OrderController::class, 'updateDimensions'])->name('orders.dimensions.update');
     Route::post('/orders/{order}/label', [DocumentController::class, 'label'])->name('orders.label');
     Route::post('/orders/{order}/invoice', [DocumentController::class, 'invoice'])->name('orders.invoice');
+    Route::get('/orders/{order}/shipment', [OrderController::class, 'shipmentForm'])->name('orders.shipment.form');
+    Route::post('/orders/{order}/shipment', [OrderController::class, 'bookShipment'])->name('orders.shipment.book');
 
     // Manifest routes
     Route::get('/manifest', [ManifestController::class, 'index'])->name('manifest.index');
@@ -57,6 +60,9 @@ Route::middleware('auth')->group(static function (): void {
     Route::post('/manifest/scan', [ManifestController::class, 'scan'])->name('manifest.scan');
     Route::post('/manifest', [ManifestController::class, 'store'])->name('manifest.store');
     Route::get('/manifest/{manifest}', [ManifestController::class, 'show'])->name('manifest.show');
+    Route::post('/manifest/{manifest}/finalize', [ManifestController::class, 'finalizeIndividual'])->name('manifest.finalize');
+    Route::post('/manifest/{manifest}/cancel', [ManifestController::class, 'cancelIndividual'])->name('manifest.cancel');
+    Route::post('/manifest/bulk-action', [ManifestController::class, 'bulkAction'])->name('manifest.bulk-action');
 
     // User management routes
     Route::resource('users', UserController::class)->except(['show']);

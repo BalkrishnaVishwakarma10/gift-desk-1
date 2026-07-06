@@ -15,5 +15,7 @@ interface ManifestServiceInterface
 
     public function finalize(Manifest $manifest): Manifest;
 
+    public function cancel(Manifest $manifest): Manifest;
+
     public function getReport(Manifest $manifest): array;
 }

@@ -37,6 +37,8 @@ final class Order extends Model
         'width',
         'height',
         'weight',
+        'city',
+        'pincode',
     ];
 
     protected function casts(): array
@@ -82,6 +84,93 @@ final class Order extends Model
     public function manifestItems(): HasMany
     {
         return $this->hasMany(ManifestItem::class);
+    }
+
+    public function getCityAndPincodeAttribute(): string
+    {
+        $city = trim($this->city ?? '');
+        $pincode = trim($this->pincode ?? '');
+
+        if ($city !== '' && $pincode !== '') {
+            return $city . ' - ' . $pincode;
+        }
+
+        // Fallback: extract from shipping address
+        $address = $this->shipping_address;
+        if (empty($address)) {
+            return ($city ?: '') . ($pincode ? ' - ' . $pincode : '') ?: '—';
+        }
+
+        // Extract pincode (look for 6 digit number)
+        if (empty($pincode) && preg_match('/\b\d{6}\b/', $address, $matches)) {
+            $pincode = $matches[0];
+        }
+
+        // Extract city
+        if (empty($city)) {
+            $lines = array_map('trim', preg_split('/[\n,]/', $address));
+            $lines = array_filter($lines);
+            foreach (array_reverse($lines) as $line) {
+                if ($pincode && str_contains($line, $pincode)) {
+                    $line = trim(str_replace($pincode, '', $line));
+                    $line = trim($line, ' -');
+                }
+                
+                $states = ['maharashtra', 'gujarat', 'karnataka', 'haryana', 'punjab', 'rajasthan', 'uttar pradesh', 'madhya pradesh', 'tamil nadu', 'kerala', 'andhra pradesh', 'telangana', 'west bengal', 'bihar', 'odisha', 'delhi', 'goa', 'assam', 'india', 'state', 'pin', 'code'];
+                if (in_array(strtolower($line), $states)) {
+                    continue;
+                }
+
+                if (!empty($line) && !preg_match('/^\d+$/', $line) && strlen($line) < 30) {
+                    $city = $line;
+                    break;
+                }
+            }
+        }
+
+        if ($city !== '' && $pincode !== '') {
+            return $city . ' - ' . $pincode;
+        }
+        return ($city ?: '') . ($pincode ? ' - ' . $pincode : '') ?: '—';
+    }
+
+    public function getLatestShipmentLogAttribute(): ?\App\Models\ShipmentLog
+    {
+        return $this->shipmentLogs()->orderByDesc('id')->first();
+    }
+
+    public function getTrackingUrlAttribute(): string
+    {
+        $latestLog = $this->latest_shipment_log;
+        if (!$latestLog || !in_array($latestLog->shipment_status, ['booked', 'manifested'], true) || empty($latestLog->tracking_number)) {
+            return '#';
+        }
+
+        $awb = trim($latestLog->tracking_number);
+        $courier = strtolower(trim($latestLog->courier_name ?? ''));
+        if (str_contains($courier, 'delhivery')) {
+            return "https://www.delhivery.com/track/package/{$awb}";
+        }
+        if (str_contains($courier, 'maruti') || str_contains($courier, 'shree')) {
+            return "https://www.shreemaruticourier.com/track-consignment/?consignment_no={$awb}";
+        }
+        if (str_contains($courier, 'bluedart') || str_contains($courier, 'blue')) {
+            return "https://www.bluedart.com/tracking?handler=tracking&awb={$awb}";
+        }
+        if (str_contains($courier, 'mozo') || str_contains($courier, 'shipmozo')) {
+            return "https://shipmozo.com/track?awb={$awb}";
+        }
+
+        return "https://www.google.com/search?q=track+package+{$awb}";
+    }
+
+    public function getAwbNumberAttribute(): ?string
+    {
+        $latestLog = $this->latest_shipment_log;
+        if ($latestLog && in_array($latestLog->shipment_status, ['booked', 'manifested'], true)) {
+            return $latestLog->tracking_number;
+        }
+        return null;
     }
 }
 

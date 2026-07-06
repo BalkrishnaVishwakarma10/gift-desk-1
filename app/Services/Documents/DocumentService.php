@@ -28,7 +28,7 @@ final class DocumentService implements DocumentServiceInterface
     public function generateLabel(Order $order): string
     {
         if (! $this->orders->canGenerateDocuments($order)) {
-            throw new RuntimeException('Labels can only be generated for packed or shipped orders.');
+            throw new RuntimeException('Labels can only be generated for not booked or booked orders.');
         }
 
         $path = 'documents/labels/' . $order->order_number . '-' . Str::uuid() . '.pdf';
@@ -42,6 +42,8 @@ final class DocumentService implements DocumentServiceInterface
             'generated_at' => now(),
             'generated_by' => auth()->id(),
         ]);
+
+        $order->update(['packaging_status' => 'booked']);
 
         $this->activityLogger->record(
             module: Module::LABELS,
@@ -97,7 +99,7 @@ final class DocumentService implements DocumentServiceInterface
                     'order_number' => $order->order_number,
                     'label_number' => null,
                     'status'       => 'skipped',
-                    'message'      => 'Order must be packed or shipped to generate a label.',
+                    'message'      => 'Order must be not booked or booked to generate a label.',
                 ];
                 continue;
             }
@@ -116,6 +118,8 @@ final class DocumentService implements DocumentServiceInterface
                     'generated_at' => now(),
                     'generated_by' => auth()->id(),
                 ]);
+
+                $order->update(['packaging_status' => 'booked']);
 
                 $results[] = [
                     'order_id'     => $order->id,
@@ -156,22 +160,22 @@ final class DocumentService implements DocumentServiceInterface
 
         DB::transaction(function () use ($orders, &$results): void {
             foreach ($orders as $order) {
-                if ($order->packaging_status === 'shipped') {
+                if ($order->packaging_status === 'manifested') {
                     $results[] = [
                         'order_id'     => $order->id,
                         'order_number' => $order->order_number,
                         'status'       => 'skipped',
-                        'message'      => 'Order is already shipped.',
+                        'message'      => 'Order shipment is already created.',
                     ];
                     continue;
                 }
 
-                if (! in_array($order->packaging_status, ['packed'], true)) {
+                if (! in_array($order->packaging_status, ['booked'], true)) {
                     $results[] = [
                         'order_id'     => $order->id,
                         'order_number' => $order->order_number,
                         'status'       => 'skipped',
-                        'message'      => 'Order must be packed before creating a shipment.',
+                        'message'      => 'Order must be booked (label printed) before creating a shipment.',
                     ];
                     continue;
                 }
@@ -181,15 +185,15 @@ final class DocumentService implements DocumentServiceInterface
 
                     ShipmentLog::query()->create([
                         'order_id'        => $order->id,
-                        'shipment_status' => 'shipped',
+                        'shipment_status' => 'manifested',
                         'tracking_number' => $trackingNumber,
                         'courier_name'    => $order->courier_name,
                         'remarks'         => 'Bulk shipment created.',
                         'metadata'        => ['bulk' => true, 'created_by' => auth()->id()],
                     ]);
 
-                    // Update packaging status to shipped
-                    $order->update(['packaging_status' => 'shipped']);
+                    // Update packaging status to manifested
+                    $order->update(['packaging_status' => 'manifested']);
 
                     $results[] = [
                         'order_id'       => $order->id,

@@ -4,6 +4,10 @@
 @section('page_subtitle', 'Search, import, and manage every order')
 
 @section('page_actions')
+    <button type="button" class="btn btn-secondary" onclick="openImportModal()" style="display:inline-flex; align-items:center; gap:6px; margin-right:8px;">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        Import Orders
+    </button>
     <a class="btn btn-primary" href="{{ route('orders.create') }}">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
         Create Order
@@ -65,6 +69,14 @@
             @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium;
             background: var(--color-brand-soft);
             color: var(--color-brand-strong);
+        }
+        /* ── Dropdown options styles ───────────────────── */
+        .dropdown-item:hover {
+            background: var(--color-surface-alt) !important;
+        }
+        .dropdown-item-danger:hover {
+            background: var(--color-danger-soft) !important;
+            color: var(--color-danger) !important;
         }
     }
 </style>
@@ -153,27 +165,28 @@
                     </select>
                 </label>
 
-                {{-- Order Status --}}
+                {{-- Printing Status --}}
                 <label>
-                    <span>Order Status</span>
-                    <select name="status">
-                        <option value="">All statuses</option>
-                        <option value="pending"   {{ request('status') === 'pending'   ? 'selected' : '' }}>Pending</option>
-                        <option value="confirmed" {{ request('status') === 'confirmed' ? 'selected' : '' }}>Confirmed</option>
-                        <option value="completed" {{ request('status') === 'completed' ? 'selected' : '' }}>Completed</option>
-                        <option value="cancelled" {{ request('status') === 'cancelled' ? 'selected' : '' }}>Cancelled</option>
+                    <span>Printing Status</span>
+                    <select name="printing_status">
+                        <option value="">All printing</option>
+                        <option value="printed"     {{ request('printing_status') === 'printed'     ? 'selected' : '' }}>Printed</option>
+                        <option value="not_printed" {{ request('printing_status') === 'not_printed' ? 'selected' : '' }}>Not Printed</option>
                     </select>
                 </label>
 
-                {{-- Packaging Status --}}
+                {{-- Shipment Status --}}
                 <label>
-                    <span>Packaging Status</span>
-                    <select name="packaging_status">
-                        <option value="">All packaging</option>
-                        <option value="pending"          {{ request('packaging_status') === 'pending'          ? 'selected' : '' }}>Pending</option>
-                        <option value="ready_for_packing"{{ request('packaging_status') === 'ready_for_packing'? 'selected' : '' }}>Ready for Packing</option>
-                        <option value="packed"           {{ request('packaging_status') === 'packed'           ? 'selected' : '' }}>Packed</option>
-                        <option value="shipped"          {{ request('packaging_status') === 'shipped'          ? 'selected' : '' }}>Shipped</option>
+                    <span>Shipment Status</span>
+                    <select name="shipment_status">
+                        <option value="">All shipments</option>
+                        <option value="not_booked"       {{ request('shipment_status') === 'not_booked'       ? 'selected' : '' }}>Pending</option>
+                        <option value="booked"           {{ request('shipment_status') === 'booked'           ? 'selected' : '' }}>Booked</option>
+                        <option value="manifested"       {{ request('shipment_status') === 'manifested'       ? 'selected' : '' }}>Manifested</option>
+                        <option value="in_transit"       {{ request('shipment_status') === 'in_transit'       ? 'selected' : '' }}>In Transit</option>
+                        <option value="delivered"        {{ request('shipment_status') === 'delivered'        ? 'selected' : '' }}>Delivered</option>
+                        <option value="RTO"              {{ request('shipment_status') === 'RTO'              ? 'selected' : '' }}>RTO</option>
+                        <option value="cancelled"        {{ request('shipment_status') === 'cancelled'        ? 'selected' : '' }}>Cancelled</option>
                     </select>
                 </label>
             </div>
@@ -187,11 +200,11 @@
                     @if(request('project_name'))
                         <span class="filter-active-pill">Project: {{ request('project_name') }}</span>
                     @endif
-                    @if(request('status'))
-                        <span class="filter-active-pill">Status: {{ request('status') }}</span>
+                    @if(request('printing_status'))
+                        <span class="filter-active-pill">Printing: {{ str_replace('_',' ',request('printing_status')) }}</span>
                     @endif
-                    @if(request('packaging_status'))
-                        <span class="filter-active-pill">Packaging: {{ str_replace('_',' ',request('packaging_status')) }}</span>
+                    @if(request('shipment_status'))
+                        <span class="filter-active-pill">Shipment: {{ request('shipment_status') === 'not_booked' ? 'Pending' : str_replace('_',' ',request('shipment_status')) }}</span>
                     @endif
                 </div>
                 <div class="toolbar">
@@ -205,17 +218,48 @@
         </form>
     </div>
 
-    {{-- ── Import / Packaging info panels ─────────────── --}}
-    <section class="grid grid-2" style="margin-bottom:18px;">
-        <div class="card card-pad">
-            <div class="section-head" style="margin:0 0 14px;">
-                <div><h2>Bulk Import CSV</h2><p>Upload a CSV file with the order columns.</p></div>
+    {{-- Bulk Import CSV Modal --}}
+    <div id="import-orders-modal" style="
+        display: none;
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(15, 23, 42, 0.45);
+        backdrop-filter: blur(5px);
+        -webkit-backdrop-filter: blur(5px);
+        z-index: 99999;
+        align-items: center;
+        justify-content: center;
+        opacity: 0;
+        transition: opacity 200ms ease;
+    ">
+        <div class="import-card" style="
+            background: var(--color-surface);
+            border: 1px solid var(--color-border);
+            border-radius: 20px;
+            box-shadow: 0 20px 50px rgba(15, 23, 42, 0.18);
+            width: 100%;
+            max-width: 480px;
+            padding: 28px;
+            transform: scale(0.95);
+            transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+        ">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:18px;">
+                <h2 style="font-size:1.3rem; font-weight:700; color:var(--color-text); margin:0;">Bulk Import CSV</h2>
+                <button type="button" onclick="closeImportModal()" style="background:none; border:none; color:var(--color-muted); cursor:pointer; padding:4px;">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
             </div>
+            <p style="font-size:0.9rem; color:var(--color-muted); margin-bottom:20px; line-height:1.5;">
+                Select a project and upload a CSV file with the required order columns (order_number, customer_name, length, width, height, weight).
+            </p>
             <form method="POST" action="{{ route('orders.import') }}" enctype="multipart/form-data" class="form-grid">
                 @csrf
-                <label>
-                    <span>Project</span>
-                    <select name="project_id" required>
+                <label style="margin-bottom:16px;">
+                    <span>Project <span style="color:var(--color-danger);">*</span></span>
+                    <select name="project_id" required style="width:100%;">
                         <option value="">— select project —</option>
                         @foreach ($projects as $project)
                             <option value="{{ $project->id }}" {{ old('project_id') == $project->id ? 'selected' : '' }}>
@@ -224,31 +268,17 @@
                         @endforeach
                     </select>
                 </label>
-                <label>
-                    <span>CSV File</span>
-                    <input type="file" name="csv_file" accept=".csv,.txt" required>
+                <label style="margin-bottom:24px;">
+                    <span>CSV File <span style="color:var(--color-danger);">*</span></span>
+                    <input type="file" name="csv_file" accept=".csv,.txt" required style="width:100%;">
                 </label>
-                <div>
+                <div style="display:flex; gap:12px; justify-content:flex-end;">
+                    <button type="button" class="btn" onclick="closeImportModal()">Cancel</button>
                     <button class="btn btn-primary" type="submit">Import Orders</button>
                 </div>
             </form>
         </div>
-        <div class="card card-pad">
-            <div class="section-head" style="margin:0 0 14px;">
-                <div><h2>Packaging Flow</h2><p>Orders move in one direction only.</p></div>
-            </div>
-            <div style="display:flex;flex-direction:column;gap:10px;">
-                @foreach(['pending'=>['Pending','badge-warning'],'ready_for_packing'=>['Ready for Packing','badge-warning'],'packed'=>['Packed','badge-success'],'shipped'=>['Shipped','badge-info']] as $val=>[$label,$cls])
-                    <div style="display:flex;align-items:center;gap:10px;">
-                        <span class="badge {{ $cls }}">{{ $label }}</span>
-                        @if($val !== 'shipped')
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--color-muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12l7 7 7-7"/></svg>
-                        @endif
-                    </div>
-                @endforeach
-            </div>
-        </div>
-    </section>
+    </div>
 
     {{-- ── Order List ───────────────────────────────────── --}}
     <div class="section-head">
@@ -275,9 +305,9 @@
                     </th>
                     <th>Order</th>
                     <th>Customer</th>
-                    <th>Project</th>
-                    <th>Status</th>
-                    <th>Packaging</th>
+                    <th>Address</th>
+                    <th>Printing Status</th>
+                    <th>Shipping Status</th>
                     <th>Dimensions & Weight</th>
                     <th>Total</th>
                     <th></th>
@@ -290,6 +320,13 @@
                             'packed'            => 'badge-success',
                             'shipped'           => 'badge-info',
                             'ready_for_packing' => 'badge-warning',
+                            'not_booked'        => 'badge-warning',
+                            'booked'            => 'badge-info',
+                            'manifested'        => 'badge-success',
+                            'in_transit'        => 'badge-info',
+                            'delivered'         => 'badge-success',
+                            'RTO'               => 'badge-danger',
+                            'cancelled'         => 'badge-danger',
                             default             => 'badge-warning',
                         };
                     @endphp
@@ -299,65 +336,82 @@
                         </td>
                         <td>
                             <strong style="font-family:'IBM Plex Mono',monospace; font-size:.88rem;">{{ $order->order_number }}</strong>
-                            <div class="muted" style="font-size:.8rem;">{{ optional($order->order_date)->format('d M Y') }}</div>
+                            <div class="muted" style="font-size:.8rem;">{{ optional($order->project)->name ?? '—' }}</div>
                         </td>
                         <td>
                             <div>{{ $order->customer_name }}</div>
                             <div class="muted" style="font-size:.82rem;">{{ $order->customer_phone ?: 'No phone' }}</div>
                         </td>
-                        <td>{{ optional($order->project)->name ?? '—' }}</td>
                         <td>
-                            <div style="display:flex;align-items:center;gap:6px;">
-                                <span class="badge" style="
-                                    {{ $order->status === 'completed' ? 'background:var(--color-brand-soft);color:var(--color-brand-strong);' : '' }}
-                                    {{ $order->status === 'cancelled' ? 'background:var(--color-danger-soft);color:var(--color-danger);' : '' }}
-                                ">{{ ucfirst($order->status) }}</span>
-                                <select onchange="confirmAndChangeStatus(this, {{ $order->id }}, 'status', '{{ $order->status }}')" style="padding: 2px 6px; font-size: 0.75rem; border-radius: 6px; border: 1px solid var(--color-border); background: var(--color-surface); cursor: pointer; color: var(--color-text);">
-                                    <option value="" disabled selected>Action</option>
-                                    <option value="pending" {{ $order->status === 'pending' ? 'disabled' : '' }}>Pending</option>
-                                    <option value="confirmed" {{ $order->status === 'confirmed' ? 'disabled' : '' }}>Confirmed</option>
-                                    <option value="completed" {{ $order->status === 'completed' ? 'disabled' : '' }}>Completed</option>
-                                    <option value="cancelled" {{ $order->status === 'cancelled' ? 'disabled' : '' }}>Cancelled</option>
-                                </select>
+                            <div title="{{ $order->shipping_address }}">
+                                {{ $order->city_and_pincode }}
                             </div>
                         </td>
                         <td>
-                            <div style="display:flex;align-items:center;gap:6px;">
-                                <span class="badge {{ $pkgCls }}">{{ str_replace('_', ' ', $order->packaging_status) }}</span>
-                                <select onchange="confirmAndChangeStatus(this, {{ $order->id }}, 'packaging', '{{ $order->packaging_status }}')" style="padding: 2px 6px; font-size: 0.75rem; border-radius: 6px; border: 1px solid var(--color-border); background: var(--color-surface); cursor: pointer; color: var(--color-text);">
-                                    <option value="" disabled selected>Action</option>
-                                    <option value="pending" {{ $order->packaging_status === 'pending' ? 'disabled' : '' }}>Pending</option>
-                                    <option value="ready_for_packing" {{ $order->packaging_status === 'ready_for_packing' ? 'disabled' : '' }}>Ready for Packing</option>
-                                    <option value="packed" {{ $order->packaging_status === 'packed' ? 'disabled' : '' }}>Packed</option>
-                                    <option value="shipped" {{ $order->packaging_status === 'shipped' ? 'disabled' : '' }}>Shipped</option>
-                                </select>
-                            </div>
-                        </td>
-                        <td>
-                            @if(isset($order->length) && isset($order->width) && isset($order->height))
-                                <div style="font-size:0.85rem; font-weight: 500;">{{ floatval($order->length) }} × {{ floatval($order->width) }} × {{ floatval($order->height) }} cm</div>
+                            @if($order->labels->isNotEmpty())
+                                <span class="badge badge-success">Printed</span>
                             @else
-                                <div class="muted">—</div>
+                                <span class="badge badge-warning">Not Printed</span>
                             @endif
-                            @if(isset($order->weight))
-                                <div class="muted" style="font-size:0.8rem;">{{ floatval($order->weight) }} kg</div>
+                        </td>
+                        <td>
+                            <span class="badge {{ $pkgCls }}">{{ str_replace('_', ' ', $order->packaging_status) }}</span>
+                            @if ($order->awb_number && $order->latest_shipment_log)
+                                <div style="font-size: 0.8rem; margin-top: 5px; line-height: 1.3;">
+                                    <span class="muted" style="font-weight: 500;">{{ $order->latest_shipment_log->courier_name }}</span>
+                                    <br>
+                                    <a href="{{ $order->tracking_url }}" target="_blank" style="font-family:'IBM Plex Mono',monospace; font-weight:600; text-decoration:underline; color:var(--color-brand);" title="Track Order">
+                                        {{ $order->awb_number }}
+                                    </a>
+                                </div>
                             @endif
+                        </td>
+                        <td>
+                            <div style="display:grid; grid-template-columns: repeat(2, 1fr); gap: 6px; max-width: 155px;" class="dimensions-editor" data-order-id="{{ $order->id }}">
+                                <div style="display:flex; align-items:center; gap:2px;">
+                                    <span style="font-size:0.75rem; color:var(--color-muted); min-width:8px;">L</span>
+                                    <input type="number" step="0.01" value="{{ floatval($order->length) }}" class="dim-input dim-length" style="padding: 2px 4px; font-size: 0.8rem; border-radius: 4px; border: 1px solid var(--color-border); width: 50px; background: var(--color-surface); color: var(--color-text);" onchange="saveDimensions({{ $order->id }})" title="Length">
+                                </div>
+                                <div style="display:flex; align-items:center; gap:2px;">
+                                    <span style="font-size:0.75rem; color:var(--color-muted); min-width:8px;">W</span>
+                                    <input type="number" step="0.01" value="{{ floatval($order->width) }}" class="dim-input dim-width" style="padding: 2px 4px; font-size: 0.8rem; border-radius: 4px; border: 1px solid var(--color-border); width: 50px; background: var(--color-surface); color: var(--color-text);" onchange="saveDimensions({{ $order->id }})" title="Width">
+                                </div>
+                                <div style="display:flex; align-items:center; gap:2px;">
+                                    <span style="font-size:0.75rem; color:var(--color-muted); min-width:8px;">H</span>
+                                    <input type="number" step="0.01" value="{{ floatval($order->height) }}" class="dim-input dim-height" style="padding: 2px 4px; font-size: 0.8rem; border-radius: 4px; border: 1px solid var(--color-border); width: 50px; background: var(--color-surface); color: var(--color-text);" onchange="saveDimensions({{ $order->id }})" title="Height">
+                                </div>
+                                <div style="display:flex; align-items:center; gap:2px;">
+                                    <span style="font-size:0.75rem; color:var(--color-muted); min-width:8px;">Wt</span>
+                                    <input type="number" step="0.01" value="{{ floatval($order->weight) }}" class="dim-input dim-weight" style="padding: 2px 4px; font-size: 0.8rem; border-radius: 4px; border: 1px solid var(--color-border); width: 50px; background: var(--color-surface); color: var(--color-text);" onchange="saveDimensions({{ $order->id }})" title="Weight">
+                                </div>
+                            </div>
                         </td>
                         <td style="font-family:'IBM Plex Mono',monospace; font-size:.88rem;">
                             ₹{{ number_format((float) $order->grand_total, 2) }}
                         </td>
-                        <td>
-                            <div class="toolbar">
-                                <a class="btn" href="{{ route('orders.edit', $order) }}">
-                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5Z"/></svg>
-                                    Edit
-                                </a>
-                                {{-- Delete uses a standalone JS-driven form (avoids nested form) --}}
-                                <button type="button" class="btn btn-danger"
-                                        onclick="deleteOrder({{ $order->id }}, '{{ addslashes($order->order_number) }}')">
-                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
-                                    Delete
+                        <td style="text-align:right;">
+                            <div class="options-dropdown" style="position:relative; display:inline-block;">
+                                <button type="button" class="btn btn-icon options-trigger" style="padding: 6px 12px; font-weight: bold; border-radius: 6px; cursor: pointer; background: var(--color-surface); border: 1px solid var(--color-border); color: var(--color-text); line-height: 1;" onclick="toggleOptionsDropdown(event, {{ $order->id }})">
+                                    •••
                                 </button>
+                                <div id="options-menu-{{ $order->id }}" class="dropdown-menu" style="display:none; position:absolute; right:0; top:100%; margin-top:4px; background:var(--color-surface); border:1px solid var(--color-border); border-radius:8px; box-shadow:0 8px 16px rgba(0,0,0,0.1); z-index:100; min-width:160px; overflow:hidden; text-align:left;">
+                                    <a class="dropdown-item" href="{{ route('orders.show', $order) }}" style="display:flex; align-items:center; gap:8px; padding:10px 14px; font-size:0.85rem; color:var(--color-text); text-decoration:none; transition:background 120ms ease;">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                                        View Details
+                                    </a>
+                                    <a class="dropdown-item" href="{{ route('orders.edit', $order) }}" style="display:flex; align-items:center; gap:8px; padding:10px 14px; font-size:0.85rem; color:var(--color-text); text-decoration:none; transition:background 120ms ease;">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5Z"/></svg>
+                                        Edit Order
+                                    </a>
+                                    <button type="button" class="dropdown-item dropdown-item-danger" onclick="deleteOrder({{ $order->id }}, '{{ addslashes($order->order_number) }}')" style="display:flex; align-items:center; gap:8px; width:100%; text-align:left; border:none; background:none; padding:10px 14px; font-size:0.85rem; color:var(--color-danger); cursor:pointer; transition:background 120ms ease;">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+                                        Delete Order
+                                    </button>
+                                    <a class="dropdown-item" href="{{ route('orders.shipment.form', $order) }}" style="display:flex; align-items:center; gap:8px; padding:10px 14px; font-size:0.85rem; color:var(--color-text); text-decoration:none; transition:background 120ms ease;">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13" rx="1"/><path d="M16 8h4l3 3v5h-7V8Z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+                                        Create Shipment
+                                    </a>
+                                </div>
                             </div>
                         </td>
                     </tr>
@@ -416,10 +470,6 @@
             Generate Labels
         </button>
 
-        <button type="button" class="bulk-btn" onclick="openLabelSheet('download_labels')">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            Download Labels
-        </button>
 
         <button type="button" class="bulk-btn" onclick="openLabelSheet('print_labels')">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/></svg>
@@ -572,6 +622,102 @@
 
         sheetMode.value = mode;
         sheetForm.submit();    // target="_blank" → opens in new tab
+    };
+
+    // ── Bulk Import CSV Modal Visibility ──────────────────────────────
+    window.openImportModal = function() {
+        const modal = document.getElementById('import-orders-modal');
+        const card = modal.querySelector('.import-card');
+        modal.style.display = 'flex';
+        requestAnimationFrame(() => {
+            modal.style.opacity = '1';
+            card.style.transform = 'scale(1)';
+        });
+    };
+
+    window.closeImportModal = function() {
+        const modal = document.getElementById('import-orders-modal');
+        const card = modal.querySelector('.import-card');
+        modal.style.opacity = '0';
+        card.style.transform = 'scale(0.95)';
+        setTimeout(() => {
+            modal.style.display = 'none';
+        }, 200);
+    };
+
+    // ── Toggle Options Dropdown ──────────────────────────────────────
+    window.toggleOptionsDropdown = function(event, id) {
+        event.stopPropagation();
+        document.querySelectorAll('.dropdown-menu').forEach(menu => {
+            if (menu.id !== 'options-menu-' + id) {
+                menu.style.display = 'none';
+            }
+        });
+        const menu = document.getElementById('options-menu-' + id);
+        if (menu.style.display === 'none' || !menu.style.display) {
+            menu.style.display = 'block';
+        } else {
+            menu.style.display = 'none';
+        }
+    };
+
+    document.addEventListener('click', function() {
+        document.querySelectorAll('.dropdown-menu').forEach(menu => {
+            menu.style.display = 'none';
+        });
+    });
+
+    window.createShipmentAction = function(event, id, orderNum) {
+        event.stopPropagation();
+        alert("Create Shipment functionality will be configured after these changes.");
+    };
+
+    window.saveDimensions = function(orderId) {
+        const editor = document.querySelector(`.dimensions-editor[data-order-id="${orderId}"]`);
+        if (!editor) return;
+
+        const length = editor.querySelector('.dim-length').value;
+        const width = editor.querySelector('.dim-width').value;
+        const height = editor.querySelector('.dim-height').value;
+        const weight = editor.querySelector('.dim-weight').value;
+
+        // Perform the patch call
+        fetch(`/orders/${orderId}/dimensions`, {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content'),
+                'Accept': 'application/json'
+            },
+            body: JSON.stringify({ length, width, height, weight })
+        })
+        .then(response => {
+            if (!response.ok) {
+                return response.json().then(err => { throw err; });
+            }
+            return response.json();
+        })
+        .then(data => {
+            if (data.success) {
+                // Flash success color briefly
+                editor.querySelectorAll('.dim-input').forEach(inp => {
+                    inp.style.borderColor = 'var(--color-success)';
+                });
+                setTimeout(() => {
+                    editor.querySelectorAll('.dim-input').forEach(inp => {
+                        inp.style.borderColor = '';
+                    });
+                }, 800);
+            }
+        })
+        .catch(err => {
+            console.error(err);
+            let msg = 'Failed to save dimensions.';
+            if (err.errors) {
+                msg += '\n' + Object.values(err.errors).flat().join('\n');
+            }
+            alert(msg);
+        });
     };
 
     // ── Clear selection ──────────────────────────────────────────────

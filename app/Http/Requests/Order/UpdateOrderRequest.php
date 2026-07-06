@@ -28,8 +28,8 @@ final class UpdateOrderRequest extends FormRequest
             'customer_email' => ['nullable', 'email', 'max:255'],
             'customer_phone' => ['nullable', 'string', 'max:20'],
             'order_date' => ['required', 'date'],
-            'status' => ['required', 'in:pending,confirmed,cancelled,completed'],
-            'packaging_status' => ['required', 'in:pending,ready_for_packing,packed,shipped'],
+            'status' => ['sometimes', 'required', 'in:pending,confirmed,cancelled,completed'],
+            'packaging_status' => ['sometimes', 'required', 'in:not_booked,booked,manifested,in_transit,delivered,RTO,cancelled'],
             'courier_name' => ['nullable', 'string', 'max:255'],
             'shipping_address' => ['nullable', 'string'],
             'billing_address' => ['nullable', 'string'],
@@ -42,6 +42,8 @@ final class UpdateOrderRequest extends FormRequest
             'width' => ['required', 'numeric', 'min:0.01'],
             'height' => ['required', 'numeric', 'min:0.01'],
             'weight' => ['required', 'numeric', 'min:0.01'],
+            'city' => ['nullable', 'string', 'max:255'],
+            'pincode' => ['nullable', 'string', 'max:20'],
         ];
     }
 

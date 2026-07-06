@@ -14,6 +14,14 @@ final class StoreOrderRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        $this->merge([
+            'status' => $this->status ?? 'pending',
+            'packaging_status' => $this->packaging_status ?? 'not_booked',
+        ]);
+    }
+
     public function rules(): array
     {
         return [
@@ -24,7 +32,7 @@ final class StoreOrderRequest extends FormRequest
             'customer_phone' => ['nullable', 'string', 'max:20'],
             'order_date' => ['required', 'date'],
             'status' => ['required', 'in:pending,confirmed,cancelled,completed'],
-            'packaging_status' => ['required', 'in:pending,ready_for_packing,packed,shipped'],
+            'packaging_status' => ['required', 'in:not_booked,booked,manifested,in_transit,delivered,RTO,cancelled'],
             'courier_name' => ['nullable', 'string', 'max:255'],
             'shipping_address' => ['nullable', 'string'],
             'billing_address' => ['nullable', 'string'],
@@ -37,6 +45,8 @@ final class StoreOrderRequest extends FormRequest
             'width' => ['required', 'numeric', 'min:0.01'],
             'height' => ['required', 'numeric', 'min:0.01'],
             'weight' => ['required', 'numeric', 'min:0.01'],
+            'city' => ['nullable', 'string', 'max:255'],
+            'pincode' => ['nullable', 'string', 'max:20'],
         ];
     }
 

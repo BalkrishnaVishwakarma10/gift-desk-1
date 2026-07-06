@@ -29,13 +29,47 @@ final class ManifestController extends Controller
             ->withCount('items')
             ->when($request->filled('project_id'), fn ($q) => $q->where('project_id', $request->project_id))
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
+            ->when($request->filled('search'), function ($q) use ($request) {
+                $term = trim($request->search);
+                $q->where(function ($inner) use ($term) {
+                    $inner->whereHas('items.order', function ($orderQuery) use ($term) {
+                        $orderQuery->where('order_number', 'like', '%' . $term . '%');
+                    })->orWhereHas('items', function ($itemQuery) use ($term) {
+                        $itemQuery->where('awb_number', 'like', '%' . $term . '%');
+                    });
+                });
+            })
             ->orderByDesc('created_at')
             ->paginate(15)
             ->withQueryString();
 
+        $baseQuery = Manifest::query()
+            ->when($request->filled('project_id'), fn ($q) => $q->where('project_id', $request->project_id))
+            ->when($request->filled('search'), function ($q) use ($request) {
+                $term = trim($request->search);
+                $q->where(function ($inner) use ($term) {
+                    $inner->whereHas('items.order', function ($orderQuery) use ($term) {
+                        $orderQuery->where('order_number', 'like', '%' . $term . '%');
+                    })->orWhereHas('items', function ($itemQuery) use ($term) {
+                        $itemQuery->where('awb_number', 'like', '%' . $term . '%');
+                    });
+                });
+            });
+
+        $counts = [
+            'all'        => (clone $baseQuery)->count(),
+            'pending'    => (clone $baseQuery)->where('status', 'pending')->count(),
+            'manifested' => (clone $baseQuery)->where('status', 'manifested')->count(),
+            'in_transit' => (clone $baseQuery)->where('status', 'in_transit')->count(),
+            'delivered'  => (clone $baseQuery)->where('status', 'delivered')->count(),
+            'RTO'        => (clone $baseQuery)->where('status', 'RTO')->count(),
+            'cancelled'  => (clone $baseQuery)->where('status', 'cancelled')->count(),
+        ];
+
         return view('manifest.index', [
             'manifests' => $manifests,
             'projects'  => Project::query()->orderBy('name')->get(),
+            'counts'    => $counts,
         ]);
     }
 
@@ -122,5 +156,61 @@ final class ManifestController extends Controller
         $report = $this->manifestService->getReport($manifest);
 
         return view('manifest.show', $report);
+    }
+
+    public function finalizeIndividual(Manifest $manifest): RedirectResponse
+    {
+        try {
+            $this->manifestService->finalize($manifest);
+            return back()->with('status', 'manifest-finalized');
+        } catch (ValidationException $e) {
+            return back()->withErrors($e->errors());
+        }
+    }
+
+    public function cancelIndividual(Manifest $manifest): RedirectResponse
+    {
+        try {
+            $this->manifestService->cancel($manifest);
+            return back()->with('status', 'manifest-cancelled');
+        } catch (ValidationException $e) {
+            return back()->withErrors($e->errors());
+        }
+    }
+
+    public function bulkAction(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'ids'         => ['required', 'array', 'min:1'],
+            'ids.*'       => ['integer', 'exists:manifests,id'],
+            'bulk_action' => ['required', 'string', 'in:manifest,cancel'],
+        ]);
+
+        $ids = $validated['ids'];
+        $action = $validated['bulk_action'];
+        $successCount = 0;
+        $errors = [];
+
+        foreach ($ids as $id) {
+            try {
+                $manifest = Manifest::findOrFail($id);
+                if ($action === 'manifest') {
+                    $this->manifestService->finalize($manifest);
+                } else {
+                    $this->manifestService->cancel($manifest);
+                }
+                $successCount++;
+            } catch (ValidationException $e) {
+                $errors[] = "Manifest MFT-" . str_pad((string)$id, 4, '0', STR_PAD_LEFT) . ": " . $e->getMessage();
+            }
+        }
+
+        $statusMsg = $action === 'manifest' ? "manifests-finalized" : "manifests-cancelled";
+        
+        $redirect = back()->with('status', $statusMsg)->with('bulk_count', $successCount);
+        if (!empty($errors)) {
+            $redirect = $redirect->withErrors($errors);
+        }
+        return $redirect;
     }
 }

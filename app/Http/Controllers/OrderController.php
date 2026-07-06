@@ -11,6 +11,7 @@ use App\Models\Order;
 use App\Services\Contracts\DocumentServiceInterface;
 use App\Services\Contracts\OrderServiceInterface;
 use App\Models\Project;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -28,7 +29,7 @@ final class OrderController extends Controller
     public function index(Request $request): View
     {
         return view('orders.index', [
-            'orders'   => $this->orders->paginate($request->only(['project_name', 'status', 'packaging_status', 'search'])),
+            'orders'   => $this->orders->paginate($request->only(['project_name', 'printing_status', 'shipment_status', 'search'])),
             'projects' => Project::query()->orderBy('name')->get(),
         ]);
     }
@@ -38,6 +39,12 @@ final class OrderController extends Controller
         return view('orders.create', [
             'projects' => Project::query()->orderBy('name')->get(),
         ]);
+    }
+
+    public function show(Order $order): View
+    {
+        $order->load(['project']);
+        return view('orders.show', compact('order'));
     }
 
     public function store(StoreOrderRequest $request): RedirectResponse
@@ -194,6 +201,8 @@ final class OrderController extends Controller
                         'width' => $row['width'],
                         'height' => $row['height'],
                         'weight' => $row['weight'],
+                        'city' => $row['city'] ?? null,
+                        'pincode' => $row['pincode'] ?? null,
                     ]
                 );
             }
@@ -215,8 +224,75 @@ final class OrderController extends Controller
         return back()->with('status', 'order-status-updated');
     }
 
+    public function updateDimensions(Request $request, Order $order): JsonResponse
+    {
+        $validated = $request->validate([
+            'length' => ['required', 'numeric', 'min:0.01'],
+            'width' => ['required', 'numeric', 'min:0.01'],
+            'height' => ['required', 'numeric', 'min:0.01'],
+            'weight' => ['required', 'numeric', 'min:0.01'],
+        ]);
+
+        $this->orders->update($order, $validated);
+
+        return response()->json(['success' => true]);
+    }
+
     public function canPrint(Order $order): bool
     {
         return $this->orders->canGenerateDocuments($order);
+    }
+
+    public function shipmentForm(Order $order): \Illuminate\View\View
+    {
+        // Try to parse pincode if order->pincode is empty
+        $pincode = trim($order->pincode ?? '');
+        if ($pincode === '') {
+            $address = $order->shipping_address;
+            if ($address && preg_match('/\b\d{6}\b/', $address, $matches)) {
+                $pincode = $matches[0];
+            }
+        }
+
+        return view('orders.shipment', compact('order', 'pincode'));
+    }
+
+    public function bookShipment(Request $request, Order $order)
+    {
+        $validated = $request->validate([
+            'length' => ['required', 'numeric', 'min:0.01'],
+            'width' => ['required', 'numeric', 'min:0.01'],
+            'height' => ['required', 'numeric', 'min:0.01'],
+            'weight' => ['required', 'numeric', 'min:0.01'],
+            'courier_name' => ['required', 'string', 'in:Delhivery,Shree Maruti,Bluedart,Shipmozo'],
+            'tracking_number' => ['required', 'string', 'max:100'],
+            'pincode' => ['nullable', 'string', 'max:20'],
+        ]);
+
+        // Save order updates
+        $order->update([
+            'length' => $validated['length'],
+            'width' => $validated['width'],
+            'height' => $validated['height'],
+            'weight' => $validated['weight'],
+            'courier_name' => $validated['courier_name'],
+            'packaging_status' => 'booked',
+            'pincode' => $validated['pincode'] ?: $order->pincode,
+        ]);
+
+        // Create ShipmentLog entry
+        \App\Models\ShipmentLog::create([
+            'order_id' => $order->id,
+            'shipment_status' => 'booked',
+            'tracking_number' => $validated['tracking_number'],
+            'courier_name' => $validated['courier_name'],
+            'remarks' => 'Shipment booked via interactive shipment flow.',
+            'metadata' => [
+                'pincode' => $validated['pincode'],
+                'booked_by' => auth()->id(),
+            ],
+        ]);
+
+        return view('orders.shipment_success', compact('order'));
     }
 }

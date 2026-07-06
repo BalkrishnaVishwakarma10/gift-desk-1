@@ -19,7 +19,7 @@ use RuntimeException;
 
 final class OrderService implements OrderServiceInterface
 {
-    public const PACKAGING_SEQUENCE = ['pending', 'ready_for_packing', 'packed', 'shipped'];
+    public const PACKAGING_SEQUENCE = ['not_booked', 'booked', 'manifested', 'in_transit', 'delivered', 'RTO', 'cancelled'];
 
     public function __construct(
         private readonly OrderRepositoryInterface $orders,
@@ -205,6 +205,6 @@ final class OrderService implements OrderServiceInterface
 
     public function canGenerateDocuments(Order $order): bool
     {
-        return in_array($order->packaging_status, ['packed', 'shipped'], true);
+        return in_array($order->packaging_status, ['not_booked', 'booked'], true);
     }
 }

@@ -27,7 +27,7 @@ final class ManifestService implements ManifestServiceInterface
         return Manifest::query()->create([
             'project_id' => $projectId,
             'created_by' => auth()->id(),
-            'status'     => 'draft',
+            'status'     => 'pending',
         ]);
     }
 
@@ -77,9 +77,9 @@ final class ManifestService implements ManifestServiceInterface
      */
     public function finalize(Manifest $manifest): Manifest
     {
-        if ($manifest->status === 'finalized') {
+        if (in_array($manifest->status, ['manifested', 'cancelled', 'in_transit', 'delivered', 'RTO'], true)) {
             throw ValidationException::withMessages([
-                'manifest' => 'This manifest has already been finalized.',
+                'manifest' => 'This manifest has already been finalized, cancelled, or dispatched.',
             ]);
         }
 
@@ -100,13 +100,13 @@ final class ManifestService implements ManifestServiceInterface
 
             $before = $order->toArray();
 
-            // Directly set shipped — bypassing sequential guard for manifest bulk-ship
-            $order->forceFill(['packaging_status' => 'shipped'])->save();
+            // Set packaging status to manifested
+            $order->forceFill(['packaging_status' => 'manifested'])->save();
 
             PackagingStatus::query()->updateOrCreate(
                 ['order_id' => $order->id],
                 [
-                    'status'     => 'shipped',
+                    'status'     => 'manifested',
                     'updated_by' => auth()->id(),
                     'notes'      => "Manifested via Manifest #{$manifest->id}",
                 ]
@@ -114,7 +114,7 @@ final class ManifestService implements ManifestServiceInterface
 
             $this->activityLogger->record(
                 module: Module::MANIFEST,
-                action: 'ship_order',
+                action: 'manifest_order',
                 previousValue: $before,
                 newValue: $order->fresh()->toArray(),
                 status: 'success',
@@ -123,13 +123,68 @@ final class ManifestService implements ManifestServiceInterface
         }
 
         $manifest->forceFill([
-            'status'        => 'finalized',
+            'status'        => 'manifested',
             'manifested_at' => now(),
         ])->save();
 
         $this->activityLogger->record(
             module: Module::MANIFEST,
             action: 'finalize_manifest',
+            newValue: $manifest->toArray(),
+            status: 'success'
+        );
+
+        return $manifest->fresh()->load('items.order', 'project');
+    }
+
+    /**
+     * Cancel the manifest and revert all scanned orders back to booked status.
+     */
+    public function cancel(Manifest $manifest): Manifest
+    {
+        if (in_array($manifest->status, ['manifested', 'cancelled', 'in_transit', 'delivered', 'RTO'], true)) {
+            throw ValidationException::withMessages([
+                'manifest' => 'This manifest has already been finalized, cancelled, or dispatched.',
+            ]);
+        }
+
+        $items = $manifest->items()->with('order')->get();
+
+        foreach ($items as $item) {
+            $order = $item->order;
+            if ($order) {
+                $before = $order->toArray();
+                
+                // Revert packaging status back to booked
+                $order->forceFill(['packaging_status' => 'booked'])->save();
+
+                PackagingStatus::query()->updateOrCreate(
+                    ['order_id' => $order->id],
+                    [
+                        'status'     => 'booked',
+                        'updated_by' => auth()->id(),
+                        'notes'      => "Reverted to booked via cancelled Manifest #{$manifest->id}",
+                    ]
+                );
+
+                $this->activityLogger->record(
+                    module: Module::MANIFEST,
+                    action: 'revert_order',
+                    previousValue: $before,
+                    newValue: $order->fresh()->toArray(),
+                    status: 'success',
+                    metadata: ['manifest_id' => $manifest->id]
+                );
+            }
+        }
+
+        $manifest->forceFill([
+            'status' => 'cancelled',
+        ])->save();
+
+        $this->activityLogger->record(
+            module: Module::MANIFEST,
+            action: 'cancel_manifest',
             newValue: $manifest->toArray(),
             status: 'success'
         );
