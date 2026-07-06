@@ -72,7 +72,7 @@ final class DemoDataSeeder extends Seeder
     private function createOrderWithItems(Project $project, User $actor): void
     {
         $packagingStatus = $this->weightedPackagingStatus();
-        $orderStatus = $packagingStatus === 'shipped'
+        $orderStatus = in_array($packagingStatus, ['manifested', 'in_transit'], true)
             ? 'completed'
             : ($this->faker()->boolean(90) ? 'confirmed' : 'pending');
 
@@ -100,7 +100,7 @@ final class DemoDataSeeder extends Seeder
             'grand_total' => round($subtotal + $tax + (float) $order->shipping_cost, 2),
         ])->save();
 
-        if ($packagingStatus !== 'pending') {
+        if ($packagingStatus !== 'not_booked') {
             PackagingStatus::query()->updateOrCreate(
                 ['order_id' => $order->id],
                 [
@@ -111,7 +111,7 @@ final class DemoDataSeeder extends Seeder
             );
         }
 
-        if (in_array($packagingStatus, ['packed', 'shipped'], true)) {
+        if (in_array($packagingStatus, ['booked', 'manifested', 'in_transit'], true)) {
             Label::query()->create([
                 'order_id' => $order->id,
                 'label_number' => 'LBL-' . strtoupper(Str::random(8)),
@@ -129,30 +129,40 @@ final class DemoDataSeeder extends Seeder
                 'generated_at' => now(),
                 'generated_by' => $actor->id,
             ]);
-        }
 
-        if ($packagingStatus === 'shipped') {
+            // Create shipment logs
+            $tracking = 'TRK' . $this->faker()->numerify('#########');
             ShipmentLog::query()->create([
                 'order_id' => $order->id,
-                'shipment_status' => 'shipped',
-                'tracking_number' => strtoupper(Str::random(12)),
+                'shipment_status' => 'booked',
+                'tracking_number' => $tracking,
                 'courier_name' => $order->courier_name,
-                'remarks' => 'Handed over to courier for demo purposes.',
+                'remarks' => 'Shipment booked.',
                 'metadata' => ['seeded' => true],
             ]);
+
+            if (in_array($packagingStatus, ['manifested', 'in_transit'], true)) {
+                ShipmentLog::query()->create([
+                    'order_id' => $order->id,
+                    'shipment_status' => $packagingStatus,
+                    'tracking_number' => $tracking,
+                    'courier_name' => $order->courier_name,
+                    'remarks' => 'Shipment transitioned to ' . $packagingStatus,
+                    'metadata' => ['seeded' => true],
+                ]);
+            }
         }
     }
 
     private function weightedPackagingStatus(): string
     {
-        // Roughly: 30% pending, 25% ready_for_packing, 20% packed, 25% shipped.
         $roll = random_int(1, 100);
 
         return match (true) {
-            $roll <= 30 => 'pending',
-            $roll <= 55 => 'ready_for_packing',
-            $roll <= 75 => 'packed',
-            default => 'shipped',
+            $roll <= 40 => 'not_booked',
+            $roll <= 70 => 'booked',
+            $roll <= 90 => 'manifested',
+            default     => 'in_transit',
         };
     }
 
