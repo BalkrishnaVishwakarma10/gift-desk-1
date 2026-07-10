@@ -90,14 +90,14 @@ final class OrderController extends Controller
 
     /**
      * Handle all bulk actions: delete, generate_labels, create_shipment,
-     * download_labels, print_labels.
+     * download_labels, print_labels, export_selected.
      */
-    public function bulkAction(Request $request): RedirectResponse
+    public function bulkAction(Request $request)
     {
         $validated = $request->validate([
             'ids'         => ['required', 'array', 'min:1'],
             'ids.*'       => ['integer', 'exists:orders,id'],
-            'bulk_action' => ['required', 'string', 'in:delete,generate_labels,create_shipment,download_labels,print_labels'],
+            'bulk_action' => ['required', 'string', 'in:delete,generate_labels,create_shipment,download_labels,print_labels,export_selected'],
         ]);
 
         $ids    = $validated['ids'];
@@ -105,6 +105,74 @@ final class OrderController extends Controller
         $count  = count($ids);
 
         switch ($action) {
+            case 'export_selected':
+                $orders = Order::query()->with(['project', 'shipmentLogs'])->whereIn('id', $ids)->orderBy('order_date', 'desc')->get();
+
+                $headers = [
+                    'Content-type'        => 'text/csv',
+                    'Content-Disposition' => 'attachment; filename=orders_export_' . date('Ymd_His') . '.csv',
+                    'Pragma'              => 'no-cache',
+                    'Cache-Control'       => 'must-revalidate, post-check=0, pre-check=0',
+                    'Expires'             => '0',
+                ];
+
+                $callback = function () use ($orders) {
+                    $file = fopen('php://output', 'w');
+                    fputs($file, "\xEF\xBB\xBF");
+                    fputcsv($file, [
+                        'Order Number',
+                        'Project',
+                        'Customer Name',
+                        'Customer Email',
+                        'Customer Phone',
+                        'Order Date',
+                        'Status',
+                        'Printing Status',
+                        'Shipment Status',
+                        'Courier Name',
+                        'AWB Number',
+                        'Subtotal',
+                        'Shipping Cost',
+                        'Tax Amount',
+                        'Grand Total',
+                        'Length',
+                        'Width',
+                        'Height',
+                        'Weight',
+                        'City',
+                        'Pincode'
+                    ]);
+
+                    foreach ($orders as $order) {
+                        fputcsv($file, [
+                            $order->order_number,
+                            $order->project ? $order->project->name : 'N/A',
+                            $order->customer_name,
+                            $order->customer_email,
+                            $order->customer_phone,
+                            $order->order_date ? $order->order_date->format('Y-m-d') : '',
+                            $order->status,
+                            $order->printing_status,
+                            $order->shipment_status,
+                            $order->courier_name ?: ($order->latest_shipment_log ? $order->latest_shipment_log->courier_name : 'N/A'),
+                            $order->awb_number ?: ($order->latest_shipment_log ? $order->latest_shipment_log->tracking_number : 'N/A'),
+                            $order->subtotal,
+                            $order->shipping_cost,
+                            $order->tax_amount,
+                            $order->grand_total,
+                            $order->length,
+                            $order->width,
+                            $order->height,
+                            $order->weight,
+                            $order->city,
+                            $order->pincode
+                        ]);
+                    }
+                    fclose($file);
+                };
+
+                return response()->stream($callback, 200, $headers);
+
             case 'delete':
                 $deleted = $this->orders->bulkDelete($ids);
                 return back()

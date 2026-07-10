@@ -103,4 +103,63 @@ final class OrderExportTest extends TestCase
         $this->assertStringNotContainsString('ORD-EXPORT-1', $contentDate);
         $this->assertStringContainsString('ORD-EXPORT-2', $contentDate);
     }
+
+    public function test_it_exports_selected_orders_via_bulk_action(): void
+    {
+        $user = User::query()->create([
+            'name' => 'Test User',
+            'email' => 'user@example.com',
+            'password' => Hash::make('password123'),
+        ]);
+
+        $project = Project::query()->create([
+            'name' => 'Project Gamma',
+            'code' => 'PG-001',
+            'client_name' => 'Client G',
+            'status' => 'active',
+        ]);
+
+        $order1 = Order::query()->create([
+            'project_id' => $project->id,
+            'order_number' => 'ORD-SEL-1',
+            'customer_name' => 'A Alice',
+            'order_date' => '2026-07-01',
+            'status' => 'pending',
+            'shipment_status' => 'not_booked',
+            'length' => 10, 'width' => 10, 'height' => 10, 'weight' => 0.5
+        ]);
+
+        $order2 = Order::query()->create([
+            'project_id' => $project->id,
+            'order_number' => 'ORD-SEL-2',
+            'customer_name' => 'B Bob',
+            'order_date' => '2026-07-01',
+            'status' => 'pending',
+            'shipment_status' => 'not_booked',
+            'length' => 10, 'width' => 10, 'height' => 10, 'weight' => 0.5
+        ]);
+
+        $order3 = Order::query()->create([
+            'project_id' => $project->id,
+            'order_number' => 'ORD-SEL-3',
+            'customer_name' => 'C Charlie',
+            'order_date' => '2026-07-01',
+            'status' => 'pending',
+            'shipment_status' => 'not_booked',
+            'length' => 10, 'width' => 10, 'height' => 10, 'weight' => 0.5
+        ]);
+
+        $response = $this->actingAs($user)->post(route('orders.bulk-action'), [
+            'ids' => [$order1->id, $order3->id],
+            'bulk_action' => 'export_selected',
+        ]);
+
+        $response->assertStatus(200);
+        $response->assertHeader('Content-Type', 'text/csv; charset=UTF-8');
+
+        $content = $response->streamedContent();
+        $this->assertStringContainsString('ORD-SEL-1', $content);
+        $this->assertStringNotContainsString('ORD-SEL-2', $content);
+        $this->assertStringContainsString('ORD-SEL-3', $content);
+    }
 }
