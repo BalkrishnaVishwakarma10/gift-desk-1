@@ -47,6 +47,7 @@ Route::middleware('auth')->group(static function (): void {
     Route::post('/orders/bulk-delete', [OrderController::class, 'bulkDestroy'])->name('orders.bulk-delete');
     Route::post('/orders/bulk-action', [OrderController::class, 'bulkAction'])->name('orders.bulk-action');
     Route::post('/orders/bulk-label-sheet', [OrderController::class, 'bulkLabelSheet'])->name('orders.bulk-label-sheet');
+    Route::get('/orders/bulk-shipment', [ShipmentController::class, 'bulkShipmentForm'])->name('orders.bulk-shipment');
     Route::resource('orders', OrderController::class);
     Route::post('/orders/import', [OrderController::class, 'import'])->name('orders.import');
     Route::post('/orders/export-report', [OrderController::class, 'exportReport'])->name('orders.export-report');
@@ -63,7 +64,9 @@ Route::middleware('auth')->group(static function (): void {
     Route::get('/api/shipments/booked', [ShipmentController::class, 'getBookedOrders']);
     Route::post('/api/shipments/check-rates', [ShipmentController::class, 'checkRates']);
     Route::post('/api/shipments/check-rates-sample', [ShipmentController::class, 'checkRatesSample']);
+    Route::post('/api/shipments/check-all-rates', [ShipmentController::class, 'checkAllRates']);
     Route::post('/api/shipments/create', [ShipmentController::class, 'createShipment']);
+    Route::post('/api/shipments/bulk-create', [ShipmentController::class, 'bulkCreateShipments']);
     Route::post('/api/shipments/cancel', [ShipmentController::class, 'cancelShipment']);
     Route::get('/api/orders/{order}/shipment-form', [ShipmentController::class, 'getShipmentFormData']);
 

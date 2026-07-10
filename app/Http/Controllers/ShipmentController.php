@@ -551,4 +551,237 @@ final class ShipmentController extends Controller
             'message' => 'Shipment booking cancelled successfully.'
         ]);
     }
+
+    public function bulkShipmentForm(Request $request): \Illuminate\View\View
+    {
+        $request->validate([
+            'ids' => ['required', 'array', 'min:1'],
+            'ids.*' => ['integer', 'exists:orders,id'],
+        ]);
+
+        $ids = $request->input('ids');
+        $orders = Order::query()->with(['project'])->whereIn('id', $ids)->where('shipment_status', 'not_booked')->get();
+        $from = $request->input('from', 'orders');
+
+        return view('shipments.bulk_create', [
+            'orders' => $orders,
+            'from' => $from,
+        ]);
+    }
+
+    public function checkAllRates(Request $request): JsonResponse
+    {
+        $request->validate([
+            'orders' => ['required', 'array'],
+            'orders.*.id' => ['required', 'integer'],
+            'orders.*.length' => ['required', 'numeric'],
+            'orders.*.width' => ['required', 'numeric'],
+            'orders.*.height' => ['required', 'numeric'],
+            'orders.*.weight' => ['required', 'numeric'],
+            'orders.*.pincode' => ['required', 'string'],
+        ]);
+
+        $orders = $request->input('orders');
+        $results = [];
+
+        foreach ($orders as $o) {
+            $orderId = (int)$o['id'];
+            $length = floatval($o['length']);
+            $width = floatval($o['width']);
+            $height = floatval($o['height']);
+            $weight = floatval($o['weight']);
+            $pincode = trim($o['pincode']);
+
+            if ($length <= 0 || $width <= 0 || $height <= 0 || $weight <= 0 || !preg_match('/^\d{6}$/', $pincode)) {
+                $results[$orderId] = [];
+                continue;
+            }
+
+            $firstDigit = $pincode[0];
+            $isOdd = ((int)$firstDigit % 2 !== 0);
+            $weightKg = $weight / 1000;
+            $volumetricWeight = ($length * $width * $height) / 5000;
+            $chargeableWeight = max($weightKg, $volumetricWeight);
+
+            $calcRate = function($baseCost, $additionalCost) use ($chargeableWeight) {
+                if ($chargeableWeight <= 0.5) {
+                    return $baseCost;
+                }
+                $extraHalfKgs = ceil(($chargeableWeight - 0.5) / 0.5);
+                return $baseCost + ($extraHalfKgs * $additionalCost);
+            };
+
+            $couriersList = [
+                [
+                    'name' => 'Delhivery',
+                    'serviceable' => true,
+                    'rate' => $calcRate(60.18, 15.00),
+                    'eta' => '5 days',
+                    'eta_days' => 5
+                ],
+                [
+                    'name' => 'Shree Maruti',
+                    'serviceable' => $isOdd,
+                    'rate' => $calcRate(35.00, 10.00),
+                    'eta' => '7 days',
+                    'eta_days' => 7
+                ],
+                [
+                    'name' => 'Blue Dart',
+                    'serviceable' => !$isOdd,
+                    'rate' => $calcRate(50.00, 20.00),
+                    'eta' => '3 days',
+                    'eta_days' => 3
+                ],
+                [
+                    'name' => 'Shipmozo',
+                    'serviceable' => in_array($firstDigit, ['3', '4', '5'], true),
+                    'rate' => $calcRate(43.66, 12.00),
+                    'eta' => '3 days',
+                    'eta_days' => 3
+                ]
+            ];
+
+            $results[$orderId] = $couriersList;
+        }
+
+        return response()->json($results);
+    }
+
+    public function bulkCreateShipments(Request $request): JsonResponse
+    {
+        $request->validate([
+            'shipments' => ['required', 'array', 'min:1'],
+            'shipments.*.order_id' => ['required', 'integer', 'exists:orders,id'],
+            'shipments.*.courier_name' => ['required', 'string'],
+            'shipments.*.length' => ['required', 'numeric', 'min:0.01'],
+            'shipments.*.width' => ['required', 'numeric', 'min:0.01'],
+            'shipments.*.height' => ['required', 'numeric', 'min:0.01'],
+            'shipments.*.weight' => ['required', 'numeric', 'min:0.01'],
+        ]);
+
+        $shipmentsData = $request->input('shipments');
+        $errors = [];
+        $ordersToBook = [];
+
+        foreach ($shipmentsData as $idx => $data) {
+            $id = $data['order_id'];
+            $order = Order::find($id);
+
+            if (!$order) {
+                $errors[$id][] = 'Order not found';
+                continue;
+            }
+
+            if ($order->shipment_status === 'booked') {
+                $errors[$id][] = 'Order is already booked';
+                continue;
+            }
+
+            // Customer Name
+            if (empty(trim($order->customer_name ?? ''))) {
+                $errors[$id][] = 'Customer Name is required';
+            }
+
+            // Customer Phone
+            if (empty(trim($order->customer_phone ?? ''))) {
+                $errors[$id][] = 'Mobile number is required';
+            }
+
+            // Shipping Address
+            if (empty(trim($order->shipping_address ?? ''))) {
+                $errors[$id][] = 'Shipping Address is required';
+            }
+
+            // Pincode
+            $pincode = trim($order->pincode ?? '');
+            if (empty($pincode) || !preg_match('/^\d{6}$/', $pincode)) {
+                $errors[$id][] = 'Valid 6-digit Pincode is required';
+            }
+
+            if (empty($errors[$id])) {
+                $ordersToBook[] = [
+                    'order' => $order,
+                    'courier_name' => $data['courier_name'],
+                    'length' => floatval($data['length']),
+                    'width' => floatval($data['width']),
+                    'height' => floatval($data['height']),
+                    'weight' => floatval($data['weight']),
+                    'pincode' => $pincode,
+                ];
+            }
+        }
+
+        if (!empty($errors)) {
+            return response()->json([
+                'success' => false,
+                'errors' => $errors
+            ], 422);
+        }
+
+        $results = [];
+
+        DB::transaction(function () use ($ordersToBook, &$results) {
+            foreach ($ordersToBook as $booking) {
+                $order = $booking['order'];
+                $courier = $booking['courier_name'];
+
+                // Generate AWB tracking number
+                $randomNum = (string)mt_rand(1000000000, 9999999999);
+                $prefix = strtoupper(substr($courier, 0, 4));
+                if ($courier === 'Delhivery') $prefix = 'DELH';
+                if ($courier === 'Shree Maruti') $prefix = 'MARU';
+                if ($courier === 'Blue Dart') $prefix = 'BLUE';
+                if ($courier === 'Shipmozo') $prefix = 'MOZO';
+                $awb = "{$prefix}-{$randomNum}";
+
+                // Update Order details
+                $order->update([
+                    'courier_name' => $courier,
+                    'shipment_status' => 'booked',
+                    'length' => $booking['length'],
+                    'width' => $booking['width'],
+                    'height' => $booking['height'],
+                    'weight' => $booking['weight'],
+                    'pincode' => $booking['pincode'],
+                ]);
+
+                // Create ShipmentLog
+                \App\Models\ShipmentLog::create([
+                    'order_id' => $order->id,
+                    'shipment_status' => 'booked',
+                    'tracking_number' => $awb,
+                    'courier_name' => $courier,
+                    'remarks' => 'Shipment booked via Bulk Shipment Creation flow.',
+                    'metadata' => [
+                        'pincode' => $booking['pincode'],
+                        'dimensions' => [
+                            'length' => $booking['length'],
+                            'width' => $booking['width'],
+                            'height' => $booking['height'],
+                        ],
+                        'weight' => $booking['weight'],
+                        'booked_by' => auth()->id()
+                    ],
+                ]);
+
+                // Generate Shipping Label PDF
+                $this->documents->generateLabel($order);
+
+                $results[] = [
+                    'order_id' => $order->id,
+                    'order_number' => $order->order_number,
+                    'tracking_number' => $awb,
+                    'courier_name' => $courier,
+                    'label_ready' => true,
+                    'tracking_url' => $order->tracking_url,
+                ];
+            }
+        });
+
+        return response()->json([
+            'success' => true,
+            'results' => $results
+        ]);
+    }
 }

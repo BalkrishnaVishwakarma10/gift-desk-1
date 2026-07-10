@@ -1,0 +1,179 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature;
+
+use App\Models\Order;
+use App\Models\Project;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+final class BulkShipmentTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_it_displays_bulk_shipment_form(): void
+    {
+        $user = User::query()->create([
+            'name' => 'Test User',
+            'email' => 'user@example.com',
+            'password' => Hash::make('password123'),
+        ]);
+
+        $project = Project::query()->create([
+            'name' => 'Project Gamma',
+            'code' => 'PG-001',
+            'client_name' => 'Client G',
+            'status' => 'active',
+        ]);
+
+        $order1 = Order::query()->create([
+            'project_id' => $project->id,
+            'order_number' => 'ORD-B1',
+            'customer_name' => 'Alice',
+            'order_date' => '2026-07-01',
+            'status' => 'pending',
+            'shipment_status' => 'not_booked',
+            'length' => 10, 'width' => 10, 'height' => 10, 'weight' => 0.5
+        ]);
+
+        $order2 = Order::query()->create([
+            'project_id' => $project->id,
+            'order_number' => 'ORD-B2',
+            'customer_name' => 'Bob',
+            'order_date' => '2026-07-01',
+            'status' => 'pending',
+            'shipment_status' => 'not_booked',
+            'length' => 10, 'width' => 10, 'height' => 10, 'weight' => 0.5
+        ]);
+
+        $response = $this->actingAs($user)->get(route('orders.bulk-shipment', [
+            'ids' => [$order1->id, $order2->id],
+            'from' => 'orders'
+        ]));
+
+        $response->assertStatus(200);
+        $response->assertViewIs('shipments.bulk_create');
+        $response->assertSee('ORD-B1');
+        $response->assertSee('ORD-B2');
+    }
+
+    public function test_it_checks_all_rates_for_multiple_orders(): void
+    {
+        $user = User::query()->create([
+            'name' => 'Test User',
+            'email' => 'user@example.com',
+            'password' => Hash::make('password123'),
+        ]);
+
+        $response = $this->actingAs($user)->post('/api/shipments/check-all-rates', [
+            'orders' => [
+                [
+                    'id' => 1,
+                    'length' => 10,
+                    'width' => 10,
+                    'height' => 10,
+                    'weight' => 500, // 500 grams
+                    'pincode' => '400001' // Odd first digit -> Shree Maruti and Delhivery, and Shipmozo serviceable
+                ]
+            ]
+        ]);
+
+        $response->assertStatus(200);
+        $data = $response->json();
+        $this->assertArrayHasKey('1', $data);
+        $this->assertCount(4, $data['1']);
+    }
+
+    public function test_it_books_bulk_shipments_with_different_couriers(): void
+    {
+        Storage::fake('local');
+
+        $user = User::query()->create([
+            'name' => 'Test User',
+            'email' => 'user@example.com',
+            'password' => Hash::make('password123'),
+        ]);
+
+        $project = Project::query()->create([
+            'name' => 'Project Gamma',
+            'code' => 'PG-001',
+            'client_name' => 'Client G',
+            'status' => 'active',
+        ]);
+
+        $order1 = Order::query()->create([
+            'project_id' => $project->id,
+            'order_number' => 'ORD-BOOK-1',
+            'customer_name' => 'Alice',
+            'customer_phone' => '9999999999',
+            'shipping_address' => '123 Street Road, Mumbai',
+            'pincode' => '400001',
+            'order_date' => '2026-07-01',
+            'status' => 'pending',
+            'shipment_status' => 'not_booked',
+            'length' => 10, 'width' => 10, 'height' => 10, 'weight' => 0.5
+        ]);
+
+        $order2 = Order::query()->create([
+            'project_id' => $project->id,
+            'order_number' => 'ORD-BOOK-2',
+            'customer_name' => 'Bob',
+            'customer_phone' => '8888888888',
+            'shipping_address' => '456 Lane Avenue, Delhi',
+            'pincode' => '110001',
+            'order_date' => '2026-07-01',
+            'status' => 'pending',
+            'shipment_status' => 'not_booked',
+            'length' => 10, 'width' => 10, 'height' => 10, 'weight' => 0.5
+        ]);
+
+        $response = $this->actingAs($user)->post('/api/shipments/bulk-create', [
+            'shipments' => [
+                [
+                    'order_id' => $order1->id,
+                    'courier_name' => 'Delhivery',
+                    'length' => 10, 'width' => 10, 'height' => 10, 'weight' => 0.5
+                ],
+                [
+                    'order_id' => $order2->id,
+                    'courier_name' => 'Blue Dart',
+                    'length' => 12, 'width' => 12, 'height' => 12, 'weight' => 0.8
+                ]
+            ]
+        ]);
+
+        $response->assertStatus(200);
+        $response->assertJsonPath('success', true);
+
+        // Verify database updates
+        $this->assertDatabaseHas('orders', [
+            'id' => $order1->id,
+            'shipment_status' => 'booked',
+            'courier_name' => 'Delhivery'
+        ]);
+
+        $this->assertDatabaseHas('orders', [
+            'id' => $order2->id,
+            'shipment_status' => 'booked',
+            'courier_name' => 'Blue Dart'
+        ]);
+
+        // Verify ShipmentLogs
+        $this->assertDatabaseHas('shipment_logs', [
+            'order_id' => $order1->id,
+            'shipment_status' => 'booked',
+            'courier_name' => 'Delhivery'
+        ]);
+
+        $this->assertDatabaseHas('shipment_logs', [
+            'order_id' => $order2->id,
+            'shipment_status' => 'booked',
+            'courier_name' => 'Blue Dart'
+        ]);
+    }
+}

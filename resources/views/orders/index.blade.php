@@ -932,6 +932,12 @@
         const checked = getChecked();
         if (checked.length === 0) return;
 
+        if (action === 'create_shipment' && checked.length > 1) {
+            const idsQuery = checked.map(cb => 'ids[]=' + cb.value).join('&');
+            window.location.href = '{{ url("/orders/bulk-shipment") }}?' + idsQuery + '&from=orders';
+            return;
+        }
+
         if (action === 'generate_labels') {
             const hasNotBooked = checked.some(cb => cb.getAttribute('data-shipment-status') !== 'booked');
             if (hasNotBooked) {
