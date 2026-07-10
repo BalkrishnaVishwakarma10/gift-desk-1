@@ -169,26 +169,9 @@
 
 @section('content')
 <div style="margin-bottom: 80px;"> {{-- Spacer for sticky bar --}}
-    
-    {{-- Globally Enabled Courier Partners --}}
-    <div class="partner-toggle-container">
-        <span style="font-weight:600; color:var(--color-brand-strong); font-size:0.92rem; margin-right:8px;">Courier Service Providers:</span>
-        <label class="partner-toggle-item">
-            <input type="checkbox" class="partner-checkbox" value="Delhivery" checked> Delhivery
-        </label>
-        <label class="partner-toggle-item">
-            <input type="checkbox" class="partner-checkbox" value="Shree Maruti" checked> Shree Maruti
-        </label>
-        <label class="partner-toggle-item">
-            <input type="checkbox" class="partner-checkbox" value="Blue Dart" checked> Blue Dart
-        </label>
-        <label class="partner-toggle-item">
-            <input type="checkbox" class="partner-checkbox" value="Shipmozo" checked> Shipmozo
-        </label>
-    </div>
 
     {{-- Main Table Card --}}
-    <div class="card table-wrap">
+    <div class="card table-wrap" style="overflow: visible; min-height: 320px;">
         <table class="bulk-table" id="bulk-shipment-table">
             <thead>
                 <tr>
@@ -198,7 +181,28 @@
                     <th>Order</th>
                     <th>Destination</th>
                     <th>Dimensions & Weight</th>
-                    <th>Courier Selection</th>
+                    <th style="overflow: visible;">
+                        <div style="position: relative; display: inline-block;">
+                            <button type="button" id="courier-header-btn" onclick="toggleCourierHeaderDropdown(event)" style="background: none; border: 1px solid var(--color-border); border-radius: 6px; padding: 6px 12px; font-size: 0.82rem; font-weight: 600; color: var(--color-muted); display: inline-flex; align-items: center; gap: 8px; cursor: pointer; text-transform: uppercase;">
+                                Courier Selection
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                            </button>
+                            <div id="courier-header-dropdown" style="display: none; position: absolute; left: 0; top: 100%; margin-top: 6px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 8px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); z-index: 1000; min-width: 180px; padding: 12px; text-align: left; text-transform: none;">
+                                <label class="partner-toggle-item" style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px; cursor: pointer; font-size: 0.88rem; font-weight: 500; color: var(--color-text);">
+                                    <input type="checkbox" class="partner-checkbox" value="Delhivery" checked style="cursor: pointer; width: 15px; height: 15px; accent-color: var(--color-brand-strong);"> Delhivery
+                                </label>
+                                <label class="partner-toggle-item" style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px; cursor: pointer; font-size: 0.88rem; font-weight: 500; color: var(--color-text);">
+                                    <input type="checkbox" class="partner-checkbox" value="Shree Maruti" checked style="cursor: pointer; width: 15px; height: 15px; accent-color: var(--color-brand-strong);"> Shree Maruti
+                                </label>
+                                <label class="partner-toggle-item" style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px; cursor: pointer; font-size: 0.88rem; font-weight: 500; color: var(--color-text);">
+                                    <input type="checkbox" class="partner-checkbox" value="Blue Dart" checked style="cursor: pointer; width: 15px; height: 15px; accent-color: var(--color-brand-strong);"> Blue Dart
+                                </label>
+                                <label class="partner-toggle-item" style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.88rem; font-weight: 500; color: var(--color-text);">
+                                    <input type="checkbox" class="partner-checkbox" value="Shipmozo" checked style="cursor: pointer; width: 15px; height: 15px; accent-color: var(--color-brand-strong);"> Shipmozo
+                                </label>
+                            </div>
+                        </div>
+                    </th>
                     <th style="width: 80px; text-align: center;">Action</th>
                 </tr>
             </thead>
@@ -337,6 +341,20 @@
     document.addEventListener('DOMContentLoaded', function () {
         const fromParam = '{{ $from }}';
         let rateCache = {}; // Cache results by order data
+
+        // ── Courier Header Dropdown toggle ────────────────────────────
+        window.toggleCourierHeaderDropdown = function(event) {
+            event.stopPropagation();
+            const dd = document.getElementById('courier-header-dropdown');
+            dd.style.display = dd.style.display === 'none' ? 'block' : 'none';
+        };
+
+        document.addEventListener('click', function(event) {
+            const dd = document.getElementById('courier-header-dropdown');
+            if (dd && !dd.contains(event.target) && event.target.id !== 'courier-header-btn') {
+                dd.style.display = 'none';
+            }
+        });
 
         // Elements
         const selectAllRows = document.getElementById('select-all-rows');
