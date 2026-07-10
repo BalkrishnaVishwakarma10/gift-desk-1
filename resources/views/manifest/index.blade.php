@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('page_title', 'Manifest')
-@section('page_subtitle', 'Courier handover manifests — scan packed orders and mark them shipped')
+@section('page_subtitle', 'Courier handover manifests — manage and transition booked shipments')
 
 @push('head')
 <style type="text/tailwindcss">
@@ -47,7 +47,7 @@
         #bulk-bar-cancel:hover { color: #fff; }
 
         /* ── Checkboxes ────────────────────────────────── */
-        .manifest-cb {
+        .order-cb {
             @apply w-4 h-4 rounded cursor-pointer;
             accent-color: var(--color-brand);
         }
@@ -65,7 +65,7 @@
             border-radius: 8px;
             box-shadow: 0 8px 16px rgba(0,0,0,0.1);
             z-index: 100;
-            min-width: 150px;
+            min-width: 170px;
             overflow: hidden;
             text-align: left;
         }
@@ -107,22 +107,22 @@
     {{-- Alerts --}}
     @if (session('status') === 'manifests-finalized')
         <div class="flash" style="background:var(--color-brand-soft);color:var(--color-brand-strong);border-color:#b3d9c5; margin-bottom:18px;">
-            ✅ Scanned orders in {{ session('bulk_count') }} manifest(s) have been successfully finalized and marked as manifested.
+            ✅ Selected orders have been successfully finalized and marked as manifested.
         </div>
     @endif
-    @if (session('status') === 'manifests-cancelled')
+    @if (session('status') === 'booking-cancelled')
         <div class="flash" style="background:var(--color-danger-soft);color:var(--color-danger);border-color:#f5b8b5; margin-bottom:18px;">
-            ⚠️ {{ session('bulk_count') }} manifest(s) have been cancelled and their orders reverted to booked status.
+            ⚠️ Selected orders have had their bookings cancelled and reverted to not booked status.
         </div>
     @endif
     @if (session('status') === 'manifest-finalized')
         <div class="flash" style="background:var(--color-brand-soft);color:var(--color-brand-strong);border-color:#b3d9c5; margin-bottom:18px;">
-            ✅ Manifest has been successfully finalized.
+            ✅ Order shipment has been successfully manifested.
         </div>
     @endif
-    @if (session('status') === 'manifest-cancelled')
+    @if (session('status') === 'booking-cancelled')
         <div class="flash" style="background:var(--color-danger-soft);color:var(--color-danger);border-color:#f5b8b5; margin-bottom:18px;">
-            ⚠️ Manifest has been cancelled.
+            ⚠️ Order booking has been cancelled.
         </div>
     @endif
 
@@ -131,7 +131,7 @@
         <form method="GET" action="{{ route('manifest.index') }}" class="grid grid-4" style="align-items:end; gap:14px;">
             {{-- Search by order/AWB no. --}}
             <label>
-                <span>Search Order No.</span>
+                <span>Search</span>
                 <div style="position:relative;">
                     <svg style="position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--color-muted);pointer-events:none;" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
                     <input type="text" name="search" value="{{ request('search') }}" placeholder="Order or AWB no.…" style="padding-left:36px;">
@@ -163,8 +163,8 @@
 
     <div class="section-head">
         <div>
-            <h2>All Handover Manifests</h2>
-            <p>{{ $manifests->total() }} manifests found</p>
+            <h2>Booked & Manifested Shipments</h2>
+            <p>{{ $orders->total() }} orders found</p>
         </div>
     </div>
 
@@ -185,22 +185,6 @@
            class="badge" style="padding:8px 16px; border-radius:100px; font-weight:600; text-decoration:none; transition: all 120ms ease; {{ $currentStatus === 'manifested' ? 'background:var(--color-ink); color:#fff;' : 'background:var(--color-surface-alt); border:1px solid var(--color-border); color:var(--color-muted);' }}">
             Manifested {{ $counts['manifested'] }}
         </a>
-        <a href="{{ request()->fullUrlWithQuery(['status' => 'in_transit']) }}" 
-           class="badge" style="padding:8px 16px; border-radius:100px; font-weight:600; text-decoration:none; transition: all 120ms ease; {{ $currentStatus === 'in_transit' ? 'background:var(--color-ink); color:#fff;' : 'background:var(--color-surface-alt); border:1px solid var(--color-border); color:var(--color-muted);' }}">
-            In Transit {{ $counts['in_transit'] }}
-        </a>
-        <a href="{{ request()->fullUrlWithQuery(['status' => 'delivered']) }}" 
-           class="badge" style="padding:8px 16px; border-radius:100px; font-weight:600; text-decoration:none; transition: all 120ms ease; {{ $currentStatus === 'delivered' ? 'background:var(--color-ink); color:#fff;' : 'background:var(--color-surface-alt); border:1px solid var(--color-border); color:var(--color-muted);' }}">
-            Delivered {{ $counts['delivered'] }}
-        </a>
-        <a href="{{ request()->fullUrlWithQuery(['status' => 'RTO']) }}" 
-           class="badge" style="padding:8px 16px; border-radius:100px; font-weight:600; text-decoration:none; transition: all 120ms ease; {{ $currentStatus === 'RTO' ? 'background:var(--color-ink); color:#fff;' : 'background:var(--color-surface-alt); border:1px solid var(--color-border); color:var(--color-muted);' }}">
-            RTO {{ $counts['RTO'] }}
-        </a>
-        <a href="{{ request()->fullUrlWithQuery(['status' => 'cancelled']) }}" 
-           class="badge" style="padding:8px 16px; border-radius:100px; font-weight:600; text-decoration:none; transition: all 120ms ease; {{ $currentStatus === 'cancelled' ? 'background:var(--color-ink); color:#fff;' : 'background:var(--color-surface-alt); border:1px solid var(--color-border); color:var(--color-muted);' }}">
-            Cancelled {{ $counts['cancelled'] }}
-        </a>
     </div>
 
     <form id="bulk-action-form" method="POST" action="{{ route('manifest.bulk-action') }}">
@@ -212,64 +196,95 @@
                 <thead>
                 <tr>
                     <th style="width:44px;">
-                        <input type="checkbox" class="manifest-cb" id="select-all" title="Select all on this page">
+                        <input type="checkbox" class="order-cb" id="select-all" title="Select all on this page">
                     </th>
-                    <th>Manifest</th>
+                    <th>Order No.</th>
                     <th>Project</th>
-                    <th>Orders</th>
+                    <th>Customer Name</th>
+                    <th>Courier / AWB</th>
+                    <th>Manifest ID</th>
                     <th>Status</th>
-                    <th>Created By</th>
-                    <th>Manifested At</th>
+                    <th>Booked At</th>
                     <th></th>
                 </tr>
                 </thead>
                 <tbody>
-                @forelse ($manifests as $manifest)
-                    <tr data-id="{{ $manifest->id }}">
+                @forelse ($orders as $order)
+                    <tr data-id="{{ $order->id }}">
                         <td>
-                            <input type="checkbox" class="manifest-cb row-cb" name="ids[]" value="{{ $manifest->id }}">
+                            <input type="checkbox" class="order-cb row-cb" name="ids[]" value="{{ $order->id }}">
                         </td>
                         <td>
-                            <strong>MFT-{{ str_pad($manifest->id, 4, '0', STR_PAD_LEFT) }}</strong>
-                            <div class="muted" style="font-size:.82rem;">{{ $manifest->created_at->format('d M Y') }}</div>
+                            <a href="{{ route('orders.show', $order) }}" style="font-weight: 700; color: var(--color-text); text-decoration: none;">
+                                {{ $order->order_number }}
+                            </a>
                         </td>
-                        <td>{{ optional($manifest->project)->name ?? '—' }}</td>
+                        <td>{{ optional($order->project)->name ?? '—' }}</td>
+                        <td>{{ $order->customer_name }}</td>
                         <td>
-                            <span class="badge badge-info">{{ $manifest->items_count }} orders</span>
+                            @if ($order->awb_number)
+                                <div style="font-size: 0.82rem; line-height: 1.3;">
+                                    <span class="muted" style="font-weight: 500;">{{ $order->latest_shipment_log?->courier_name ?? $order->courier_name }}</span>
+                                    <br>
+                                    <a href="{{ $order->tracking_url }}" target="_blank" style="font-family:'IBM Plex Mono',monospace; font-weight:600; text-decoration:underline; color:var(--color-brand);" title="Track Order">
+                                        {{ $order->awb_number }}
+                                    </a>
+                                </div>
+                            @else
+                                <span class="muted">—</span>
+                            @endif
+                        </td>
+                        <td>
+                            @if ($order->manifestItem && $order->manifestItem->manifest)
+                                <a href="{{ route('manifest.show', $order->manifestItem->manifest) }}" style="font-family:'IBM Plex Mono',monospace; font-weight:600; color:var(--color-brand); text-decoration:none;">
+                                    MFT-{{ str_pad((string)$order->manifestItem->manifest->id, 4, '0', STR_PAD_LEFT) }}
+                                </a>
+                            @else
+                                <span class="muted">—</span>
+                            @endif
                         </td>
                         <td>
                             @php
-                                $statusCls = match($manifest->status) {
+                                $statusCls = match($order->shipment_status) {
+                                    'booked'     => 'badge-warning',
                                     'manifested' => 'badge-success',
                                     'in_transit' => 'badge-info',
                                     'delivered'  => 'badge-success',
                                     'cancelled'  => 'badge-danger',
                                     default      => 'badge-warning',
                                 };
+                                $statusText = $order->shipment_status === 'booked' ? 'Pending' : ucfirst($order->shipment_status);
                             @endphp
-                            <span class="badge {{ $statusCls }}">{{ str_replace('_', ' ', ucfirst($manifest->status)) }}</span>
+                            <span class="badge {{ $statusCls }}">{{ str_replace('_', ' ', $statusText) }}</span>
                         </td>
-                        <td>{{ optional($manifest->creator)->name ?? '—' }}</td>
-                        <td class="muted">{{ $manifest->manifested_at ? $manifest->manifested_at->format('d M Y, H:i') : '—' }}</td>
+                        <td class="muted">
+                            {{ $order->latest_shipment_log ? $order->latest_shipment_log->created_at->format('d M Y, H:i') : $order->updated_at->format('d M Y, H:i') }}
+                        </td>
                         <td style="text-align:right;">
                             <div class="options-dropdown" style="position:relative; display:inline-block;">
-                                <button type="button" class="btn btn-icon options-trigger" style="padding: 6px 12px; font-weight: bold; border-radius: 6px; cursor: pointer; background: var(--color-surface); border: 1px solid var(--color-border); color: var(--color-text); line-height: 1;" onclick="toggleOptionsDropdown(event, {{ $manifest->id }})">
+                                <button type="button" class="btn btn-icon options-trigger" style="padding: 6px 12px; font-weight: bold; border-radius: 6px; cursor: pointer; background: var(--color-surface); border: 1px solid var(--color-border); color: var(--color-text); line-height: 1;" onclick="toggleOptionsDropdown(event, {{ $order->id }})">
                                     •••
                                 </button>
-                                <div id="options-menu-{{ $manifest->id }}" class="dropdown-menu">
-                                    <a class="dropdown-item" href="{{ route('manifest.show', $manifest) }}">
+                                <div id="options-menu-{{ $order->id }}" class="dropdown-menu">
+                                    <a class="dropdown-item" href="{{ route('orders.show', $order) }}">
                                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-                                        View Details
+                                        View Order
                                     </a>
-                                    @if(in_array($manifest->status, ['pending'], true))
-                                        <button type="button" class="dropdown-item" onclick="confirmAction(event, 'finalize', {{ $manifest->id }}, 'MFT-{{ str_pad($manifest->id, 4, "0", STR_PAD_LEFT) }}')">
+                                    @if($order->shipment_status === 'booked')
+                                        <button type="button" class="dropdown-item" onclick="confirmAction(event, 'manifest', {{ $order->id }}, '{{ $order->order_number }}')">
                                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-                                            Manifest
+                                            Manifest Handover
                                         </button>
-                                        <button type="button" class="dropdown-item dropdown-item-danger" onclick="confirmAction(event, 'cancel', {{ $manifest->id }}, 'MFT-{{ str_pad($manifest->id, 4, "0", STR_PAD_LEFT) }}')">
+                                        <button type="button" class="dropdown-item dropdown-item-danger" onclick="confirmAction(event, 'cancel_booking', {{ $order->id }}, '{{ $order->order_number }}')">
                                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
-                                            Cancel
+                                            Cancel Booking
                                         </button>
+                                    @endif
+                                    @if($order->manifestItem && $order->manifestItem->manifest)
+                                        <a class="dropdown-item" href="{{ route('manifest.show', $order->manifestItem->manifest) }}">
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z"/></svg>
+                                            Print Handover
+                                        </a>
                                     @endif
                                 </div>
                             </div>
@@ -277,7 +292,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="8"><div class="empty">No manifests yet. Click "New Manifest" to get started.</div></td>
+                        <td colspan="9"><div class="empty">No booked shipments found. Click "New Manifest" scanner or adjust filters.</div></td>
                     </tr>
                 @endforelse
                 </tbody>
@@ -285,20 +300,20 @@
         </div>
 
         <div style="margin-top: 16px;">
-            {{ $manifests->links() }}
+            {{ $orders->links() }}
         </div>
 
         {{-- Bulk actions sticky bar --}}
         <div id="bulk-bar" role="toolbar" aria-label="Bulk actions">
-            <span id="bulk-bar-count">0 manifests selected</span>
+            <span id="bulk-bar-count">0 orders selected</span>
             <div class="bulk-divider"></div>
             <button type="button" class="bulk-btn" onclick="submitBulk('manifest')">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14M5 8a2 2 0 1 0 0-4h14a2 2 0 1 0 0 4M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8"/></svg>
                 Manifest Handover
             </button>
-            <button type="button" class="bulk-btn bulk-btn-danger" onclick="submitBulk('cancel')">
+            <button type="button" class="bulk-btn bulk-btn-danger" onclick="submitBulk('cancel_booking')">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
-                Cancel Manifests
+                Cancel Bookings
             </button>
             <button type="button" id="bulk-bar-cancel" onclick="clearSelection()">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
@@ -308,8 +323,8 @@
     </form>
 
     {{-- Individual Action Forms --}}
-    <form id="action-finalize-form" method="POST" action="" style="display:none;">@csrf</form>
-    <form id="action-cancel-form" method="POST" action="" style="display:none;">@csrf</form>
+    <form id="action-manifest-form" method="POST" action="" style="display:none;">@csrf</form>
+    <form id="action-cancel-booking-form" method="POST" action="" style="display:none;">@csrf</form>
 @endsection
 
 @push('scripts')
@@ -347,21 +362,21 @@
     // ── Individual Actions Confirmation ──────────────────────────────
     window.confirmAction = function(event, action, id, code) {
         event.stopPropagation();
-        const actionLabel = action === 'finalize' ? 'finalize/manifest' : 'cancel';
-        const isDanger = action === 'cancel';
+        const actionLabel = action === 'manifest' ? 'manifest and handover' : 'cancel booking for';
+        const isDanger = action === 'cancel_booking';
         window.customConfirm({
-            title: action === 'finalize' ? 'Finalize Manifest' : 'Cancel Manifest',
-            message: `Are you sure you want to ${actionLabel} manifest ${code}?`,
+            title: action === 'manifest' ? 'Manifest Order' : 'Cancel Booking',
+            message: `Are you sure you want to ${actionLabel} order ${code}?`,
             isDanger: isDanger,
-            confirmText: action === 'finalize' ? 'Confirm' : 'Cancel'
+            confirmText: 'Confirm'
         }, function() {
-            if (action === 'finalize') {
-                const form = document.getElementById('action-finalize-form');
-                form.action = `/manifest/${id}/finalize`;
+            if (action === 'manifest') {
+                const form = document.getElementById('action-manifest-form');
+                form.action = `/manifest/order/${id}/manifest`;
                 form.submit();
             } else {
-                const form = document.getElementById('action-cancel-form');
-                form.action = `/manifest/${id}/cancel`;
+                const form = document.getElementById('action-cancel-booking-form');
+                form.action = `/manifest/order/${id}/cancel-booking`;
                 form.submit();
             }
         });
@@ -372,7 +387,7 @@
         const checked = document.querySelectorAll('.row-cb:checked');
         const total   = checked.length;
         
-        bulkCount.textContent = `${total} manifest${total === 1 ? '' : 's'} selected`;
+        bulkCount.textContent = `${total} order${total === 1 ? '' : 's'} selected`;
         bulkBar.classList.toggle('is-visible', total > 0);
 
         // Highlight selected rows
@@ -407,11 +422,11 @@
         const checked = document.querySelectorAll('.row-cb:checked');
         if (checked.length === 0) return;
         
-        const actionLabel = action === 'manifest' ? 'finalize/manifest' : 'cancel';
-        const isDanger = action === 'cancel';
+        const actionLabel = action === 'manifest' ? 'manifest handover for' : 'cancel booking for';
+        const isDanger = action === 'cancel_booking';
         window.customConfirm({
-            title: action === 'manifest' ? 'Bulk Finalize Manifests' : 'Bulk Cancel Manifests',
-            message: `Are you sure you want to bulk ${actionLabel} the ${checked.length} selected manifest(s)?`,
+            title: action === 'manifest' ? 'Bulk Manifest' : 'Bulk Cancel Bookings',
+            message: `Are you sure you want to bulk ${actionLabel} the ${checked.length} selected order(s)?`,
             isDanger: isDanger
         }, function() {
             bulkInput.value = action;

@@ -24,13 +24,9 @@ final class OrderRepository implements OrderRepositoryInterface
                 'project', fn ($q) => $q->where('name', 'like', '%' . $name . '%')
             ))
             ->when($filters['printing_status'] ?? null, function ($query, $status) {
-                if ($status === 'printed') {
-                    $query->whereHas('labels');
-                } elseif ($status === 'not_printed') {
-                    $query->whereDoesntHave('labels');
-                }
+                $query->where('printing_status', $status);
             })
-            ->when($filters['shipment_status'] ?? null, fn ($query, $status) => $query->where('packaging_status', $status))
+            ->when($filters['shipment_status'] ?? null, fn ($query, $status) => $query->where('shipment_status', $status))
             ->when($filters['search'] ?? '', function ($query, string $term): void {
                 $query->where(function ($inner) use ($term): void {
                     $inner->where('order_number', 'like', '%' . $term . '%')

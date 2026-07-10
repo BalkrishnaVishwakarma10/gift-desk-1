@@ -4,13 +4,16 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ $mode === 'print_labels' ? 'Print Labels' : 'Download Labels' }} — {{ count($orders) }} Orders</title>
+    <link href="https://fonts.googleapis.com/css2?family=Libre+Barcode+39&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
 
         body {
-            font-family: 'Segoe UI', Arial, sans-serif;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
             background: #f0f2f5;
-            color: #1a1f2e;
+            color: #000;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
         }
 
         /* ── Toolbar (hidden on print) ────────────────── */
@@ -41,132 +44,255 @@
 
         /* ── Label grid ──────────────────────────────── */
         .label-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-            gap: 16px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 24px;
             padding: 24px;
-            max-width: 1400px;
             margin: 0 auto;
         }
 
-        /* ── Single label card ───────────────────────── */
+        /* ── Single 4x6 label card ───────────────────── */
         .label-card {
             background: #fff;
-            border-radius: 12px;
-            border: 1.5px solid #dde3ee;
+            width: 4in;
+            height: 6in;
+            border: 1px solid #000;
+            position: relative;
+            display: flex;
+            flex-direction: column;
             overflow: hidden;
-            box-shadow: 0 2px 8px rgba(16,24,38,.07);
+            box-sizing: border-box;
             page-break-inside: avoid;
             break-inside: avoid;
+            margin-bottom: 12px;
         }
 
-        .label-header {
-            background: #1a1f2e;
-            color: #fff;
-            padding: 10px 14px;
+        /* Border Helper Classes */
+        .border-b { border-bottom: 1px solid #000; }
+        .border-r { border-right: 1px solid #000; }
+
+        /* Section 1: Logo & Ship To */
+        .header-section {
+            display: flex;
+            height: 1.15in;
+        }
+        .header-logo {
+            width: 32%;
             display: flex;
             align-items: center;
-            justify-content: space-between;
+            justify-content: center;
+            font-size: 17px;
+            font-weight: 800;
+            letter-spacing: -0.5px;
+            color: #000;
+            text-transform: lowercase;
+            padding: 4px;
+            text-align: center;
+            line-height: 1.1;
         }
-        .label-header .company {
+        .header-ship-to {
+            width: 68%;
+            padding: 6px 8px;
+            font-size: 8.5px;
+            line-height: 1.3;
+        }
+        .ship-title {
             font-weight: 700;
-            font-size: .82rem;
-            letter-spacing: .04em;
+            color: #000;
+            margin-bottom: 2px;
+            font-size: 9px;
+        }
+        .ship-name {
+            font-weight: 700;
+            font-size: 9px;
+            margin-bottom: 1px;
+        }
+
+        /* Section 2: Courier & Barcode */
+        .barcode-section {
+            padding: 8px 4px;
+            text-align: center;
+            height: 1.15in;
+        }
+        .courier-info {
+            font-size: 11px;
+            font-weight: 700;
             text-transform: uppercase;
-        }
-        .label-header .label-num {
-            font-size: .72rem;
-            opacity: .6;
-            font-family: 'Courier New', monospace;
-        }
-
-        .label-body { padding: 14px; }
-
-        .label-section {
-            border: 1px solid #e8ecf2;
-            border-radius: 8px;
-            padding: 10px 12px;
+            letter-spacing: 0.5px;
             margin-bottom: 8px;
         }
-        .label-section:last-child { margin-bottom: 0; }
-        .label-section-title {
-            font-size: .68rem;
+        .barcode-display {
+            font-family: 'Libre Barcode 39', cursive;
+            font-size: 50px;
+            line-height: 0.8;
+            margin: 4px 0;
+            color: #000;
+        }
+
+        /* Section 3: Mid Grid */
+        .mid-section {
+            display: flex;
+            height: 0.9in;
+        }
+        .mid-left {
+            width: 53%;
+            padding: 6px 8px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            text-align: center;
+        }
+        .amount-label {
+            font-size: 7.5px;
+            font-weight: 600;
+            color: #555;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 2px;
+        }
+        .payment-status {
+            font-size: 12px;
+            font-weight: 800;
+            color: #000;
+            margin-bottom: 2px;
+        }
+        .amount-value {
+            font-size: 13px;
+            font-weight: 800;
+            color: #000;
+            margin-bottom: 3px;
+        }
+        .amount-words {
+            font-size: 7px;
+            line-height: 1.1;
+            font-weight: 500;
+            color: #333;
+            text-transform: capitalize;
+        }
+        .mid-right {
+            width: 47%;
+            padding: 5px 6px;
+            font-size: 7.2px;
+            line-height: 1.25;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+        .meta-row {
+            margin-bottom: 1.5px;
+        }
+        .meta-row:last-child {
+            margin-bottom: 0;
+        }
+        .meta-label {
+            font-weight: 500;
+            color: #444;
+        }
+        .meta-value {
+            font-weight: 700;
+            color: #000;
+        }
+
+        /* Section 4: Order ID Banner */
+        .banner-section {
+            background: #fff;
+            padding: 4px;
+            text-align: center;
+            font-size: 9.5px;
             font-weight: 700;
             text-transform: uppercase;
-            letter-spacing: .06em;
-            color: #6b7a96;
-            margin-bottom: 4px;
+            letter-spacing: 0.5px;
+            height: 0.22in;
+            display: flex;
+            align-items: center;
+            justify-content: center;
         }
-        .label-section-value {
-            font-size: .88rem;
+
+        /* Section 5: Product Table */
+        .table-section {
+            flex-grow: 1;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+        .product-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 7.5px;
+        }
+        .product-table th {
+            font-weight: 700;
+            background: #fff;
+            border-bottom: 1px solid #000;
+            padding: 3px 4px;
+            text-align: left;
+            font-size: 7.5px;
+        }
+        .product-table td {
+            padding: 3px 4px;
+            border-bottom: 0.5px solid #ccc;
+            line-height: 1.2;
+            vertical-align: top;
+        }
+        .product-table tr:last-child td {
+            border-bottom: none;
+        }
+        .product-name-sku {
             font-weight: 600;
-            color: #1a1f2e;
-            line-height: 1.4;
+            max-width: 170px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
-        .label-section-sub {
-            font-size: .76rem;
-            color: #6b7a96;
+        .product-sku {
+            font-weight: 400;
+            color: #555;
+            font-size: 6.5px;
+        }
+
+        /* Section 6: Footer */
+        .footer-section {
+            padding: 4px 6px;
+            font-size: 7.5px;
+            line-height: 1.25;
+            background: #fff;
+            border-top: 1px solid #000;
+            height: 1.1in;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+        .footer-total-row {
+            display: flex;
+            justify-content: space-between;
+            font-weight: 700;
+            font-size: 8.5px;
+            border-bottom: 0.5px solid #000;
+            padding-bottom: 2px;
+            margin-bottom: 2px;
+        }
+        .footer-return-address {
+            font-size: 6.8px;
+            color: #222;
+            line-height: 1.2;
+        }
+        .footer-bottom-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
             margin-top: 2px;
+            font-size: 7.5px;
         }
-
-        .label-meta {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 8px;
-            margin-bottom: 8px;
-        }
-
-        .label-footer {
-            background: #f8fafb;
-            border-top: 1px dashed #dde3ee;
-            padding: 10px 14px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-        }
-        .label-order-num {
-            font-family: 'Courier New', monospace;
-            font-size: 1rem;
-            font-weight: 700;
-            letter-spacing: .08em;
-            color: #1a1f2e;
-        }
-
-        /* Barcode-style display (CSS barcode representation) */
-        .barcode {
-            display: flex;
-            gap: 1px;
-            align-items: flex-end;
-            height: 32px;
-        }
-        .barcode span {
-            display: inline-block;
-            background: #1a1f2e;
-            width: 2px;
-        }
-
-        .status-badge {
-            display: inline-block;
-            padding: 2px 8px;
-            border-radius: 20px;
-            font-size: .72rem;
-            font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: .04em;
-        }
-        .status-packed   { background: #d1f2e4; color: #1a5c38; }
-        .status-shipped  { background: #dbeafe; color: #1e40af; }
-        .status-pending  { background: #fef3c7; color: #92400e; }
-        .status-ready    { background: #ffe8cc; color: #7c3d00; }
 
         .no-label-warning {
             background: #fff3cd;
-            border: 1px solid #ffe08a;
-            border-radius: 6px;
-            padding: 6px 10px;
-            font-size: .78rem;
-            color: #7c5800;
-            margin-top: 6px;
+            padding: 6px;
+            font-size: 8px;
+            color: #856404;
+            text-align: center;
+            font-weight: 600;
+            border-top: 1px solid #ffeeba;
         }
 
         /* ── Print styles ────────────────────────────── */
@@ -174,16 +300,106 @@
             body { background: #fff; }
             .toolbar { display: none !important; }
             .label-grid {
-                padding: 0;
-                gap: 12px;
-                grid-template-columns: repeat(2, 1fr);
+                padding: 0 !important;
+                gap: 0 !important;
+                display: block !important;
             }
-            .label-card { box-shadow: none; border: 1px solid #ccc; }
-            @page { margin: 12mm; size: A4; }
+            .label-card {
+                box-shadow: none !important;
+                border: 1px solid #000 !important;
+                page-break-after: always;
+                margin: 0 !important;
+            }
+            @page {
+                size: 4in 6in;
+                margin: 0;
+            }
         }
     </style>
 </head>
 <body>
+
+    @php
+    if (!function_exists('numberToWords')) {
+        function numberToWords($num) {
+            $num = (float)$num;
+            $deci = round($num - floor($num), 2) * 100;
+            $num = (int)$num;
+            
+            $ones = array(
+                0 => "Zero", 1 => "One", 2 => "Two", 3 => "Three", 4 => "Four", 
+                5 => "Five", 6 => "Six", 7 => "Seven", 8 => "Eight", 9 => "Nine", 
+                10 => "Ten", 11 => "Eleven", 12 => "Twelve", 13 => "Thirteen", 
+                14 => "Fourteen", 15 => "Fifteen", 16 => "Sixteen", 17 => "Seventeen", 
+                18 => "Eighteen", 19 => "Nineteen"
+            );
+            $tens = array(
+                0 => "", 1 => "", 2 => "Twenty", 3 => "Thirty", 4 => "Forty", 
+                5 => "Fifty", 6 => "Sixty", 7 => "Seventy", 8 => "Eighty", 9 => "Ninety"
+            );
+            
+            $helper = function($n) use ($ones, $tens) {
+                $res = "";
+                if ($n >= 100) {
+                    $res .= $ones[(int)($n / 100)] . " Hundred ";
+                    $n %= 100;
+                }
+                if ($n > 0) {
+                    if ($n < 20) {
+                        $res .= $ones[$n] . " ";
+                    } else {
+                        $res .= $tens[(int)($n / 10)] . " ";
+                        if ($n % 10 > 0) {
+                            $res .= $ones[$n % 10] . " ";
+                        }
+                    }
+                }
+                return trim($res);
+            };
+            
+            if ($num == 0) {
+                $words = "Zero";
+            } else {
+                $parts = [];
+                // Crores
+                if ($num >= 10000000) {
+                    $crore = (int)($num / 10000000);
+                    $parts[] = $helper($crore) . " Crore";
+                    $num %= 10000000;
+                }
+                // Lakhs
+                if ($num >= 100000) {
+                    $lakh = (int)($num / 100000);
+                    $parts[] = $helper($lakh) . " Lakh";
+                    $num %= 100000;
+                }
+                // Thousands
+                if ($num >= 1000) {
+                    $thousand = (int)($num / 1000);
+                    $parts[] = $helper($thousand) . " Thousand";
+                    $num %= 1000;
+                }
+                // Hundreds & Tens & Ones
+                if ($num > 0) {
+                    $parts[] = $helper($num);
+                }
+                $words = implode(" ", $parts);
+            }
+            
+            $paiseWords = "";
+            if ($deci > 0) {
+                $deci = (int)$deci;
+                if ($deci < 20) {
+                    $paiseWords = " And " . $ones[$deci] . " Paise";
+                } else {
+                    $paiseWords = " And " . $tens[(int)($deci / 10)] . " " . ($deci % 10 > 0 ? $ones[$deci % 10] : "") . " Paise";
+                }
+            }
+            
+            return trim($words) . $paiseWords . " Only";
+        }
+    }
+    @endphp
 
     {{-- Toolbar --}}
     <div class="toolbar">
@@ -206,85 +422,140 @@
     <div class="label-grid">
         @forelse($orders as $order)
             @php
-                $label  = $order->labels->first();
-                $status = $order->packaging_status;
-                $statusClass = match($status) {
-                    'packed'            => 'status-packed',
-                    'shipped'           => 'status-shipped',
-                    'ready_for_packing' => 'status-ready',
-                    default             => 'status-pending',
-                };
+                $label = $order->labels->first();
+                $courier = $order->latest_shipment_log?->courier_name ?? $order->courier_name ?? 'Courier';
+                $awb = $order->awb_number ?? 'NO AWB';
             @endphp
             <div class="label-card">
-                {{-- Header --}}
-                <div class="label-header">
-                    <span class="company">PlantsGuru</span>
-                    <span class="label-num">{{ $label?->label_number ?? 'NO LABEL' }}</span>
-                </div>
-
-                {{-- Body --}}
-                <div class="label-body">
-
-                    {{-- Ship To --}}
-                    <div class="label-section">
-                        <div class="label-section-title">Ship To</div>
-                        <div class="label-section-value">{{ $order->customer_name }}</div>
+                {{-- Section 1: Logo & Ship To --}}
+                <div class="header-section border-b">
+                    <div class="header-logo border-r">
+                        plantsguru
+                    </div>
+                    <div class="header-ship-to">
+                        <div class="ship-title">Ship to:</div>
+                        <div class="ship-name">{{ $order->customer_name }}</div>
                         @if($order->shipping_address)
-                            <div class="label-section-sub">{{ $order->shipping_address }}</div>
+                            <div>{{ $order->shipping_address }}</div>
                         @endif
                         @if($order->customer_phone)
-                            <div class="label-section-sub">📞 {{ $order->customer_phone }}</div>
-                        @endif
-                        @if($order->customer_email)
-                            <div class="label-section-sub">✉ {{ $order->customer_email }}</div>
+                            <div style="font-weight: 600; margin-top: 1px;">{{ $order->customer_phone }}</div>
                         @endif
                     </div>
+                </div>
 
-                    {{-- Meta row --}}
-                    <div class="label-meta">
-                        <div class="label-section" style="margin-bottom:0;">
-                            <div class="label-section-title">Project</div>
-                            <div class="label-section-value" style="font-size:.82rem;">
-                                {{ optional($order->project)->name ?? '—' }}
-                            </div>
-                        </div>
-                        <div class="label-section" style="margin-bottom:0;">
-                            <div class="label-section-title">Courier</div>
-                            <div class="label-section-value" style="font-size:.82rem;">
-                                {{ $order->courier_name ?? '—' }}
-                            </div>
-                        </div>
-                    </div>
-
-                    {{-- Order date + total --}}
-                    <div class="label-meta">
-                        <div class="label-section" style="margin-bottom:0;">
-                            <div class="label-section-title">Order Date</div>
-                            <div class="label-section-value" style="font-size:.82rem;">
-                                {{ optional($order->order_date)->format('d M Y') ?? '—' }}
-                            </div>
-                        </div>
-                        <div class="label-section" style="margin-bottom:0;">
-                            <div class="label-section-title">Amount</div>
-                            <div class="label-section-value" style="font-size:.82rem;">
-                                ₹{{ number_format((float)$order->grand_total, 2) }}
-                            </div>
-                        </div>
-                    </div>
-
-                    @if(!$label)
-                        <div class="no-label-warning">⚠ No label record found. Order must be packed or shipped to generate labels.</div>
+                {{-- Section 2: Courier & Barcode --}}
+                <div class="barcode-section border-b">
+                    <div class="courier-info">{{ $courier }}: {{ $awb }}</div>
+                    @if($order->awb_number)
+                        <div class="barcode-display">*{{ $order->awb_number }}*</div>
+                    @else
+                        <div style="font-size: 8px; color: #777; margin-top: 10px;">[Barcode Placeholder]</div>
                     @endif
                 </div>
 
-                {{-- Footer --}}
-                <div class="label-footer">
-                    <span class="label-order-num">{{ $order->order_number }}</span>
-                    <span class="status-badge {{ $statusClass }}">{{ str_replace('_',' ', $status) }}</span>
+                {{-- Section 3: Mid Grid --}}
+                <div class="mid-section border-b">
+                    <div class="mid-left border-r">
+                        <div class="amount-label">Order Amount</div>
+                        <div class="payment-status">PREPAID</div>
+                        <div class="amount-value">Rs {{ number_format((float)$order->grand_total, 2) }}</div>
+                        <div class="amount-words">({{ numberToWords($order->grand_total) }})</div>
+                    </div>
+                    <div class="mid-right">
+                        <div class="meta-row">
+                            <span class="meta-label">Order Date:</span>
+                            <span class="meta-value">{{ $order->order_date ? $order->order_date->format('M d, Y, H:i') : $order->created_at->format('M d, Y, H:i') }}</span>
+                        </div>
+                        <div class="meta-row">
+                            <span class="meta-label">Invoice No:</span>
+                            <span class="meta-value">{{ $order->order_number }}</span>
+                        </div>
+                        <div class="meta-row">
+                            <span class="meta-label">Invoice Date:</span>
+                            <span class="meta-value">{{ $label ? $label->generated_at->format('M d, Y, H:i') : now()->format('M d, Y, H:i') }}</span>
+                        </div>
+                        <div class="meta-row">
+                            <span class="meta-label">Pieces:</span>
+                            <span class="meta-value">{{ $order->items->sum('quantity') }}</span>
+                        </div>
+                        <div class="meta-row">
+                            <span class="meta-label">Channel:</span>
+                            <span class="meta-value">{{ ucfirst($order->imported_from ?? 'Shopify') }}</span>
+                        </div>
+                        <div class="meta-row">
+                            <span class="meta-label">Dim | Wt:</span>
+                            <span class="meta-value">{{ floatval($order->length) }}x{{ floatval($order->width) }}x{{ floatval($order->height) }} cm | {{ floatval($order->weight) }} Kg</span>
+                        </div>
+                    </div>
                 </div>
+
+                {{-- Section 4: Order ID Banner --}}
+                <div class="banner-section border-b">
+                    Order Id: {{ $order->order_number }}
+                </div>
+
+                {{-- Section 5: Product Table --}}
+                <div class="table-section">
+                    <table class="product-table">
+                        <thead>
+                            <tr>
+                                <th style="width: 5%; text-align: center;">#</th>
+                                <th style="width: 60%;">Product Name & SKU</th>
+                                <th style="width: 13%; text-align: right;">Price</th>
+                                <th style="width: 7%; text-align: center;">Qty</th>
+                                <th style="width: 5%; text-align: center;">IGST</th>
+                                <th style="width: 10%; text-align: right;">Amount</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($order->items as $item)
+                                <tr>
+                                    <td style="text-align: center;">{{ $loop->iteration }}</td>
+                                    <td>
+                                        <div class="product-name-sku" title="{{ $item->product_name }}">
+                                            {{ $item->product_name }}
+                                        </div>
+                                        <div class="product-sku">SKU: {{ $item->sku }}</div>
+                                    </td>
+                                    <td style="text-align: right;">{{ number_format((float)$item->price, 2) }}</td>
+                                    <td style="text-align: center;">{{ $item->quantity }}</td>
+                                    <td style="text-align: center;">-</td>
+                                    <td style="text-align: right;">{{ number_format((float)$item->line_total, 2) }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+
+                {{-- Section 6: Footer --}}
+                <div class="footer-section">
+                    <div>
+                        <div class="footer-total-row">
+                            <span>Order Total</span>
+                            <span>Rs {{ number_format((float)$order->grand_total, 2) }}</span>
+                        </div>
+                        <div class="footer-return-address">
+                            <strong>Return Address:</strong> MixerLabs IT Services Pvt Ltd, Gat No 589, Theur Phata, Pune Solapur Highway, Pune, MH, 412201
+                        </div>
+                    </div>
+                    <div>
+                        <div style="font-weight: 700; font-size: 8px; margin-top: 1px;">
+                            GSTIN No.: 27AAICM2618R1ZV
+                        </div>
+                        <div class="footer-bottom-row">
+                            <span style="font-style: italic;">Shipped by Shipway</span>
+                            <span>1 of 1</span>
+                        </div>
+                    </div>
+                </div>
+
+                @if(!$label)
+                    <div class="no-label-warning">⚠ No label record found.</div>
+                @endif
             </div>
         @empty
-            <div style="grid-column:1/-1; text-align:center; padding:60px; color:#6b7a96;">
+            <div style="text-align:center; padding:60px; color:#6b7a96; width:100%;">
                 No orders found.
             </div>
         @endforelse

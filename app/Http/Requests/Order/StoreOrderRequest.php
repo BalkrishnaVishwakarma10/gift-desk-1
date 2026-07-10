@@ -18,7 +18,7 @@ final class StoreOrderRequest extends FormRequest
     {
         $this->merge([
             'status' => $this->status ?? 'pending',
-            'packaging_status' => $this->packaging_status ?? 'not_booked',
+            'shipment_status' => $this->shipment_status ?? 'not_booked',
         ]);
     }
 
@@ -32,7 +32,7 @@ final class StoreOrderRequest extends FormRequest
             'customer_phone' => ['nullable', 'string', 'max:20'],
             'order_date' => ['required', 'date'],
             'status' => ['required', 'in:pending,confirmed,cancelled,completed'],
-            'packaging_status' => ['required', 'in:not_booked,booked,manifested,in_transit,delivered,RTO,cancelled'],
+            'shipment_status' => ['required', 'in:not_booked,booked,manifested,in_transit,delivered,RTO,cancelled'],
             'courier_name' => ['nullable', 'string', 'max:255'],
             'shipping_address' => ['nullable', 'string'],
             'billing_address' => ['nullable', 'string'],
@@ -59,7 +59,7 @@ final class StoreOrderRequest extends FormRequest
             'customer_name.required' => 'The customer name field is mandatory.',
             'order_date.required' => 'The order date field is mandatory.',
             'status.required' => 'Please select an order status.',
-            'packaging_status.required' => 'Please select a packaging status.',
+            'shipment_status.required' => 'Please select a shipment status.',
             'length.required' => 'The length field is mandatory.',
             'length.numeric' => 'The length must be a valid number.',
             'length.min' => 'The length must be greater than 0.',

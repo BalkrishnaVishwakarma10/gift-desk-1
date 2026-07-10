@@ -34,6 +34,7 @@ final class ProfileController extends Controller
             'email' => $data['email'],
             'phone' => $data['phone'] ?? null,
             'profile_image' => $data['profile_image'] ?? $user->profile_image,
+            'warehouse' => $data['warehouse'] ?? null,
         ])->save();
 
         return back()->with('status', 'profile-updated');

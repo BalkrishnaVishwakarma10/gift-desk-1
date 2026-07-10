@@ -20,7 +20,7 @@ interface DocumentServiceInterface
     public function bulkGenerateLabels(array $orderIds): array;
 
     /**
-     * Create a shipment record for multiple orders (sets packaging_status → shipped).
+     * Create a shipment record for multiple orders (sets shipment_status → shipped).
      * Returns array of ['order_id', 'order_number', 'status', 'message']
      */
     public function bulkCreateShipment(array $orderIds): array;

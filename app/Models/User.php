@@ -23,6 +23,7 @@ final class User extends Authenticatable
         'profile_image',
         'last_login_at',
         'last_login_ip',
+        'warehouse',
     ];
 
     protected $hidden = [
