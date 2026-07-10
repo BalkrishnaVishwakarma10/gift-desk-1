@@ -8,8 +8,10 @@ use App\Http\Requests\Order\StoreOrderRequest;
 use App\Http\Requests\Order\ImportOrdersRequest;
 use App\Http\Requests\Order\UpdateOrderRequest;
 use App\Models\Order;
+use App\Services\Contracts\DocumentServiceInterface;
 use App\Services\Contracts\OrderServiceInterface;
 use App\Models\Project;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,14 +20,17 @@ use Illuminate\View\View;
 
 final class OrderController extends Controller
 {
-    public function __construct(private readonly OrderServiceInterface $orders)
-    {
+    public function __construct(
+        private readonly OrderServiceInterface    $orders,
+        private readonly DocumentServiceInterface $documents
+    ) {
     }
 
     public function index(Request $request): View
     {
         return view('orders.index', [
-            'orders' => $this->orders->paginate($request->only(['project_id', 'status', 'packaging_status', 'search'])),
+            'orders'   => $this->orders->paginate($request->only(['project_name', 'printing_status', 'shipment_status', 'search'])),
+            'projects' => Project::query()->orderBy('name')->get(),
         ]);
     }
 
@@ -34,6 +39,12 @@ final class OrderController extends Controller
         return view('orders.create', [
             'projects' => Project::query()->orderBy('name')->get(),
         ]);
+    }
+
+    public function show(Order $order): View
+    {
+        $order->load(['project']);
+        return view('orders.show', compact('order'));
     }
 
     public function store(StoreOrderRequest $request): RedirectResponse
@@ -46,7 +57,7 @@ final class OrderController extends Controller
     public function edit(Order $order): View
     {
         return view('orders.edit', [
-            'order' => $order->load('items', 'project'),
+            'order'    => $order->load('items', 'project'),
             'projects' => Project::query()->orderBy('name')->get(),
         ]);
     }
@@ -68,13 +79,101 @@ final class OrderController extends Controller
     public function bulkDestroy(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'ids' => ['required', 'array'],
+            'ids'   => ['required', 'array'],
             'ids.*' => ['integer', 'exists:orders,id'],
         ]);
 
         $this->orders->bulkDelete($validated['ids']);
 
         return back()->with('status', 'orders-deleted');
+    }
+
+    /**
+     * Handle all bulk actions: delete, generate_labels, create_shipment,
+     * download_labels, print_labels.
+     */
+    public function bulkAction(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'ids'         => ['required', 'array', 'min:1'],
+            'ids.*'       => ['integer', 'exists:orders,id'],
+            'bulk_action' => ['required', 'string', 'in:delete,generate_labels,create_shipment,download_labels,print_labels'],
+        ]);
+
+        $ids    = $validated['ids'];
+        $action = $validated['bulk_action'];
+        $count  = count($ids);
+
+        switch ($action) {
+            case 'delete':
+                $deleted = $this->orders->bulkDelete($ids);
+                return back()
+                    ->with('status', 'bulk-orders-deleted')
+                    ->with('bulk_count', $deleted);
+
+            case 'generate_labels':
+                $results  = $this->documents->bulkGenerateLabels($ids);
+                $success  = collect($results)->where('status', 'success')->count();
+                $skipped  = collect($results)->where('status', 'skipped')->count();
+                return back()
+                    ->with('status', 'bulk-labels-generated')
+                    ->with('bulk_count', $success)
+                    ->with('bulk_skipped', $skipped)
+                    ->with('bulk_results', $results);
+
+            case 'create_shipment':
+                $results  = $this->documents->bulkCreateShipment($ids);
+                $success  = collect($results)->where('status', 'success')->count();
+                $skipped  = collect($results)->where('status', 'skipped')->count();
+                return back()
+                    ->with('status', 'bulk-shipment-created')
+                    ->with('bulk_count', $success)
+                    ->with('bulk_skipped', $skipped)
+                    ->with('bulk_results', $results);
+
+            case 'download_labels':
+            case 'print_labels':
+                // Generate labels for any that don't have one yet, then show the sheet
+                $this->documents->bulkGenerateLabels($ids);
+                // Store IDs in session and redirect to the label sheet (opens in new tab via JS)
+                session(['label_sheet_ids' => $ids, 'label_sheet_mode' => $action]);
+                return back()
+                    ->with('status', 'bulk-labels-ready')
+                    ->with('bulk_count', count($ids))
+                    ->with('label_sheet_ids', $ids)
+                    ->with('label_sheet_mode', $action);
+        }
+
+        return back()->with('status', 'bulk-action-done')->with('bulk_count', $count);
+    }
+
+    /**
+     * Render a printable / downloadable label sheet for selected orders.
+     * Opened in a new browser tab by JS after bulk action completes.
+     */
+    public function bulkLabelSheet(Request $request): \Illuminate\View\View|\Illuminate\Http\Response
+    {
+        $validated = $request->validate([
+            'ids'   => ['required', 'array', 'min:1'],
+            'ids.*' => ['integer', 'exists:orders,id'],
+            'mode'  => ['required', 'string', 'in:download_labels,print_labels'],
+        ]);
+
+        $orders = Order::query()
+            ->with(['project', 'labels' => fn($q) => $q->latest()->limit(1)])
+            ->whereIn('id', $validated['ids'])
+            ->get();
+
+        foreach ($orders as $order) {
+            if ($order->printing_status === 'generated') {
+                $order->update(['printing_status' => 'printed']);
+            }
+        }
+
+        return view('labels.sheet', [
+            'orders' => $orders,
+            'mode'   => $validated['mode'],
+        ]);
     }
 
     public function import(ImportOrdersRequest $request): RedirectResponse
@@ -94,7 +193,7 @@ final class OrderController extends Controller
                         'customer_phone' => $row['customer_phone'] ?? null,
                         'order_date' => $row['order_date'],
                         'status' => $row['status'],
-                        'packaging_status' => $row['packaging_status'],
+                        'shipment_status' => $row['packaging_status'], // CSV column is still 'packaging_status' or we will map it
                         'courier_name' => $row['courier_name'] ?? null,
                         'shipping_address' => $row['shipping_address'] ?? null,
                         'billing_address' => $row['billing_address'] ?? null,
@@ -104,6 +203,12 @@ final class OrderController extends Controller
                         'tax_amount' => $row['tax_amount'],
                         'grand_total' => $row['grand_total'],
                         'imported_from' => 'csv',
+                        'length' => $row['length'],
+                        'width' => $row['width'],
+                        'height' => $row['height'],
+                        'weight' => $row['weight'],
+                        'city' => $row['city'] ?? null,
+                        'pincode' => $row['pincode'] ?? null,
                     ]
                 );
             }
@@ -114,8 +219,98 @@ final class OrderController extends Controller
         return back()->with('status', 'orders-imported');
     }
 
+    public function updateStatus(Request $request, Order $order): RedirectResponse
+    {
+        $validated = $request->validate([
+            'status' => ['required', 'in:pending,confirmed,cancelled,completed'],
+        ]);
+
+        $this->orders->update($order, ['status' => $validated['status']]);
+
+        return back()->with('status', 'order-status-updated');
+    }
+
+    public function updateDimensions(Request $request, Order $order): JsonResponse
+    {
+        $validated = $request->validate([
+            'length' => ['nullable', 'numeric', 'min:0'],
+            'width'  => ['nullable', 'numeric', 'min:0'],
+            'height' => ['nullable', 'numeric', 'min:0'],
+            'weight' => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        $data = [
+            'length' => !empty($validated['length']) ? floatval($validated['length']) : 0.00,
+            'width'  => !empty($validated['width'])  ? floatval($validated['width'])  : 0.00,
+            'height' => !empty($validated['height']) ? floatval($validated['height']) : 0.00,
+            'weight' => !empty($validated['weight']) ? floatval($validated['weight']) : 0.00,
+        ];
+
+        $this->orders->update($order, $data);
+        
+        $freshOrder = Order::find($order->id);
+
+        return response()->json([
+            'success' => true,
+            'suggestion' => $freshOrder->best_courier_suggestion
+        ]);
+    }
+
     public function canPrint(Order $order): bool
     {
         return $this->orders->canGenerateDocuments($order);
+    }
+
+    public function shipmentForm(Order $order): \Illuminate\View\View
+    {
+        // Try to parse pincode if order->pincode is empty
+        $pincode = trim($order->pincode ?? '');
+        if ($pincode === '') {
+            $address = $order->shipping_address;
+            if ($address && preg_match('/\b\d{6}\b/', $address, $matches)) {
+                $pincode = $matches[0];
+            }
+        }
+
+        return view('orders.shipment', compact('order', 'pincode'));
+    }
+
+    public function bookShipment(Request $request, Order $order)
+    {
+        $validated = $request->validate([
+            'length' => ['required', 'numeric', 'min:0.01'],
+            'width' => ['required', 'numeric', 'min:0.01'],
+            'height' => ['required', 'numeric', 'min:0.01'],
+            'weight' => ['required', 'numeric', 'min:0.01'],
+            'courier_name' => ['required', 'string', 'in:Delhivery,Shree Maruti,Bluedart,Shipmozo'],
+            'tracking_number' => ['required', 'string', 'max:100'],
+            'pincode' => ['nullable', 'string', 'max:20'],
+        ]);
+
+        // Save order updates
+        $order->update([
+            'length' => $validated['length'],
+            'width' => $validated['width'],
+            'height' => $validated['height'],
+            'weight' => $validated['weight'],
+            'courier_name' => $validated['courier_name'],
+            'shipment_status' => 'booked',
+            'pincode' => $validated['pincode'] ?: $order->pincode,
+        ]);
+
+        // Create ShipmentLog entry
+        \App\Models\ShipmentLog::create([
+            'order_id' => $order->id,
+            'shipment_status' => 'booked',
+            'tracking_number' => $validated['tracking_number'],
+            'courier_name' => $validated['courier_name'],
+            'remarks' => 'Shipment booked via interactive shipment flow.',
+            'metadata' => [
+                'pincode' => $validated['pincode'],
+                'booked_by' => auth()->id(),
+            ],
+        ]);
+
+        return view('orders.shipment_success', compact('order'));
     }
 }

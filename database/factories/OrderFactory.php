@@ -17,6 +17,10 @@ final class OrderFactory extends Factory
 
     public function definition(): array
     {
+        $city = $this->faker->city();
+        $pincode = $this->faker->numerify('######');
+        $address = $this->faker->streetAddress() . ", " . $city . " - " . $pincode;
+
         return [
             'project_id' => Project::factory(),
             'order_number' => 'ORD-' . strtoupper($this->faker->unique()->bothify('######??')),
@@ -25,10 +29,12 @@ final class OrderFactory extends Factory
             'customer_phone' => $this->faker->numerify('98########'),
             'order_date' => $this->faker->dateTimeBetween('-2 months', 'now'),
             'status' => 'pending',
-            'packaging_status' => 'pending',
+            'packaging_status' => 'not_booked',
             'courier_name' => $this->faker->randomElement(['Delhivery', 'BlueDart', 'Ekart', 'DTDC', 'Shadowfax']),
-            'shipping_address' => $this->faker->address(),
-            'billing_address' => $this->faker->address(),
+            'shipping_address' => $address,
+            'billing_address' => $address,
+            'city' => $city,
+            'pincode' => $pincode,
             'notes' => $this->faker->boolean(25) ? $this->faker->sentence(6) : null,
             'subtotal' => 0,
             'shipping_cost' => $this->faker->randomElement([0, 40, 60, 99]),

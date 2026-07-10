@@ -49,11 +49,38 @@ final class ProjectController extends Controller
         return redirect()->route('projects.index')->with('status', 'project-updated');
     }
 
+    public function show(Project $project): View
+    {
+        return view('projects.show', compact('project'));
+    }
+
     public function destroy(Project $project): RedirectResponse
     {
         $this->projects->delete($project);
 
         return redirect()->route('projects.index')->with('status', 'project-deleted');
+    }
+
+    public function bulkDestroy(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'ids'   => ['required', 'array', 'min:1'],
+            'ids.*' => ['integer', 'exists:projects,id'],
+        ]);
+
+        $ids = $validated['ids'];
+        $deleted = 0;
+
+        foreach ($ids as $id) {
+            $project = Project::find($id);
+            if ($project && $this->projects->delete($project)) {
+                $deleted++;
+            }
+        }
+
+        return redirect()->route('projects.index')
+            ->with('status', 'projects-bulk-deleted')
+            ->with('bulk_count', $deleted);
     }
 }
 

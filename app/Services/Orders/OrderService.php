@@ -19,7 +19,7 @@ use RuntimeException;
 
 final class OrderService implements OrderServiceInterface
 {
-    public const PACKAGING_SEQUENCE = ['pending', 'ready_for_packing', 'packed', 'shipped'];
+    public const SHIPMENT_SEQUENCE = ['not_booked', 'booked', 'manifested', 'in_transit', 'delivered', 'RTO', 'cancelled'];
 
     public function __construct(
         private readonly OrderRepositoryInterface $orders,
@@ -116,7 +116,7 @@ final class OrderService implements OrderServiceInterface
                     return ltrim($normalized, "\xEF\xBB\xBF");
                 }, $row);
 
-                $requiredHeaders = ['order_number', 'customer_name'];
+                $requiredHeaders = ['order_number', 'customer_name', 'length', 'width', 'height', 'weight'];
 
                 foreach ($requiredHeaders as $requiredHeader) {
                     if (! in_array($requiredHeader, $headers, true)) {
@@ -141,20 +141,32 @@ final class OrderService implements OrderServiceInterface
 
             $mapped['order_number'] = $mapped['order_number'] ?? null;
             $mapped['customer_name'] = $mapped['customer_name'] ?? null;
+            $mapped['length'] = isset($mapped['length']) ? trim((string) $mapped['length']) : null;
+            $mapped['width'] = isset($mapped['width']) ? trim((string) $mapped['width']) : null;
+            $mapped['height'] = isset($mapped['height']) ? trim((string) $mapped['height']) : null;
+            $mapped['weight'] = isset($mapped['weight']) ? trim((string) $mapped['weight']) : null;
 
-            if ($mapped['order_number'] === null || $mapped['customer_name'] === null) {
+            if ($mapped['order_number'] === null || $mapped['customer_name'] === null ||
+                $mapped['length'] === null || $mapped['length'] === '' ||
+                $mapped['width'] === null || $mapped['width'] === '' ||
+                $mapped['height'] === null || $mapped['height'] === '' ||
+                $mapped['weight'] === null || $mapped['weight'] === '') {
                 throw ValidationException::withMessages([
-                    'csv_file' => 'Each CSV row must include order number and customer name.',
+                    'csv_file' => 'Each CSV row must include order number, customer name, length, width, height, and weight.',
                 ]);
             }
 
             $mapped['order_date'] = $this->normalizeDate($mapped['order_date'] ?? null);
             $mapped['status'] = $this->normalizeOption($mapped['status'] ?? null, ['pending', 'confirmed', 'cancelled', 'completed'], 'pending');
-            $mapped['packaging_status'] = $this->normalizeOption($mapped['packaging_status'] ?? null, self::PACKAGING_SEQUENCE, 'pending');
+            $mapped['shipment_status'] = $this->normalizeOption($mapped['packaging_status'] ?? null, self::SHIPMENT_SEQUENCE, 'pending');
             $mapped['subtotal'] = $this->normalizeDecimal($mapped['subtotal'] ?? null);
             $mapped['shipping_cost'] = $this->normalizeDecimal($mapped['shipping_cost'] ?? null);
             $mapped['tax_amount'] = $this->normalizeDecimal($mapped['tax_amount'] ?? null);
             $mapped['grand_total'] = $this->normalizeDecimal($mapped['grand_total'] ?? null);
+            $mapped['length'] = $this->normalizeDecimal($mapped['length']);
+            $mapped['width'] = $this->normalizeDecimal($mapped['width']);
+            $mapped['height'] = $this->normalizeDecimal($mapped['height']);
+            $mapped['weight'] = $this->normalizeDecimal($mapped['weight']);
 
             $rows->push($mapped);
         }
@@ -193,6 +205,6 @@ final class OrderService implements OrderServiceInterface
 
     public function canGenerateDocuments(Order $order): bool
     {
-        return in_array($order->packaging_status, ['packed', 'shipped'], true);
+        return in_array($order->shipment_status, ['not_booked', 'booked'], true);
     }
 }

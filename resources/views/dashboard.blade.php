@@ -123,7 +123,7 @@
             </div>
             <div class="grid">
                 @forelse ($recentActivities as $activity)
-                    <div style="display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--border);">
+                    <div style="display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--border, #e1e5ea);">
                         <div>
                             <strong>{{ $activity->module }}</strong>
                             <div class="muted">{{ $activity->action }} by {{ optional($activity->user)->name ?? 'System' }}</div>
@@ -151,7 +151,7 @@
             type: 'bar',
             data: {
                 labels: @json($ordersByProjectLabels),
-                datasets: [{ data: @json($ordersByProjectValues), backgroundColor: '#1f6feb' }]
+                datasets: [{ data: @json($ordersByProjectValues), backgroundColor: '#2f6d4f' }]
             },
             options: chartOptions
         });
@@ -160,7 +160,7 @@
             type: 'doughnut',
             data: {
                 labels: @json($shipmentLabels),
-                datasets: [{ data: @json($shipmentValues), backgroundColor: ['#1f6feb', '#22c55e', '#f59e0b', '#ef4444'] }]
+                datasets: [{ data: @json($shipmentValues), backgroundColor: ['#2f6d4f', '#5b6b7c', '#8a5b00', '#b3261e'] }]
             },
             options: chartOptions
         });
@@ -169,7 +169,7 @@
             type: 'line',
             data: {
                 labels: @json($dailyOrderLabels),
-                datasets: [{ data: @json($dailyOrderValues), borderColor: '#1f6feb', backgroundColor: 'rgba(31,110,235,0.12)', tension: 0.35 }]
+                datasets: [{ data: @json($dailyOrderValues), borderColor: '#101826', backgroundColor: 'rgba(16,24,38,0.08)', tension: 0.35 }]
             },
             options: chartOptions
         });
@@ -178,7 +178,7 @@
             type: 'line',
             data: {
                 labels: @json($dailyShipmentLabels),
-                datasets: [{ data: @json($dailyShipmentValues), borderColor: '#22c55e', backgroundColor: 'rgba(34,197,94,0.12)', tension: 0.35 }]
+                datasets: [{ data: @json($dailyShipmentValues), borderColor: '#2f6d4f', backgroundColor: 'rgba(47,109,79,0.10)', tension: 0.35 }]
             },
             options: chartOptions
         });

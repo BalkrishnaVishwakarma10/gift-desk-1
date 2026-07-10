@@ -43,20 +43,37 @@
         </div>
         <div class="grid grid-2">
             <label>
-                <span>Status</span>
-                <select name="status">
-                    @foreach (['pending' => 'Pending', 'confirmed' => 'Confirmed', 'cancelled' => 'Cancelled', 'completed' => 'Completed'] as $value => $label)
-                        <option value="{{ $value }}" @selected(old('status', $order->status ?? 'pending') === $value)>{{ $label }}</option>
-                    @endforeach
-                </select>
+                <span>City</span>
+                <input class="@error('city') field-invalid @enderror" type="text" name="city" value="{{ old('city', $order->city ?? '') }}">
+                @error('city')<small class="input-error">{{ $message }}</small>@enderror
             </label>
             <label>
-                <span>Packaging Status</span>
-                <select name="packaging_status">
-                    @foreach (['pending' => 'Pending', 'ready_for_packing' => 'Ready for Packing', 'packed' => 'Packed', 'shipped' => 'Shipped'] as $value => $label)
-                        <option value="{{ $value }}" @selected(old('packaging_status', $order->packaging_status ?? 'pending') === $value)>{{ $label }}</option>
-                    @endforeach
-                </select>
+                <span>Pincode</span>
+                <input class="@error('pincode') field-invalid @enderror" type="text" name="pincode" value="{{ old('pincode', $order->pincode ?? '') }}">
+                @error('pincode')<small class="input-error">{{ $message }}</small>@enderror
+            </label>
+        </div>
+
+        <div class="grid grid-4" style="margin-bottom:12px;">
+            <label>
+                <span>Length (cm) <span style="color:var(--color-danger);">*</span></span>
+                <input class="@error('length') field-invalid @enderror" type="number" step="0.01" name="length" value="{{ old('length', $order->length ?? '') }}" required>
+                @error('length')<small class="input-error">{{ $message }}</small>@enderror
+            </label>
+            <label>
+                <span>Width (cm) <span style="color:var(--color-danger);">*</span></span>
+                <input class="@error('width') field-invalid @enderror" type="number" step="0.01" name="width" value="{{ old('width', $order->width ?? '') }}" required>
+                @error('width')<small class="input-error">{{ $message }}</small>@enderror
+            </label>
+            <label>
+                <span>Height (cm) <span style="color:var(--color-danger);">*</span></span>
+                <input class="@error('height') field-invalid @enderror" type="number" step="0.01" name="height" value="{{ old('height', $order->height ?? '') }}" required>
+                @error('height')<small class="input-error">{{ $message }}</small>@enderror
+            </label>
+            <label>
+                <span>Weight (kg) <span style="color:var(--color-danger);">*</span></span>
+                <input class="@error('weight') field-invalid @enderror" type="number" step="0.01" name="weight" value="{{ old('weight', $order->weight ?? '') }}" required>
+                @error('weight')<small class="input-error">{{ $message }}</small>@enderror
             </label>
         </div>
         <div class="grid grid-3">

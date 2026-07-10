@@ -19,10 +19,14 @@ final class OrderRepository implements OrderRepositoryInterface
     public function search(array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         return Order::query()
-            ->with('project')
-            ->when($filters['project_id'] ?? null, fn ($query, $projectId) => $query->where('project_id', $projectId))
-            ->when($filters['status'] ?? null, fn ($query, $status) => $query->where('status', $status))
-            ->when($filters['packaging_status'] ?? null, fn ($query, $packagingStatus) => $query->where('packaging_status', $packagingStatus))
+            ->with(['project', 'labels'])
+            ->when($filters['project_name'] ?? null, fn ($query, $name) => $query->whereHas(
+                'project', fn ($q) => $q->where('name', 'like', '%' . $name . '%')
+            ))
+            ->when($filters['printing_status'] ?? null, function ($query, $status) {
+                $query->where('printing_status', $status);
+            })
+            ->when($filters['shipment_status'] ?? null, fn ($query, $status) => $query->where('shipment_status', $status))
             ->when($filters['search'] ?? '', function ($query, string $term): void {
                 $query->where(function ($inner) use ($term): void {
                     $inner->where('order_number', 'like', '%' . $term . '%')
@@ -59,7 +63,7 @@ final class OrderRepository implements OrderRepositoryInterface
 
     public function all(): Collection
     {
-        return Order::query()->with('project')->latest()->get();
+        return Order::query()->with(['project', 'labels'])->latest()->get();
     }
 }
 

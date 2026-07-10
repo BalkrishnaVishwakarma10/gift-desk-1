@@ -1,0 +1,215 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Manifest;
+
+use App\Models\Manifest;
+use App\Models\ManifestItem;
+use App\Models\Order;
+use App\Models\ShipmentStatus;
+use App\Services\Contracts\ManifestServiceInterface;
+use App\Services\Logging\ActivityLogger;
+use App\Support\Module;
+use Illuminate\Validation\ValidationException;
+
+final class ManifestService implements ManifestServiceInterface
+{
+    public function __construct(private readonly ActivityLogger $activityLogger)
+    {
+    }
+
+    /**
+     * Create a new draft manifest for the given project.
+     */
+    public function createDraft(int $projectId): Manifest
+    {
+        return Manifest::query()->create([
+            'project_id' => $projectId,
+            'created_by' => auth()->id(),
+            'status'     => 'pending',
+        ]);
+    }
+
+    /**
+     * Scan an AWB / order number and add it to the manifest.
+     * Throws ValidationException on duplicate, not-found, or wrong-project.
+     */
+    public function scan(Manifest $manifest, string $awb): ManifestItem
+    {
+        // Locate the order by order_number or tracking number within the project
+        $order = Order::query()
+            ->where('project_id', $manifest->project_id)
+            ->where(function ($q) use ($awb) {
+                $q->where('order_number', $awb)
+                  ->orWhereHas('shipmentLogs', function ($sl) use ($awb) {
+                      $sl->where('tracking_number', $awb);
+                  });
+            })
+            ->first();
+
+        if ($order === null) {
+            throw ValidationException::withMessages([
+                'awb' => "No order found with AWB/order number \"{$awb}\" in this project.",
+            ]);
+        }
+
+        // Prevent duplicate scan within the same manifest
+        $alreadyScanned = ManifestItem::query()
+            ->where('manifest_id', $manifest->id)
+            ->where('order_id', $order->id)
+            ->exists();
+
+        if ($alreadyScanned) {
+            throw ValidationException::withMessages([
+                'awb' => "Order #{$awb} has already been scanned in this manifest.",
+            ]);
+        }
+
+        $item = ManifestItem::query()->create([
+            'manifest_id' => $manifest->id,
+            'order_id'    => $order->id,
+            'awb_number'  => $awb,
+            'scanned_at'  => now(),
+        ]);
+
+        return $item->load('order.project');
+    }
+
+    /**
+     * Finalize the manifest: bulk-update all scanned orders to 'shipped'
+     * and mark the manifest as finalized.
+     */
+    public function finalize(Manifest $manifest): Manifest
+    {
+        if (in_array($manifest->status, ['manifested', 'cancelled', 'in_transit', 'delivered', 'RTO'], true)) {
+            throw ValidationException::withMessages([
+                'manifest' => 'This manifest has already been finalized, cancelled, or dispatched.',
+            ]);
+        }
+
+        $items = $manifest->items()->with('order')->get();
+
+        if ($items->isEmpty()) {
+            throw ValidationException::withMessages([
+                'manifest' => 'Cannot finalize an empty manifest. Scan at least one order first.',
+            ]);
+        }
+
+        foreach ($items as $item) {
+            $order = $item->order;
+
+            if ($order === null) {
+                continue;
+            }
+
+            $before = $order->toArray();
+
+            // Set shipment status to manifested
+            $order->forceFill(['shipment_status' => 'manifested'])->save();
+
+            ShipmentStatus::query()->updateOrCreate(
+                ['order_id' => $order->id],
+                [
+                    'status'     => 'manifested',
+                    'updated_by' => auth()->id(),
+                    'notes'      => "Manifested via Manifest #{$manifest->id}",
+                ]
+            );
+
+            $this->activityLogger->record(
+                module: Module::MANIFEST,
+                action: 'manifest_order',
+                previousValue: $before,
+                newValue: $order->fresh()->toArray(),
+                status: 'success',
+                metadata: ['manifest_id' => $manifest->id]
+            );
+        }
+
+        $manifest->forceFill([
+            'status'        => 'manifested',
+            'manifested_at' => now(),
+        ])->save();
+
+        $this->activityLogger->record(
+            module: Module::MANIFEST,
+            action: 'finalize_manifest',
+            newValue: $manifest->toArray(),
+            status: 'success'
+        );
+
+        return $manifest->fresh()->load('items.order', 'project');
+    }
+
+    /**
+     * Cancel the manifest and revert all scanned orders back to booked status.
+     */
+    public function cancel(Manifest $manifest): Manifest
+    {
+        if (in_array($manifest->status, ['manifested', 'cancelled', 'in_transit', 'delivered', 'RTO'], true)) {
+            throw ValidationException::withMessages([
+                'manifest' => 'This manifest has already been finalized, cancelled, or dispatched.',
+            ]);
+        }
+
+        $items = $manifest->items()->with('order')->get();
+
+        foreach ($items as $item) {
+            $order = $item->order;
+            if ($order) {
+                $before = $order->toArray();
+                
+                // Revert shipment status back to booked
+                $order->forceFill(['shipment_status' => 'booked'])->save();
+
+                ShipmentStatus::query()->updateOrCreate(
+                    ['order_id' => $order->id],
+                    [
+                        'status'     => 'booked',
+                        'updated_by' => auth()->id(),
+                        'notes'      => "Reverted to booked via cancelled Manifest #{$manifest->id}",
+                    ]
+                );
+
+                $this->activityLogger->record(
+                    module: Module::MANIFEST,
+                    action: 'revert_order',
+                    previousValue: $before,
+                    newValue: $order->fresh()->toArray(),
+                    status: 'success',
+                    metadata: ['manifest_id' => $manifest->id]
+                );
+            }
+        }
+
+        $manifest->forceFill([
+            'status' => 'cancelled',
+        ])->save();
+
+        $this->activityLogger->record(
+            module: Module::MANIFEST,
+            action: 'cancel_manifest',
+            newValue: $manifest->toArray(),
+            status: 'success'
+        );
+
+        return $manifest->fresh()->load('items.order', 'project');
+    }
+
+    /**
+     * Build a structured report array for the manifest.
+     */
+    public function getReport(Manifest $manifest): array
+    {
+        $manifest->load('items.order', 'project', 'creator');
+
+        return [
+            'manifest'    => $manifest,
+            'project'     => $manifest->project,
+            'creator'     => $manifest->creator,
+            'items'       => $manifest->items,
+            'total_count' => $manifest->items->count(),
+        ];
+    }
+}
