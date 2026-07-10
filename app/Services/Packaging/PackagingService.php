@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Packaging;
 
 use App\Models\Order;
-use App\Models\PackagingStatus;
+use App\Models\ShipmentStatus;
 use App\Services\Contracts\PackagingServiceInterface;
 use App\Services\Logging\ActivityLogger;
 use App\Services\Orders\OrderService;
@@ -20,13 +20,13 @@ final class PackagingService implements PackagingServiceInterface
 
     public function updateStatus(Order $order, string $status, ?string $notes = null): Order
     {
-        $sequence = OrderService::PACKAGING_SEQUENCE;
-        $currentIndex = array_search($order->packaging_status, $sequence, true);
+        $sequence = OrderService::SHIPMENT_SEQUENCE;
+        $currentIndex = array_search($order->shipment_status, $sequence, true);
         $nextIndex = array_search($status, $sequence, true);
 
         if ($nextIndex === false) {
             throw ValidationException::withMessages([
-                'status' => 'Invalid packaging status.',
+                'status' => 'Invalid shipment status.',
             ]);
         }
 
@@ -36,14 +36,14 @@ final class PackagingService implements PackagingServiceInterface
 
         if ($nextIndex !== $currentIndex + 1 && ! ($currentIndex === 0 && $nextIndex === 0)) {
             throw ValidationException::withMessages([
-                'status' => 'Packaging status must move sequentially.',
+                'status' => 'Shipment status must move sequentially.',
             ]);
         }
 
         $before = $order->toArray();
-        $order->forceFill(['packaging_status' => $status])->save();
+        $order->forceFill(['shipment_status' => $status])->save();
 
-        PackagingStatus::query()->updateOrCreate(
+        ShipmentStatus::query()->updateOrCreate(
             ['order_id' => $order->id],
             [
                 'status' => $status,

@@ -23,6 +23,7 @@ final class UpdateProfileRequest extends FormRequest
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($userId)],
             'phone' => ['nullable', 'string', 'max:20'],
             'profile_image' => ['nullable', 'image', 'max:2048'],
+            'warehouse' => ['nullable', 'string', 'max:100'],
         ];
     }
 }

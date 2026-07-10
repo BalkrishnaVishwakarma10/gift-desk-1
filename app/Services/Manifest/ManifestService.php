@@ -7,7 +7,7 @@ namespace App\Services\Manifest;
 use App\Models\Manifest;
 use App\Models\ManifestItem;
 use App\Models\Order;
-use App\Models\PackagingStatus;
+use App\Models\ShipmentStatus;
 use App\Services\Contracts\ManifestServiceInterface;
 use App\Services\Logging\ActivityLogger;
 use App\Support\Module;
@@ -37,15 +37,20 @@ final class ManifestService implements ManifestServiceInterface
      */
     public function scan(Manifest $manifest, string $awb): ManifestItem
     {
-        // Locate the order by order_number (which serves as the AWB scan key)
+        // Locate the order by order_number or tracking number within the project
         $order = Order::query()
             ->where('project_id', $manifest->project_id)
-            ->where('order_number', $awb)
+            ->where(function ($q) use ($awb) {
+                $q->where('order_number', $awb)
+                  ->orWhereHas('shipmentLogs', function ($sl) use ($awb) {
+                      $sl->where('tracking_number', $awb);
+                  });
+            })
             ->first();
 
         if ($order === null) {
             throw ValidationException::withMessages([
-                'awb' => "No order found with AWB/order number \"{$awb}\" in the selected project.",
+                'awb' => "No order found with AWB/order number \"{$awb}\" in this project.",
             ]);
         }
 
@@ -100,10 +105,10 @@ final class ManifestService implements ManifestServiceInterface
 
             $before = $order->toArray();
 
-            // Set packaging status to manifested
-            $order->forceFill(['packaging_status' => 'manifested'])->save();
+            // Set shipment status to manifested
+            $order->forceFill(['shipment_status' => 'manifested'])->save();
 
-            PackagingStatus::query()->updateOrCreate(
+            ShipmentStatus::query()->updateOrCreate(
                 ['order_id' => $order->id],
                 [
                     'status'     => 'manifested',
@@ -155,10 +160,10 @@ final class ManifestService implements ManifestServiceInterface
             if ($order) {
                 $before = $order->toArray();
                 
-                // Revert packaging status back to booked
-                $order->forceFill(['packaging_status' => 'booked'])->save();
+                // Revert shipment status back to booked
+                $order->forceFill(['shipment_status' => 'booked'])->save();
 
-                PackagingStatus::query()->updateOrCreate(
+                ShipmentStatus::query()->updateOrCreate(
                     ['order_id' => $order->id],
                     [
                         'status'     => 'booked',

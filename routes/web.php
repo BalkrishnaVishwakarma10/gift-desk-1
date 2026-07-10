@@ -8,12 +8,14 @@ use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentController;
-use App\Http\Controllers\PackagingController;
+use App\Http\Controllers\ShipmentStatusController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\ManifestController;
 use App\Http\Controllers\UserController;
+use App\Http\Controllers\CourierSettingsController;
+use App\Http\Controllers\ShipmentController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', static fn () => redirect()->route('login'));
@@ -40,13 +42,14 @@ Route::middleware('auth')->group(static function (): void {
     Route::put('/password', [PasswordController::class, 'update'])->name('password.update');
     Route::get('/activity-logs', [ActivityLogController::class, 'index'])->name('activity-logs.index');
 
-    Route::resource('projects', ProjectController::class)->except(['show']);
+    Route::post('/projects/bulk-delete', [ProjectController::class, 'bulkDestroy'])->name('projects.bulk-delete');
+    Route::resource('projects', ProjectController::class);
     Route::post('/orders/bulk-delete', [OrderController::class, 'bulkDestroy'])->name('orders.bulk-delete');
     Route::post('/orders/bulk-action', [OrderController::class, 'bulkAction'])->name('orders.bulk-action');
     Route::post('/orders/bulk-label-sheet', [OrderController::class, 'bulkLabelSheet'])->name('orders.bulk-label-sheet');
     Route::resource('orders', OrderController::class);
     Route::post('/orders/import', [OrderController::class, 'import'])->name('orders.import');
-    Route::patch('/orders/{order}/packaging', [PackagingController::class, 'update'])->name('orders.packaging.update');
+    Route::patch('/orders/{order}/shipment-status', [ShipmentStatusController::class, 'update'])->name('orders.shipment-status.update');
     Route::patch('/orders/{order}/status', [OrderController::class, 'updateStatus'])->name('orders.status.update');
     Route::patch('/orders/{order}/dimensions', [OrderController::class, 'updateDimensions'])->name('orders.dimensions.update');
     Route::post('/orders/{order}/label', [DocumentController::class, 'label'])->name('orders.label');
@@ -54,16 +57,35 @@ Route::middleware('auth')->group(static function (): void {
     Route::get('/orders/{order}/shipment', [OrderController::class, 'shipmentForm'])->name('orders.shipment.form');
     Route::post('/orders/{order}/shipment', [OrderController::class, 'bookShipment'])->name('orders.shipment.book');
 
+    // Redesigned Shipment Module routes
+    Route::get('/shipments', [ShipmentController::class, 'index'])->name('shipments.index');
+    Route::get('/api/shipments/booked', [ShipmentController::class, 'getBookedOrders']);
+    Route::post('/api/shipments/check-rates', [ShipmentController::class, 'checkRates']);
+    Route::post('/api/shipments/check-rates-sample', [ShipmentController::class, 'checkRatesSample']);
+    Route::post('/api/shipments/create', [ShipmentController::class, 'createShipment']);
+    Route::post('/api/shipments/cancel', [ShipmentController::class, 'cancelShipment']);
+    Route::get('/api/orders/{order}/shipment-form', [ShipmentController::class, 'getShipmentFormData']);
+
     // Manifest routes
     Route::get('/manifest', [ManifestController::class, 'index'])->name('manifest.index');
     Route::get('/manifest/create', [ManifestController::class, 'create'])->name('manifest.create');
     Route::post('/manifest/scan', [ManifestController::class, 'scan'])->name('manifest.scan');
     Route::post('/manifest', [ManifestController::class, 'store'])->name('manifest.store');
     Route::get('/manifest/{manifest}', [ManifestController::class, 'show'])->name('manifest.show');
-    Route::post('/manifest/{manifest}/finalize', [ManifestController::class, 'finalizeIndividual'])->name('manifest.finalize');
-    Route::post('/manifest/{manifest}/cancel', [ManifestController::class, 'cancelIndividual'])->name('manifest.cancel');
+    Route::post('/manifest/order/{order}/manifest', [ManifestController::class, 'manifestIndividual'])->name('manifest.order.manifest');
+    Route::post('/manifest/order/{order}/cancel-booking', [ManifestController::class, 'cancelBookingIndividual'])->name('manifest.order.cancel-booking');
     Route::post('/manifest/bulk-action', [ManifestController::class, 'bulkAction'])->name('manifest.bulk-action');
 
     // User management routes
     Route::resource('users', UserController::class)->except(['show']);
+
+    // Courier Settings
+    Route::get('/courier-settings', [CourierSettingsController::class, 'edit'])->name('courier-settings.edit');
+    Route::post('/courier-settings', [CourierSettingsController::class, 'store'])->name('courier-settings.store');
+    Route::put('/courier-settings/{id}', [CourierSettingsController::class, 'update'])->name('courier-settings.update');
+    Route::delete('/courier-settings/{id}', [CourierSettingsController::class, 'destroy'])->name('courier-settings.destroy');
+    Route::patch('/courier-settings/{id}/toggle', [CourierSettingsController::class, 'toggleActive'])->name('courier-settings.toggle');
+    Route::post('/courier-settings/test', [CourierSettingsController::class, 'testConnection'])->name('courier-settings.test');
+    Route::post('/courier-settings/{partnerId}/api', [CourierSettingsController::class, 'addApi'])->name('courier-settings.add-api');
+    Route::delete('/courier-settings/{partnerId}/api/{apiId}', [CourierSettingsController::class, 'deleteApi'])->name('courier-settings.delete-api');
 });

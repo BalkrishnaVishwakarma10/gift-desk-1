@@ -29,6 +29,15 @@
                     <input type="text" name="phone" value="{{ old('phone', auth()->user()->phone) }}">
                 </label>
                 <label>
+                    <span>Warehouse / Default Pickup Location</span>
+                    <select name="warehouse">
+                        <option value="">-- Choose a default warehouse --</option>
+                        <option value="main-pune" {{ old('warehouse', auth()->user()->warehouse) === 'main-pune' ? 'selected' : '' }}>Main Warehouse — Pune, MH (411001)</option>
+                        <option value="secondary-delhi" {{ old('warehouse', auth()->user()->warehouse) === 'secondary-delhi' ? 'selected' : '' }}>Secondary Warehouse — Delhi (110001)</option>
+                        <option value="fulfillment-mumbai" {{ old('warehouse', auth()->user()->warehouse) === 'fulfillment-mumbai' ? 'selected' : '' }}>Fulfillment Center — Mumbai (400001)</option>
+                    </select>
+                </label>
+                <label>
                     <span>Profile Image</span>
                     <input type="file" name="profile_image" accept="image/*">
                 </label>

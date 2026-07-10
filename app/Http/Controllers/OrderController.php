@@ -164,6 +164,12 @@ final class OrderController extends Controller
             ->whereIn('id', $validated['ids'])
             ->get();
 
+        foreach ($orders as $order) {
+            if ($order->printing_status === 'generated') {
+                $order->update(['printing_status' => 'printed']);
+            }
+        }
+
         return view('labels.sheet', [
             'orders' => $orders,
             'mode'   => $validated['mode'],
@@ -187,7 +193,7 @@ final class OrderController extends Controller
                         'customer_phone' => $row['customer_phone'] ?? null,
                         'order_date' => $row['order_date'],
                         'status' => $row['status'],
-                        'packaging_status' => $row['packaging_status'],
+                        'shipment_status' => $row['packaging_status'], // CSV column is still 'packaging_status' or we will map it
                         'courier_name' => $row['courier_name'] ?? null,
                         'shipping_address' => $row['shipping_address'] ?? null,
                         'billing_address' => $row['billing_address'] ?? null,
@@ -227,15 +233,27 @@ final class OrderController extends Controller
     public function updateDimensions(Request $request, Order $order): JsonResponse
     {
         $validated = $request->validate([
-            'length' => ['required', 'numeric', 'min:0.01'],
-            'width' => ['required', 'numeric', 'min:0.01'],
-            'height' => ['required', 'numeric', 'min:0.01'],
-            'weight' => ['required', 'numeric', 'min:0.01'],
+            'length' => ['nullable', 'numeric', 'min:0'],
+            'width'  => ['nullable', 'numeric', 'min:0'],
+            'height' => ['nullable', 'numeric', 'min:0'],
+            'weight' => ['nullable', 'numeric', 'min:0'],
         ]);
 
-        $this->orders->update($order, $validated);
+        $data = [
+            'length' => !empty($validated['length']) ? floatval($validated['length']) : 0.00,
+            'width'  => !empty($validated['width'])  ? floatval($validated['width'])  : 0.00,
+            'height' => !empty($validated['height']) ? floatval($validated['height']) : 0.00,
+            'weight' => !empty($validated['weight']) ? floatval($validated['weight']) : 0.00,
+        ];
 
-        return response()->json(['success' => true]);
+        $this->orders->update($order, $data);
+        
+        $freshOrder = Order::find($order->id);
+
+        return response()->json([
+            'success' => true,
+            'suggestion' => $freshOrder->best_courier_suggestion
+        ]);
     }
 
     public function canPrint(Order $order): bool
@@ -276,7 +294,7 @@ final class OrderController extends Controller
             'height' => $validated['height'],
             'weight' => $validated['weight'],
             'courier_name' => $validated['courier_name'],
-            'packaging_status' => 'booked',
+            'shipment_status' => 'booked',
             'pincode' => $validated['pincode'] ?: $order->pincode,
         ]);
 

@@ -1,12 +1,11 @@
 @extends('layouts.app')
 
 @section('page_title', 'New Manifest')
-@section('page_subtitle', 'Select a project, scan AWB / order numbers, then click Manifest to mark all shipped')
+@section('page_subtitle', 'Scan AWB / order numbers, then click Manifest to mark all shipped')
 
 @push('head')
 <style type="text/tailwindcss">
     @layer components {
-        .scan-card-disabled { opacity: .45; pointer-events: none; }
         .scan-count-pill {
             @apply inline-flex items-center gap-2 px-3 py-1.5 rounded-full font-semibold text-sm;
             background: var(--color-brand-soft);
@@ -47,32 +46,11 @@
 @section('content')
 <div class="grid" style="gap: 18px;">
 
-    {{-- ① Project selector --}}
-    <div class="card card-pad">
+    {{-- Scanner --}}
+    <div class="card card-pad" id="scan-card">
         <div class="section-head" style="margin: 0 0 14px;">
             <div>
-                <h2>① Select Project</h2>
-                <p>Choose which project's orders you are manifesting.</p>
-            </div>
-        </div>
-        <div class="grid grid-3">
-            <label>
-                <span>Project</span>
-                <select id="project-select">
-                    <option value="">— select a project —</option>
-                    @foreach ($projects as $project)
-                        <option value="{{ $project->id }}">{{ $project->name }}</option>
-                    @endforeach
-                </select>
-            </label>
-        </div>
-    </div>
-
-    {{-- ② Scanner --}}
-    <div class="card card-pad scan-card-disabled" id="scan-card">
-        <div class="section-head" style="margin: 0 0 14px;">
-            <div>
-                <h2>② Scan AWB / Order Number</h2>
+                <h2>Scan AWB / Order Number</h2>
                 <p>Type or scan the barcode — press <kbd>Enter</kbd> or click <strong>Scan</strong> to add.</p>
             </div>
             <span class="scan-count-pill">
@@ -142,7 +120,6 @@
     const csrfToken   = document.querySelector('meta[name="csrf-token"]').content;
     const scanUrl     = "{{ route('manifest.scan') }}";
 
-    const projectSel      = document.getElementById('project-select');
     const scanCard        = document.getElementById('scan-card');
     const awbInput        = document.getElementById('awb-input');
     const scanBtn         = document.getElementById('scan-btn');
@@ -158,11 +135,8 @@
     let scanCount   = 0;
     const scannedAwbs = new Set();
 
-    projectSel.addEventListener('change', () => {
-        const ok = projectSel.value !== '';
-        scanCard.classList.toggle('scan-card-disabled', !ok);
-        if (ok) awbInput.focus();
-    });
+    // Auto-focus input on page load
+    awbInput.focus();
 
     awbInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doScan(); } });
     scanBtn.addEventListener('click', doScan);
@@ -170,7 +144,6 @@
     function doScan() {
         const awb = awbInput.value.trim();
         if (!awb) { showToast('Please enter an AWB / order number.', 'error'); return; }
-        if (!projectSel.value) { showToast('Please select a project first.', 'error'); return; }
         if (scannedAwbs.has(awb)) { showToast(`Order "${awb}" has already been scanned.`, 'error'); awbInput.select(); return; }
 
         scanBtn.disabled = true;
@@ -179,7 +152,7 @@
         fetch(scanUrl, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken },
-            body: JSON.stringify({ awb, project_id: projectSel.value, manifest_id: manifestId }),
+            body: JSON.stringify({ awb, manifest_id: manifestId }),
         })
         .then(r => r.json())
         .then(data => {
@@ -214,12 +187,12 @@
         tableHead.style.display = '';
         manifestBtn.disabled = false;
 
-        let displayStatus = item.packaging_status.replace(/_/g, ' ');
-        if (item.packaging_status === 'booked') {
+        let displayStatus = item.shipment_status.replace(/_/g, ' ');
+        if (item.shipment_status === 'booked') {
             displayStatus = 'Pending';
         }
 
-        const cls = statusBadge[item.packaging_status] ?? 'badge-warning';
+        const cls = statusBadge[item.shipment_status] ?? 'badge-warning';
         const tr = document.createElement('tr');
         tr.style.cssText = 'opacity:0; transition: opacity 220ms ease;';
         tr.innerHTML = `

@@ -136,13 +136,13 @@
                 <th>Customer Name</th>
                 <th>AWB Number</th>
                 <th>Courier Partner</th>
-                <th>Packaging Status</th>
+                <th>Shipment Status</th>
                 <th>Scan Time</th>
             </tr>
             </thead>
             <tbody>
             @forelse ($items as $index => $item)
-                @php $order = $item->order; $ps = optional($order)->packaging_status ?? ''; @endphp
+                @php $order = $item->order; $ps = optional($order)->shipment_status ?? ''; @endphp
                 <tr>
                     <td>{{ $index + 1 }}</td>
                     <td>

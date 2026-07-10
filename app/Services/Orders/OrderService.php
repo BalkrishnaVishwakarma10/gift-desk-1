@@ -19,7 +19,7 @@ use RuntimeException;
 
 final class OrderService implements OrderServiceInterface
 {
-    public const PACKAGING_SEQUENCE = ['not_booked', 'booked', 'manifested', 'in_transit', 'delivered', 'RTO', 'cancelled'];
+    public const SHIPMENT_SEQUENCE = ['not_booked', 'booked', 'manifested', 'in_transit', 'delivered', 'RTO', 'cancelled'];
 
     public function __construct(
         private readonly OrderRepositoryInterface $orders,
@@ -158,7 +158,7 @@ final class OrderService implements OrderServiceInterface
 
             $mapped['order_date'] = $this->normalizeDate($mapped['order_date'] ?? null);
             $mapped['status'] = $this->normalizeOption($mapped['status'] ?? null, ['pending', 'confirmed', 'cancelled', 'completed'], 'pending');
-            $mapped['packaging_status'] = $this->normalizeOption($mapped['packaging_status'] ?? null, self::PACKAGING_SEQUENCE, 'pending');
+            $mapped['shipment_status'] = $this->normalizeOption($mapped['packaging_status'] ?? null, self::SHIPMENT_SEQUENCE, 'pending');
             $mapped['subtotal'] = $this->normalizeDecimal($mapped['subtotal'] ?? null);
             $mapped['shipping_cost'] = $this->normalizeDecimal($mapped['shipping_cost'] ?? null);
             $mapped['tax_amount'] = $this->normalizeDecimal($mapped['tax_amount'] ?? null);
@@ -205,6 +205,6 @@ final class OrderService implements OrderServiceInterface
 
     public function canGenerateDocuments(Order $order): bool
     {
-        return in_array($order->packaging_status, ['not_booked', 'booked'], true);
+        return in_array($order->shipment_status, ['not_booked', 'booked'], true);
     }
 }

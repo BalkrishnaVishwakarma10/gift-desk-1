@@ -43,7 +43,7 @@ final class DocumentService implements DocumentServiceInterface
             'generated_by' => auth()->id(),
         ]);
 
-        $order->update(['packaging_status' => 'booked']);
+        $order->update(['shipment_status' => 'booked', 'printing_status' => 'generated']);
 
         $this->activityLogger->record(
             module: Module::LABELS,
@@ -119,7 +119,7 @@ final class DocumentService implements DocumentServiceInterface
                     'generated_by' => auth()->id(),
                 ]);
 
-                $order->update(['packaging_status' => 'booked']);
+                $order->update(['shipment_status' => 'booked', 'printing_status' => 'generated']);
 
                 $results[] = [
                     'order_id'     => $order->id,
@@ -151,7 +151,7 @@ final class DocumentService implements DocumentServiceInterface
 
     /**
      * Create a shipment (ShipmentLog) for multiple orders and update their
-     * packaging_status to 'shipped'. Skips already-shipped orders.
+     * shipment_status to 'shipped'. Skips already-shipped orders.
      */
     public function bulkCreateShipment(array $orderIds): array
     {
@@ -160,7 +160,7 @@ final class DocumentService implements DocumentServiceInterface
 
         DB::transaction(function () use ($orders, &$results): void {
             foreach ($orders as $order) {
-                if ($order->packaging_status === 'manifested') {
+                if ($order->shipment_status === 'manifested') {
                     $results[] = [
                         'order_id'     => $order->id,
                         'order_number' => $order->order_number,
@@ -170,7 +170,7 @@ final class DocumentService implements DocumentServiceInterface
                     continue;
                 }
 
-                if (! in_array($order->packaging_status, ['booked'], true)) {
+                if (! in_array($order->shipment_status, ['booked'], true)) {
                     $results[] = [
                         'order_id'     => $order->id,
                         'order_number' => $order->order_number,
@@ -192,8 +192,8 @@ final class DocumentService implements DocumentServiceInterface
                         'metadata'        => ['bulk' => true, 'created_by' => auth()->id()],
                     ]);
 
-                    // Update packaging status to manifested
-                    $order->update(['packaging_status' => 'manifested']);
+                    // Update shipment status to manifested
+                    $order->update(['shipment_status' => 'manifested']);
 
                     $results[] = [
                         'order_id'       => $order->id,

@@ -23,7 +23,8 @@ final class Order extends Model
         'customer_phone',
         'order_date',
         'status',
-        'packaging_status',
+        'printing_status',
+        'shipment_status',
         'courier_name',
         'shipping_address',
         'billing_address',
@@ -84,6 +85,11 @@ final class Order extends Model
     public function manifestItems(): HasMany
     {
         return $this->hasMany(ManifestItem::class);
+    }
+
+    public function manifestItem(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(ManifestItem::class)->latestOfMany();
     }
 
     public function getCityAndPincodeAttribute(): string
@@ -171,6 +177,131 @@ final class Order extends Model
             return $latestLog->tracking_number;
         }
         return null;
+    }
+
+    public function getExtractedPincodeAttribute(): string
+    {
+        $pincode = trim($this->pincode ?? '');
+        if (!empty($pincode)) {
+            return $pincode;
+        }
+        if (preg_match('/\b\d{6}\b/', $this->shipping_address ?? '', $matches)) {
+            return $matches[0];
+        }
+        return '';
+    }
+
+    public function getExtractedCityAttribute(): string
+    {
+        $city = trim($this->city ?? '');
+        if (!empty($city)) {
+            return $city;
+        }
+        // Extract city from shipping address
+        $address = $this->shipping_address;
+        if (empty($address)) {
+            return '—';
+        }
+        $pincode = $this->extracted_pincode;
+        $lines = array_map('trim', preg_split('/[\n,]/', $address));
+        $lines = array_filter($lines);
+        foreach (array_reverse($lines) as $line) {
+            if ($pincode && str_contains($line, $pincode)) {
+                $line = str_replace($pincode, '', $line);
+            }
+            $line = trim($line, " \t\n\r\0\x0B-,");
+            if (!empty($line) && strlen($line) > 2 && !preg_match('/\d/', $line)) {
+                return $line;
+            }
+        }
+        return '—';
+    }
+
+    public function getBestCourierSuggestionAttribute(): string
+    {
+        $length = floatval($this->length ?? 0);
+        $width = floatval($this->width ?? 0);
+        $height = floatval($this->height ?? 0);
+        $weight = floatval($this->weight ?? 0);
+
+        if ($length <= 0 || $width <= 0 || $height <= 0 || $weight <= 0) {
+            return '—';
+        }
+
+        $pincode = $this->extracted_pincode;
+        if (!$pincode || !preg_match('/^\d{6}$/', $pincode)) {
+            return 'Not Available';
+        }
+
+        $firstDigit = $pincode[0];
+        $isOdd = ((int)$firstDigit % 2 !== 0);
+
+        // Convert weight (in grams) to kg
+        $weightKg = $weight / 1000;
+        
+        // Volumetric weight: (L * W * H) / 5000
+        $volumetricWeight = ($length * $width * $height) / 5000;
+        
+        // Chargeable weight
+        $chargeableWeight = max($weightKg, $volumetricWeight);
+        
+        // Helper to calculate rate based on base cost and rate per additional 0.5kg
+        $calcRate = function($baseCost, $additionalCost) use ($chargeableWeight) {
+            if ($chargeableWeight <= 0.5) {
+                return $baseCost;
+            }
+            $extraHalfKgs = ceil(($chargeableWeight - 0.5) / 0.5);
+            return $baseCost + ($extraHalfKgs * $additionalCost);
+        };
+
+        $options = [];
+
+        // Delhivery: always serviceable
+        $options[] = [
+            'name' => 'Delhivery',
+            'rate' => $calcRate(60.18, 15.00),
+            'eta' => '5 days'
+        ];
+
+        // Shree Maruti: odd starting digits
+        if ($isOdd) {
+            $options[] = [
+                'name' => 'Shree Maruti',
+                'rate' => $calcRate(35.00, 10.00),
+                'eta' => 'None'
+            ];
+        }
+
+        // Bluedart: even starting digits
+        if (!$isOdd) {
+            $options[] = [
+                'name' => 'Bluedart',
+                'rate' => $calcRate(50.00, 20.00),
+                'eta' => '3 days'
+            ];
+        }
+
+        // Shipmozo: starts with 3, 4, 5
+        if (in_array($firstDigit, ['3', '4', '5'])) {
+            $options[] = [
+                'name' => 'Shipmozo',
+                'rate' => $calcRate(43.66, 12.00),
+                'eta' => '3 days'
+            ];
+        }
+
+        if (empty($options)) {
+            return 'Not Available';
+        }
+
+        // Sort options by rate ascending
+        usort($options, function ($a, $b) {
+            return $a['rate'] <=> $b['rate'];
+        });
+
+        $best = $options[0];
+        
+        return $best['name'] . ' <br><span class="muted" style="font-size:0.75rem;">Rs ' . number_format($best['rate'], 2) . ' | ' . ($best['eta'] !== 'None' ? 'ETA ' . $best['eta'] : 'ETA None') . '</span>';
     }
 }
 

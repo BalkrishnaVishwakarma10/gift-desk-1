@@ -7,9 +7,9 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-final class PackagingStatus extends Model
+final class ShipmentStatus extends Model
 {
-    protected $table = 'packaging_status';
+    protected $table = 'shipment_status';
 
     protected $fillable = [
         'order_id',
@@ -28,4 +28,3 @@ final class PackagingStatus extends Model
         return $this->belongsTo(User::class, 'updated_by');
     }
 }
-

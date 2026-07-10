@@ -16,7 +16,7 @@ final class OrderPackagingAndDocumentsTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_it_advances_packaging_status_in_sequence(): void
+    public function test_it_advances_shipment_status_in_sequence(): void
     {
         $user = User::query()->create([
             'name' => 'Test User',
@@ -26,22 +26,22 @@ final class OrderPackagingAndDocumentsTest extends TestCase
 
         $order = $this->makeOrder();
 
-        $response = $this->actingAs($user)->patch(route('orders.packaging.update', $order), [
-            'status' => 'ready_for_packing',
-            'notes' => 'Moving to packing',
+        $response = $this->actingAs($user)->patch(route('orders.shipment-status.update', $order), [
+            'status' => 'booked',
+            'notes' => 'Booking shipment',
         ]);
 
         $response->assertRedirect();
 
         $this->assertDatabaseHas('orders', [
             'id' => $order->id,
-            'packaging_status' => 'ready_for_packing',
+            'shipment_status' => 'booked',
         ]);
 
-        $this->assertDatabaseHas('packaging_status', [
+        $this->assertDatabaseHas('shipment_status', [
             'order_id' => $order->id,
-            'status' => 'ready_for_packing',
-            'notes' => 'Moving to packing',
+            'status' => 'booked',
+            'notes' => 'Booking shipment',
         ]);
     }
 
@@ -55,7 +55,7 @@ final class OrderPackagingAndDocumentsTest extends TestCase
             'password' => Hash::make('password123'),
         ]);
 
-        $order = $this->makeOrder(['packaging_status' => 'packed']);
+        $order = $this->makeOrder(['shipment_status' => 'booked']);
 
         $labelResponse = $this->actingAs($user)->post(route('orders.label', $order));
         $invoiceResponse = $this->actingAs($user)->post(route('orders.invoice', $order));
@@ -95,7 +95,11 @@ final class OrderPackagingAndDocumentsTest extends TestCase
             'customer_name' => 'Jane Doe',
             'order_date' => now()->toDateString(),
             'status' => 'pending',
-            'packaging_status' => 'pending',
+            'shipment_status' => 'not_booked',
+            'length' => 10.0,
+            'width' => 10.0,
+            'height' => 10.0,
+            'weight' => 0.5,
         ], $overrides));
     }
 }

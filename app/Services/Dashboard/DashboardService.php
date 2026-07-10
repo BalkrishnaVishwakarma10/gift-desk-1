@@ -16,10 +16,10 @@ final class DashboardService implements DashboardServiceInterface
         return [
             'total_projects' => Project::query()->count(),
             'total_orders' => Order::query()->count(),
-            'ready_for_packing' => Order::query()->where('packaging_status', 'ready_for_packing')->count(),
-            'packed_orders' => Order::query()->where('packaging_status', 'packed')->count(),
-            'shipped_orders' => Order::query()->where('packaging_status', 'shipped')->count(),
-            'pending_orders' => Order::query()->where('packaging_status', 'pending')->count(),
+            'ready_for_packing' => Order::query()->where('shipment_status', 'ready_for_packing')->count(),
+            'packed_orders' => Order::query()->where('shipment_status', 'packed')->count(),
+            'shipped_orders' => Order::query()->where('shipment_status', 'shipped')->count(),
+            'pending_orders' => Order::query()->where('shipment_status', 'pending')->count(),
         ];
     }
 
@@ -36,11 +36,11 @@ final class DashboardService implements DashboardServiceInterface
     public function shipmentStatus(): array
     {
         return Order::query()
-            ->select('packaging_status', DB::raw('count(*) as total'))
-            ->groupBy('packaging_status')
-            ->orderBy('packaging_status')
+            ->select('shipment_status', DB::raw('count(*) as total'))
+            ->groupBy('shipment_status')
+            ->orderBy('shipment_status')
             ->get()
-            ->map(fn ($row) => ['label' => $row->packaging_status, 'value' => (int) $row->total])
+            ->map(fn ($row) => ['label' => $row->shipment_status, 'value' => (int) $row->total])
             ->all();
     }
 
@@ -58,7 +58,7 @@ final class DashboardService implements DashboardServiceInterface
     public function dailyShipments(): array
     {
         return Order::query()
-            ->where('packaging_status', 'shipped')
+            ->where('shipment_status', 'shipped')
             ->selectRaw('DATE(updated_at) as label, count(*) as value')
             ->groupBy('label')
             ->orderBy('label')

@@ -43,16 +43,16 @@
                 ">{{ ucfirst($order->status) }}</span>
             </div>
             <div style="display:flex; justify-content:space-between; align-items:center;">
-                <span class="muted">Packaging Status</span>
+                <span class="muted">Shipment Status</span>
                 @php
-                    $pkgCls = match($order->packaging_status) {
+                    $pkgCls = match($order->shipment_status) {
                         'packed'            => 'badge-success',
                         'shipped'           => 'badge-info',
                         'ready_for_packing' => 'badge-warning',
                         default             => 'badge-warning',
                     };
                 @endphp
-                <span class="badge {{ $pkgCls }}">{{ str_replace('_', ' ', $order->packaging_status) }}</span>
+                <span class="badge {{ $pkgCls }}">{{ str_replace('_', ' ', $order->shipment_status) }}</span>
             </div>
         </div>
     </div>
