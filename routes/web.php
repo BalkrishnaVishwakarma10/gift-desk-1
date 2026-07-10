@@ -49,6 +49,7 @@ Route::middleware('auth')->group(static function (): void {
     Route::post('/orders/bulk-label-sheet', [OrderController::class, 'bulkLabelSheet'])->name('orders.bulk-label-sheet');
     Route::resource('orders', OrderController::class);
     Route::post('/orders/import', [OrderController::class, 'import'])->name('orders.import');
+    Route::post('/orders/export-report', [OrderController::class, 'exportReport'])->name('orders.export-report');
     Route::patch('/orders/{order}/shipment-status', [ShipmentStatusController::class, 'update'])->name('orders.shipment-status.update');
     Route::patch('/orders/{order}/status', [OrderController::class, 'updateStatus'])->name('orders.status.update');
     Route::patch('/orders/{order}/dimensions', [OrderController::class, 'updateDimensions'])->name('orders.dimensions.update');

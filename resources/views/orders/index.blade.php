@@ -4,6 +4,10 @@
 @section('page_subtitle', 'Search, import, and manage every order')
 
 @section('page_actions')
+    <button type="button" class="btn btn-secondary" onclick="openExportModal()" style="display:inline-flex; align-items:center; gap:6px; margin-right:8px;">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Export Report
+    </button>
     <button type="button" class="btn btn-secondary" onclick="openImportModal()" style="display:inline-flex; align-items:center; gap:6px; margin-right:8px;">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
         Import Orders
@@ -227,6 +231,88 @@
                 </div>
             </div>
         </form>
+    </div>
+
+    {{-- Export Report Modal --}}
+    <div id="export-orders-modal" style="
+        display: none;
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(15, 23, 42, 0.45);
+        backdrop-filter: blur(5px);
+        -webkit-backdrop-filter: blur(5px);
+        z-index: 99999;
+        align-items: center;
+        justify-content: center;
+        opacity: 0;
+        transition: opacity 200ms ease;
+    ">
+        <div class="export-card" style="
+            background: var(--color-surface);
+            border: 1px solid var(--color-border);
+            border-radius: 20px;
+            box-shadow: 0 20px 50px rgba(15, 23, 42, 0.18);
+            width: 100%;
+            max-width: 580px;
+            padding: 28px;
+            transform: scale(0.95);
+            transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+        ">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:18px;">
+                <h2 style="font-size:1.3rem; font-weight:700; color:var(--color-text); margin:0;">Export Orders Report</h2>
+                <button type="button" onclick="closeExportModal()" style="background:none; border:none; color:var(--color-muted); cursor:pointer; padding:4px;">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            <p style="font-size:0.9rem; color:var(--color-muted); margin-bottom:20px; line-height:1.5;">
+                Select filters below to export order details in CSV format.
+            </p>
+            <form method="POST" action="{{ route('orders.export-report') }}" class="form-grid">
+                @csrf
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:16px;">
+                    <label>
+                        <span>Start Date</span>
+                        <input type="date" name="start_date" style="width:100%;">
+                    </label>
+                    <label>
+                        <span>End Date</span>
+                        <input type="date" name="end_date" style="width:100%;">
+                    </label>
+                </div>
+                <label style="margin-bottom:16px;">
+                    <span>Project</span>
+                    <select name="project_id" style="width:100%;">
+                        <option value="all">All Projects</option>
+                        @foreach ($projects as $project)
+                            <option value="{{ $project->id }}">
+                                {{ $project->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                </label>
+                <label style="margin-bottom:24px;">
+                    <span>Shipment Status</span>
+                    <select name="shipment_status" style="width:100%;">
+                        <option value="all">All Statuses</option>
+                        <option value="not_booked">Pending (Not Booked)</option>
+                        <option value="booked">Booked</option>
+                        <option value="manifest_pending">Manifest Pending</option>
+                        <option value="manifested">Manifested</option>
+                        <option value="in_transit">In Transit</option>
+                        <option value="delivered">Delivered</option>
+                        <option value="RTO">RTO</option>
+                        <option value="cancelled">Cancelled</option>
+                    </select>
+                </label>
+                <div style="display:flex; gap:12px; justify-content:flex-end;">
+                    <button type="button" class="btn" onclick="closeExportModal()">Cancel</button>
+                    <button class="btn btn-primary" type="submit">Export CSV</button>
+                </div>
+            </form>
+        </div>
     </div>
 
     {{-- Bulk Import CSV Modal --}}
@@ -891,6 +977,27 @@
 
         sheetMode.value = mode;
         sheetForm.submit();    // target="_blank" → opens in new tab
+    };
+
+    // ── Export Report Modal Visibility ──────────────────────────────
+    window.openExportModal = function() {
+        const modal = document.getElementById('export-orders-modal');
+        const card = modal.querySelector('.export-card');
+        modal.style.display = 'flex';
+        requestAnimationFrame(() => {
+            modal.style.opacity = '1';
+            card.style.transform = 'scale(1)';
+        });
+    };
+
+    window.closeExportModal = function() {
+        const modal = document.getElementById('export-orders-modal');
+        const card = modal.querySelector('.export-card');
+        modal.style.opacity = '0';
+        card.style.transform = 'scale(0.95)';
+        setTimeout(() => {
+            modal.style.display = 'none';
+        }, 200);
     };
 
     // ── Bulk Import CSV Modal Visibility ──────────────────────────────

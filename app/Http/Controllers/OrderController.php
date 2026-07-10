@@ -313,4 +313,99 @@ final class OrderController extends Controller
 
         return view('orders.shipment_success', compact('order'));
     }
+
+    public function exportReport(Request $request)
+    {
+        $startDate = $request->input('start_date');
+        $endDate = $request->input('end_date');
+        $projectId = $request->input('project_id');
+        $shipmentStatus = $request->input('shipment_status');
+
+        $query = Order::query()->with(['project', 'shipmentLogs']);
+
+        if ($startDate) {
+            $query->whereDate('order_date', '>=', $startDate);
+        }
+        if ($endDate) {
+            $query->whereDate('order_date', '<=', $endDate);
+        }
+        if ($projectId && $projectId !== 'all') {
+            $query->where('project_id', $projectId);
+        }
+        if ($shipmentStatus && $shipmentStatus !== 'all') {
+            $query->where('shipment_status', $shipmentStatus);
+        }
+
+        $orders = $query->orderBy('order_date', 'desc')->get();
+
+        $headers = [
+            'Content-type'        => 'text/csv',
+            'Content-Disposition' => 'attachment; filename=orders_report_' . date('Ymd_His') . '.csv',
+            'Pragma'              => 'no-cache',
+            'Cache-Control'       => 'must-revalidate, post-check=0, pre-check=0',
+            'Expires'             => '0',
+        ];
+
+        $callback = function () use ($orders) {
+            $file = fopen('php://output', 'w');
+
+            // UTF-8 BOM for Excel compatibility
+            fputs($file, "\xEF\xBB\xBF");
+
+            // CSV headers
+            fputcsv($file, [
+                'Order Number',
+                'Project',
+                'Customer Name',
+                'Customer Email',
+                'Customer Phone',
+                'Order Date',
+                'Status',
+                'Printing Status',
+                'Shipment Status',
+                'Courier Name',
+                'AWB Number',
+                'Subtotal',
+                'Shipping Cost',
+                'Tax Amount',
+                'Grand Total',
+                'Length',
+                'Width',
+                'Height',
+                'Weight',
+                'City',
+                'Pincode'
+            ]);
+
+            foreach ($orders as $order) {
+                fputcsv($file, [
+                    $order->order_number,
+                    $order->project ? $order->project->name : 'N/A',
+                    $order->customer_name,
+                    $order->customer_email,
+                    $order->customer_phone,
+                    $order->order_date ? $order->order_date->format('Y-m-d') : '',
+                    $order->status,
+                    $order->printing_status,
+                    $order->shipment_status,
+                    $order->courier_name ?: ($order->latest_shipment_log ? $order->latest_shipment_log->courier_name : 'N/A'),
+                    $order->awb_number ?: ($order->latest_shipment_log ? $order->latest_shipment_log->tracking_number : 'N/A'),
+                    $order->subtotal,
+                    $order->shipping_cost,
+                    $order->tax_amount,
+                    $order->grand_total,
+                    $order->length,
+                    $order->width,
+                    $order->height,
+                    $order->weight,
+                    $order->city,
+                    $order->pincode
+                ]);
+            }
+
+            fclose($file);
+        };
+
+        return response()->stream($callback, 200, $headers);
+    }
 }
