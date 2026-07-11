@@ -84,16 +84,11 @@
         border-radius: 6px;
         display: inline-block;
     }
-    .remove-btn {
-        background: none;
-        border: none;
-        color: var(--color-danger);
-        cursor: pointer;
-        padding: 6px;
-        border-radius: 6px;
-        transition: background 150ms ease;
+    .action-menu-btn:hover {
+        background: rgba(0, 0, 0, 0.05);
+        color: var(--color-text);
     }
-    .remove-btn:hover {
+    .action-menu-item:hover {
         background: var(--color-danger-soft);
     }
     .partner-toggle-container {
@@ -239,10 +234,18 @@
                             <span class="muted" style="font-size:0.85rem;">Checking serviceability...</span>
                         </div>
                     </td>
-                    <td style="text-align: center;">
-                        <button type="button" class="remove-btn" onclick="removeRow({{ $order->id }})" title="Remove from list">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
-                        </button>
+                    <td style="text-align: center; overflow: visible;">
+                        <div style="position: relative; display: inline-block;">
+                            <button type="button" class="action-menu-btn" onclick="toggleActionMenu(event, {{ $order->id }})" style="background: none; border: none; color: var(--color-muted); cursor: pointer; padding: 6px; border-radius: 50%; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; transition: background 150ms ease, color 150ms ease;" title="Actions">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+                            </button>
+                            <div id="action-menu-{{ $order->id }}" class="action-menu-dropdown" style="display: none; position: absolute; right: 0; top: 100%; margin-top: 4px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 8px; box-shadow: 0 4px 18px rgba(0,0,0,0.08); z-index: 1000; min-width: 120px; padding: 4px;">
+                                <button type="button" class="action-menu-item" onclick="removeRow({{ $order->id }})" style="display: flex; align-items: center; gap: 8px; color: var(--color-danger); background: none; border: none; width: 100%; padding: 8px 12px; font-size: 0.88rem; font-weight: 500; cursor: pointer; text-align: left; border-radius: 6px; transition: background 150ms ease;">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+                                    Remove
+                                </button>
+                            </div>
+                        </div>
                     </td>
                 </tr>
                 @empty
@@ -345,14 +348,49 @@
         // ── Courier Header Dropdown toggle ────────────────────────────
         window.toggleCourierHeaderDropdown = function(event) {
             event.stopPropagation();
+            
+            // Close any open action menus first
+            document.querySelectorAll('.action-menu-dropdown').forEach(dd => {
+                dd.style.display = 'none';
+            });
+            
             const dd = document.getElementById('courier-header-dropdown');
             dd.style.display = dd.style.display === 'none' ? 'block' : 'none';
         };
 
+        // ── Action Menu Dropdown toggle ──────────────────────────────
+        window.toggleActionMenu = function(event, orderId) {
+            event.stopPropagation();
+            
+            // Close courier header dropdown
+            const courierDd = document.getElementById('courier-header-dropdown');
+            if (courierDd) courierDd.style.display = 'none';
+            
+            // Close any other open action menus first
+            document.querySelectorAll('.action-menu-dropdown').forEach(dd => {
+                if (dd.id !== 'action-menu-' + orderId) {
+                    dd.style.display = 'none';
+                }
+            });
+            
+            const dd = document.getElementById('action-menu-' + orderId);
+            if (dd) {
+                dd.style.display = dd.style.display === 'none' ? 'block' : 'none';
+            }
+        };
+
         document.addEventListener('click', function(event) {
-            const dd = document.getElementById('courier-header-dropdown');
-            if (dd && !dd.contains(event.target) && event.target.id !== 'courier-header-btn') {
-                dd.style.display = 'none';
+            // Close courier header dropdown
+            const courierDd = document.getElementById('courier-header-dropdown');
+            if (courierDd && !courierDd.contains(event.target) && event.target.id !== 'courier-header-btn') {
+                courierDd.style.display = 'none';
+            }
+            
+            // Close all action menus if clicking outside
+            if (!event.target.closest('.action-menu-btn') && !event.target.closest('.action-menu-dropdown')) {
+                document.querySelectorAll('.action-menu-dropdown').forEach(dd => {
+                    dd.style.display = 'none';
+                });
             }
         });
 
