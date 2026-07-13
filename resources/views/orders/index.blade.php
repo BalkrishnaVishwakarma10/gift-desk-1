@@ -719,6 +719,13 @@
                             <option value="main-pune" data-pincode="411001" {{ auth()->user()->warehouse === 'main-pune' ? 'selected' : '' }}>Main Warehouse — Pune, MH (411001)</option>
                             <option value="secondary-delhi" data-pincode="110001" {{ auth()->user()->warehouse === 'secondary-delhi' ? 'selected' : '' }}>Secondary Warehouse — Delhi (110001)</option>
                             <option value="fulfillment-mumbai" data-pincode="400001" {{ auth()->user()->warehouse === 'fulfillment-mumbai' ? 'selected' : '' }}>Fulfillment Center — Mumbai (400001)</option>
+                            @if(isset($warehouses) && count($warehouses) > 0)
+                                @foreach($warehouses as $wh)
+                                    <option value="{{ $wh->warehouse_id }}" data-pincode="{{ $wh->pincode }}" {{ auth()->user()->warehouse === $wh->warehouse_id ? 'selected' : '' }}>
+                                        {{ $wh->name }} — {{ $wh->city }}, {{ $wh->state }} ({{ $wh->pincode }}) [{{ $wh->warehouse_id }}]
+                                    </option>
+                                @endforeach
+                            @endif
                         </select>
                     </div>
                     <div style="display:grid; grid-template-columns:1fr 1fr 1fr 1fr; gap:12px;">

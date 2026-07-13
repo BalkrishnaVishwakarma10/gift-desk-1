@@ -29,8 +29,9 @@ final class OrderController extends Controller
     public function index(Request $request): View
     {
         return view('orders.index', [
-            'orders'   => $this->orders->paginate($request->only(['project_name', 'printing_status', 'shipment_status', 'search'])),
-            'projects' => Project::query()->orderBy('name')->get(),
+            'orders'     => $this->orders->paginate($request->only(['project_name', 'printing_status', 'shipment_status', 'search'])),
+            'projects'   => Project::query()->orderBy('name')->get(),
+            'warehouses' => \App\Models\Warehouse::query()->orderBy('name')->get(),
         ]);
     }
 

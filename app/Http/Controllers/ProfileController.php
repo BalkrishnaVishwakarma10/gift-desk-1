@@ -13,7 +13,34 @@ final class ProfileController extends Controller
 {
     public function edit(): View
     {
-        return view('profile.edit');
+        $warehouses = \App\Models\Warehouse::query()->orderBy('name')->get();
+        return view('profile.edit', compact('warehouses'));
+    }
+
+    public function storeWarehouse(\Illuminate\Http\Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:100'],
+            'organization_name' => ['required', 'string', 'max:100'],
+            'user_name' => ['required', 'string', 'max:100'],
+            'street' => ['required', 'string', 'max:255'],
+            'optional_field' => ['nullable', 'string', 'max:255'],
+            'city' => ['required', 'string', 'max:100'],
+            'pincode' => ['required', 'string', 'max:20'],
+            'state' => ['required', 'string', 'max:100'],
+        ]);
+
+        $statePrefix = strtoupper(substr($validated['state'], 0, 2));
+        do {
+            $warehouseId = 'WH-' . $statePrefix . '-' . \Illuminate\Support\Str::upper(\Illuminate\Support\Str::random(6));
+        } while (\App\Models\Warehouse::query()->where('warehouse_id', $warehouseId)->exists());
+
+        $validated['warehouse_id'] = $warehouseId;
+        $validated['user_id'] = auth()->id();
+
+        \App\Models\Warehouse::query()->create($validated);
+
+        return back()->with('status', 'warehouse-created')->with('created_warehouse_id', $warehouseId);
     }
 
     public function update(UpdateProfileRequest $request): RedirectResponse
