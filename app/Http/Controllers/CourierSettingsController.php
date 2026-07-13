@@ -66,8 +66,11 @@ final class CourierSettingsController extends Controller
         $validated = $request->validate([
             'name'         => ['required', 'string', 'max:100'],
             'api_base_url' => ['required', 'url'],
-            'public_key'   => ['required', 'string'],
-            'private_key'  => ['required', 'string'],
+            'public_key'   => ['nullable', 'string'],
+            'private_key'  => ['nullable', 'string'],
+            'client_code'  => ['nullable', 'string'],
+            'username'     => ['nullable', 'string'],
+            'password'     => ['nullable', 'string'],
             'warehouse_id' => ['nullable', 'string'],
         ]);
 
@@ -77,8 +80,11 @@ final class CourierSettingsController extends Controller
             'id'           => Str::uuid()->toString(),
             'name'         => $validated['name'],
             'api_base_url' => rtrim($validated['api_base_url'], '/'),
-            'public_key'   => $validated['public_key'],
-            'private_key'  => $validated['private_key'],
+            'public_key'   => $validated['public_key'] ?? '',
+            'private_key'  => $validated['private_key'] ?? '',
+            'client_code'  => $validated['client_code'] ?? '',
+            'username'     => $validated['username'] ?? '',
+            'password'     => $validated['password'] ?? '',
             'warehouse_id' => $validated['warehouse_id'] ?? '',
             'is_active'    => isset($request->is_active),
             'apis'         => $this->getDefaultApis(),
@@ -102,8 +108,11 @@ final class CourierSettingsController extends Controller
         $validated = $request->validate([
             'name'         => ['required', 'string', 'max:100'],
             'api_base_url' => ['required', 'url'],
-            'public_key'   => ['required', 'string'],
-            'private_key'  => ['required', 'string'],
+            'public_key'   => ['nullable', 'string'],
+            'private_key'  => ['nullable', 'string'],
+            'client_code'  => ['nullable', 'string'],
+            'username'     => ['nullable', 'string'],
+            'password'     => ['nullable', 'string'],
             'warehouse_id' => ['nullable', 'string'],
         ]);
 
@@ -114,8 +123,11 @@ final class CourierSettingsController extends Controller
             if ($p['id'] === $id) {
                 $p['name']         = $validated['name'];
                 $p['api_base_url'] = rtrim($validated['api_base_url'], '/');
-                $p['public_key']   = $validated['public_key'];
-                $p['private_key']  = $validated['private_key'];
+                $p['public_key']   = $validated['public_key'] ?? '';
+                $p['private_key']  = $validated['private_key'] ?? '';
+                $p['client_code']  = $validated['client_code'] ?? '';
+                $p['username']     = $validated['username'] ?? '';
+                $p['password']     = $validated['password'] ?? '';
                 $p['warehouse_id'] = $validated['warehouse_id'] ?? '';
                 $p['is_active']    = isset($request->is_active);
                 $found = true;
@@ -206,16 +218,58 @@ final class CourierSettingsController extends Controller
     {
         $validated = $request->validate([
             'api_base_url' => ['required', 'url'],
-            'public_key'   => ['required', 'string'],
-            'private_key'  => ['required', 'string'],
+            'public_key'   => ['nullable', 'string'],
+            'private_key'  => ['nullable', 'string'],
+            'client_code'  => ['nullable', 'string'],
+            'username'     => ['nullable', 'string'],
+            'password'     => ['nullable', 'string'],
         ]);
 
-        $url = rtrim($validated['api_base_url'], '/') . '/info';
+        $baseUrl = rtrim($validated['api_base_url'], '/');
+
+        // Check if this is Shree Maruti
+        if (stripos($baseUrl, 'sevasetu.in') !== false || stripos($request->input('name', ''), 'maruti') !== false) {
+            $url = $baseUrl . '/login';
+            $clientCode = $validated['client_code'] ?? $validated['public_key'];
+            $secretKey = $validated['private_key']; // secretkey can map to private_key
+
+            try {
+                $response = Http::withoutVerifying()->withHeaders([
+                    'clientcode' => $clientCode,
+                    'secretkey'  => $secretKey,
+                    'Content-Type' => 'application/json',
+                ])->timeout(10)->post($url, [
+                    'login_username' => $validated['username'] ?? '',
+                    'login_password' => $validated['password'] ?? '',
+                ]);
+
+                if ($response->successful()) {
+                    $data = $response->json();
+                    return response()->json([
+                        'success' => true,
+                        'message' => 'Shree Maruti Login Connection successful! ' . ($data['msg'] ?? $data['message'] ?? 'Token generated successfully.'),
+                    ]);
+                }
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Shree Maruti API returned status code ' . $response->status() . ': ' . $response->body(),
+                ]);
+            } catch (\Throwable $e) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Shree Maruti Connection failed: ' . $e->getMessage(),
+                ]);
+            }
+        }
+
+        // Default Info API check
+        $url = $baseUrl . '/info';
 
         try {
             $response = Http::withoutVerifying()->withHeaders([
-                'public-key'  => $validated['public_key'],
-                'private-key' => $validated['private_key'],
+                'public-key'  => $validated['public_key'] ?? '',
+                'private-key' => $validated['private_key'] ?? '',
             ])->timeout(10)->get($url);
 
             if ($response->successful()) {

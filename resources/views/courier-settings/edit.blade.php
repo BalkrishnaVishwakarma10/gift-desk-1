@@ -63,7 +63,7 @@
                             </form>
                         </td>
                         <td style="padding: 16px; text-align: right; display: flex; align-items: center; justify-content: flex-end; gap: 8px;">
-                            <button type="button" class="btn" style="padding: 6px 12px; font-size: 0.8rem; background: rgba(255,255,255,0.05); border: 1px solid var(--color-border);" onclick="testRowConnection('{{ $partner['api_base_url'] }}', '{{ $partner['public_key'] }}', '{{ $partner['private_key'] }}', this)">
+                            <button type="button" class="btn" style="padding: 6px 12px; font-size: 0.8rem; background: rgba(255,255,255,0.05); border: 1px solid var(--color-border);" onclick="testRowConnection('{{ $partner['api_base_url'] }}', '{{ $partner['public_key'] }}', '{{ $partner['private_key'] }}', '{{ $partner['client_code'] ?? '' }}', '{{ $partner['username'] ?? '' }}', '{{ $partner['password'] ?? '' }}', this)">
                                 Test
                             </button>
                             <button type="button" class="btn" style="padding: 6px 12px; font-size: 0.8rem; background: rgba(0,0,0,0.02); border: 1px solid var(--color-border);" onclick="openViewPartnerModal({{ json_encode($partner) }})">
@@ -119,6 +119,18 @@
                 <span id="detail_private_key" style="font-family: monospace; font-size: 0.85rem;"></span>
             </div>
             <div style="display: flex; justify-content: space-between; border-bottom: 1px dashed var(--color-border); padding-bottom: 8px;">
+                <span class="muted">Client Code</span>
+                <span id="detail_client_code" style="font-family: monospace; font-size: 0.85rem;"></span>
+            </div>
+            <div style="display: flex; justify-content: space-between; border-bottom: 1px dashed var(--color-border); padding-bottom: 8px;">
+                <span class="muted">Username</span>
+                <span id="detail_username" style="font-size: 0.85rem;"></span>
+            </div>
+            <div style="display: flex; justify-content: space-between; border-bottom: 1px dashed var(--color-border); padding-bottom: 8px;">
+                <span class="muted">Password</span>
+                <span id="detail_password" style="font-family: monospace; font-size: 0.85rem;"></span>
+            </div>
+            <div style="display: flex; justify-content: space-between; border-bottom: 1px dashed var(--color-border); padding-bottom: 8px;">
                 <span class="muted">Default Warehouse ID</span>
                 <code id="detail_warehouse_id" style="font-size: 0.85rem;"></code>
             </div>
@@ -154,20 +166,39 @@
             <div style="display: flex; flex-direction: column; gap: 14px;">
                 <label style="display: flex; flex-direction: column; gap: 4px;">
                     <span style="font-size: 0.8rem; font-weight: 600;">Partner Name</span>
-                    <input type="text" name="name" required placeholder="e.g. Shipmozo, Ekart" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
+                    <input type="text" name="name" required placeholder="e.g. Shipmozo, Shree Maruti" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
                 </label>
                 <label style="display: flex; flex-direction: column; gap: 4px;">
                     <span style="font-size: 0.8rem; font-weight: 600;">API Base URL</span>
                     <input type="text" name="api_base_url" required placeholder="https://shipping-api.com/app/api/v1" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
                 </label>
-                <label style="display: flex; flex-direction: column; gap: 4px;">
-                    <span style="font-size: 0.8rem; font-weight: 600;">Public Key</span>
-                    <input type="text" name="public_key" required placeholder="Enter Public Key" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
-                </label>
-                <label style="display: flex; flex-direction: column; gap: 4px;">
-                    <span style="font-size: 0.8rem; font-weight: 600;">Private Key</span>
-                    <input type="password" name="private_key" required placeholder="Enter Private Key" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
-                </label>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                    <label style="display: flex; flex-direction: column; gap: 4px;">
+                        <span style="font-size: 0.8rem; font-weight: 600;">Public Key</span>
+                        <input type="text" name="public_key" placeholder="Enter Public Key" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
+                    </label>
+                    <label style="display: flex; flex-direction: column; gap: 4px;">
+                        <span style="font-size: 0.8rem; font-weight: 600;">Private Key</span>
+                        <input type="password" name="private_key" placeholder="Enter Private Key" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
+                    </label>
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 8px; border: 1px dashed var(--color-border); padding: 12px; border-radius: 8px; background: rgba(255,255,255,0.01);">
+                    <div style="font-size: 0.8rem; font-weight: 700; color: var(--color-text-muted); text-transform: uppercase; margin-bottom: 4px;">Maruti / Custom Auth (Optional)</div>
+                    <label style="display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px;">
+                        <span style="font-size: 0.8rem; font-weight: 600;">Client Code</span>
+                        <input type="text" name="client_code" placeholder="Shree Maruti Client Code" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
+                    </label>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                        <label style="display: flex; flex-direction: column; gap: 4px;">
+                            <span style="font-size: 0.8rem; font-weight: 600;">Username</span>
+                            <input type="text" name="username" placeholder="Login Username" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
+                        </label>
+                        <label style="display: flex; flex-direction: column; gap: 4px;">
+                            <span style="font-size: 0.8rem; font-weight: 600;">Password</span>
+                            <input type="password" name="password" placeholder="Login Password" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
+                        </label>
+                    </div>
+                </div>
                 <label style="display: flex; flex-direction: column; gap: 4px;">
                     <span style="font-size: 0.8rem; font-weight: 600;">Default Warehouse ID</span>
                     <input type="text" name="warehouse_id" placeholder="Optional Warehouse ID" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
@@ -204,14 +235,33 @@
                     <span style="font-size: 0.8rem; font-weight: 600;">API Base URL</span>
                     <input type="text" name="api_base_url" id="edit_api_base_url" required style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
                 </label>
-                <label style="display: flex; flex-direction: column; gap: 4px;">
-                    <span style="font-size: 0.8rem; font-weight: 600;">Public Key</span>
-                    <input type="text" name="public_key" id="edit_public_key" required style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
-                </label>
-                <label style="display: flex; flex-direction: column; gap: 4px;">
-                    <span style="font-size: 0.8rem; font-weight: 600;">Private Key</span>
-                    <input type="password" name="private_key" id="edit_private_key" required style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
-                </label>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                    <label style="display: flex; flex-direction: column; gap: 4px;">
+                        <span style="font-size: 0.8rem; font-weight: 600;">Public Key</span>
+                        <input type="text" name="public_key" id="edit_public_key" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
+                    </label>
+                    <label style="display: flex; flex-direction: column; gap: 4px;">
+                        <span style="font-size: 0.8rem; font-weight: 600;">Private Key</span>
+                        <input type="password" name="private_key" id="edit_private_key" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
+                    </label>
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 8px; border: 1px dashed var(--color-border); padding: 12px; border-radius: 8px; background: rgba(255,255,255,0.01);">
+                    <div style="font-size: 0.8rem; font-weight: 700; color: var(--color-text-muted); text-transform: uppercase; margin-bottom: 4px;">Maruti / Custom Auth (Optional)</div>
+                    <label style="display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px;">
+                        <span style="font-size: 0.8rem; font-weight: 600;">Client Code</span>
+                        <input type="text" name="client_code" id="edit_client_code" placeholder="Shree Maruti Client Code" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
+                    </label>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                        <label style="display: flex; flex-direction: column; gap: 4px;">
+                            <span style="font-size: 0.8rem; font-weight: 600;">Username</span>
+                            <input type="text" name="username" id="edit_username" placeholder="Login Username" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
+                        </label>
+                        <label style="display: flex; flex-direction: column; gap: 4px;">
+                            <span style="font-size: 0.8rem; font-weight: 600;">Password</span>
+                            <input type="password" name="password" id="edit_password" placeholder="Login Password" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
+                        </label>
+                    </div>
+                </div>
                 <label style="display: flex; flex-direction: column; gap: 4px;">
                     <span style="font-size: 0.8rem; font-weight: 600;">Default Warehouse ID</span>
                     <input type="text" name="warehouse_id" id="edit_warehouse_id" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
@@ -315,8 +365,11 @@
         document.getElementById('view_partner_title').innerText = partner.name;
         document.getElementById('detail_name').innerText = partner.name;
         document.getElementById('detail_api_base_url').innerText = partner.api_base_url;
-        document.getElementById('detail_public_key').innerText = partner.public_key;
-        document.getElementById('detail_private_key').innerText = partner.private_key;
+        document.getElementById('detail_public_key').innerText = partner.public_key || '—';
+        document.getElementById('detail_private_key').innerText = partner.private_key ? '••••••••' : '—';
+        document.getElementById('detail_client_code').innerText = partner.client_code || '—';
+        document.getElementById('detail_username').innerText = partner.username || '—';
+        document.getElementById('detail_password').innerText = partner.password ? '••••••••' : '—';
         document.getElementById('detail_warehouse_id').innerText = partner.warehouse_id || '—';
         
         const statusEl = document.getElementById('detail_status');
@@ -369,8 +422,11 @@
         
         document.getElementById('edit_name').value = partner.name;
         document.getElementById('edit_api_base_url').value = partner.api_base_url;
-        document.getElementById('edit_public_key').value = partner.public_key;
-        document.getElementById('edit_private_key').value = partner.private_key;
+        document.getElementById('edit_public_key').value = partner.public_key || '';
+        document.getElementById('edit_private_key').value = partner.private_key || '';
+        document.getElementById('edit_client_code').value = partner.client_code || '';
+        document.getElementById('edit_username').value = partner.username || '';
+        document.getElementById('edit_password').value = partner.password || '';
         document.getElementById('edit_warehouse_id').value = partner.warehouse_id || '';
         document.getElementById('edit_is_active').checked = !!partner.is_active;
 
@@ -466,7 +522,7 @@
     @endif
 
     // AJAX Test connection helper
-    function testRowConnection(baseUrl, publicKey, privateKey, btnEl) {
+    function testRowConnection(baseUrl, publicKey, privateKey, clientCode, username, password, btnEl) {
         const originalText = btnEl.innerText;
         btnEl.disabled = true;
         btnEl.innerText = 'Testing...';
@@ -480,7 +536,10 @@
             body: JSON.stringify({
                 api_base_url: baseUrl,
                 public_key: publicKey,
-                private_key: privateKey
+                private_key: privateKey,
+                client_code: clientCode,
+                username: username,
+                password: password
             })
         })
         .then(res => res.json())
