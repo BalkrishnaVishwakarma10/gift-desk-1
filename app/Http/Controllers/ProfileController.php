@@ -13,8 +13,47 @@ final class ProfileController extends Controller
 {
     public function edit(): View
     {
-        $warehouses = \App\Models\Warehouse::query()->orderBy('name')->get();
+        $warehouses = \App\Models\Warehouse::query()->where('user_id', auth()->id())->orderBy('name')->get();
         return view('profile.edit', compact('warehouses'));
+    }
+
+    public function updateWarehouse(\Illuminate\Http\Request $request, \App\Models\Warehouse $warehouse): RedirectResponse
+    {
+        if ($warehouse->user_id !== auth()->id()) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:100'],
+            'organization_name' => ['required', 'string', 'max:100'],
+            'user_name' => ['required', 'string', 'max:100'],
+            'street' => ['required', 'string', 'max:255'],
+            'optional_field' => ['nullable', 'string', 'max:255'],
+            'city' => ['required', 'string', 'max:100'],
+            'pincode' => ['required', 'string', 'max:20'],
+            'state' => ['required', 'string', 'max:100'],
+        ]);
+
+        $warehouse->update($validated);
+
+        return back()->with('status', 'warehouse-updated');
+    }
+
+    public function destroyWarehouse(\App\Models\Warehouse $warehouse): RedirectResponse
+    {
+        if ($warehouse->user_id !== auth()->id()) {
+            abort(403);
+        }
+
+        $user = auth()->user();
+        if ($user->warehouse === $warehouse->warehouse_id) {
+            $user->warehouse = null;
+            $user->save();
+        }
+
+        $warehouse->delete();
+
+        return back()->with('status', 'warehouse-deleted');
     }
 
     public function storeWarehouse(\Illuminate\Http\Request $request): RedirectResponse

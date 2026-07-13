@@ -183,10 +183,10 @@
                     </label>
                 </div>
                 <div style="display: flex; flex-direction: column; gap: 8px; border: 1px dashed var(--color-border); padding: 12px; border-radius: 8px; background: rgba(255,255,255,0.01);">
-                    <div style="font-size: 0.8rem; font-weight: 700; color: var(--color-text-muted); text-transform: uppercase; margin-bottom: 4px;">Maruti / Custom Auth (Optional)</div>
+                    <div style="font-size: 0.8rem; font-weight: 700; color: var(--color-text-muted); text-transform: uppercase; margin-bottom: 4px;">Custom Auth (Optional)</div>
                     <label style="display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px;">
                         <span style="font-size: 0.8rem; font-weight: 600;">Client Code</span>
-                        <input type="text" name="client_code" placeholder="Shree Maruti Client Code" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
+                        <input type="text" name="client_code" placeholder="Client Code" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
                     </label>
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
                         <label style="display: flex; flex-direction: column; gap: 4px;">
@@ -201,7 +201,12 @@
                 </div>
                 <label style="display: flex; flex-direction: column; gap: 4px;">
                     <span style="font-size: 0.8rem; font-weight: 600;">Default Warehouse ID</span>
-                    <input type="text" name="warehouse_id" placeholder="Optional Warehouse ID" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
+                    <select name="warehouse_id" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
+                        <option value="">-- Choose a warehouse --</option>
+                        @foreach($warehouses as $wh)
+                            <option value="{{ $wh->warehouse_id }}">{{ $wh->name }} ({{ $wh->warehouse_id }})</option>
+                        @endforeach
+                    </select>
                 </label>
                 <label style="display: flex; align-items: center; gap: 8px; margin-top: 6px; cursor: pointer;">
                     <input type="checkbox" name="is_active" value="1" checked style="width: 16px; height: 16px; accent-color: var(--color-brand);">
@@ -264,7 +269,12 @@
                 </div>
                 <label style="display: flex; flex-direction: column; gap: 4px;">
                     <span style="font-size: 0.8rem; font-weight: 600;">Default Warehouse ID</span>
-                    <input type="text" name="warehouse_id" id="edit_warehouse_id" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
+                    <select name="warehouse_id" id="edit_warehouse_id" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
+                        <option value="">-- Choose a warehouse --</option>
+                        @foreach($warehouses as $wh)
+                            <option value="{{ $wh->warehouse_id }}">{{ $wh->name }} ({{ $wh->warehouse_id }})</option>
+                        @endforeach
+                    </select>
                 </label>
                 <label style="display: flex; align-items: center; gap: 8px; margin-top: 6px; cursor: pointer;">
                     <input type="checkbox" name="is_active" id="edit_is_active" value="1" style="width: 16px; height: 16px; accent-color: var(--color-brand);">

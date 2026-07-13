@@ -58,6 +58,7 @@ final class CourierSettingsController extends Controller
     {
         return view('courier-settings.edit', [
             'partners' => $this->getPartners(),
+            'warehouses' => \App\Models\Warehouse::query()->where('user_id', auth()->id())->orderBy('name')->get(),
         ]);
     }
 

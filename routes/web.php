@@ -37,6 +37,8 @@ Route::middleware('auth')->group(static function (): void {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::post('/warehouses', [ProfileController::class, 'storeWarehouse'])->name('warehouses.store');
+    Route::put('/warehouses/{warehouse}', [ProfileController::class, 'updateWarehouse'])->name('warehouses.update');
+    Route::delete('/warehouses/{warehouse}', [ProfileController::class, 'destroyWarehouse'])->name('warehouses.destroy');
     Route::put('/password', [PasswordController::class, 'update'])->name('password.update');
     Route::get('/activity-logs', [ActivityLogController::class, 'index'])->name('activity-logs.index');
 

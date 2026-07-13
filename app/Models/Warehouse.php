@@ -22,6 +22,11 @@ final class Warehouse extends Model
         'user_id',
     ];
 
+    public function getRouteKeyName(): string
+    {
+        return 'warehouse_id';
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

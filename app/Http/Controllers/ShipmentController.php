@@ -217,13 +217,7 @@ final class ShipmentController extends Controller
 
         // Resolve pickup pincode
         $pickupPincode = 411001; // default fallback
-        if ($warehouseCode === 'main-pune') {
-            $pickupPincode = 411001;
-        } elseif ($warehouseCode === 'secondary-delhi') {
-            $pickupPincode = 110001;
-        } elseif ($warehouseCode === 'fulfillment-mumbai') {
-            $pickupPincode = 400001;
-        } elseif ($warehouseCode) {
+        if ($warehouseCode) {
             $wh = \App\Models\Warehouse::where('warehouse_id', $warehouseCode)->first();
             if ($wh) {
                 $pickupPincode = (int)$wh->pincode;
@@ -680,13 +674,7 @@ final class ShipmentController extends Controller
         // Resolve default warehouse pickup pincode for the user
         $warehouseCode = auth()->user()->warehouse ?? null;
         $pickupPincode = 411001; // default fallback
-        if ($warehouseCode === 'main-pune') {
-            $pickupPincode = 411001;
-        } elseif ($warehouseCode === 'secondary-delhi') {
-            $pickupPincode = 110001;
-        } elseif ($warehouseCode === 'fulfillment-mumbai') {
-            $pickupPincode = 400001;
-        } elseif ($warehouseCode) {
+        if ($warehouseCode) {
             $wh = \App\Models\Warehouse::where('warehouse_id', $warehouseCode)->first();
             if ($wh) {
                 $pickupPincode = (int)$wh->pincode;

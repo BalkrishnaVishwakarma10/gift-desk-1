@@ -716,9 +716,6 @@
                         <label style="display:block; font-size:0.82rem; font-weight:600; color:var(--color-muted); margin-bottom:6px;">Warehouse / Pickup Location</label>
                         <select id="cs-warehouse" style="width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text); font-size:0.9rem;">
                             <option value="">Select warehouse...</option>
-                            <option value="main-pune" data-pincode="411001" {{ auth()->user()->warehouse === 'main-pune' ? 'selected' : '' }}>Main Warehouse — Pune, MH (411001)</option>
-                            <option value="secondary-delhi" data-pincode="110001" {{ auth()->user()->warehouse === 'secondary-delhi' ? 'selected' : '' }}>Secondary Warehouse — Delhi (110001)</option>
-                            <option value="fulfillment-mumbai" data-pincode="400001" {{ auth()->user()->warehouse === 'fulfillment-mumbai' ? 'selected' : '' }}>Fulfillment Center — Mumbai (400001)</option>
                             @if(isset($warehouses) && count($warehouses) > 0)
                                 @foreach($warehouses as $wh)
                                     <option value="{{ $wh->warehouse_id }}" data-pincode="{{ $wh->pincode }}" {{ auth()->user()->warehouse === $wh->warehouse_id ? 'selected' : '' }}>
