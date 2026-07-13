@@ -213,7 +213,7 @@ final class CourierSettingsController extends Controller
         $url = rtrim($validated['api_base_url'], '/') . '/info';
 
         try {
-            $response = Http::withHeaders([
+            $response = Http::withoutVerifying()->withHeaders([
                 'public-key'  => $validated['public_key'],
                 'private-key' => $validated['private_key'],
             ])->timeout(10)->get($url);
