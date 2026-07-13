@@ -12,6 +12,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\View\View;
 
 final class ShipmentController extends Controller
@@ -207,10 +208,28 @@ final class ShipmentController extends Controller
             'orders.*.weight' => ['required', 'numeric'],
             'orders.*.pincode' => ['required', 'string'],
             'courier' => ['required', 'string'],
+            'warehouse' => ['nullable', 'string'],
         ]);
 
         $orders = $request->input('orders');
-        $selectedCourier = $request->input('courier'); // auto, Delhivery, Shree Maruti, Bluedart, etc.
+        $selectedCourier = $request->input('courier');
+        $warehouseCode = $request->input('warehouse');
+
+        // Resolve pickup pincode
+        $pickupPincode = 411001; // default fallback
+        if ($warehouseCode === 'main-pune') {
+            $pickupPincode = 411001;
+        } elseif ($warehouseCode === 'secondary-delhi') {
+            $pickupPincode = 110001;
+        } elseif ($warehouseCode === 'fulfillment-mumbai') {
+            $pickupPincode = 400001;
+        } elseif ($warehouseCode) {
+            $wh = \App\Models\Warehouse::where('warehouse_id', $warehouseCode)->first();
+            if ($wh) {
+                $pickupPincode = (int)$wh->pincode;
+            }
+        }
+
         $results = [];
 
         foreach ($orders as $o) {
@@ -229,11 +248,12 @@ final class ShipmentController extends Controller
                 'h' => $height,
                 'w' => $weight,
                 'p' => $pincode,
-                'c' => $selectedCourier
+                'c' => $selectedCourier,
+                'w_pin' => $pickupPincode
             ]));
 
-            $rateResult = Cache::remember($cacheKey, 60, function () use ($length, $width, $height, $weight, $pincode, $selectedCourier) {
-                return $this->calculateRateForOrder($length, $width, $height, $weight, $pincode, $selectedCourier);
+            $rateResult = Cache::remember($cacheKey, 60, function () use ($length, $width, $height, $weight, $pincode, $selectedCourier, $pickupPincode) {
+                return $this->calculateRateForOrder($length, $width, $height, $weight, $pincode, $selectedCourier, $pickupPincode);
             });
 
             $results[$orderId] = $rateResult;
@@ -242,7 +262,72 @@ final class ShipmentController extends Controller
         return response()->json($results);
     }
 
-    private function calculateRateForOrder(float $length, float $width, float $height, float $weight, string $pincode, string $courier): array
+    private function fetchRatesFromShipmozo(int $pickupPincode, int $deliveryPincode, float $weight, float $length, float $width, float $height): array
+    {
+        $json = \App\Models\Setting::getValue('courier_partners', '[]');
+        $partners = json_decode($json, true) ?: [];
+        $activePartner = collect($partners)->firstWhere('is_active', true);
+
+        if (!$activePartner) {
+            return [];
+        }
+
+        $url = rtrim($activePartner['api_base_url'], '/') . '/rate-calculator';
+
+        try {
+            $payload = [
+                "order_id" => "", 
+                "pickup_pincode" => $pickupPincode, 
+                "delivery_pincode" => $deliveryPincode, 
+                "payment_type" => "PREPAID", 
+                "shipment_type" => "FORWARD", 
+                "order_amount" => 1000, 
+                "type_of_package" => "SPS", 
+                "rov_type" => "ROV_OWNER", 
+                "cod_amount" => "", 
+                "weight" => $weight, 
+                "dimensions" => [ 
+                    [ 
+                        "no_of_box" => "1", 
+                        "length" => (string)$length, 
+                        "width" => (string)$width, 
+                        "height" => (string)$height 
+                    ] 
+                ] 
+            ];
+
+            $response = Http::withoutVerifying()
+                ->withHeaders([
+                    'public-key'  => $activePartner['public_key'],
+                    'private-key' => $activePartner['private_key'],
+                ])
+                ->timeout(10)
+                ->post($url, $payload);
+
+            if ($response->successful()) {
+                $resData = $response->json();
+                if (isset($resData['result']) && $resData['result'] == '1' && is_array($resData['data'])) {
+                    $list = [];
+                    foreach ($resData['data'] as $courierItem) {
+                        $list[] = [
+                            'name'        => $courierItem['name'] ?? 'Unknown Courier',
+                            'serviceable' => true,
+                            'rate'        => floatval($courierItem['total_charges'] ?? 0),
+                            'eta'         => $courierItem['estimated_delivery'] ?? '—',
+                            'eta_days'    => (int)filter_var($courierItem['estimated_delivery'] ?? '3', FILTER_SANITIZE_NUMBER_INT) ?: 3
+                        ];
+                    }
+                    return $list;
+                }
+            }
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error("Shipmozo Rate Error: " . $e->getMessage());
+        }
+
+        return [];
+    }
+
+    private function calculateRateForOrder(float $length, float $width, float $height, float $weight, string $pincode, string $courier, int $pickupPincode = 411001): array
     {
         if ($length <= 0 || $width <= 0 || $height <= 0 || $weight <= 0 || !preg_match('/^\d{6}$/', $pincode)) {
             return [
@@ -254,66 +339,73 @@ final class ShipmentController extends Controller
             ];
         }
 
-        $firstDigit = $pincode[0];
-        $isOdd = ((int)$firstDigit % 2 !== 0);
+        // Query live Shipmozo API
+        $apiCouriers = $this->fetchRatesFromShipmozo($pickupPincode, (int)$pincode, $weight, $length, $width, $height);
 
-        // Convert weight (in grams) to kg
-        $weightKg = $weight / 1000;
-        $volumetricWeight = ($length * $width * $height) / 5000;
-        $chargeableWeight = max($weightKg, $volumetricWeight);
+        $couriers = $apiCouriers;
 
-        $calcRate = function($baseCost, $additionalCost) use ($chargeableWeight) {
-            if ($chargeableWeight <= 0.5) {
-                return $baseCost;
-            }
-            $extraHalfKgs = ceil(($chargeableWeight - 0.5) / 0.5);
-            return $baseCost + ($extraHalfKgs * $additionalCost);
-        };
+        if (empty($couriers)) {
+            // Local calculation fallback
+            $firstDigit = $pincode[0];
+            $isOdd = ((int)$firstDigit % 2 !== 0);
+            $weightKg = $weight / 1000;
+            $volumetricWeight = ($length * $width * $height) / 5000;
+            $chargeableWeight = max($weightKg, $volumetricWeight);
 
-        // Define courier partners and their rules
-        $couriers = [
-            'Delhivery' => [
-                'name' => 'Delhivery',
-                'serviceable' => true,
-                'rate' => $calcRate(60.18, 15.00),
-                'eta_days' => 5,
-                'eta' => '5 days'
-            ],
-            'Shree Maruti' => [
-                'name' => 'Shree Maruti',
-                'serviceable' => $isOdd,
-                'rate' => $calcRate(35.00, 10.00),
-                'eta_days' => 7,
-                'eta' => '7 days'
-            ],
-            'Bluedart' => [
-                'name' => 'Blue Dart',
-                'serviceable' => !$isOdd,
-                'rate' => $calcRate(50.00, 20.00),
-                'eta_days' => 3,
-                'eta' => '3 days'
-            ],
-            'Shipmozo' => [
-                'name' => 'Shipmozo',
-                'serviceable' => in_array($firstDigit, ['3', '4', '5'], true),
-                'rate' => $calcRate(43.66, 12.00),
-                'eta_days' => 3,
-                'eta' => '3 days'
-            ]
-        ];
+            $calcRate = function($baseCost, $additionalCost) use ($chargeableWeight) {
+                if ($chargeableWeight <= 0.5) {
+                    return $baseCost;
+                }
+                $extraHalfKgs = ceil(($chargeableWeight - 0.5) / 0.5);
+                return $baseCost + ($extraHalfKgs * $additionalCost);
+            };
+
+            $couriers = [
+                'Delhivery' => [
+                    'name' => 'Delhivery',
+                    'serviceable' => true,
+                    'rate' => $calcRate(60.18, 15.00),
+                    'eta_days' => 5,
+                    'eta' => '5 days'
+                ],
+                'Shree Maruti' => [
+                    'name' => 'Shree Maruti',
+                    'serviceable' => $isOdd,
+                    'rate' => $calcRate(35.00, 10.00),
+                    'eta_days' => 7,
+                    'eta' => '7 days'
+                ],
+                'Bluedart' => [
+                    'name' => 'Blue Dart',
+                    'serviceable' => !$isOdd,
+                    'rate' => $calcRate(50.00, 20.00),
+                    'eta_days' => 3,
+                    'eta' => '3 days'
+                ],
+                'Shipmozo' => [
+                    'name' => 'Shipmozo',
+                    'serviceable' => in_array($firstDigit, ['3', '4', '5'], true),
+                    'rate' => $calcRate(43.66, 12.00),
+                    'eta_days' => 3,
+                    'eta' => '3 days'
+                ]
+            ];
+        }
 
         // Filter by manual selection if applicable
         if ($courier !== 'auto') {
             $target = null;
             foreach ($couriers as $k => $info) {
-                if (strtolower($k) === strtolower($courier) || strtolower(str_replace(' ', '', $k)) === strtolower(str_replace(' ', '', $courier))) {
+                $checkName = is_array($info) && isset($info['name']) ? $info['name'] : $k;
+                if (stripos($checkName, $courier) !== false) {
                     $target = $info;
                     break;
                 }
             }
 
             if ($target) {
-                if ($target['serviceable']) {
+                $isServiceable = isset($target['serviceable']) ? $target['serviceable'] : true;
+                if ($isServiceable) {
                     return [
                         'serviceable' => true,
                         'courier_name' => $target['name'],
@@ -333,8 +425,10 @@ final class ShipmentController extends Controller
             }
         }
 
-        // Auto Select Logic:
-        $serviceableCouriers = array_filter($couriers, fn($c) => $c['serviceable']);
+        // Auto Select Logic
+        $serviceableCouriers = array_filter($couriers, function($c) {
+            return isset($c['serviceable']) ? $c['serviceable'] : true;
+        });
 
         if (empty($serviceableCouriers)) {
             return [
@@ -346,7 +440,6 @@ final class ShipmentController extends Controller
             ];
         }
 
-        // Sort by rate (lowest first), then eta_days (faster first)
         usort($serviceableCouriers, function($a, $b) {
             if ($a['rate'] == $b['rate']) {
                 return $a['eta_days'] <=> $b['eta_days'];
@@ -354,7 +447,7 @@ final class ShipmentController extends Controller
             return $a['rate'] <=> $b['rate'];
         });
 
-        $best = $serviceableCouriers[0];
+        $best = reset($serviceableCouriers);
 
         return [
             'serviceable' => true,
@@ -584,6 +677,22 @@ final class ShipmentController extends Controller
         $orders = $request->input('orders');
         $results = [];
 
+        // Resolve default warehouse pickup pincode for the user
+        $warehouseCode = auth()->user()->warehouse ?? null;
+        $pickupPincode = 411001; // default fallback
+        if ($warehouseCode === 'main-pune') {
+            $pickupPincode = 411001;
+        } elseif ($warehouseCode === 'secondary-delhi') {
+            $pickupPincode = 110001;
+        } elseif ($warehouseCode === 'fulfillment-mumbai') {
+            $pickupPincode = 400001;
+        } elseif ($warehouseCode) {
+            $wh = \App\Models\Warehouse::where('warehouse_id', $warehouseCode)->first();
+            if ($wh) {
+                $pickupPincode = (int)$wh->pincode;
+            }
+        }
+
         foreach ($orders as $o) {
             $orderId = (int)$o['id'];
             $length = floatval($o['length']);
@@ -597,52 +706,58 @@ final class ShipmentController extends Controller
                 continue;
             }
 
-            $firstDigit = $pincode[0];
-            $isOdd = ((int)$firstDigit % 2 !== 0);
-            $weightKg = $weight / 1000;
-            $volumetricWeight = ($length * $width * $height) / 5000;
-            $chargeableWeight = max($weightKg, $volumetricWeight);
+            // Query live Shipmozo API
+            $apiCouriers = $this->fetchRatesFromShipmozo($pickupPincode, (int)$pincode, $weight, $length, $width, $height);
 
-            $calcRate = function($baseCost, $additionalCost) use ($chargeableWeight) {
-                if ($chargeableWeight <= 0.5) {
-                    return $baseCost;
-                }
-                $extraHalfKgs = ceil(($chargeableWeight - 0.5) / 0.5);
-                return $baseCost + ($extraHalfKgs * $additionalCost);
-            };
+            if (!empty($apiCouriers)) {
+                $results[$orderId] = $apiCouriers;
+            } else {
+                // Fallback to local calculation
+                $firstDigit = $pincode[0];
+                $isOdd = ((int)$firstDigit % 2 !== 0);
+                $weightKg = $weight / 1000;
+                $volumetricWeight = ($length * $width * $height) / 5000;
+                $chargeableWeight = max($weightKg, $volumetricWeight);
 
-            $couriersList = [
-                [
-                    'name' => 'Delhivery',
-                    'serviceable' => true,
-                    'rate' => $calcRate(60.18, 15.00),
-                    'eta' => '5 days',
-                    'eta_days' => 5
-                ],
-                [
-                    'name' => 'Shree Maruti',
-                    'serviceable' => $isOdd,
-                    'rate' => $calcRate(35.00, 10.00),
-                    'eta' => '7 days',
-                    'eta_days' => 7
-                ],
-                [
-                    'name' => 'Blue Dart',
-                    'serviceable' => !$isOdd,
-                    'rate' => $calcRate(50.00, 20.00),
-                    'eta' => '3 days',
-                    'eta_days' => 3
-                ],
-                [
-                    'name' => 'Shipmozo',
-                    'serviceable' => in_array($firstDigit, ['3', '4', '5'], true),
-                    'rate' => $calcRate(43.66, 12.00),
-                    'eta' => '3 days',
-                    'eta_days' => 3
-                ]
-            ];
+                $calcRate = function($baseCost, $additionalCost) use ($chargeableWeight) {
+                    if ($chargeableWeight <= 0.5) {
+                        return $baseCost;
+                    }
+                    $extraHalfKgs = ceil(($chargeableWeight - 0.5) / 0.5);
+                    return $baseCost + ($extraHalfKgs * $additionalCost);
+                };
 
-            $results[$orderId] = $couriersList;
+                $results[$orderId] = [
+                    [
+                        'name' => 'Delhivery',
+                        'serviceable' => true,
+                        'rate' => $calcRate(60.18, 15.00),
+                        'eta' => '5 days',
+                        'eta_days' => 5
+                    ],
+                    [
+                        'name' => 'Shree Maruti',
+                        'serviceable' => $isOdd,
+                        'rate' => $calcRate(35.00, 10.00),
+                        'eta' => '7 days',
+                        'eta_days' => 7
+                    ],
+                    [
+                        'name' => 'Blue Dart',
+                        'serviceable' => !$isOdd,
+                        'rate' => $calcRate(50.00, 20.00),
+                        'eta' => '3 days',
+                        'eta_days' => 3
+                    ],
+                    [
+                        'name' => 'Shipmozo',
+                        'serviceable' => in_array($firstDigit, ['3', '4', '5'], true),
+                        'rate' => $calcRate(43.66, 12.00),
+                        'eta' => '3 days',
+                        'eta_days' => 3
+                    ]
+                ];
+            }
         }
 
         return response()->json($results);
