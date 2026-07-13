@@ -44,7 +44,94 @@ final class OrderController extends Controller
     public function show(Order $order): View
     {
         $order->load(['project']);
-        return view('orders.show', compact('order'));
+
+        // Fetch ActivityLog entries
+        $activityLogs = \App\Models\ActivityLog::query()
+            ->with(['user'])
+            ->where(function($query) use ($order) {
+                $query->where('new_value->id', $order->id)
+                      ->orWhere('previous_value->id', $order->id)
+                      ->orWhere('metadata->order_id', $order->id);
+            })
+            ->get();
+
+        // Fetch ShipmentLog entries
+        $shipmentLogs = \App\Models\ShipmentLog::query()
+            ->where('order_id', $order->id)
+            ->get();
+
+        // Load all users to look up shipment log actions user names
+        $users = \App\Models\User::all()->keyBy('id');
+
+        $timeline = [];
+
+        // Normalize ActivityLogs
+        foreach ($activityLogs as $log) {
+            $actionText = match($log->action) {
+                'create' => 'Order Created',
+                'update' => 'Order Details Updated',
+                'import' => 'Order Imported',
+                'manifest_order' => 'Shipment Manifested',
+                'cancel_booking' => 'Shipment Cancelled',
+                default => 'Activity: ' . ucfirst(str_replace('_', ' ', $log->action)),
+            };
+
+            $details = '';
+            if ($log->action === 'update' && is_array($log->previous_value) && is_array($log->new_value)) {
+                $changes = [];
+                foreach ($log->new_value as $key => $val) {
+                    if (in_array($key, ['updated_at', 'created_at'])) continue;
+                    $prev = $log->previous_value[$key] ?? null;
+                    if ($prev !== $val) {
+                        $keyFormatted = ucfirst(str_replace('_', ' ', $key));
+                        $changes[] = "{$keyFormatted} changed from '" . ($prev ?? 'empty') . "' to '" . $val . "'";
+                    }
+                }
+                $details = implode(', ', $changes);
+            }
+
+            $timeline[] = [
+                'type' => 'activity',
+                'action' => $actionText,
+                'user' => $log->user ? $log->user->name : 'System',
+                'date' => $log->created_at,
+                'details' => $details,
+                'status' => 'info'
+            ];
+        }
+
+        // Normalize ShipmentLogs
+        foreach ($shipmentLogs as $log) {
+            $userId = $log->metadata['booked_by'] ?? $log->metadata['cancelled_by'] ?? null;
+            $userName = $userId && $users->has($userId) ? $users->get($userId)->name : 'System';
+
+            $actionText = match($log->shipment_status) {
+                'booked' => 'Shipment Booked',
+                'cancelled' => 'Shipment Cancelled',
+                default => 'Shipment Status: ' . ucfirst(str_replace('_', ' ', $log->shipment_status)),
+            };
+
+            $details = $log->remarks;
+            if ($log->tracking_number) {
+                $details .= " (AWB: {$log->tracking_number} via {$log->courier_name})";
+            }
+
+            $timeline[] = [
+                'type' => 'shipment',
+                'action' => $actionText,
+                'user' => $userName,
+                'date' => $log->created_at,
+                'details' => $details,
+                'status' => $log->shipment_status === 'cancelled' ? 'danger' : 'success'
+            ];
+        }
+
+        // Sort by date descending (latest first)
+        usort($timeline, function($a, $b) {
+            return $b['date'] <=> $a['date'];
+        });
+
+        return view('orders.show', compact('order', 'timeline'));
     }
 
     public function store(StoreOrderRequest $request): RedirectResponse

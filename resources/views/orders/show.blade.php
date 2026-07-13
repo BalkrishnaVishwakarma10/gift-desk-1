@@ -152,5 +152,66 @@
             <div style="background:var(--color-surface-alt); padding:12px; border-radius:8px; border:1px solid var(--color-border); white-space:pre-line; font-size:0.9rem; min-height:60px;">{{ $order->notes ?: 'No additional notes provided.' }}</div>
         </div>
     </div>
+
+    {{-- Timeline Card --}}
+    <div class="card card-pad" style="grid-column: span 2; margin-top: 10px;">
+        <h3 style="margin-top:0; margin-bottom:20px; border-bottom:1px solid var(--color-border); padding-bottom:8px; display:flex; align-items:center; gap:8px;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            Order Activity History & Timeline
+        </h3>
+        
+        @if(count($timeline) > 0)
+            <div style="position: relative; padding-left: 28px; display: flex; flex-direction: column; gap: 24px; margin-top: 10px; margin-bottom: 10px;">
+                {{-- Vertical Line --}}
+                <div style="position: absolute; left: 9px; top: 8px; bottom: 8px; width: 2px; background: var(--color-border);"></div>
+                
+                @foreach($timeline as $event)
+                    <div style="position: relative; display: flex; flex-direction: column; gap: 4px;">
+                        {{-- Timeline Bullet --}}
+                        @php
+                            $bulletColor = match($event['status']) {
+                                'success' => 'var(--color-brand-strong)',
+                                'danger'  => 'var(--color-danger)',
+                                'info'    => '#3B82F6',
+                                default   => 'var(--color-muted)',
+                            };
+                            $bulletBg = match($event['status']) {
+                                'success' => 'var(--color-brand-soft)',
+                                'danger'  => 'var(--color-danger-soft)',
+                                'info'    => '#E0F2FE',
+                                default   => 'var(--color-border)',
+                            };
+                        @endphp
+                        <div style="position: absolute; left: -28px; top: 4px; width: 20px; height: 20px; border-radius: 50%; background: {{ $bulletBg }}; border: 2px solid {{ $bulletColor }}; display: flex; align-items: center; justify-content: center; z-index: 2;">
+                            <div style="width: 6px; height: 6px; border-radius: 50%; background: {{ $bulletColor }};"></div>
+                        </div>
+                        
+                        {{-- Header Row --}}
+                        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+                            <span style="font-weight: 700; font-size: 0.95rem; color: var(--color-text);">{{ $event['action'] }}</span>
+                            <span style="font-size: 0.82rem; color: var(--color-muted);">{{ $event['date'] ? $event['date']->format('d M Y, h:i A') : '—' }}</span>
+                        </div>
+                        
+                        {{-- Subtitle/Metadata --}}
+                        <div style="font-size: 0.85rem; color: var(--color-muted); display: flex; align-items: center; gap: 4px;">
+                            <span>by</span>
+                            <strong style="color: var(--color-text); font-weight: 600;">{{ $event['user'] }}</strong>
+                        </div>
+                        
+                        {{-- Event Details --}}
+                        @if($event['details'])
+                            <div style="background: var(--color-surface-alt); border: 1px dashed var(--color-border); padding: 8px 12px; border-radius: 6px; font-size: 0.85rem; color: var(--color-text); margin-top: 4px; line-height: 1.4;">
+                                {{ $event['details'] }}
+                            </div>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
+        @else
+            <div style="text-align: center; padding: 24px 0; color: var(--color-muted); font-size: 0.9rem;">
+                No logged activities found for this order.
+            </div>
+        @endif
+    </div>
 </div>
 @endsection

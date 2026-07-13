@@ -225,7 +225,7 @@
                 <div class="toolbar">
                     <button class="btn btn-primary" type="submit">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
-                        Filter
+                        Apply
                     </button>
                     <a class="btn" href="{{ route('orders.index') }}">Reset</a>
                 </div>
@@ -518,7 +518,7 @@
                                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13" rx="1"/><path d="M16 8h4l3 3v5h-7V8Z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
                                             Create Shipment
                                         </button>
-                                    @elseif ($order->shipment_status === 'booked' || $order->shipment_status === 'manifest_pending')
+                                    @elseif (in_array($order->shipment_status, ['booked', 'manifest_pending', 'manifested']))
                                         {{-- view order (order not editable only show details) --}}
                                         <a class="dropdown-item" href="{{ route('orders.show', $order) }}" style="display:flex; align-items:center; gap:8px; padding:10px 14px; font-size:0.85rem; color:var(--color-text); text-decoration:none; transition:background 120ms ease;">
                                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
