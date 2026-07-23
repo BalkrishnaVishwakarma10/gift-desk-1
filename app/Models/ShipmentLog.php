@@ -19,12 +19,17 @@ final class ShipmentLog extends Model
         'tracking_number',
         'courier_name',
         'metadata',
+        'awb_response',
+        'cancel_reason',
+        'pickup_date',
     ];
 
     protected function casts(): array
     {
         return [
-            'metadata' => 'array',
+            'metadata'     => 'array',
+            'awb_response' => 'array',
+            'pickup_date'  => 'date',
         ];
     }
 

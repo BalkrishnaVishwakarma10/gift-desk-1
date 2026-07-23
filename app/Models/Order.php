@@ -154,9 +154,6 @@ final class Order extends Model
 
         $awb = trim($latestLog->tracking_number);
         $courier = strtolower(trim($latestLog->courier_name ?? ''));
-        if (str_contains($courier, 'delhivery')) {
-            return "https://www.delhivery.com/track/package/{$awb}";
-        }
         if (str_contains($courier, 'maruti') || str_contains($courier, 'shree')) {
             return "https://www.shreemaruticourier.com/track-consignment/?consignment_no={$awb}";
         }
@@ -256,13 +253,9 @@ final class Order extends Model
 
         $options = [];
 
-        // Delhivery: always serviceable
-        $options[] = [
-            'name' => 'Delhivery',
-            'rate' => $calcRate(60.18, 15.00),
-            'eta' => '5 days'
-        ];
 
+
+        /*
         // Shree Maruti: odd starting digits
         if ($isOdd) {
             $options[] = [
@@ -271,24 +264,23 @@ final class Order extends Model
                 'eta' => 'None'
             ];
         }
+        */
 
         // Bluedart: even starting digits
         if (!$isOdd) {
             $options[] = [
                 'name' => 'Bluedart',
-                'rate' => $calcRate(50.00, 20.00),
+                'rate' => $calcRate(20.00, 20.00),
                 'eta' => '3 days'
             ];
         }
 
-        // Shipmozo: starts with 3, 4, 5
-        if (in_array($firstDigit, ['3', '4', '5'])) {
-            $options[] = [
-                'name' => 'Shipmozo',
-                'rate' => $calcRate(43.66, 12.00),
-                'eta' => '3 days'
-            ];
-        }
+        // Shipmozo: default aggregator suggestion for all pincodes
+        $options[] = [
+            'name' => 'Shipmozo',
+            'rate' => $calcRate(43.66, 12.00),
+            'eta' => '3 days'
+        ];
 
         if (empty($options)) {
             return 'Not Available';

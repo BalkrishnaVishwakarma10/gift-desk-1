@@ -51,11 +51,6 @@
                             @endforeach
                         @endif
                     </select>
-                    <div id="delete-warehouse-container" style="display: none; justify-content: flex-end; margin-top: 6px;">
-                        <button type="button" class="btn btn-danger" style="padding: 4px 10px; font-size: 0.78rem; border-radius: 6px;" onclick="deleteSelectedWarehouse()">
-                            Delete Warehouse
-                        </button>
-                    </div>
                 </label>
                 <label>
                     <span>Profile Image</span>
@@ -142,7 +137,7 @@
                     </label>
                     <label>
                         <span style="font-weight:600; font-size:0.82rem; color:var(--color-muted); margin-bottom:6px; display:block;">Organization Name</span>
-                        <input type="text" name="organization_name" placeholder="e.g. Plantsguru Pvt Ltd" required style="width:100%;">
+                        <input type="text" name="organization_name" placeholder="e.g. Corporate Gift Management Pvt Ltd" required style="width:100%;">
                     </label>
                 </div>
                 
@@ -229,7 +224,7 @@
                     </label>
                     <label>
                         <span style="font-weight:600; font-size:0.82rem; color:var(--color-muted); margin-bottom:6px; display:block;">Organization Name</span>
-                        <input type="text" name="organization_name" id="edit_wh_org" placeholder="e.g. Plantsguru Pvt Ltd" required style="width:100%;">
+                        <input type="text" name="organization_name" id="edit_wh_org" placeholder="e.g. Corporate Gift Management Pvt Ltd" required style="width:100%;">
                     </label>
                 </div>
                 
@@ -264,6 +259,7 @@
                 </div>
                 
                 <div style="display:flex; gap:12px; justify-content:flex-end; margin-top:8px;">
+                    <button type="button" class="btn btn-danger" style="margin-right:auto;" onclick="deleteSelectedWarehouse()">Delete</button>
                     <button type="button" class="btn" onclick="closeEditWarehouseModal()">Cancel</button>
                     <button class="btn btn-primary" type="submit">Update Warehouse</button>
                 </div>
@@ -353,14 +349,11 @@
         function toggleWarehouseActionButtons() {
             const selectEl = document.getElementById('profile-warehouse-select');
             const editBtn = document.getElementById('edit-warehouse-btn');
-            const deleteContainer = document.getElementById('delete-warehouse-container');
             
-            if (selectEl.value) {
-                editBtn.style.display = 'inline-flex';
-                deleteContainer.style.display = 'flex';
+            if (selectEl && selectEl.value) {
+                if (editBtn) editBtn.style.display = 'inline-flex';
             } else {
-                editBtn.style.display = 'none';
-                deleteContainer.style.display = 'none';
+                if (editBtn) editBtn.style.display = 'none';
             }
         }
 
@@ -411,11 +404,18 @@
             if (!selectedOption || !selectedOption.value) return;
 
             const wh = JSON.parse(selectedOption.getAttribute('data-json'));
-            if (confirm(`Are you sure you want to delete the warehouse "${wh.name}" (${wh.warehouse_id})?\nIf it is set as your default warehouse, it will be unassigned.`)) {
+            
+            window.customConfirm({
+                title: 'Delete Warehouse',
+                message: `Are you sure you want to delete the warehouse "${wh.name}" (${wh.warehouse_id})? If it is set as your default warehouse, it will be unassigned.`,
+                confirmText: 'Delete',
+                cancelText: 'Cancel',
+                isDanger: true
+            }, function() {
                 const form = document.getElementById('delete-warehouse-form');
                 form.action = "{{ url('/warehouses') }}/" + wh.warehouse_id;
                 form.submit();
-            }
+            });
         }
 
         // Call on page load to initialize button visibility if user already has a warehouse selected

@@ -68,6 +68,8 @@ Route::middleware('auth')->group(static function (): void {
     Route::post('/api/shipments/create', [ShipmentController::class, 'createShipment']);
     Route::post('/api/shipments/bulk-create', [ShipmentController::class, 'bulkCreateShipments']);
     Route::post('/api/shipments/cancel', [ShipmentController::class, 'cancelShipment']);
+    Route::post('/api/shipments/track', [ShipmentController::class, 'trackShipment']);
+    Route::post('/api/shipments/sync-tracking', [ShipmentController::class, 'syncTrackingStatus']);
     Route::get('/api/orders/{order}/shipment-form', [ShipmentController::class, 'getShipmentFormData']);
 
     // Manifest routes

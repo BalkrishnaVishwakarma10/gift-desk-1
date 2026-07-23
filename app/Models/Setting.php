@@ -35,4 +35,54 @@ final class Setting extends Model
             ]
         );
     }
+
+    public static function getActiveCourierPartner()
+    {
+        $json = self::getValue('courier_partners', '[]');
+        $partners = json_decode($json, true) ?: [];
+        $activePartner = collect($partners)->firstWhere('is_active', true);
+
+        if (!$activePartner) {
+            return null;
+        }
+
+        if (isset($activePartner['production']) && isset($activePartner['test'])) {
+            $env = $activePartner['active_environment'] ?? 'production';
+            $envSettings = $activePartner[$env] ?? $activePartner['production'];
+            return array_merge($activePartner, $envSettings, [
+                'active_env' => $env,
+                'name' => $activePartner['name'],
+                'is_active' => true,
+                'id' => $activePartner['id']
+            ]);
+        }
+
+        return $activePartner;
+    }
+
+    public static function getCourierPartner(string $idOrName, ?string $env = null)
+    {
+        $json = self::getValue('courier_partners', '[]');
+        $partners = json_decode($json, true) ?: [];
+        
+        $partner = collect($partners)->first(function($p) use ($idOrName) {
+            return ($p['id'] ?? '') === $idOrName || stripos($p['name'] ?? '', $idOrName) !== false;
+        });
+
+        if (!$partner) {
+            return null;
+        }
+
+        if (isset($partner['production']) && isset($partner['test'])) {
+            $env = $env ?: ($partner['active_environment'] ?? 'production');
+            $envSettings = $partner[$env] ?? $partner['production'];
+            return array_merge($partner, $envSettings, [
+                'active_env' => $env,
+                'name' => $partner['name'],
+                'id' => $partner['id']
+            ]);
+        }
+
+        return $partner;
+    }
 }

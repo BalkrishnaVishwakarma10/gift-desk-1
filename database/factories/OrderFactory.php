@@ -30,7 +30,7 @@ final class OrderFactory extends Factory
             'order_date' => $this->faker->dateTimeBetween('-2 months', 'now'),
             'status' => 'pending',
             'packaging_status' => 'not_booked',
-            'courier_name' => $this->faker->randomElement(['Delhivery', 'BlueDart', 'Ekart', 'DTDC', 'Shadowfax']),
+            'courier_name' => $this->faker->randomElement(['Shipmozo', /* 'Shree Maruti', */ 'Bluedart']),
             'shipping_address' => $address,
             'billing_address' => $address,
             'city' => $city,

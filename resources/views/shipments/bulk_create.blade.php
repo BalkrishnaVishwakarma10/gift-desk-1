@@ -183,12 +183,12 @@
                                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
                             </button>
                             <div id="courier-header-dropdown" style="display: none; position: absolute; left: 0; top: 100%; margin-top: 6px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 8px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); z-index: 1000; min-width: 180px; padding: 12px; text-align: left; text-transform: none;">
-                                <label class="partner-toggle-item" style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px; cursor: pointer; font-size: 0.88rem; font-weight: 500; color: var(--color-text);">
-                                    <input type="checkbox" class="partner-checkbox" value="Delhivery" checked style="cursor: pointer; width: 15px; height: 15px; accent-color: var(--color-brand-strong);"> Delhivery
-                                </label>
+
+                                <!--
                                 <label class="partner-toggle-item" style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px; cursor: pointer; font-size: 0.88rem; font-weight: 500; color: var(--color-text);">
                                     <input type="checkbox" class="partner-checkbox" value="Shree Maruti" checked style="cursor: pointer; width: 15px; height: 15px; accent-color: var(--color-brand-strong);"> Shree Maruti
                                 </label>
+                                -->
                                 <label class="partner-toggle-item" style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px; cursor: pointer; font-size: 0.88rem; font-weight: 500; color: var(--color-text);">
                                     <input type="checkbox" class="partner-checkbox" value="Blue Dart" checked style="cursor: pointer; width: 15px; height: 15px; accent-color: var(--color-brand-strong);"> Blue Dart
                                 </label>

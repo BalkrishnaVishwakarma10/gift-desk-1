@@ -58,9 +58,9 @@ final class OrderTimelineTest extends TestCase
         ShipmentLog::query()->create([
             'order_id' => $order->id,
             'shipment_status' => 'booked',
-            'tracking_number' => 'DELH-1234567890',
-            'courier_name' => 'Delhivery',
-            'remarks' => 'Shipment booked via interactive shipment flow.',
+            'tracking_number' => 'BLUE-1234567890',
+            'courier_name' => 'Blue Dart',
+            'remarks' => 'Shipment booked.',
             'metadata' => [
                 'pincode' => '400001',
                 'booked_by' => $user->id,
@@ -74,7 +74,7 @@ final class OrderTimelineTest extends TestCase
         $response->assertSee('Order Activity History');
         $response->assertSee('Order Created');
         $response->assertSee('Shipment Booked');
-        $response->assertSee('DELH-1234567890');
+        $response->assertSee('BLUE-1234567890');
         $response->assertSee('Admin User');
     }
 }

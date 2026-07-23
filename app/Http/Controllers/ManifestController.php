@@ -220,7 +220,8 @@ final class ManifestController extends Controller
 
         // Revert status, clear courier
         $order->forceFill([
-            'shipment_status' => 'not_booked',
+            'shipment_status' => 'cancelled',
+            'printing_status' => 'cancelled',
             'courier_name' => null
         ])->save();
 
@@ -292,7 +293,8 @@ final class ManifestController extends Controller
             foreach ($orders as $order) {
                 if (in_array($order->shipment_status, ['booked', 'manifest_pending', 'manifested'])) {
                     $order->forceFill([
-                        'shipment_status' => 'not_booked',
+                        'shipment_status' => 'cancelled',
+                        'printing_status' => 'cancelled',
                         'courier_name' => null
                     ])->save();
                     ShipmentStatus::query()->where('order_id', $order->id)->delete();

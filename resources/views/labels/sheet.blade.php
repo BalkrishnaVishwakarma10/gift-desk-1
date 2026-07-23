@@ -430,7 +430,7 @@
                 {{-- Section 1: Logo & Ship To --}}
                 <div class="header-section border-b">
                     <div class="header-logo border-r">
-                        plantsguru
+                        {{ config('app.name') }}
                     </div>
                     <div class="header-ship-to">
                         <div class="ship-title">Ship to:</div>

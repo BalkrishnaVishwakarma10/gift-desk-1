@@ -158,7 +158,13 @@ final class OrderService implements OrderServiceInterface
 
             $mapped['order_date'] = $this->normalizeDate($mapped['order_date'] ?? null);
             $mapped['status'] = $this->normalizeOption($mapped['status'] ?? null, ['pending', 'confirmed', 'cancelled', 'completed'], 'pending');
-            $mapped['shipment_status'] = $this->normalizeOption($mapped['packaging_status'] ?? null, self::SHIPMENT_SEQUENCE, 'pending');
+            // Map CSV 'packaging_status' column → shipment_status field
+            // 'ready_for_packing' from CSV maps to 'not_booked' in our workflow
+            $rawStatus = $mapped['packaging_status'] ?? $mapped['shipment_status'] ?? null;
+            if ($rawStatus === 'ready_for_packing') {
+                $rawStatus = 'not_booked';
+            }
+            $mapped['shipment_status'] = $this->normalizeOption($rawStatus, self::SHIPMENT_SEQUENCE, 'not_booked');
             $mapped['subtotal'] = $this->normalizeDecimal($mapped['subtotal'] ?? null);
             $mapped['shipping_cost'] = $this->normalizeDecimal($mapped['shipping_cost'] ?? null);
             $mapped['tax_amount'] = $this->normalizeDecimal($mapped['tax_amount'] ?? null);

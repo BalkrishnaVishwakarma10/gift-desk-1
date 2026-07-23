@@ -6,15 +6,20 @@ namespace App\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\Setting;
+use App\Services\BlueDartService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
+use Illuminate\Support\Facades\Log;
 
 final class CourierSettingsController extends Controller
 {
+    public function __construct(private readonly BlueDartService $blueDart)
+    {
+    }
     private function getDefaultApis(): array
     {
         return [
@@ -41,12 +46,222 @@ final class CourierSettingsController extends Controller
     {
         $json = Setting::getValue('courier_partners', '[]');
         $partners = json_decode($json, true) ?: [];
-        foreach ($partners as &$p) {
+        $migrated = false;
+
+        $allowedNames = ['Bluedart', /* 'Shree Maruti', */ 'Shipmozo'];
+        $filtered = [];
+
+        // Seed default partners if database settings are empty
+        if (empty($partners)) {
+            $partners = [
+                [
+                    'id' => 'shipmozo-uuid-123',
+                    'name' => 'Shipmozo',
+                    'is_active' => true,
+                    'active_environment' => 'test',
+                    'production' => [
+                        'api_base_url' => 'https://shipping-api.com/app/api/v1',
+                        'public_key' => '',
+                        'private_key' => '',
+                        'warehouse_id' => '',
+                        'client_code' => '',
+                        'username' => '',
+                        'password' => ''
+                    ],
+                    'test' => [
+                        'api_base_url' => 'https://sandbox.shipping-api.com/app/api/v1',
+                        'public_key' => '',
+                        'private_key' => '',
+                        'warehouse_id' => '',
+                        'client_code' => '',
+                        'username' => '',
+                        'password' => ''
+                    ],
+                    'apis' => $this->getDefaultApis()
+                ],
+                // [
+                //     'id' => 'maruti-uuid-123',
+                //     'name' => 'Shree Maruti',
+                //     'is_active' => false,
+                //     'active_environment' => 'test',
+                //     'production' => [
+                //         'api_base_url' => 'https://api.sevasetu.in',
+                //         'client_code' => '',
+                //         'username' => '',
+                //         'password' => '',
+                //         'warehouse_id' => '',
+                //         'public_key' => '',
+                //         'private_key' => ''
+                //     ],
+                //     'test' => [
+                //         'api_base_url' => 'https://uat.sevasetu.in',
+                //         'client_code' => '',
+                //         'username' => '',
+                //         'password' => '',
+                //         'warehouse_id' => '',
+                //         'public_key' => '',
+                //         'private_key' => ''
+                //     ],
+                //     'apis' => $this->getDefaultApis()
+                // ],
+                [
+                    'id' => 'bluedart-uuid-123',
+                    'name' => 'Bluedart',
+                    'is_active' => false,
+                    'active_environment' => 'test',
+                    'production' => [
+                        'api_base_url' => 'https://apigateway.bluedart.com',
+                        'public_key' => '', // Client ID
+                        'private_key' => '', // Client Secret
+                        'client_code' => '', // Customer Code
+                        'login_id' => '',
+                        'licence_key' => '',
+                        'tracking_licence_key' => '',
+                        'api_type' => 'S',
+                        'warehouse_id' => '',
+                        'username' => '',
+                        'password' => '',
+                        'origin_area' => '',
+                        'product_code' => '',
+                        'sub_product_code' => '',
+                        'pack_type' => '',
+                    ],
+                    'test' => [
+                        'api_base_url' => 'https://apigateway-uat.bluedart.com',
+                        'public_key' => '', // Client ID
+                        'private_key' => '', // Client Secret
+                        'client_code' => '', // Customer Code
+                        'login_id' => '',
+                        'licence_key' => '',
+                        'tracking_licence_key' => '',
+                        'api_type' => 'S',
+                        'warehouse_id' => '',
+                        'username' => '',
+                        'password' => '',
+                        'origin_area' => '',
+                        'product_code' => '',
+                        'sub_product_code' => '',
+                        'pack_type' => '',
+                    ],
+                    'apis' => $this->getDefaultApis()
+                ]
+            ];
+            $this->savePartners($partners);
+        }
+
+        foreach ($partners as $p) {
+            $name = $p['name'] ?? '';
+            $isAllowed = false;
+            foreach ($allowedNames as $allowed) {
+                if (stripos($name, $allowed) !== false) {
+                    $isAllowed = true;
+                    break;
+                }
+            }
+            if (!$isAllowed) {
+                $migrated = true;
+                continue;
+            }
+
+            // Standardize name
+            if (stripos($name, 'blue') !== false) {
+                $p['name'] = 'Bluedart';
+            } elseif (stripos($name, 'maruti') !== false) {
+                $p['name'] = 'Shree Maruti';
+            } elseif (stripos($name, 'shipmozo') !== false) {
+                $p['name'] = 'Shipmozo';
+            }
+
+            // Ensure apis list is set
             if (!isset($p['apis'])) {
                 $p['apis'] = $this->getDefaultApis();
+                $migrated = true;
             }
+
+            // Migrate flat configuration to production/test environment storage
+            if (!isset($p['production']) || !isset($p['test'])) {
+                $migrated = true;
+                $activeEnv = $p['active_environment'] ?? 'production';
+                $flatData = [
+                    'api_base_url' => $p['api_base_url'] ?? '',
+                    'public_key' => $p['public_key'] ?? '',
+                    'private_key' => $p['private_key'] ?? '',
+                    'client_code' => $p['client_code'] ?? '',
+                    'username' => $p['username'] ?? '',
+                    'password' => $p['password'] ?? '',
+                    'warehouse_id' => $p['warehouse_id'] ?? '',
+                    'login_id' => $p['login_id'] ?? '',
+                    'licence_key' => $p['licence_key'] ?? '',
+                    'tracking_licence_key' => $p['tracking_licence_key'] ?? '',
+                    'api_type' => $p['api_type'] ?? 'S',
+                ];
+
+                $prodUrl = $p['api_base_url'] ?? '';
+                $testUrl = $p['api_base_url'] ?? '';
+                if ($p['name'] === 'Bluedart') {
+                    $prodUrl = 'https://apigateway.bluedart.com';
+                    $testUrl = 'https://apigateway-uat.bluedart.com';
+                } elseif ($p['name'] === 'Shree Maruti') {
+                    $prodUrl = 'https://api.sevasetu.in';
+                    $testUrl = 'https://uat.sevasetu.in';
+                } elseif ($p['name'] === 'Shipmozo') {
+                    $prodUrl = 'https://shipping-api.com/app/api/v1';
+                    $testUrl = 'https://sandbox.shipping-api.com/app/api/v1';
+                }
+
+                $p['active_environment'] = $activeEnv;
+                $p['production'] = array_merge($flatData, ['api_base_url' => $prodUrl]);
+                $p['test'] = array_merge($flatData, ['api_base_url' => $testUrl]);
+            }
+            $filtered[] = $p;
         }
-        return $partners;
+
+        // Check if any of the three couriers are missing
+        $namesInFiltered = array_column($filtered, 'name');
+        if (!in_array('Shipmozo', $namesInFiltered)) {
+            $filtered[] = [
+                'id' => 'shipmozo-uuid-123',
+                'name' => 'Shipmozo',
+                'is_active' => false,
+                'active_environment' => 'test',
+                'production' => ['api_base_url' => 'https://shipping-api.com/app/api/v1', 'public_key' => '', 'private_key' => '', 'warehouse_id' => '', 'client_code' => '', 'username' => '', 'password' => ''],
+                'test' => ['api_base_url' => 'https://sandbox.shipping-api.com/app/api/v1', 'public_key' => '', 'private_key' => '', 'warehouse_id' => '', 'client_code' => '', 'username' => '', 'password' => ''],
+                'apis' => $this->getDefaultApis()
+            ];
+            $migrated = true;
+        }
+        /*
+        if (!in_array('Shree Maruti', $namesInFiltered)) {
+            $filtered[] = [
+                'id' => 'maruti-uuid-123',
+                'name' => 'Shree Maruti',
+                'is_active' => false,
+                'active_environment' => 'test',
+                'production' => ['api_base_url' => 'https://api.sevasetu.in', 'client_code' => '', 'username' => '', 'password' => '', 'warehouse_id' => '', 'public_key' => '', 'private_key' => ''],
+                'test' => ['api_base_url' => 'https://uat.sevasetu.in', 'client_code' => '', 'username' => '', 'password' => '', 'warehouse_id' => '', 'public_key' => '', 'private_key' => ''],
+                'apis' => $this->getDefaultApis()
+            ];
+            $migrated = true;
+        }
+        */
+        if (!in_array('Bluedart', $namesInFiltered)) {
+            $filtered[] = [
+                'id' => 'bluedart-uuid-123',
+                'name' => 'Bluedart',
+                'is_active' => false,
+                'active_environment' => 'test',
+                'production' => ['api_base_url' => 'https://apigateway.bluedart.com', 'public_key' => '', 'private_key' => '', 'client_code' => '', 'login_id' => '', 'licence_key' => '', 'tracking_licence_key' => '', 'api_type' => 'S', 'warehouse_id' => '', 'username' => '', 'password' => ''],
+                'test' => ['api_base_url' => 'https://apigateway-uat.bluedart.com', 'public_key' => '', 'private_key' => '', 'client_code' => '', 'login_id' => '', 'licence_key' => '', 'tracking_licence_key' => '', 'api_type' => 'S', 'warehouse_id' => '', 'username' => '', 'password' => ''],
+                'apis' => $this->getDefaultApis()
+            ];
+            $migrated = true;
+        }
+
+        if ($migrated) {
+            $this->savePartners($filtered);
+        }
+
+        return $filtered;
     }
 
     private function savePartners(array $partners): void
@@ -91,12 +306,14 @@ final class CourierSettingsController extends Controller
             'apis'         => $this->getDefaultApis(),
         ];
 
-        // If this one is active, deactivate others
+        // If this one is active, deactivate others (disabled: multiple couriers allowed)
+        /*
         if ($newPartner['is_active']) {
             foreach ($partners as &$p) {
                 $p['is_active'] = false;
             }
         }
+        */
 
         $partners[] = $newPartner;
         $this->savePartners($partners);
@@ -107,41 +324,71 @@ final class CourierSettingsController extends Controller
     public function update(Request $request, string $id): RedirectResponse
     {
         $validated = $request->validate([
-            'name'         => ['required', 'string', 'max:100'],
-            'api_base_url' => ['required', 'url'],
-            'public_key'   => ['nullable', 'string'],
-            'private_key'  => ['nullable', 'string'],
-            'client_code'  => ['nullable', 'string'],
-            'username'     => ['nullable', 'string'],
-            'password'     => ['nullable', 'string'],
-            'warehouse_id' => ['nullable', 'string'],
+            'active_environment' => ['required', 'string', 'in:production,test'],
+            
+            'production' => ['required', 'array'],
+            'production.api_base_url' => ['required', 'url'],
+            'production.public_key'   => ['nullable', 'string'],
+            'production.private_key'  => ['nullable', 'string'],
+            'production.client_code'  => ['nullable', 'string'],
+            'production.username'     => ['nullable', 'string'],
+            'production.password'     => ['nullable', 'string'],
+            'production.warehouse_id' => ['nullable', 'string'],
+            'production.login_id'     => ['nullable', 'string'],
+            'production.licence_key'  => ['nullable', 'string'],
+            'production.tracking_licence_key' => ['nullable', 'string'],
+            'production.api_type'     => ['nullable', 'string'],
+            'production.origin_area'  => ['nullable', 'string'],
+            'production.product_code' => ['nullable', 'string'],
+            'production.sub_product_code' => ['nullable', 'string'],
+            'production.pack_type'    => ['nullable', 'string'],
+            
+            'test' => ['required', 'array'],
+            'test.api_base_url' => ['required', 'url'],
+            'test.public_key'   => ['nullable', 'string'],
+            'test.private_key'  => ['nullable', 'string'],
+            'test.client_code'  => ['nullable', 'string'],
+            'test.username'     => ['nullable', 'string'],
+            'test.password'     => ['nullable', 'string'],
+            'test.warehouse_id' => ['nullable', 'string'],
+            'test.login_id'     => ['nullable', 'string'],
+            'test.licence_key'  => ['nullable', 'string'],
+            'test.tracking_licence_key' => ['nullable', 'string'],
+            'test.api_type'     => ['nullable', 'string'],
+            'test.origin_area'  => ['nullable', 'string'],
+            'test.product_code' => ['nullable', 'string'],
+            'test.sub_product_code' => ['nullable', 'string'],
+            'test.pack_type'    => ['nullable', 'string'],
         ]);
 
         $partners = $this->getPartners();
         $found = false;
+        $isActive = $request->has('is_active');
 
         foreach ($partners as &$p) {
             if ($p['id'] === $id) {
-                $p['name']         = $validated['name'];
-                $p['api_base_url'] = rtrim($validated['api_base_url'], '/');
-                $p['public_key']   = $validated['public_key'] ?? '';
-                $p['private_key']  = $validated['private_key'] ?? '';
-                $p['client_code']  = $validated['client_code'] ?? '';
-                $p['username']     = $validated['username'] ?? '';
-                $p['password']     = $validated['password'] ?? '';
-                $p['warehouse_id'] = $validated['warehouse_id'] ?? '';
-                $p['is_active']    = isset($request->is_active);
+                $p['is_active'] = $isActive;
+                $p['active_environment'] = $validated['active_environment'];
+                
+                $p['production'] = $validated['production'];
+                $p['production']['api_base_url'] = rtrim($validated['production']['api_base_url'], '/');
+                
+                $p['test'] = $validated['test'];
+                $p['test']['api_base_url'] = rtrim($validated['test']['api_base_url'], '/');
+                
                 $found = true;
             }
         }
 
-        if ($found && isset($request->is_active)) {
+        /*
+        if ($found && $isActive) {
             foreach ($partners as &$p) {
                 if ($p['id'] !== $id) {
                     $p['is_active'] = false;
                 }
             }
         }
+        */
 
         $this->savePartners($partners);
 
@@ -163,8 +410,6 @@ final class CourierSettingsController extends Controller
         foreach ($partners as &$p) {
             if ($p['id'] === $id) {
                 $p['is_active'] = !$p['is_active'];
-            } else {
-                $p['is_active'] = false; // only one active partner at a time
             }
         }
         $this->savePartners($partners);
@@ -217,16 +462,25 @@ final class CourierSettingsController extends Controller
 
     public function testConnection(Request $request): JsonResponse
     {
+        $partnerName = strtolower(trim($request->input('name', '')));
+        $isBlueDart  = ($partnerName === 'bluedart' || str_contains($partnerName, 'blue'));
+
         $validated = $request->validate([
-            'api_base_url' => ['required', 'url'],
+            'api_base_url' => [$isBlueDart ? 'nullable' : 'required', 'nullable', 'url'],
             'public_key'   => ['nullable', 'string'],
             'private_key'  => ['nullable', 'string'],
             'client_code'  => ['nullable', 'string'],
             'username'     => ['nullable', 'string'],
             'password'     => ['nullable', 'string'],
+            'active_environment' => ['nullable', 'string'],
         ]);
 
-        $baseUrl = rtrim($validated['api_base_url'], '/');
+        // Auto-resolve Blue Dart base URL if not provided (hidden field may be missing)
+        if ($isBlueDart && empty($validated['api_base_url'])) {
+            $validated['api_base_url'] = 'https://apigateway-uat.bluedart.com';
+        }
+
+        $baseUrl = rtrim($validated['api_base_url'] ?? '', '/');
 
         // Check if this is Shree Maruti
         if (stripos($baseUrl, 'sevasetu.in') !== false || stripos($request->input('name', ''), 'maruti') !== false) {
@@ -262,6 +516,49 @@ final class CourierSettingsController extends Controller
                     'message' => 'Shree Maruti Connection failed: ' . $e->getMessage(),
                 ]);
             }
+        }
+
+        // Check if this is Blue Dart (by name or by base URL domain)
+        if ($isBlueDart || stripos($baseUrl, 'bluedart.com') !== false) {
+            $clientId     = $validated['public_key']  ?? '';
+            $clientSecret = $validated['private_key'] ?? '';
+
+            if (empty($clientId)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Blue Dart: API Key (Client ID) is required to generate token.',
+                ]);
+            }
+            if (empty($clientSecret)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Blue Dart: API Secret (Client Secret) is required to generate token.',
+                ]);
+            }
+
+            // Build a minimal partner array and delegate to BlueDartService
+            $partnerForTest = array_merge($validated, [
+                'id'               => $validated['id'] ?? 'test',
+                'active_environment' => $validated['active_environment'] ?? $request->input('active_environment') ?? 'test',
+            ]);
+
+            $token = $this->blueDart->getToken($partnerForTest);
+            Log::info('Blue Dart connection test: token generation finished.', [
+                'token' => $token,
+            ]);
+
+            if ($token) {
+                return response()->json([
+                    'success' => true,
+                    'token'   => $token,
+                    'message' => 'Blue Dart JWT Token generated successfully! Token is valid for 24 hours.',
+                ]);
+            }
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Blue Dart: Could not connect to either UAT or Production endpoint. Please verify Client ID and Client Secret.',
+            ]);
         }
 
         // Default Info API check

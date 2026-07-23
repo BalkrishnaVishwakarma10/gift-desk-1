@@ -1,0 +1,172 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Shipment;
+
+use App\Models\Order;
+use App\Models\ShipmentStatus;
+use App\Services\Contracts\ShipmentServiceInterface;
+use App\Services\Logging\ActivityLogger;
+use App\Services\Orders\OrderService;
+use App\Support\Module;
+use Illuminate\Validation\ValidationException;
+
+final class ShipmentService implements ShipmentServiceInterface
+{
+    public function __construct(private readonly ActivityLogger $activityLogger)
+    {
+    }
+
+    public function updateStatus(Order $order, string $status, ?string $notes = null): Order
+    {
+        $sequence = OrderService::SHIPMENT_SEQUENCE;
+        $currentIndex = array_search($order->shipment_status, $sequence, true);
+        $nextIndex = array_search($status, $sequence, true);
+
+        if ($nextIndex === false) {
+            throw ValidationException::withMessages([
+                'status' => 'Invalid shipment status.',
+            ]);
+        }
+
+        if ($currentIndex === false) {
+            $currentIndex = 0;
+        }
+
+        if ($nextIndex !== $currentIndex + 1 && ! ($currentIndex === 0 && $nextIndex === 0)) {
+            throw ValidationException::withMessages([
+                'status' => 'Shipment status must move sequentially.',
+            ]);
+        }
+
+        $before = $order->toArray();
+        $order->forceFill(['shipment_status' => $status])->save();
+
+        ShipmentStatus::query()->updateOrCreate(
+            ['order_id' => $order->id],
+            [
+                'status' => $status,
+                'updated_by' => auth()->id(),
+                'notes' => $notes,
+            ]
+        );
+
+        $this->activityLogger->record(
+            module: Module::SHIPMENTS,
+            action: 'update_status',
+            previousValue: $before,
+            newValue: $order->fresh()->toArray(),
+            status: 'success'
+        );
+
+        return $order->fresh();
+    }
+
+    public function syncTrackingStatus(Order $order): ?string
+    {
+        $awb = $order->awb_number;
+        if (empty($awb)) {
+            return null;
+        }
+
+        $courier = strtolower(trim($order->courier_name ?? ''));
+        $partner = null;
+        $result = null;
+
+        if (str_contains($courier, 'bluedart') || str_contains($courier, 'blue')) {
+            // Resolve Blue Dart partner settings
+            $json = \App\Models\Setting::getValue('courier_partners', '[]');
+            $partners = json_decode($json, true) ?: [];
+            $partner = collect($partners)->first(function ($p) {
+                return stripos($p['name'] ?? '', 'blue') !== false;
+            });
+
+            if (!$partner) {
+                \Illuminate\Support\Facades\Log::warning("[ShipmentService] No Blue Dart settings config found to sync AWB {$awb}");
+                return null;
+            }
+
+            // Call Blue Dart tracking
+            $blueDart = resolve(\App\Services\BlueDartService::class);
+            $result = $blueDart->trackShipment($partner, $awb);
+        } elseif (str_contains($courier, 'shipmozo') || str_contains($courier, 'mozo')) {
+            // Resolve Shipmozo partner settings
+            $json = \App\Models\Setting::getValue('courier_partners', '[]');
+            $partners = json_decode($json, true) ?: [];
+            $partner = collect($partners)->first(function ($p) {
+                return stripos($p['name'] ?? '', 'mozo') !== false;
+            });
+
+            if (!$partner) {
+                \Illuminate\Support\Facades\Log::warning("[ShipmentService] No Shipmozo settings config found to sync AWB {$awb}");
+                return null;
+            }
+
+            // Call Shipmozo tracking
+            $shipmozo = resolve(\App\Services\ShipmozoService::class);
+            $result = $shipmozo->trackShipment($partner, $awb);
+        }
+
+        if ($result && !empty($result['success']) && !empty($result['status'])) {
+            $liveStatus = $result['status'];
+            $newStatus = $this->mapTrackingStatus($liveStatus, $order->shipment_status);
+
+            if ($newStatus !== $order->shipment_status) {
+                $before = $order->toArray();
+                $order->forceFill(['shipment_status' => $newStatus])->save();
+
+                ShipmentStatus::query()->updateOrCreate(
+                    ['order_id' => $order->id],
+                    [
+                        'status' => $newStatus,
+                        'updated_by' => auth()->id(),
+                        'notes' => 'Status synced from live tracking. Status: ' . $liveStatus,
+                    ]
+                );
+
+                $order->shipmentLogs()->create([
+                    'shipment_status' => $newStatus,
+                    'tracking_number' => $awb,
+                    'courier_name'    => $order->courier_name,
+                    'remarks'         => 'Live tracking status updated: ' . $liveStatus,
+                    'pickup_date'     => $order->latest_shipment_log?->pickup_date ?? now(),
+                    'awb_response'    => $result['raw_response'] ?? null,
+                ]);
+
+                $this->activityLogger->record(
+                    module: Module::SHIPMENTS,
+                    action: 'sync_tracking_status',
+                    previousValue: $before,
+                    newValue: $order->fresh()->toArray(),
+                    status: 'success'
+                );
+
+                return $newStatus;
+            }
+        }
+
+        return $order->shipment_status;
+    }
+
+    private function mapTrackingStatus(string $liveStatus, string $currentStatus): string
+    {
+        $status = strtolower(trim($liveStatus));
+        if (str_contains($status, 'delivered')) {
+            return 'delivered';
+        }
+        if (str_contains($status, 'returned') || str_contains($status, 'rto') || str_contains($status, 'undelivered')) {
+            return 'RTO';
+        }
+        if (str_contains($status, 'cancel')) {
+            return 'cancelled';
+        }
+
+        // If it's already manifested or in transit and we see some other scan event, it is in_transit
+        if (in_array($currentStatus, ['manifested', 'in_transit'], true)) {
+            return 'in_transit';
+        }
+
+        return $currentStatus;
+    }
+}

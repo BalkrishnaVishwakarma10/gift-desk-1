@@ -1,7 +1,7 @@
 @extends('layouts.guest')
 
 @section('page_title', 'Login')
-@section('page_subtitle', 'Access the Plantsguru operations panel')
+@section('page_subtitle', 'Access the Corporate Gift Management operations panel')
 
 @section('content')
         <form method="POST" action="{{ route('login') }}" class="form-grid">

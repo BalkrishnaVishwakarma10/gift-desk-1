@@ -1,7 +1,7 @@
 {
-    "name": "plantsguru/orders-system",
+    "name": "corporate/gift-management",
     "type": "project",
-    "description": "Plantsguru Orders System",
+    "description": "Corporate Gift Management System",
     "keywords": [
         "laravel",
         "orders",

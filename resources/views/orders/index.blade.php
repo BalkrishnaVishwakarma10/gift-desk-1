@@ -155,7 +155,7 @@
     {{-- ── Filter card ─────────────────────────────────── --}}
     <div class="card card-pad" style="margin-bottom:18px;">
         <form method="GET" action="{{ route('orders.index') }}" id="filter-form">
-            <div class="grid grid-4" style="align-items:end; gap:14px;">
+            <div class="grid grid-cols-1 lg:grid-cols-5" style="align-items:end; gap:14px;">
                 {{-- Search --}}
                 <label>
                     <span>Search</span>
@@ -187,6 +187,7 @@
                         <option value="not_printed" {{ request('printing_status') === 'not_printed' ? 'selected' : '' }}>Not Printed</option>
                         <option value="generated"   {{ request('printing_status') === 'generated'   ? 'selected' : '' }}>Generated</option>
                         <option value="printed"     {{ request('printing_status') === 'printed'     ? 'selected' : '' }}>Printed</option>
+                        <option value="cancelled"   {{ request('printing_status') === 'cancelled'   ? 'selected' : '' }}>Cancelled</option>
                     </select>
                 </label>
 
@@ -204,32 +205,36 @@
                         <option value="cancelled"        {{ request('shipment_status') === 'cancelled'        ? 'selected' : '' }}>Cancelled</option>
                     </select>
                 </label>
-            </div>
 
-            {{-- Active filter pills + actions --}}
-            <div style="display:flex;align-items:center;justify-content:space-between;margin-top:12px;flex-wrap:wrap;gap:8px;">
-                <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                    @if(request('search'))
-                        <span class="filter-active-pill">Search: {{ request('search') }}</span>
-                    @endif
-                    @if(request('project_name'))
-                        <span class="filter-active-pill">Project: {{ request('project_name') }}</span>
-                    @endif
-                    @if(request('printing_status'))
-                        <span class="filter-active-pill">Printing: {{ str_replace('_',' ',request('printing_status')) }}</span>
-                    @endif
-                    @if(request('shipment_status'))
-                        <span class="filter-active-pill">Shipment: {{ request('shipment_status') === 'not_booked' ? 'Pending' : str_replace('_',' ',request('shipment_status')) }}</span>
-                    @endif
-                </div>
-                <div class="toolbar">
-                    <button class="btn btn-primary" type="submit">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+                {{-- Action Buttons --}}
+                <div class="flex items-center gap-2">
+                    <button class="btn btn-primary w-full justify-center" type="submit">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 4px;"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
                         Apply
                     </button>
-                    <a class="btn" href="{{ route('orders.index') }}">Reset</a>
+                    <a class="btn justify-center" href="{{ route('orders.index') }}" style="min-width: 72px;">Reset</a>
                 </div>
             </div>
+
+            {{-- Active filter pills --}}
+            @if(request('search') || request('project_name') || request('printing_status') || request('shipment_status'))
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-top:12px;flex-wrap:wrap;gap:8px;">
+                    <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                        @if(request('search'))
+                            <span class="filter-active-pill">Search: {{ request('search') }}</span>
+                        @endif
+                        @if(request('project_name'))
+                            <span class="filter-active-pill">Project: {{ request('project_name') }}</span>
+                        @endif
+                        @if(request('printing_status'))
+                            <span class="filter-active-pill">Printing: {{ str_replace('_',' ',request('printing_status')) }}</span>
+                        @endif
+                        @if(request('shipment_status'))
+                            <span class="filter-active-pill">Shipment: {{ request('shipment_status') === 'not_booked' ? 'Pending' : str_replace('_',' ',request('shipment_status')) }}</span>
+                        @endif
+                    </div>
+                </div>
+            @endif
         </form>
     </div>
 
@@ -455,7 +460,14 @@
                             @endif
                         </td>
                         <td>
-                            @if ($order->awb_number && $order->latest_shipment_log)
+                            @if ($order->shipment_status === 'cancelled')
+                                <div style="font-weight: 600; text-transform: uppercase; font-size: 0.72rem; color: #EF4444; margin-bottom: 6px; letter-spacing: 0.5px;">
+                                    CANCELLED
+                                </div>
+                                <div class="shipment-suggestion" style="font-size: 0.8rem; line-height: 1.3; font-weight: 500;">
+                                    {!! $order->best_courier_suggestion !!}
+                                </div>
+                            @elseif ($order->awb_number && $order->latest_shipment_log)
                                 @php
                                     $statusColor = match($order->shipment_status) {
                                         'packed', 'manifested', 'delivered' => '#10B981',
@@ -483,7 +495,7 @@
                         </td>
                         <td>
                             @php
-                                $isBooked = !empty($order->awb_number);
+                                $isBooked = !empty($order->awb_number) && $order->shipment_status !== 'cancelled';
                             @endphp
                             <div style="display:flex; flex-direction:column; gap: 8px; max-width: 170px; width: 100%;" class="dimensions-editor" data-order-id="{{ $order->id }}">
                                 {{-- Weight on top row --}}
@@ -507,7 +519,7 @@
                                     •••
                                 </button>
                                 <div id="options-menu-{{ $order->id }}" class="dropdown-menu" style="display:none; position:absolute; right:0; top:100%; margin-top:4px; background:var(--color-surface); border:1px solid var(--color-border); border-radius:8px; box-shadow:0 8px 16px rgba(0,0,0,0.1); z-index:100; min-width:160px; overflow:hidden; text-align:left;">
-                                    @if ($order->shipment_status === 'not_booked' || $order->shipment_status === 'ready_for_packing')
+                                    @if ($order->shipment_status === 'not_booked' || $order->shipment_status === 'ready_for_packing' || $order->shipment_status === 'cancelled')
                                         {{-- view order (editable) --}}
                                         <a class="dropdown-item" href="{{ route('orders.edit', $order) }}" style="display:flex; align-items:center; gap:8px; padding:10px 14px; font-size:0.85rem; color:var(--color-text); text-decoration:none; transition:background 120ms ease;">
                                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5Z"/></svg>
@@ -520,7 +532,7 @@
                                         </button>
                                     @elseif (in_array($order->shipment_status, ['booked', 'manifest_pending', 'manifested']))
                                         {{-- view order (order not editable only show details) --}}
-                                        <a class="dropdown-item" href="{{ route('orders.show', $order) }}" style="display:flex; align-items:center; gap:8px; padding:10px 14px; font-size:0.85rem; color:var(--color-text); text-decoration:none; transition:background 120ms ease;">
+                                        <a class="dropdown-item" href="{{ route('orders.show', [$order, 'from' => 'orders']) }}" style="display:flex; align-items:center; gap:8px; padding:10px 14px; font-size:0.85rem; color:var(--color-text); text-decoration:none; transition:background 120ms ease;">
                                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                                             View Order
                                         </a>
@@ -538,7 +550,7 @@
                                         @endif
                                     @else
                                         {{-- view order (not editable) --}}
-                                        <a class="dropdown-item" href="{{ route('orders.show', $order) }}" style="display:flex; align-items:center; gap:8px; padding:10px 14px; font-size:0.85rem; color:var(--color-text); text-decoration:none; transition:background 120ms ease;">
+                                        <a class="dropdown-item" href="{{ route('orders.show', [$order, 'from' => 'orders']) }}" style="display:flex; align-items:center; gap:8px; padding:10px 14px; font-size:0.85rem; color:var(--color-text); text-decoration:none; transition:background 120ms ease;">
                                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                                             View Order
                                         </a>

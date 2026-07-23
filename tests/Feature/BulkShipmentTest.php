@@ -86,7 +86,7 @@ final class BulkShipmentTest extends TestCase
         $response->assertStatus(200);
         $data = $response->json();
         $this->assertArrayHasKey('1', $data);
-        $this->assertCount(4, $data['1']);
+        $this->assertCount(2, $data['1']);
     }
 
     public function test_it_books_bulk_shipments_with_different_couriers(): void
@@ -136,7 +136,7 @@ final class BulkShipmentTest extends TestCase
             'shipments' => [
                 [
                     'order_id' => $order1->id,
-                    'courier_name' => 'Delhivery',
+                    'courier_name' => 'Shipmozo',
                     'length' => 10, 'width' => 10, 'height' => 10, 'weight' => 0.5
                 ],
                 [
@@ -154,7 +154,7 @@ final class BulkShipmentTest extends TestCase
         $this->assertDatabaseHas('orders', [
             'id' => $order1->id,
             'shipment_status' => 'booked',
-            'courier_name' => 'Delhivery'
+            'courier_name' => 'Shipmozo'
         ]);
 
         $this->assertDatabaseHas('orders', [
@@ -167,7 +167,7 @@ final class BulkShipmentTest extends TestCase
         $this->assertDatabaseHas('shipment_logs', [
             'order_id' => $order1->id,
             'shipment_status' => 'booked',
-            'courier_name' => 'Delhivery'
+            'courier_name' => 'Shipmozo'
         ]);
 
         $this->assertDatabaseHas('shipment_logs', [

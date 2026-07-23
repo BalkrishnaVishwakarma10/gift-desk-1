@@ -247,6 +247,10 @@
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
             Export CSV
         </button>
+        <button type="button" class="bulk-btn" onclick="syncBulkTracking()">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+            Sync Status
+        </button>
         <button type="button" class="bulk-btn bulk-btn-danger" onclick="confirmBulkCancel()">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
             Cancel Selected
@@ -413,6 +417,12 @@ document.addEventListener('DOMContentLoaded', function () {
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/><path d="M2 12h20"/></svg>
                                 Track Shipment
                             </a>
+                            ` : ''}
+                            ${order.awb_number && (order.shipment_status === 'manifested' || order.shipment_status === 'in_transit') ? `
+                            <button type="button" class="dropdown-item" onclick="syncTrackingStatus(${order.id})">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                                Sync Status
+                            </button>
                             ` : ''}
                             ${!isManifested ? `
                             <button type="button" class="dropdown-item dropdown-item-danger" onclick="cancelShipment(${order.id})">
@@ -619,9 +629,101 @@ document.addEventListener('DOMContentLoaded', function () {
         document.body.removeChild(link);
     };
 
+    // ── Sync Tracking Status ─────────────────────────────
+    window.syncTrackingStatus = function (orderId) {
+        tableOverlay.style.display = 'flex';
+        fetch('/api/shipments/sync-tracking', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+            body: JSON.stringify({ order_id: orderId })
+        })
+        .then(r => r.json())
+        .then(result => {
+            tableOverlay.style.display = 'none';
+            if (result.success && result.results && result.results.length > 0) {
+                const res = result.results[0];
+                window.customConfirm({
+                    title: 'Status Refreshed',
+                    message: `Order #${res.order_number} tracking synced. New Status: ${res.status}`,
+                    alertOnly: true,
+                    confirmText: 'OK'
+                }, function() {
+                    const search = orderSearch.value.trim();
+                    loadOrders(projectSelector.value, search);
+                });
+            } else {
+                window.customConfirm({
+                    title: 'Sync Failed',
+                    message: 'Failed to sync tracking status: ' + (result.message || 'Unknown error'),
+                    alertOnly: true,
+                    confirmText: 'OK',
+                    isDanger: true
+                });
+            }
+        })
+        .catch(err => {
+            tableOverlay.style.display = 'none';
+            console.error(err);
+            window.customConfirm({
+                title: 'Error',
+                message: 'Failed to sync tracking status. Please try again.',
+                alertOnly: true,
+                confirmText: 'OK',
+                isDanger: true
+            });
+        });
+    };
+
+    window.syncBulkTracking = function () {
+        if (selectedIds.size === 0) return;
+        tableOverlay.style.display = 'flex';
+        fetch('/api/shipments/sync-tracking', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+            body: JSON.stringify({ order_ids: Array.from(selectedIds) })
+        })
+        .then(r => r.json())
+        .then(result => {
+            tableOverlay.style.display = 'none';
+            if (result.success && result.results) {
+                window.customConfirm({
+                    title: 'Sync Complete',
+                    message: `Successfully checked live tracking for ${result.results.length} shipments.`,
+                    alertOnly: true,
+                    confirmText: 'OK'
+                }, function() {
+                    selectedIds.clear();
+                    updateBulkBar();
+                    const search = orderSearch.value.trim();
+                    loadOrders(projectSelector.value, search);
+                });
+            } else {
+                window.customConfirm({
+                    title: 'Sync Failed',
+                    message: 'Failed to sync tracking status: ' + (result.message || 'Unknown error'),
+                    alertOnly: true,
+                    confirmText: 'OK',
+                    isDanger: true
+                });
+            }
+        })
+        .catch(err => {
+            tableOverlay.style.display = 'none';
+            console.error(err);
+            window.customConfirm({
+                title: 'Error',
+                message: 'Failed to sync tracking status. Please try again.',
+                alertOnly: true,
+                confirmText: 'OK',
+                isDanger: true
+            });
+        });
+    };
+
     // Trigger initial load for "All Projects"
     projectTitle.textContent = 'All Projects';
     loadOrders('all');
+    updateBulkBar();
 });
 </script>
 @endpush

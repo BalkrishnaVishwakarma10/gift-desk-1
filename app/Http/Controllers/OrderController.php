@@ -44,7 +44,7 @@ final class OrderController extends Controller
 
     public function show(Order $order): View
     {
-        $order->load(['project']);
+        $order->load(['project', 'items']);
 
         // Fetch ActivityLog entries
         $activityLogs = \App\Models\ActivityLog::query()
@@ -349,7 +349,7 @@ final class OrderController extends Controller
                         'customer_phone' => $row['customer_phone'] ?? null,
                         'order_date' => $row['order_date'],
                         'status' => $row['status'],
-                        'shipment_status' => $row['packaging_status'], // CSV column is still 'packaging_status' or we will map it
+                        'shipment_status' => $row['shipment_status'], // CSV column is still 'packaging_status' or we will map it
                         'courier_name' => $row['courier_name'] ?? null,
                         'shipping_address' => $row['shipping_address'] ?? null,
                         'billing_address' => $row['billing_address'] ?? null,
@@ -438,7 +438,7 @@ final class OrderController extends Controller
             'width' => ['required', 'numeric', 'min:0.01'],
             'height' => ['required', 'numeric', 'min:0.01'],
             'weight' => ['required', 'numeric', 'min:0.01'],
-            'courier_name' => ['required', 'string', 'in:Delhivery,Shree Maruti,Bluedart,Shipmozo'],
+            'courier_name' => ['required', 'string', 'in:Bluedart,Shipmozo'/*,Shree Maruti*/],
             'tracking_number' => ['required', 'string', 'max:100'],
             'pincode' => ['nullable', 'string', 'max:20'],
         ]);
@@ -460,7 +460,7 @@ final class OrderController extends Controller
             'shipment_status' => 'booked',
             'tracking_number' => $validated['tracking_number'],
             'courier_name' => $validated['courier_name'],
-            'remarks' => 'Shipment booked via interactive shipment flow.',
+            'remarks' => 'Shipment booked.',
             'metadata' => [
                 'pincode' => $validated['pincode'],
                 'booked_by' => auth()->id(),
