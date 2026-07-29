@@ -469,7 +469,7 @@
                                     CANCELLED
                                 </div>
                                 <div class="shipment-suggestion" style="font-size: 0.8rem; line-height: 1.3; font-weight: 500;">
-                                    {!! $order->best_courier_suggestion !!}
+                                    <button type="button" class="btn btn-secondary btn-sm" onclick="getSuggestion({{ $order->id }}, this)" style="padding: 4px 8px; font-size: 0.75rem; border-radius: 6px;">Get Suggestion</button>
                                 </div>
                             @elseif ($order->awb_number && $order->latest_shipment_log)
                                 @php
@@ -493,7 +493,7 @@
                                 </div>
                             @else
                                 <div class="shipment-suggestion" style="font-size: 0.8rem; line-height: 1.3; font-weight: 500;">
-                                    {!! $order->best_courier_suggestion !!}
+                                    <button type="button" class="btn btn-secondary btn-sm" onclick="getSuggestion({{ $order->id }}, this)" style="padding: 4px 8px; font-size: 0.75rem; border-radius: 6px;">Get Suggestion</button>
                                 </div>
                             @endif
                         </td>
@@ -1130,7 +1130,33 @@
                 msg += '\n' + Object.values(err.errors).flat().join('\n');
             }
             alert(msg);
-        });
+    };
+
+    window.getSuggestion = function(orderId, btn) {
+        const parent = btn.parentElement;
+        if (!parent) return;
+
+        // Replace button with loading indicator
+        parent.innerHTML = '<span class="muted" style="font-size:0.8rem;">Loading...</span>';
+
+        fetch(`/orders/${orderId}/suggestion`)
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error('Network response was not ok');
+                }
+                return response.json();
+            })
+            .then(data => {
+                if (data.success && data.suggestion) {
+                    parent.innerHTML = data.suggestion;
+                } else {
+                    parent.innerHTML = '—';
+                }
+            })
+            .catch(err => {
+                console.error(err);
+                parent.innerHTML = '<button type="button" class="btn btn-secondary btn-sm" onclick="getSuggestion(' + orderId + ', this)" style="padding: 4px 8px; font-size: 0.75rem; border-radius: 6px; color: var(--color-danger);">Retry</button>';
+            });
     };
 
     // ── Clear selection ──────────────────────────────────────────────

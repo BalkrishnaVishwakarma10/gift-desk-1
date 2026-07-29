@@ -468,6 +468,14 @@ final class OrderController extends Controller
         ]);
     }
 
+    public function getSuggestion(Order $order): JsonResponse
+    {
+        return response()->json([
+            'success' => true,
+            'suggestion' => $order->best_courier_suggestion
+        ]);
+    }
+
     public function canPrint(Order $order): bool
     {
         return $this->orders->canGenerateDocuments($order);
