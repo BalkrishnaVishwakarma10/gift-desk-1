@@ -155,21 +155,17 @@
     {{-- ── Filter card ─────────────────────────────────── --}}
     <div class="card card-pad" style="margin-bottom:18px;">
         <form method="GET" action="{{ route('orders.index') }}" id="filter-form">
-            <div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px; width: 100%;">
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; width: 100%;">
                 {{-- Search --}}
-                <label style="flex: 1.5; min-width: 200px;">
-                    <span>Search</span>
-                    <div style="position:relative;">
-                        <svg style="position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--color-muted);pointer-events:none;" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-                        <input type="text" name="search" value="{{ request('search') }}" placeholder="Order #, customer name, email…" style="padding-left:36px;">
-                    </div>
-                </label>
+                <div style="flex: 1.5; min-width: 180px; max-width: 240px; position: relative;">
+                    <svg style="position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--color-muted);pointer-events:none;" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+                    <input type="text" name="search" value="{{ request('search') }}" placeholder="Search orders..." style="width: 100%; height: 40px; padding: 0 12px 0 36px; border-radius: 8px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.88rem;">
+                </div>
 
                 {{-- Project Name (replaces Project ID) --}}
-                <label style="flex: 1; min-width: 130px; max-width: 160px;">
-                    <span>Project</span>
-                    <select name="project_name">
-                        <option value="">All projects</option>
+                <div style="flex: 1; min-width: 125px; max-width: 155px;">
+                    <select name="project_name" style="width: 100%; height: 40px; padding: 0 24px 0 12px; border-radius: 8px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.88rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 10px center; background-size: 14px;">
+                        <option value="">All Projects</option>
                         @foreach ($projects as $project)
                             <option value="{{ $project->name }}"
                                 {{ request('project_name') === $project->name ? 'selected' : '' }}>
@@ -177,25 +173,23 @@
                             </option>
                         @endforeach
                     </select>
-                </label>
+                </div>
 
                 {{-- Printing Status --}}
-                <label style="flex: 1; min-width: 130px; max-width: 160px;">
-                    <span>Printing Status</span>
-                    <select name="printing_status">
-                        <option value="">All printing</option>
+                <div style="flex: 1; min-width: 125px; max-width: 155px;">
+                    <select name="printing_status" style="width: 100%; height: 40px; padding: 0 24px 0 12px; border-radius: 8px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.88rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 10px center; background-size: 14px;">
+                        <option value="">All Printing</option>
                         <option value="not_printed" {{ request('printing_status') === 'not_printed' ? 'selected' : '' }}>Not Printed</option>
                         <option value="generated"   {{ request('printing_status') === 'generated'   ? 'selected' : '' }}>Generated</option>
                         <option value="printed"     {{ request('printing_status') === 'printed'     ? 'selected' : '' }}>Printed</option>
                         <option value="cancelled"   {{ request('printing_status') === 'cancelled'   ? 'selected' : '' }}>Cancelled</option>
                     </select>
-                </label>
+                </div>
 
                 {{-- Shipment Status --}}
-                <label style="flex: 1; min-width: 130px; max-width: 160px;">
-                    <span>Shipment Status</span>
-                    <select name="shipment_status">
-                        <option value="">All shipments</option>
+                <div style="flex: 1; min-width: 125px; max-width: 155px;">
+                    <select name="shipment_status" style="width: 100%; height: 40px; padding: 0 24px 0 12px; border-radius: 8px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.88rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 10px center; background-size: 14px;">
+                        <option value="">All Shipments</option>
                         <option value="not_booked"       {{ request('shipment_status') === 'not_booked'       ? 'selected' : '' }}>Pending</option>
                         <option value="booked"           {{ request('shipment_status') === 'booked'           ? 'selected' : '' }}>Booked</option>
                         <option value="manifested"       {{ request('shipment_status') === 'manifested'       ? 'selected' : '' }}>Manifested</option>
@@ -204,16 +198,15 @@
                         <option value="RTO"              {{ request('shipment_status') === 'RTO'              ? 'selected' : '' }}>RTO</option>
                         <option value="cancelled"        {{ request('shipment_status') === 'cancelled'        ? 'selected' : '' }}>Cancelled</option>
                     </select>
-                </label>
+                </div>
 
                 {{-- Action Buttons --}}
-                <div style="display: flex; gap: 8px; flex-shrink: 0; align-items: center; margin-bottom: 2px;">
-                    <button class="btn btn-primary justify-center" type="submit" style="white-space: nowrap;">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 4px;"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+                <div style="display: flex; gap: 8px; flex-shrink: 0; align-items: center;">
+                    <button class="btn btn-primary justify-center" type="submit" style="white-space: nowrap; height: 40px; padding: 0 18px; display: inline-flex; align-items: center; border-radius: 8px; font-size: 0.88rem; font-weight: 600;">
                         Apply
                     </button>
-                    <a class="btn justify-center" href="{{ route('orders.index') }}" style="min-width: 72px; white-space: nowrap;">Reset</a>
-                    <button type="button" class="btn btn-secondary justify-center" onclick="getAllSuggestions()" style="min-width: 130px; white-space: nowrap;">Get Suggestions</button>
+                    <a class="btn justify-center" href="{{ route('orders.index') }}" style="min-width: 72px; white-space: nowrap; height: 40px; padding: 0 18px; display: inline-flex; align-items: center; border-radius: 8px; border: 1px solid var(--color-border); color: var(--color-text); text-decoration: none; font-size: 0.88rem; font-weight: 500; background: var(--color-surface);">Reset</a>
+                    <button type="button" class="btn btn-secondary justify-center" onclick="getAllSuggestions()" style="white-space: nowrap; height: 40px; padding: 0 18px; display: inline-flex; align-items: center; border-radius: 8px; font-size: 0.88rem; font-weight: 500;">Get Suggestions</button>
                 </div>
             </div>
 
