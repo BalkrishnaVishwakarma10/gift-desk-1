@@ -125,12 +125,12 @@
     @endif
 
     <div class="card card-pad" style="margin-bottom: 18px;">
-        <form method="GET" action="{{ route('projects.index') }}" class="grid grid-3" style="align-items:end; gap: 14px;">
-            <label>
+        <form method="GET" action="{{ route('projects.index') }}" style="display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap;">
+            <label style="width: 130px;">
                 <span>Search Projects</span>
-                <input type="text" name="search" value="{{ request('search') }}" placeholder="Name, code, or client…">
+                <input type="text" name="search" value="{{ request('search') }}" placeholder="Search…">
             </label>
-            <label>
+            <label style="width: 130px;">
                 <span>Status</span>
                 <select name="status" style="appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 12px center; background-size: 14px; padding-right: 28px;">
                     <option value="">All Statuses</option>
