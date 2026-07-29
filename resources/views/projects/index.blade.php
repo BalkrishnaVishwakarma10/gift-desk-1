@@ -125,13 +125,23 @@
     @endif
 
     <div class="card card-pad" style="margin-bottom: 18px;">
-        <form method="GET" action="{{ route('projects.index') }}" class="grid grid-2" style="align-items:end; gap: 14px;">
+        <form method="GET" action="{{ route('projects.index') }}" class="grid grid-3" style="align-items:end; gap: 14px;">
             <label>
-                <span>Search projects</span>
+                <span>Search Projects</span>
                 <input type="text" name="search" value="{{ request('search') }}" placeholder="Name, code, or client…">
             </label>
+            <label>
+                <span>Status</span>
+                <select name="status" style="appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 12px center; background-size: 14px; padding-right: 28px;">
+                    <option value="">All Statuses</option>
+                    <option value="active" {{ request('status') === 'active' ? 'selected' : '' }}>Active</option>
+                    <option value="on_hold" {{ request('status') === 'on_hold' ? 'selected' : '' }}>On Hold</option>
+                    <option value="completed" {{ request('status') === 'completed' ? 'selected' : '' }}>Completed</option>
+                    <option value="archived" {{ request('status') === 'archived' ? 'selected' : '' }}>Archived</option>
+                </select>
+            </label>
             <div class="toolbar">
-                <button class="btn btn-primary" type="submit">Search</button>
+                <button class="btn btn-primary" type="submit">Filter</button>
                 <a class="btn" href="{{ route('projects.index') }}">Reset</a>
             </div>
         </form>

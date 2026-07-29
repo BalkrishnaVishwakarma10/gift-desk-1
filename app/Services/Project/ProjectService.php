@@ -19,9 +19,9 @@ final class ProjectService implements ProjectServiceInterface
     ) {
     }
 
-    public function paginate(string $term = '', int $perPage = 15): LengthAwarePaginator
+    public function paginate(string $term = '', ?string $status = null, int $perPage = 15): LengthAwarePaginator
     {
-        return $this->projects->search($term, $perPage);
+        return $this->projects->search($term, $status, $perPage);
     }
 
     public function create(array $data): Project

@@ -21,7 +21,10 @@ final class ProjectController extends Controller
     public function index(Request $request): View
     {
         return view('projects.index', [
-            'projects' => $this->projects->paginate($request->string('search')->toString()),
+            'projects' => $this->projects->paginate(
+                $request->string('search')->toString(),
+                $request->string('status')->toString()
+            ),
         ]);
     }
 
