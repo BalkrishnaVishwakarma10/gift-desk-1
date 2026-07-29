@@ -84,7 +84,6 @@
                 box-shadow: 0 12px 40px rgba(16,24,38,.16);
                 margin-top: 6px;
             }
-            .profile-menu:hover .profile-dropdown,
             .profile-menu.is-open .profile-dropdown { display: block; }
             .profile-dropdown-header {
                 @apply px-4 py-3 border-b;
@@ -406,9 +405,6 @@
             }
         });
 
-        // Keep open on hover (desktop)
-        menu.addEventListener('mouseenter', () => menu.classList.add('is-open'));
-        menu.addEventListener('mouseleave', () => menu.classList.remove('is-open'));
     })();
 </script>
 
