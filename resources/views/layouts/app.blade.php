@@ -608,13 +608,6 @@
                 form.querySelectorAll('input[type="text"], input[type="search"]').forEach(input => {
                     input.addEventListener('input', debounceSubmit);
                 });
-
-                // Listen to changes on select elements
-                form.querySelectorAll('select').forEach(select => {
-                    select.addEventListener('change', () => {
-                        form.submit();
-                    });
-                });
             });
         })();
     })();
