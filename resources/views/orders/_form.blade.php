@@ -2,7 +2,7 @@
 
 <div class="card card-pad">
     <div class="form-grid">
-        <div class="grid grid-3">
+        <div class="grid grid-2">
             <label>
                 <span>Project</span>
                 <select name="project_id" id="project_select" required>
@@ -10,11 +10,6 @@
                         <option value="{{ $project->id }}" data-products="{{ $project->product_name ?? '' }}" data-amount="{{ $project->amount ?? '0.00' }}" @selected((string) old('project_id', $order->project_id ?? '') === (string) $project->id)>{{ $project->name }}</option>
                     @endforeach
                 </select>
-            </label>
-            <label>
-                <span>Amount (₹)</span>
-                <input class="@error('amount') field-invalid @enderror" type="number" step="0.01" name="amount" id="amount_input" value="{{ old('amount', isset($order->amount) ? floatval($order->amount) : '') }}" required>
-                @error('amount')<small class="input-error">{{ $message }}</small>@enderror
             </label>
             <label>
                 <span>Order Number</span>
@@ -59,7 +54,7 @@
             </label>
         </div>
 
-        <div class="grid grid-4" style="margin-bottom:12px;">
+        <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin-bottom:12px;">
             <label>
                 <span>Length (cm) <span style="color:var(--color-danger);">*</span></span>
                 <input class="@error('length') field-invalid @enderror" type="number" step="0.01" name="length" value="{{ old('length', $order->length ?? '') }}" required>
@@ -79,6 +74,11 @@
                 <span>Weight (kg) <span style="color:var(--color-danger);">*</span></span>
                 <input class="@error('weight') field-invalid @enderror" type="number" step="0.01" name="weight" value="{{ old('weight', $order->weight ?? '') }}" required>
                 @error('weight')<small class="input-error">{{ $message }}</small>@enderror
+            </label>
+            <label>
+                <span>Amount (₹) <span style="color:var(--color-danger);">*</span></span>
+                <input class="@error('amount') field-invalid @enderror" type="number" step="0.01" name="amount" id="amount_input" value="{{ old('amount', isset($order->amount) ? floatval($order->amount) : '') }}" required>
+                @error('amount')<small class="input-error">{{ $message }}</small>@enderror
             </label>
         </div>
         <div style="grid-column: 1 / -1; margin-bottom: 20px;">
