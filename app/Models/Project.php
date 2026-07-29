@@ -27,6 +27,7 @@ final class Project extends Model
         'notes',
         'product_name',
         'box_pack_size',
+        'amount',
     ];
 
     protected function casts(): array
@@ -35,6 +36,7 @@ final class Project extends Model
             'start_date' => 'date',
             'end_date' => 'date',
             'box_pack_size' => 'integer',
+            'amount' => 'decimal:2',
         ];
     }
 

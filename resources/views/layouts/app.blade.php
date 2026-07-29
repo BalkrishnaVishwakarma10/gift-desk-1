@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ config('app.name') }}</title>
+    <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
@@ -243,7 +244,7 @@
     <div class="topnav-inner">
         <a class="brand" href="{{ route('dashboard') }}">
             <span class="brand-mark">
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22c0-6 4-10 9-11-1 6-4 10-9 11Z"/><path d="M12 22C7 21 4 16 4 10c6 0 9 4 9 11-1-3-2-6-5-9"/></svg>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.5c-2.5-1.5-4.5-4-4.5-6.5 0-1.5 1-2.5 2.5-2.5 1.5 0 2 3.5 2 9z"/><path d="M12 20.5c2.5-1.5 4.5-4 4.5-6.5 0-1.5-1-2.5-2.5-2.5-1.5 0-2 3.5-2 9z"/></svg>
             </span>
             <span>{{ config('app.name') }}</span>
         </a>

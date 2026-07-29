@@ -30,7 +30,6 @@ Route::middleware('guest')->group(static function (): void {
     Route::get('/reset-password/{token}', [NewPasswordController::class, 'create'])->name('password.reset');
     Route::post('/reset-password', [NewPasswordController::class, 'store'])->name('password.store');
 });
-
 Route::middleware('auth')->group(static function (): void {
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
@@ -48,6 +47,7 @@ Route::middleware('auth')->group(static function (): void {
     Route::post('/orders/bulk-action', [OrderController::class, 'bulkAction'])->name('orders.bulk-action');
     Route::post('/orders/bulk-label-sheet', [OrderController::class, 'bulkLabelSheet'])->name('orders.bulk-label-sheet');
     Route::get('/orders/bulk-shipment', [ShipmentController::class, 'bulkShipmentForm'])->name('orders.bulk-shipment');
+    Route::get('/orders/download-sample', [OrderController::class, 'downloadSample'])->name('orders.download-sample');
     Route::resource('orders', OrderController::class);
     Route::post('/orders/import', [OrderController::class, 'import'])->name('orders.import');
     Route::post('/orders/export-report', [OrderController::class, 'exportReport'])->name('orders.export-report');

@@ -34,6 +34,7 @@ final class UpdateProjectRequest extends FormRequest
             'notes' => ['nullable', 'string'],
             'product_name' => ['required', 'string', 'max:255'],
             'box_pack_size' => ['required', 'integer', 'min:1'],
+            'amount' => ['required', 'numeric', 'min:0'],
         ];
     }
 

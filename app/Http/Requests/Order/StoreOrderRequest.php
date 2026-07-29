@@ -19,6 +19,10 @@ final class StoreOrderRequest extends FormRequest
         $this->merge([
             'status' => $this->status ?? 'pending',
             'shipment_status' => $this->shipment_status ?? 'not_booked',
+            'shipping_cost' => 0.00,
+            'subtotal' => 0.00,
+            'tax_amount' => 0.00,
+            'grand_total' => 0.00,
         ]);
     }
 
@@ -47,6 +51,13 @@ final class StoreOrderRequest extends FormRequest
             'weight' => ['required', 'numeric', 'min:0.01'],
             'city' => ['nullable', 'string', 'max:255'],
             'pincode' => ['nullable', 'string', 'max:20'],
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.product_name' => ['required', 'string', 'max:255'],
+            'items.*.sku' => ['nullable', 'string', 'max:100'],
+            'items.*.quantity' => ['required', 'integer', 'min:1'],
+            'items.*.unit_price' => ['required', 'numeric', 'min:0'],
+            'items.*.line_total' => ['required', 'numeric', 'min:0'],
+            'items.*.notes' => ['nullable', 'string'],
         ];
     }
 

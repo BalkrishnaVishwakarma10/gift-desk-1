@@ -5,9 +5,9 @@
         <div class="grid grid-2">
             <label>
                 <span>Project</span>
-                <select name="project_id" required>
+                <select name="project_id" id="project_select" required>
                     @foreach ($projects as $project)
-                        <option value="{{ $project->id }}" @selected((string) old('project_id', $order->project_id ?? '') === (string) $project->id)>{{ $project->name }}</option>
+                        <option value="{{ $project->id }}" data-products="{{ $project->product_name ?? '' }}" data-amount="{{ $project->amount ?? '0.00' }}" @selected((string) old('project_id', $order->project_id ?? '') === (string) $project->id)>{{ $project->name }}</option>
                     @endforeach
                 </select>
             </label>
@@ -76,21 +76,19 @@
                 @error('weight')<small class="input-error">{{ $message }}</small>@enderror
             </label>
         </div>
-        <div class="grid grid-3">
-            <label><span>Subtotal</span><input class="@error('subtotal') field-invalid @enderror" type="number" step="0.01" name="subtotal" value="{{ old('subtotal', $order->subtotal ?? 0) }}"><small class="input-error">@error('subtotal'){{ $message }}@enderror</small></label>
-            <label><span>Shipping Cost</span><input class="@error('shipping_cost') field-invalid @enderror" type="number" step="0.01" name="shipping_cost" value="{{ old('shipping_cost', $order->shipping_cost ?? 0) }}"><small class="input-error">@error('shipping_cost'){{ $message }}@enderror</small></label>
-            <label><span>Tax Amount</span><input class="@error('tax_amount') field-invalid @enderror" type="number" step="0.01" name="tax_amount" value="{{ old('tax_amount', $order->tax_amount ?? 0) }}"><small class="input-error">@error('tax_amount'){{ $message }}@enderror</small></label>
+        <div style="grid-column: 1 / -1; margin-bottom: 20px;">
+            <label>
+                <span>Order Item <span style="color:var(--color-danger);">*</span></span>
+                <select name="items[0][product_name]" id="product_select" required>
+                    <!-- Will be populated dynamically by JS -->
+                </select>
+            </label>
+            <input type="hidden" name="items[0][sku]" value="">
+            <input type="hidden" name="items[0][quantity]" value="1">
+            <input type="hidden" name="items[0][unit_price]" id="item_unit_price" value="0.00">
+            <input type="hidden" name="items[0][line_total]" id="item_line_total" value="0.00">
         </div>
-        <label>
-            <span>Grand Total</span>
-            <input class="@error('grand_total') field-invalid @enderror" type="number" step="0.01" name="grand_total" value="{{ old('grand_total', $order->grand_total ?? 0) }}">
-            @error('grand_total')<small class="input-error">{{ $message }}</small>@enderror
-        </label>
-        <label>
-            <span>Courier Name</span>
-            <input class="@error('courier_name') field-invalid @enderror" type="text" name="courier_name" value="{{ old('courier_name', $order->courier_name ?? '') }}">
-            @error('courier_name')<small class="input-error">{{ $message }}</small>@enderror
-        </label>
+
         <label>
             <span>Shipping Address</span>
             <textarea class="@error('shipping_address') field-invalid @enderror" name="shipping_address">{{ old('shipping_address', $order->shipping_address ?? '') }}</textarea>
@@ -108,3 +106,48 @@
         </label>
     </div>
 </div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const projectSelect = document.getElementById('project_select');
+        const productSelect = document.getElementById('product_select');
+        const initialSelected = "{{ old('items.0.product_name', isset($order) ? ($order->items->first()->product_name ?? '') : '') }}";
+
+        function updateProducts() {
+            const selectedOption = projectSelect.options[projectSelect.selectedIndex];
+            const productsStr = selectedOption ? (selectedOption.getAttribute('data-products') || '') : '';
+            const amount = selectedOption ? (selectedOption.getAttribute('data-amount') || '0.00') : '0.00';
+            
+            const unitPriceInput = document.getElementById('item_unit_price');
+            const lineTotalInput = document.getElementById('item_line_total');
+            if (unitPriceInput) unitPriceInput.value = amount;
+            if (lineTotalInput) lineTotalInput.value = amount;
+            
+            productSelect.innerHTML = '';
+            
+            if (productsStr.trim() === '') {
+                const opt = document.createElement('option');
+                opt.value = '';
+                opt.textContent = '-- No products configured for this project --';
+                productSelect.appendChild(opt);
+                return;
+            }
+
+            const products = productsStr.split(',').map(p => p.trim()).filter(p => p !== '');
+            products.forEach(product => {
+                const opt = document.createElement('option');
+                opt.value = product;
+                opt.textContent = product;
+                if (product === initialSelected) {
+                    opt.selected = true;
+                }
+                productSelect.appendChild(opt);
+            });
+        }
+
+        if (projectSelect && productSelect) {
+            projectSelect.addEventListener('change', updateProducts);
+            updateProducts();
+        }
+    });
+</script>

@@ -26,6 +26,62 @@ final class OrderController extends Controller
     ) {
     }
 
+    public function downloadSample(): \Symfony\Component\HttpFoundation\StreamedResponse
+    {
+        $headers = [
+            'Content-type'        => 'text/csv',
+            'Content-Disposition' => 'attachment; filename=sample_orders.csv',
+            'Pragma'              => 'no-cache',
+            'Cache-Control'       => 'must-revalidate, post-check=0, pre-check=0',
+            'Expires'             => '0'
+        ];
+
+        $columns = [
+            'order_number',
+            'customer_name',
+            'customer_email',
+            'customer_phone',
+            'order_date',
+            'status',
+            'city',
+            'pincode',
+            'length',
+            'width',
+            'height',
+            'weight',
+            'shipping_address',
+            'billing_address',
+            'notes',
+        ];
+
+        $sampleRow = [
+            'ORD-00001',
+            'John Doe',
+            'johndoe@example.com',
+            '9876543210',
+            date('Y-m-d'),
+            'pending',
+            'Mumbai',
+            '400001',
+            '10.00',
+            '10.00',
+            '10.00',
+            '1.50',
+            '123, Sample Street, Sector 5',
+            '123, Sample Street, Sector 5',
+            'Handle with care',
+        ];
+
+        $callback = function() use ($columns, $sampleRow) {
+            $file = fopen('php://output', 'w');
+            fputcsv($file, $columns);
+            fputcsv($file, $sampleRow);
+            fclose($file);
+        };
+
+        return response()->stream($callback, 200, $headers);
+    }
+
     public function index(Request $request): View
     {
         return view('orders.index', [

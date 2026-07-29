@@ -39,9 +39,13 @@
                 <span class="muted">Product Name</span>
                 <span>{{ $project->product_name ?: '—' }}</span>
             </div>
-            <div style="display:flex; justify-content:space-between;">
+            <div style="display:flex; justify-content:space-between; border-bottom:1px dashed var(--color-border); padding-bottom:6px;">
                 <span class="muted">Box Pack Size</span>
                 <span>{{ $project->box_pack_size ? $project->box_pack_size . ' units per box' : '—' }}</span>
+            </div>
+            <div style="display:flex; justify-content:space-between;">
+                <span class="muted">Order Amount</span>
+                <strong>₹{{ number_format((float)$project->amount, 2) }}</strong>
             </div>
         </div>
     </div>

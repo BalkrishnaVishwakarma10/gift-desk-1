@@ -374,7 +374,11 @@
                     <span>CSV File <span style="color:var(--color-danger);">*</span></span>
                     <input type="file" name="csv_file" accept=".csv,.txt" required style="width:100%;">
                 </label>
-                <div style="display:flex; gap:12px; justify-content:flex-end;">
+                <div style="display:flex; gap:12px; justify-content:flex-end; align-items:center;">
+                    <a href="{{ route('orders.download-sample') }}" class="btn" style="margin-right:auto; text-decoration:none; display:inline-flex; align-items:center; gap:6px;">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                        Sample CSV
+                    </a>
                     <button type="button" class="btn" onclick="closeImportModal()">Cancel</button>
                     <button class="btn btn-primary" type="submit">Import Orders</button>
                 </div>

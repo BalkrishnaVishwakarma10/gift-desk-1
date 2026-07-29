@@ -776,4 +776,138 @@ class BlueDartService
             ];
         }
     }
+
+    public function getRegionFromState(string $stateName): string
+    {
+        $state = strtolower(str_replace([' ', '-', '&'], '', $stateName));
+        
+        $regions = [
+            'NORTH' => ['delhi', 'haryana', 'punjab', 'chandigarh', 'himachalpradesh', 'uttarpradesh', 'uttarakhand', 'rajasthan'],
+            'EAST'  => ['bihar', 'odisha', 'orissa', 'westbengal', 'jharkhand'],
+            'WEST'  => ['maharashtra', 'goa', 'madhyapradesh', 'chhattisgarh', 'gujarat', 'diudaman', 'dadranagarhaveli'],
+            'SOUTH' => ['karnataka', 'tamilnadu', 'kerala', 'andhrapradesh', 'telangana', 'pondicherry', 'puducherry'],
+            'NE'    => ['nagaland', 'mizoram', 'manipur', 'meghalaya', 'arunachalpradesh', 'tripura', 'sikkim', 'assam', 'northeaststates'],
+            'J&K'   => ['jammuandkashmir', 'jammukashmir', 'jammu', 'kashmir', 'ladakh'],
+        ];
+
+        foreach ($regions as $region => $states) {
+            if (in_array($state, $states, true)) {
+                return $region;
+            }
+        }
+
+        return 'WEST'; // default fallback
+    }
+
+    public function calculateRate(
+        array $partner,
+        string $pickupPincode,
+        string $deliveryPincode,
+        float $weightGrams,
+        float $length,
+        float $width,
+        float $height,
+        bool $isCod = false,
+        float $orderAmount = 0.0,
+        bool $isRvp = false,
+        string $originState = '',
+        string $destState = ''
+    ): array {
+        // 1. Resolve States & Regions
+        if (empty($originState)) {
+            $originState = \App\Models\Order::getStateFromPincode($pickupPincode);
+        }
+        if (empty($destState)) {
+            $destState = \App\Models\Order::getStateFromPincode($deliveryPincode);
+        }
+
+        $originRegion = $this->getRegionFromState($originState);
+        $destRegion = $this->getRegionFromState($destState);
+
+        // 2. Resolve Zone using 6x6 matrix
+        $zoningMatrix = [
+            'NORTH' => ['NORTH' => 1, 'EAST' => 3, 'WEST' => 2, 'SOUTH' => 3, 'NE' => 5, 'J&K' => 2],
+            'EAST'  => ['NORTH' => 3, 'EAST' => 1, 'WEST' => 3, 'SOUTH' => 4, 'NE' => 2, 'J&K' => 5],
+            'WEST'  => ['NORTH' => 2, 'EAST' => 3, 'WEST' => 1, 'SOUTH' => 2, 'NE' => 5, 'J&K' => 5],
+            'SOUTH' => ['NORTH' => 3, 'EAST' => 4, 'WEST' => 2, 'SOUTH' => 1, 'NE' => 5, 'J&K' => 5],
+            'NE'    => ['NORTH' => 5, 'EAST' => 2, 'WEST' => 5, 'SOUTH' => 5, 'NE' => 1, 'J&K' => 5],
+            'J&K'   => ['NORTH' => 2, 'EAST' => 5, 'WEST' => 5, 'SOUTH' => 5, 'NE' => 5, 'J&K' => 1],
+        ];
+
+        $zone = $zoningMatrix[$originRegion][$destRegion] ?? 1;
+
+        // 3. Retrieve settings or default values
+        $env = $partner['active_environment'] ?? 'production';
+        $fields = $partner[$env] ?? $partner['production'] ?? [];
+
+        $dieselPrice = floatval($fields['diesel_price'] ?? 90);
+        $docketFee = floatval($fields['docket_fee'] ?? 75);
+        $minWeight = floatval($fields['min_weight'] ?? 10);
+        $minBaseFreight = floatval($fields['min_base_freight'] ?? 150);
+        $volumetricDivisor = floatval($fields['volumetric_divisor'] ?? 3539.6);
+        $rasRate = floatval($fields['ras_rate'] ?? 4);
+        $rvpFee = floatval($fields['rvp_fee'] ?? 100);
+
+        // Fetch Zone Rate per Kg
+        $zoneRates = [
+            1 => floatval($fields['zone1_rate'] ?? 8.60),
+            2 => floatval($fields['zone2_rate'] ?? 11.00),
+            3 => floatval($fields['zone3_rate'] ?? 12.00),
+            4 => floatval($fields['zone4_rate'] ?? 14.00),
+            5 => floatval($fields['zone5_rate'] ?? 20.00),
+        ];
+        $ratePerKg = $zoneRates[$zone] ?? 8.00;
+
+        // 4. Weight Calculations
+        $weightKg = $weightGrams / 1000;
+        $volumetricWeight = ($length * $width * $height) / ($volumetricDivisor ?: 3539.6);
+        $chargeableWeight = max($weightKg, $volumetricWeight);
+
+        // 5. Freight Base Calculation
+        $roundedWeight = max($chargeableWeight, $minWeight);
+        $baseFreight = $roundedWeight * $ratePerKg;
+        $baseFreight = max($baseFreight, $minBaseFreight);
+
+        // 6. RAS Calculation
+        $ras = 0;
+        $rasStates = ['bihar', 'jharkhand', 'kerala', 'jammuandkashmir', 'jammukashmir', 'jammu', 'kashmir', 'ladakh'];
+        $cleanDestState = strtolower(str_replace([' ', '-', '&'], '', $destState));
+        if (in_array($cleanDestState, $rasStates, true)) {
+            $ras = $rasRate * $chargeableWeight;
+        }
+
+        // 7. Fuel Surcharge Calculation
+        // Base 20% @ Rs 85, further every increase of Rs 0.50, 1% will increase
+        $fsPercent = 20;
+        if ($dieselPrice > 85) {
+            $increaseSteps = floor(($dieselPrice - 85) / 0.50);
+            $fsPercent += $increaseSteps;
+        }
+        $fuelSurcharge = ($baseFreight + $ras + $docketFee) * ($fsPercent / 100);
+
+        // 8. Other surcharges
+        $rvpCharges = $isRvp ? $rvpFee : 0;
+        $codCharges = 0;
+
+        // 9. Total Calculation
+        $totalCost = $baseFreight + $ras + $docketFee + $fuelSurcharge + $rvpCharges + $codCharges;
+
+        return [
+            'serviceable'       => true,
+            'rate'              => round($totalCost, 2),
+            'base_freight'      => round($baseFreight, 2),
+            'fuel_surcharge'    => round($fuelSurcharge, 2),
+            'docket_fee'        => round($docketFee, 2),
+            'ras'               => round($ras, 2),
+            'cod_charges'       => round($codCharges, 2),
+            'rvp_charges'       => round($rvpCharges, 2),
+            'chargeable_weight' => round($chargeableWeight, 2),
+            'volumetric_weight' => round($volumetricWeight, 2),
+            'zone'              => $zone,
+            'origin_region'     => $originRegion,
+            'dest_region'       => $destRegion,
+            'origin_state'      => $originState,
+            'dest_state'        => $destState,
+        ];
+    }
 }

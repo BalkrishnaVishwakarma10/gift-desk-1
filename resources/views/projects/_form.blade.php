@@ -44,16 +44,23 @@
                 </select>
             </label>
         </div>
-        <div class="grid grid-2">
+        <div style="grid-column: 1 / -1;">
             <label>
                 <span>Product Name(s) <span style="font-weight:400;color:var(--color-muted);">(comma-separated)</span> <span style="color:var(--color-danger);">*</span></span>
                 <input class="@error('product_name') field-invalid @enderror" type="text" name="product_name" value="{{ old('product_name', $project->product_name ?? '') }}" placeholder="e.g. Bamboo Palm, Neem" required>
                 @error('product_name')<small class="input-error">{{ $message }}</small>@enderror
             </label>
+        </div>
+        <div class="grid grid-2">
             <label>
                 <span>Box Pack Size <span style="font-weight:400;color:var(--color-muted);">(qty per box)</span> <span style="color:var(--color-danger);">*</span></span>
                 <input class="@error('box_pack_size') field-invalid @enderror" type="number" name="box_pack_size" value="{{ old('box_pack_size', $project->box_pack_size ?? '') }}" placeholder="e.g. 20" required min="1">
                 @error('box_pack_size')<small class="input-error">{{ $message }}</small>@enderror
+            </label>
+            <label>
+                <span>Order Amount (₹) <span style="color:var(--color-danger);">*</span></span>
+                <input class="@error('amount') field-invalid @enderror" type="number" step="0.01" name="amount" value="{{ old('amount', $project->amount ?? '') }}" placeholder="e.g. 1000.00" required min="0">
+                @error('amount')<small class="input-error">{{ $message }}</small>@enderror
             </label>
         </div>
         <label>
