@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Models\Order;
-use App\Services\Contracts\PackagingServiceInterface;
+use App\Services\Contracts\ShipmentServiceInterface;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 final class ShipmentStatusController extends Controller
 {
-    public function __construct(private readonly PackagingServiceInterface $packaging)
+    public function __construct(private readonly ShipmentServiceInterface $packaging)
     {
     }
 

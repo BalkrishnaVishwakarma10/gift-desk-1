@@ -4,6 +4,10 @@
 @section('page_subtitle', 'Search, import, and manage every order')
 
 @section('page_actions')
+    <button type="button" class="btn btn-secondary" onclick="openExportModal()" style="display:inline-flex; align-items:center; gap:6px; margin-right:8px;">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Export Report
+    </button>
     <button type="button" class="btn btn-secondary" onclick="openImportModal()" style="display:inline-flex; align-items:center; gap:6px; margin-right:8px;">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
         Import Orders
@@ -151,7 +155,7 @@
     {{-- ── Filter card ─────────────────────────────────── --}}
     <div class="card card-pad" style="margin-bottom:18px;">
         <form method="GET" action="{{ route('orders.index') }}" id="filter-form">
-            <div class="grid grid-4" style="align-items:end; gap:14px;">
+            <div class="grid grid-cols-1 lg:grid-cols-5" style="align-items:end; gap:14px;">
                 {{-- Search --}}
                 <label>
                     <span>Search</span>
@@ -183,6 +187,7 @@
                         <option value="not_printed" {{ request('printing_status') === 'not_printed' ? 'selected' : '' }}>Not Printed</option>
                         <option value="generated"   {{ request('printing_status') === 'generated'   ? 'selected' : '' }}>Generated</option>
                         <option value="printed"     {{ request('printing_status') === 'printed'     ? 'selected' : '' }}>Printed</option>
+                        <option value="cancelled"   {{ request('printing_status') === 'cancelled'   ? 'selected' : '' }}>Cancelled</option>
                     </select>
                 </label>
 
@@ -200,33 +205,119 @@
                         <option value="cancelled"        {{ request('shipment_status') === 'cancelled'        ? 'selected' : '' }}>Cancelled</option>
                     </select>
                 </label>
+
+                {{-- Action Buttons --}}
+                <div class="flex items-center gap-2">
+                    <button class="btn btn-primary w-full justify-center" type="submit">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 4px;"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+                        Apply
+                    </button>
+                    <a class="btn justify-center" href="{{ route('orders.index') }}" style="min-width: 72px;">Reset</a>
+                </div>
             </div>
 
-            {{-- Active filter pills + actions --}}
-            <div style="display:flex;align-items:center;justify-content:space-between;margin-top:12px;flex-wrap:wrap;gap:8px;">
-                <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                    @if(request('search'))
-                        <span class="filter-active-pill">Search: {{ request('search') }}</span>
-                    @endif
-                    @if(request('project_name'))
-                        <span class="filter-active-pill">Project: {{ request('project_name') }}</span>
-                    @endif
-                    @if(request('printing_status'))
-                        <span class="filter-active-pill">Printing: {{ str_replace('_',' ',request('printing_status')) }}</span>
-                    @endif
-                    @if(request('shipment_status'))
-                        <span class="filter-active-pill">Shipment: {{ request('shipment_status') === 'not_booked' ? 'Pending' : str_replace('_',' ',request('shipment_status')) }}</span>
-                    @endif
+            {{-- Active filter pills --}}
+            @if(request('search') || request('project_name') || request('printing_status') || request('shipment_status'))
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-top:12px;flex-wrap:wrap;gap:8px;">
+                    <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                        @if(request('search'))
+                            <span class="filter-active-pill">Search: {{ request('search') }}</span>
+                        @endif
+                        @if(request('project_name'))
+                            <span class="filter-active-pill">Project: {{ request('project_name') }}</span>
+                        @endif
+                        @if(request('printing_status'))
+                            <span class="filter-active-pill">Printing: {{ str_replace('_',' ',request('printing_status')) }}</span>
+                        @endif
+                        @if(request('shipment_status'))
+                            <span class="filter-active-pill">Shipment: {{ request('shipment_status') === 'not_booked' ? 'Pending' : str_replace('_',' ',request('shipment_status')) }}</span>
+                        @endif
+                    </div>
                 </div>
-                <div class="toolbar">
-                    <button class="btn btn-primary" type="submit">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
-                        Filter
-                    </button>
-                    <a class="btn" href="{{ route('orders.index') }}">Reset</a>
-                </div>
-            </div>
+            @endif
         </form>
+    </div>
+
+    {{-- Export Report Modal --}}
+    <div id="export-orders-modal" style="
+        display: none;
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(15, 23, 42, 0.45);
+        backdrop-filter: blur(5px);
+        -webkit-backdrop-filter: blur(5px);
+        z-index: 99999;
+        align-items: center;
+        justify-content: center;
+        opacity: 0;
+        transition: opacity 200ms ease;
+    ">
+        <div class="export-card" style="
+            background: var(--color-surface);
+            border: 1px solid var(--color-border);
+            border-radius: 20px;
+            box-shadow: 0 20px 50px rgba(15, 23, 42, 0.18);
+            width: 100%;
+            max-width: 580px;
+            padding: 28px;
+            transform: scale(0.95);
+            transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+        ">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:18px;">
+                <h2 style="font-size:1.3rem; font-weight:700; color:var(--color-text); margin:0;">Export Orders Report</h2>
+                <button type="button" onclick="closeExportModal()" style="background:none; border:none; color:var(--color-muted); cursor:pointer; padding:4px;">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            <p style="font-size:0.9rem; color:var(--color-muted); margin-bottom:20px; line-height:1.5;">
+                Select filters below to export order details in CSV format.
+            </p>
+            <form method="POST" action="{{ route('orders.export-report') }}" class="form-grid">
+                @csrf
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:16px;">
+                    <label>
+                        <span>Start Date</span>
+                        <input type="date" name="start_date" style="width:100%;">
+                    </label>
+                    <label>
+                        <span>End Date</span>
+                        <input type="date" name="end_date" style="width:100%;">
+                    </label>
+                </div>
+                <label style="margin-bottom:16px;">
+                    <span>Project</span>
+                    <select name="project_id" style="width:100%;">
+                        <option value="all">All Projects</option>
+                        @foreach ($projects as $project)
+                            <option value="{{ $project->id }}">
+                                {{ $project->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                </label>
+                <label style="margin-bottom:24px;">
+                    <span>Shipment Status</span>
+                    <select name="shipment_status" style="width:100%;">
+                        <option value="all">All Statuses</option>
+                        <option value="not_booked">Pending (Not Booked)</option>
+                        <option value="booked">Booked</option>
+                        <option value="manifest_pending">Manifest Pending</option>
+                        <option value="manifested">Manifested</option>
+                        <option value="in_transit">In Transit</option>
+                        <option value="delivered">Delivered</option>
+                        <option value="RTO">RTO</option>
+                        <option value="cancelled">Cancelled</option>
+                    </select>
+                </label>
+                <div style="display:flex; gap:12px; justify-content:flex-end;">
+                    <button type="button" class="btn" onclick="closeExportModal()">Cancel</button>
+                    <button class="btn btn-primary" type="submit">Export CSV</button>
+                </div>
+            </form>
+        </div>
     </div>
 
     {{-- Bulk Import CSV Modal --}}
@@ -283,7 +374,11 @@
                     <span>CSV File <span style="color:var(--color-danger);">*</span></span>
                     <input type="file" name="csv_file" accept=".csv,.txt" required style="width:100%;">
                 </label>
-                <div style="display:flex; gap:12px; justify-content:flex-end;">
+                <div style="display:flex; gap:12px; justify-content:flex-end; align-items:center;">
+                    <a href="{{ route('orders.download-sample') }}" class="btn" style="margin-right:auto; text-decoration:none; display:inline-flex; align-items:center; gap:6px;">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                        Sample CSV
+                    </a>
                     <button type="button" class="btn" onclick="closeImportModal()">Cancel</button>
                     <button class="btn btn-primary" type="submit">Import Orders</button>
                 </div>
@@ -369,7 +464,14 @@
                             @endif
                         </td>
                         <td>
-                            @if ($order->awb_number && $order->latest_shipment_log)
+                            @if ($order->shipment_status === 'cancelled')
+                                <div style="font-weight: 600; text-transform: uppercase; font-size: 0.72rem; color: #EF4444; margin-bottom: 6px; letter-spacing: 0.5px;">
+                                    CANCELLED
+                                </div>
+                                <div class="shipment-suggestion" style="font-size: 0.8rem; line-height: 1.3; font-weight: 500;">
+                                    {!! $order->best_courier_suggestion !!}
+                                </div>
+                            @elseif ($order->awb_number && $order->latest_shipment_log)
                                 @php
                                     $statusColor = match($order->shipment_status) {
                                         'packed', 'manifested', 'delivered' => '#10B981',
@@ -397,7 +499,7 @@
                         </td>
                         <td>
                             @php
-                                $isBooked = !empty($order->awb_number);
+                                $isBooked = !empty($order->awb_number) && $order->shipment_status !== 'cancelled';
                             @endphp
                             <div style="display:flex; flex-direction:column; gap: 8px; max-width: 170px; width: 100%;" class="dimensions-editor" data-order-id="{{ $order->id }}">
                                 {{-- Weight on top row --}}
@@ -421,7 +523,7 @@
                                     •••
                                 </button>
                                 <div id="options-menu-{{ $order->id }}" class="dropdown-menu" style="display:none; position:absolute; right:0; top:100%; margin-top:4px; background:var(--color-surface); border:1px solid var(--color-border); border-radius:8px; box-shadow:0 8px 16px rgba(0,0,0,0.1); z-index:100; min-width:160px; overflow:hidden; text-align:left;">
-                                    @if ($order->shipment_status === 'not_booked' || $order->shipment_status === 'ready_for_packing')
+                                    @if ($order->shipment_status === 'not_booked' || $order->shipment_status === 'ready_for_packing' || $order->shipment_status === 'cancelled')
                                         {{-- view order (editable) --}}
                                         <a class="dropdown-item" href="{{ route('orders.edit', $order) }}" style="display:flex; align-items:center; gap:8px; padding:10px 14px; font-size:0.85rem; color:var(--color-text); text-decoration:none; transition:background 120ms ease;">
                                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5Z"/></svg>
@@ -432,9 +534,9 @@
                                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13" rx="1"/><path d="M16 8h4l3 3v5h-7V8Z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
                                             Create Shipment
                                         </button>
-                                    @elseif ($order->shipment_status === 'booked' || $order->shipment_status === 'manifest_pending')
+                                    @elseif (in_array($order->shipment_status, ['booked', 'manifest_pending', 'manifested']))
                                         {{-- view order (order not editable only show details) --}}
-                                        <a class="dropdown-item" href="{{ route('orders.show', $order) }}" style="display:flex; align-items:center; gap:8px; padding:10px 14px; font-size:0.85rem; color:var(--color-text); text-decoration:none; transition:background 120ms ease;">
+                                        <a class="dropdown-item" href="{{ route('orders.show', [$order, 'from' => 'orders']) }}" style="display:flex; align-items:center; gap:8px; padding:10px 14px; font-size:0.85rem; color:var(--color-text); text-decoration:none; transition:background 120ms ease;">
                                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                                             View Order
                                         </a>
@@ -452,7 +554,7 @@
                                         @endif
                                     @else
                                         {{-- view order (not editable) --}}
-                                        <a class="dropdown-item" href="{{ route('orders.show', $order) }}" style="display:flex; align-items:center; gap:8px; padding:10px 14px; font-size:0.85rem; color:var(--color-text); text-decoration:none; transition:background 120ms ease;">
+                                        <a class="dropdown-item" href="{{ route('orders.show', [$order, 'from' => 'orders']) }}" style="display:flex; align-items:center; gap:8px; padding:10px 14px; font-size:0.85rem; color:var(--color-text); text-decoration:none; transition:background 120ms ease;">
                                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                                             View Order
                                         </a>
@@ -530,6 +632,11 @@
         <button type="button" class="bulk-btn" id="bulk-print-btn" onclick="openLabelSheet('print_labels')">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/></svg>
             Print Labels
+        </button>
+
+        <button type="button" class="bulk-btn" onclick="submitBulk('export_selected')">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            Export Selected
         </button>
 
         <div class="bulk-divider"></div>
@@ -625,9 +732,13 @@
                         <label style="display:block; font-size:0.82rem; font-weight:600; color:var(--color-muted); margin-bottom:6px;">Warehouse / Pickup Location</label>
                         <select id="cs-warehouse" style="width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text); font-size:0.9rem;">
                             <option value="">Select warehouse...</option>
-                            <option value="main-pune" data-pincode="411001" {{ auth()->user()->warehouse === 'main-pune' ? 'selected' : '' }}>Main Warehouse — Pune, MH (411001)</option>
-                            <option value="secondary-delhi" data-pincode="110001" {{ auth()->user()->warehouse === 'secondary-delhi' ? 'selected' : '' }}>Secondary Warehouse — Delhi (110001)</option>
-                            <option value="fulfillment-mumbai" data-pincode="400001" {{ auth()->user()->warehouse === 'fulfillment-mumbai' ? 'selected' : '' }}>Fulfillment Center — Mumbai (400001)</option>
+                            @if(isset($warehouses) && count($warehouses) > 0)
+                                @foreach($warehouses as $wh)
+                                    <option value="{{ $wh->warehouse_id }}" data-pincode="{{ $wh->pincode }}" {{ auth()->user()->warehouse === $wh->warehouse_id ? 'selected' : '' }}>
+                                        {{ $wh->name }} — {{ $wh->city }}, {{ $wh->state }} ({{ $wh->pincode }}) [{{ $wh->warehouse_id }}]
+                                    </option>
+                                @endforeach
+                            @endif
                         </select>
                     </div>
                     <div style="display:grid; grid-template-columns:1fr 1fr 1fr 1fr; gap:12px;">
@@ -841,6 +952,12 @@
         const checked = getChecked();
         if (checked.length === 0) return;
 
+        if (action === 'create_shipment' && checked.length > 1) {
+            const idsQuery = checked.map(cb => 'ids[]=' + cb.value).join('&');
+            window.location.href = '{{ url("/orders/bulk-shipment") }}?' + idsQuery + '&from=orders';
+            return;
+        }
+
         if (action === 'generate_labels') {
             const hasNotBooked = checked.some(cb => cb.getAttribute('data-shipment-status') !== 'booked');
             if (hasNotBooked) {
@@ -891,6 +1008,27 @@
 
         sheetMode.value = mode;
         sheetForm.submit();    // target="_blank" → opens in new tab
+    };
+
+    // ── Export Report Modal Visibility ──────────────────────────────
+    window.openExportModal = function() {
+        const modal = document.getElementById('export-orders-modal');
+        const card = modal.querySelector('.export-card');
+        modal.style.display = 'flex';
+        requestAnimationFrame(() => {
+            modal.style.opacity = '1';
+            card.style.transform = 'scale(1)';
+        });
+    };
+
+    window.closeExportModal = function() {
+        const modal = document.getElementById('export-orders-modal');
+        const card = modal.querySelector('.export-card');
+        modal.style.opacity = '0';
+        card.style.transform = 'scale(0.95)';
+        setTimeout(() => {
+            modal.style.display = 'none';
+        }, 200);
     };
 
     // ── Bulk Import CSV Modal Visibility ──────────────────────────────

@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ $mode === 'print_labels' ? 'Print Labels' : 'Download Labels' }} — {{ count($orders) }} Orders</title>
+    <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
     <link href="https://fonts.googleapis.com/css2?family=Libre+Barcode+39&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -430,7 +431,7 @@
                 {{-- Section 1: Logo & Ship To --}}
                 <div class="header-section border-b">
                     <div class="header-logo border-r">
-                        plantsguru
+                        {{ config('app.name') }}
                     </div>
                     <div class="header-ship-to">
                         <div class="ship-title">Ship to:</div>

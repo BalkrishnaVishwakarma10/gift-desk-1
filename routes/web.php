@@ -21,9 +21,6 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', static fn () => redirect()->route('login'));
 
 Route::middleware('guest')->group(static function (): void {
-    Route::get('/register', [RegisteredUserController::class, 'create'])->name('register');
-    Route::post('/register', [RegisteredUserController::class, 'store']);
-
     Route::get('/login', [AuthenticatedSessionController::class, 'create'])->name('login');
     Route::post('/login', [AuthenticatedSessionController::class, 'store']);
 
@@ -33,12 +30,14 @@ Route::middleware('guest')->group(static function (): void {
     Route::get('/reset-password/{token}', [NewPasswordController::class, 'create'])->name('password.reset');
     Route::post('/reset-password', [NewPasswordController::class, 'store'])->name('password.store');
 });
-
 Route::middleware('auth')->group(static function (): void {
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::post('/warehouses', [ProfileController::class, 'storeWarehouse'])->name('warehouses.store');
+    Route::put('/warehouses/{warehouse}', [ProfileController::class, 'updateWarehouse'])->name('warehouses.update');
+    Route::delete('/warehouses/{warehouse}', [ProfileController::class, 'destroyWarehouse'])->name('warehouses.destroy');
     Route::put('/password', [PasswordController::class, 'update'])->name('password.update');
     Route::get('/activity-logs', [ActivityLogController::class, 'index'])->name('activity-logs.index');
 
@@ -47,8 +46,11 @@ Route::middleware('auth')->group(static function (): void {
     Route::post('/orders/bulk-delete', [OrderController::class, 'bulkDestroy'])->name('orders.bulk-delete');
     Route::post('/orders/bulk-action', [OrderController::class, 'bulkAction'])->name('orders.bulk-action');
     Route::post('/orders/bulk-label-sheet', [OrderController::class, 'bulkLabelSheet'])->name('orders.bulk-label-sheet');
+    Route::get('/orders/bulk-shipment', [ShipmentController::class, 'bulkShipmentForm'])->name('orders.bulk-shipment');
+    Route::get('/orders/download-sample', [OrderController::class, 'downloadSample'])->name('orders.download-sample');
     Route::resource('orders', OrderController::class);
     Route::post('/orders/import', [OrderController::class, 'import'])->name('orders.import');
+    Route::post('/orders/export-report', [OrderController::class, 'exportReport'])->name('orders.export-report');
     Route::patch('/orders/{order}/shipment-status', [ShipmentStatusController::class, 'update'])->name('orders.shipment-status.update');
     Route::patch('/orders/{order}/status', [OrderController::class, 'updateStatus'])->name('orders.status.update');
     Route::patch('/orders/{order}/dimensions', [OrderController::class, 'updateDimensions'])->name('orders.dimensions.update');
@@ -62,8 +64,12 @@ Route::middleware('auth')->group(static function (): void {
     Route::get('/api/shipments/booked', [ShipmentController::class, 'getBookedOrders']);
     Route::post('/api/shipments/check-rates', [ShipmentController::class, 'checkRates']);
     Route::post('/api/shipments/check-rates-sample', [ShipmentController::class, 'checkRatesSample']);
+    Route::post('/api/shipments/check-all-rates', [ShipmentController::class, 'checkAllRates']);
     Route::post('/api/shipments/create', [ShipmentController::class, 'createShipment']);
+    Route::post('/api/shipments/bulk-create', [ShipmentController::class, 'bulkCreateShipments']);
     Route::post('/api/shipments/cancel', [ShipmentController::class, 'cancelShipment']);
+    Route::post('/api/shipments/track', [ShipmentController::class, 'trackShipment']);
+    Route::post('/api/shipments/sync-tracking', [ShipmentController::class, 'syncTrackingStatus']);
     Route::get('/api/orders/{order}/shipment-form', [ShipmentController::class, 'getShipmentFormData']);
 
     // Manifest routes

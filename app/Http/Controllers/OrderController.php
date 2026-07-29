@@ -26,11 +26,68 @@ final class OrderController extends Controller
     ) {
     }
 
+    public function downloadSample(): \Symfony\Component\HttpFoundation\StreamedResponse
+    {
+        $headers = [
+            'Content-type'        => 'text/csv',
+            'Content-Disposition' => 'attachment; filename=sample_orders.csv',
+            'Pragma'              => 'no-cache',
+            'Cache-Control'       => 'must-revalidate, post-check=0, pre-check=0',
+            'Expires'             => '0'
+        ];
+
+        $columns = [
+            'order_number',
+            'customer_name',
+            'customer_email',
+            'customer_phone',
+            'order_date',
+            'status',
+            'city',
+            'pincode',
+            'length',
+            'width',
+            'height',
+            'weight',
+            'shipping_address',
+            'billing_address',
+            'notes',
+        ];
+
+        $sampleRow = [
+            'ORD-00001',
+            'John Doe',
+            'johndoe@example.com',
+            '9876543210',
+            date('Y-m-d'),
+            'pending',
+            'Mumbai',
+            '400001',
+            '10.00',
+            '10.00',
+            '10.00',
+            '1.50',
+            '123, Sample Street, Sector 5',
+            '123, Sample Street, Sector 5',
+            'Handle with care',
+        ];
+
+        $callback = function() use ($columns, $sampleRow) {
+            $file = fopen('php://output', 'w');
+            fputcsv($file, $columns);
+            fputcsv($file, $sampleRow);
+            fclose($file);
+        };
+
+        return response()->stream($callback, 200, $headers);
+    }
+
     public function index(Request $request): View
     {
         return view('orders.index', [
-            'orders'   => $this->orders->paginate($request->only(['project_name', 'printing_status', 'shipment_status', 'search'])),
-            'projects' => Project::query()->orderBy('name')->get(),
+            'orders'     => $this->orders->paginate($request->only(['project_name', 'printing_status', 'shipment_status', 'search'])),
+            'projects'   => Project::query()->orderBy('name')->get(),
+            'warehouses' => \App\Models\Warehouse::query()->where('user_id', auth()->id())->orderBy('name')->get(),
         ]);
     }
 
@@ -43,8 +100,95 @@ final class OrderController extends Controller
 
     public function show(Order $order): View
     {
-        $order->load(['project']);
-        return view('orders.show', compact('order'));
+        $order->load(['project', 'items']);
+
+        // Fetch ActivityLog entries
+        $activityLogs = \App\Models\ActivityLog::query()
+            ->with(['user'])
+            ->where(function($query) use ($order) {
+                $query->where('new_value->id', $order->id)
+                      ->orWhere('previous_value->id', $order->id)
+                      ->orWhere('metadata->order_id', $order->id);
+            })
+            ->get();
+
+        // Fetch ShipmentLog entries
+        $shipmentLogs = \App\Models\ShipmentLog::query()
+            ->where('order_id', $order->id)
+            ->get();
+
+        // Load all users to look up shipment log actions user names
+        $users = \App\Models\User::all()->keyBy('id');
+
+        $timeline = [];
+
+        // Normalize ActivityLogs
+        foreach ($activityLogs as $log) {
+            $actionText = match($log->action) {
+                'create' => 'Order Created',
+                'update' => 'Order Details Updated',
+                'import' => 'Order Imported',
+                'manifest_order' => 'Shipment Manifested',
+                'cancel_booking' => 'Shipment Cancelled',
+                default => 'Activity: ' . ucfirst(str_replace('_', ' ', $log->action)),
+            };
+
+            $details = '';
+            if ($log->action === 'update' && is_array($log->previous_value) && is_array($log->new_value)) {
+                $changes = [];
+                foreach ($log->new_value as $key => $val) {
+                    if (in_array($key, ['updated_at', 'created_at'])) continue;
+                    $prev = $log->previous_value[$key] ?? null;
+                    if ($prev !== $val) {
+                        $keyFormatted = ucfirst(str_replace('_', ' ', $key));
+                        $changes[] = "{$keyFormatted} changed from '" . ($prev ?? 'empty') . "' to '" . $val . "'";
+                    }
+                }
+                $details = implode(', ', $changes);
+            }
+
+            $timeline[] = [
+                'type' => 'activity',
+                'action' => $actionText,
+                'user' => $log->user ? $log->user->name : 'System',
+                'date' => $log->created_at,
+                'details' => $details,
+                'status' => 'info'
+            ];
+        }
+
+        // Normalize ShipmentLogs
+        foreach ($shipmentLogs as $log) {
+            $userId = $log->metadata['booked_by'] ?? $log->metadata['cancelled_by'] ?? null;
+            $userName = $userId && $users->has($userId) ? $users->get($userId)->name : 'System';
+
+            $actionText = match($log->shipment_status) {
+                'booked' => 'Shipment Booked',
+                'cancelled' => 'Shipment Cancelled',
+                default => 'Shipment Status: ' . ucfirst(str_replace('_', ' ', $log->shipment_status)),
+            };
+
+            $details = $log->remarks;
+            if ($log->tracking_number) {
+                $details .= " (AWB: {$log->tracking_number} via {$log->courier_name})";
+            }
+
+            $timeline[] = [
+                'type' => 'shipment',
+                'action' => $actionText,
+                'user' => $userName,
+                'date' => $log->created_at,
+                'details' => $details,
+                'status' => $log->shipment_status === 'cancelled' ? 'danger' : 'success'
+            ];
+        }
+
+        // Sort by date descending (latest first)
+        usort($timeline, function($a, $b) {
+            return $b['date'] <=> $a['date'];
+        });
+
+        return view('orders.show', compact('order', 'timeline'));
     }
 
     public function store(StoreOrderRequest $request): RedirectResponse
@@ -90,14 +234,14 @@ final class OrderController extends Controller
 
     /**
      * Handle all bulk actions: delete, generate_labels, create_shipment,
-     * download_labels, print_labels.
+     * download_labels, print_labels, export_selected.
      */
-    public function bulkAction(Request $request): RedirectResponse
+    public function bulkAction(Request $request)
     {
         $validated = $request->validate([
             'ids'         => ['required', 'array', 'min:1'],
             'ids.*'       => ['integer', 'exists:orders,id'],
-            'bulk_action' => ['required', 'string', 'in:delete,generate_labels,create_shipment,download_labels,print_labels'],
+            'bulk_action' => ['required', 'string', 'in:delete,generate_labels,create_shipment,download_labels,print_labels,export_selected'],
         ]);
 
         $ids    = $validated['ids'];
@@ -105,6 +249,74 @@ final class OrderController extends Controller
         $count  = count($ids);
 
         switch ($action) {
+            case 'export_selected':
+                $orders = Order::query()->with(['project', 'shipmentLogs'])->whereIn('id', $ids)->orderBy('order_date', 'desc')->get();
+
+                $headers = [
+                    'Content-type'        => 'text/csv',
+                    'Content-Disposition' => 'attachment; filename=orders_export_' . date('Ymd_His') . '.csv',
+                    'Pragma'              => 'no-cache',
+                    'Cache-Control'       => 'must-revalidate, post-check=0, pre-check=0',
+                    'Expires'             => '0',
+                ];
+
+                $callback = function () use ($orders) {
+                    $file = fopen('php://output', 'w');
+                    fputs($file, "\xEF\xBB\xBF");
+                    fputcsv($file, [
+                        'Order Number',
+                        'Project',
+                        'Customer Name',
+                        'Customer Email',
+                        'Customer Phone',
+                        'Order Date',
+                        'Status',
+                        'Printing Status',
+                        'Shipment Status',
+                        'Courier Name',
+                        'AWB Number',
+                        'Subtotal',
+                        'Shipping Cost',
+                        'Tax Amount',
+                        'Grand Total',
+                        'Length',
+                        'Width',
+                        'Height',
+                        'Weight',
+                        'City',
+                        'Pincode'
+                    ]);
+
+                    foreach ($orders as $order) {
+                        fputcsv($file, [
+                            $order->order_number,
+                            $order->project ? $order->project->name : 'N/A',
+                            $order->customer_name,
+                            $order->customer_email,
+                            $order->customer_phone,
+                            $order->order_date ? $order->order_date->format('Y-m-d') : '',
+                            $order->status,
+                            $order->printing_status,
+                            $order->shipment_status,
+                            $order->courier_name ?: ($order->latest_shipment_log ? $order->latest_shipment_log->courier_name : 'N/A'),
+                            $order->awb_number ?: ($order->latest_shipment_log ? $order->latest_shipment_log->tracking_number : 'N/A'),
+                            $order->subtotal,
+                            $order->shipping_cost,
+                            $order->tax_amount,
+                            $order->grand_total,
+                            $order->length,
+                            $order->width,
+                            $order->height,
+                            $order->weight,
+                            $order->city,
+                            $order->pincode
+                        ]);
+                    }
+                    fclose($file);
+                };
+
+                return response()->stream($callback, 200, $headers);
+
             case 'delete':
                 $deleted = $this->orders->bulkDelete($ids);
                 return back()
@@ -193,7 +405,7 @@ final class OrderController extends Controller
                         'customer_phone' => $row['customer_phone'] ?? null,
                         'order_date' => $row['order_date'],
                         'status' => $row['status'],
-                        'shipment_status' => $row['packaging_status'], // CSV column is still 'packaging_status' or we will map it
+                        'shipment_status' => $row['shipment_status'], // CSV column is still 'packaging_status' or we will map it
                         'courier_name' => $row['courier_name'] ?? null,
                         'shipping_address' => $row['shipping_address'] ?? null,
                         'billing_address' => $row['billing_address'] ?? null,
@@ -282,7 +494,7 @@ final class OrderController extends Controller
             'width' => ['required', 'numeric', 'min:0.01'],
             'height' => ['required', 'numeric', 'min:0.01'],
             'weight' => ['required', 'numeric', 'min:0.01'],
-            'courier_name' => ['required', 'string', 'in:Delhivery,Shree Maruti,Bluedart,Shipmozo'],
+            'courier_name' => ['required', 'string', 'in:Bluedart,Shipmozo'/*,Shree Maruti*/],
             'tracking_number' => ['required', 'string', 'max:100'],
             'pincode' => ['nullable', 'string', 'max:20'],
         ]);
@@ -304,7 +516,7 @@ final class OrderController extends Controller
             'shipment_status' => 'booked',
             'tracking_number' => $validated['tracking_number'],
             'courier_name' => $validated['courier_name'],
-            'remarks' => 'Shipment booked via interactive shipment flow.',
+            'remarks' => 'Shipment booked.',
             'metadata' => [
                 'pincode' => $validated['pincode'],
                 'booked_by' => auth()->id(),
@@ -312,5 +524,100 @@ final class OrderController extends Controller
         ]);
 
         return view('orders.shipment_success', compact('order'));
+    }
+
+    public function exportReport(Request $request)
+    {
+        $startDate = $request->input('start_date');
+        $endDate = $request->input('end_date');
+        $projectId = $request->input('project_id');
+        $shipmentStatus = $request->input('shipment_status');
+
+        $query = Order::query()->with(['project', 'shipmentLogs']);
+
+        if ($startDate) {
+            $query->whereDate('order_date', '>=', $startDate);
+        }
+        if ($endDate) {
+            $query->whereDate('order_date', '<=', $endDate);
+        }
+        if ($projectId && $projectId !== 'all') {
+            $query->where('project_id', $projectId);
+        }
+        if ($shipmentStatus && $shipmentStatus !== 'all') {
+            $query->where('shipment_status', $shipmentStatus);
+        }
+
+        $orders = $query->orderBy('order_date', 'desc')->get();
+
+        $headers = [
+            'Content-type'        => 'text/csv',
+            'Content-Disposition' => 'attachment; filename=orders_report_' . date('Ymd_His') . '.csv',
+            'Pragma'              => 'no-cache',
+            'Cache-Control'       => 'must-revalidate, post-check=0, pre-check=0',
+            'Expires'             => '0',
+        ];
+
+        $callback = function () use ($orders) {
+            $file = fopen('php://output', 'w');
+
+            // UTF-8 BOM for Excel compatibility
+            fputs($file, "\xEF\xBB\xBF");
+
+            // CSV headers
+            fputcsv($file, [
+                'Order Number',
+                'Project',
+                'Customer Name',
+                'Customer Email',
+                'Customer Phone',
+                'Order Date',
+                'Status',
+                'Printing Status',
+                'Shipment Status',
+                'Courier Name',
+                'AWB Number',
+                'Subtotal',
+                'Shipping Cost',
+                'Tax Amount',
+                'Grand Total',
+                'Length',
+                'Width',
+                'Height',
+                'Weight',
+                'City',
+                'Pincode'
+            ]);
+
+            foreach ($orders as $order) {
+                fputcsv($file, [
+                    $order->order_number,
+                    $order->project ? $order->project->name : 'N/A',
+                    $order->customer_name,
+                    $order->customer_email,
+                    $order->customer_phone,
+                    $order->order_date ? $order->order_date->format('Y-m-d') : '',
+                    $order->status,
+                    $order->printing_status,
+                    $order->shipment_status,
+                    $order->courier_name ?: ($order->latest_shipment_log ? $order->latest_shipment_log->courier_name : 'N/A'),
+                    $order->awb_number ?: ($order->latest_shipment_log ? $order->latest_shipment_log->tracking_number : 'N/A'),
+                    $order->subtotal,
+                    $order->shipping_cost,
+                    $order->tax_amount,
+                    $order->grand_total,
+                    $order->length,
+                    $order->width,
+                    $order->height,
+                    $order->weight,
+                    $order->city,
+                    $order->pincode
+                ]);
+            }
+
+            fclose($file);
+        };
+
+        return response()->stream($callback, 200, $headers);
     }
 }

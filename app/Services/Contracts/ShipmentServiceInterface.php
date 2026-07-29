@@ -6,8 +6,9 @@ namespace App\Services\Contracts;
 
 use App\Models\Order;
 
-interface PackagingServiceInterface
+interface ShipmentServiceInterface
 {
     public function updateStatus(Order $order, string $status, ?string $notes = null): Order;
-}
 
+    public function syncTrackingStatus(Order $order): ?string;
+}

@@ -215,7 +215,7 @@
                             <input type="checkbox" class="order-cb row-cb" name="ids[]" value="{{ $order->id }}">
                         </td>
                         <td>
-                            <a href="{{ route('orders.show', $order) }}" style="font-weight: 700; color: var(--color-text); text-decoration: none;">
+                            <a href="{{ route('orders.show', [$order, 'from' => 'manifest']) }}" style="font-weight: 700; color: var(--color-text); text-decoration: none;">
                                 {{ $order->order_number }}
                             </a>
                         </td>
@@ -266,7 +266,7 @@
                                     •••
                                 </button>
                                 <div id="options-menu-{{ $order->id }}" class="dropdown-menu">
-                                    <a class="dropdown-item" href="{{ route('orders.show', $order) }}">
+                                    <a class="dropdown-item" href="{{ route('orders.show', [$order, 'from' => 'manifest']) }}">
                                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                                         View Order
                                     </a>

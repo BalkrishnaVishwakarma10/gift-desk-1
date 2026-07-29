@@ -212,20 +212,24 @@ final class ManifestController extends Controller
      */
     public function cancelBookingIndividual(Order $order): RedirectResponse
     {
-        if (!in_array($order->shipment_status, ['booked', 'manifest_pending'])) {
-            return back()->withErrors('Only booked or manifest pending orders can have their booking cancelled.');
+        if (!in_array($order->shipment_status, ['booked', 'manifest_pending', 'manifested'])) {
+            return back()->withErrors('Only booked, manifest pending, or manifested orders can have their booking cancelled.');
         }
 
         $before = $order->toArray();
 
         // Revert status, clear courier
         $order->forceFill([
-            'shipment_status' => 'not_booked',
+            'shipment_status' => 'cancelled',
+            'printing_status' => 'cancelled',
             'courier_name' => null
         ])->save();
 
         // Delete packaging status entries
         ShipmentStatus::query()->where('order_id', $order->id)->delete();
+
+        // Delete manifest items
+        ManifestItem::query()->where('order_id', $order->id)->delete();
 
         // Delete shipment logs (AWB details)
         $order->shipmentLogs()->delete();
@@ -287,16 +291,18 @@ final class ManifestController extends Controller
             // Cancel booking
             $orders = Order::whereIn('id', $ids)->get();
             foreach ($orders as $order) {
-                if (in_array($order->shipment_status, ['booked', 'manifest_pending'])) {
+                if (in_array($order->shipment_status, ['booked', 'manifest_pending', 'manifested'])) {
                     $order->forceFill([
-                        'shipment_status' => 'not_booked',
+                        'shipment_status' => 'cancelled',
+                        'printing_status' => 'cancelled',
                         'courier_name' => null
                     ])->save();
                     ShipmentStatus::query()->where('order_id', $order->id)->delete();
+                    ManifestItem::query()->where('order_id', $order->id)->delete();
                     $order->shipmentLogs()->delete();
                     $successCount++;
                 } else {
-                    $errors[] = "Order #{$order->order_number}: Only booked or pending orders can be cancelled.";
+                    $errors[] = "Order #{$order->order_number}: Only booked, pending, or manifested orders can be cancelled.";
                 }
             }
             $statusMsg = "booking-cancelled";

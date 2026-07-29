@@ -57,6 +57,19 @@ final class Order extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        static::saving(function (Order $order) {
+            if ($order->project_id) {
+                $project = $order->project ?? \App\Models\Project::find($order->project_id);
+                if ($project && $project->amount > 0) {
+                    $order->grand_total = $project->amount;
+                    $order->subtotal = $project->amount;
+                }
+            }
+        });
+    }
+
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);
@@ -154,9 +167,6 @@ final class Order extends Model
 
         $awb = trim($latestLog->tracking_number);
         $courier = strtolower(trim($latestLog->courier_name ?? ''));
-        if (str_contains($courier, 'delhivery')) {
-            return "https://www.delhivery.com/track/package/{$awb}";
-        }
         if (str_contains($courier, 'maruti') || str_contains($courier, 'shree')) {
             return "https://www.shreemaruticourier.com/track-consignment/?consignment_no={$awb}";
         }
@@ -233,61 +243,96 @@ final class Order extends Model
             return 'Not Available';
         }
 
-        $firstDigit = $pincode[0];
-        $isOdd = ((int)$firstDigit % 2 !== 0);
+        // Resolve origin warehouse
+        $warehouse = \App\Models\Warehouse::query()->orderBy('name')->first();
+        $pickupPincode = $warehouse->pincode ?? '412201';
+        $originState = $warehouse->state ?? 'Maharashtra';
+        $originCity = $warehouse->city ?? 'Pune';
 
-        // Convert weight (in grams) to kg
-        $weightKg = $weight / 1000;
-        
-        // Volumetric weight: (L * W * H) / 5000
-        $volumetricWeight = ($length * $width * $height) / 5000;
-        
-        // Chargeable weight
-        $chargeableWeight = max($weightKg, $volumetricWeight);
-        
-        // Helper to calculate rate based on base cost and rate per additional 0.5kg
-        $calcRate = function($baseCost, $additionalCost) use ($chargeableWeight) {
-            if ($chargeableWeight <= 0.5) {
-                return $baseCost;
-            }
-            $extraHalfKgs = ceil(($chargeableWeight - 0.5) / 0.5);
-            return $baseCost + ($extraHalfKgs * $additionalCost);
-        };
+        $deliveryPincode = $pincode;
+        $destState = $this->extracted_state;
+        $destCity = $this->extracted_city;
+
+        // Retrieve settings
+        $json = Setting::getValue('courier_partners', '[]');
+        $partners = json_decode($json, true) ?: [];
+
+        $bluedartPartner = collect($partners)->first(function ($p) {
+            return stripos($p['name'] ?? '', 'blue') !== false;
+        });
+
+        $shipmozoPartner = collect($partners)->first(function ($p) {
+            return stripos($p['name'] ?? '', 'shipmozo') !== false;
+        });
 
         $options = [];
 
-        // Delhivery: always serviceable
-        $options[] = [
-            'name' => 'Delhivery',
-            'rate' => $calcRate(60.18, 15.00),
-            'eta' => '5 days'
-        ];
-
-        // Shree Maruti: odd starting digits
-        if ($isOdd) {
-            $options[] = [
-                'name' => 'Shree Maruti',
-                'rate' => $calcRate(35.00, 10.00),
-                'eta' => 'None'
-            ];
+        // 1. Blue Dart Calculation
+        if ($bluedartPartner) {
+            try {
+                $bluedartService = resolve(\App\Services\BlueDartService::class);
+                $res = $bluedartService->calculateRate(
+                    $bluedartPartner,
+                    $pickupPincode,
+                    $deliveryPincode,
+                    $weight,
+                    $length,
+                    $width,
+                    $height,
+                    false, // isCod
+                    0.0,   // orderAmount
+                    false, // isRvp
+                    $originState,
+                    $destState
+                );
+                if ($res && ($res['serviceable'] ?? false)) {
+                    $bdZone = $res['zone'] ?? 1;
+                    $bluedartEta = match ($bdZone) {
+                        1 => '1-2 days',
+                        2 => '2-3 days',
+                        3 => '2-4 days',
+                        4 => '4-5 days',
+                        5 => '5-7 days',
+                        default => '3-5 days'
+                    };
+                    $options[] = [
+                        'name' => 'Bluedart',
+                        'rate' => $res['rate'],
+                        'eta'  => $bluedartEta
+                    ];
+                }
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('[Suggestion] Bluedart calculation failed: ' . $e->getMessage());
+            }
         }
 
-        // Bluedart: even starting digits
-        if (!$isOdd) {
-            $options[] = [
-                'name' => 'Bluedart',
-                'rate' => $calcRate(50.00, 20.00),
-                'eta' => '3 days'
-            ];
-        }
-
-        // Shipmozo: starts with 3, 4, 5
-        if (in_array($firstDigit, ['3', '4', '5'])) {
-            $options[] = [
-                'name' => 'Shipmozo',
-                'rate' => $calcRate(43.66, 12.00),
-                'eta' => '3 days'
-            ];
+        // 2. Shipmozo Calculation
+        if ($shipmozoPartner) {
+            try {
+                $shipmozoService = resolve(\App\Services\ShipmozoService::class);
+                $res = $shipmozoService->calculateRate(
+                    $shipmozoPartner,
+                    $pickupPincode,
+                    $deliveryPincode,
+                    $weight,
+                    $length,
+                    $width,
+                    $height,
+                    $originState,
+                    $destState,
+                    $originCity,
+                    $destCity
+                );
+                if ($res && ($res['serviceable'] ?? false)) {
+                    $options[] = [
+                        'name' => 'Shipmozo',
+                        'rate' => $res['rate'],
+                        'eta'  => $res['eta'] ?? '3-5 days'
+                    ];
+                }
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('[Suggestion] Shipmozo calculation failed: ' . $e->getMessage());
+            }
         }
 
         if (empty($options)) {
@@ -302,6 +347,54 @@ final class Order extends Model
         $best = $options[0];
         
         return $best['name'] . ' <br><span class="muted" style="font-size:0.75rem;">Rs ' . number_format($best['rate'], 2) . ' | ' . ($best['eta'] !== 'None' ? 'ETA ' . $best['eta'] : 'ETA None') . '</span>';
+    }
+
+    public static function getStateFromPincode(string $pincode): string
+    {
+        $prefix = substr(trim($pincode), 0, 2);
+        $mappings = [
+            '11' => 'Delhi',
+            '12' => 'Haryana', '13' => 'Haryana',
+            '14' => 'Punjab', '15' => 'Punjab',
+            '16' => 'Chandigarh',
+            '17' => 'Himachal Pradesh',
+            '18' => 'Jammu and Kashmir', '19' => 'Jammu and Kashmir',
+            '20' => 'Uttar Pradesh', '21' => 'Uttar Pradesh', '22' => 'Uttar Pradesh', '23' => 'Uttar Pradesh', '24' => 'Uttar Pradesh', '25' => 'Uttar Pradesh', '26' => 'Uttar Pradesh', '27' => 'Uttar Pradesh', '28' => 'Uttar Pradesh',
+            '30' => 'Rajasthan', '31' => 'Rajasthan', '32' => 'Rajasthan', '33' => 'Rajasthan', '34' => 'Rajasthan',
+            '36' => 'Gujarat', '37' => 'Gujarat', '38' => 'Gujarat', '39' => 'Gujarat',
+            '40' => 'Maharashtra', '41' => 'Maharashtra', '42' => 'Maharashtra', '43' => 'Maharashtra', '44' => 'Maharashtra',
+            '45' => 'Madhya Pradesh', '46' => 'Madhya Pradesh', '47' => 'Madhya Pradesh', '48' => 'Madhya Pradesh',
+            '49' => 'Chhattisgarh',
+            '50' => 'Andhra Pradesh', '51' => 'Andhra Pradesh', '52' => 'Andhra Pradesh', '53' => 'Andhra Pradesh',
+            '56' => 'Karnataka', '57' => 'Karnataka', '58' => 'Karnataka', '59' => 'Karnataka',
+            '60' => 'Tamil Nadu', '61' => 'Tamil Nadu', '62' => 'Tamil Nadu', '63' => 'Tamil Nadu', '64' => 'Tamil Nadu',
+            '67' => 'Kerala', '68' => 'Kerala', '69' => 'Kerala',
+            '70' => 'West Bengal', '71' => 'West Bengal', '72' => 'West Bengal', '73' => 'West Bengal', '74' => 'West Bengal',
+            '75' => 'Odisha', '76' => 'Odisha', '77' => 'Odisha',
+            '78' => 'Assam',
+            '79' => 'North East States',
+            '80' => 'Bihar', '81' => 'Bihar', '82' => 'Bihar', '83' => 'Bihar', '84' => 'Bihar', '85' => 'Bihar',
+        ];
+        if (substr(trim($pincode), 0, 3) === '737') {
+            return 'Sikkim';
+        }
+        return $mappings[$prefix] ?? 'Unknown';
+    }
+
+    public function getExtractedStateAttribute(): string
+    {
+        $address = strtolower($this->shipping_address ?? '');
+        if (!empty($address)) {
+            $statesList = [
+                'maharashtra', 'gujarat', 'karnataka', 'haryana', 'punjab', 'rajasthan', 'uttar pradesh', 'uttarpradesh', 'uttarakhand', 'madhya pradesh', 'madhyapradesh', 'tamil nadu', 'tamilnadu', 'kerala', 'andhra pradesh', 'andhrapradesh', 'telangana', 'west bengal', 'westbengal', 'bihar', 'jharkhand', 'odisha', 'orissa', 'delhi', 'goa', 'assam', 'sikkim', 'nagaland', 'mizoram', 'manipur', 'meghalaya', 'tripura', 'arunachal', 'jammu', 'kashmir', 'ladakh'
+            ];
+            foreach ($statesList as $state) {
+                if (str_contains($address, $state)) {
+                    return ucwords($state);
+                }
+            }
+        }
+        return self::getStateFromPincode($this->extracted_pincode);
     }
 }
 

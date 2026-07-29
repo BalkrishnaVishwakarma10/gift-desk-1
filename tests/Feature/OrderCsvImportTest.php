@@ -49,7 +49,7 @@ final class OrderCsvImportTest extends TestCase
             'customer_name' => 'Jane Doe',
             'customer_email' => 'jane@example.com',
             'status' => 'confirmed',
-            'shipment_status' => 'ready_for_packing',
+            'shipment_status' => 'not_booked',
         ]);
     }
 
