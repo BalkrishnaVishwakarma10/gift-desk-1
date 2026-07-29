@@ -591,6 +591,32 @@
                 });
             }
         });
+
+        // Auto-submit search/filter GET forms on input or select change
+        (function () {
+            const forms = document.querySelectorAll('form[method="GET"]');
+            forms.forEach(form => {
+                let debounceTimer;
+                const debounceSubmit = () => {
+                    clearTimeout(debounceTimer);
+                    debounceTimer = setTimeout(() => {
+                        form.submit();
+                    }, 500);
+                };
+
+                // Listen to typing on text/search inputs
+                form.querySelectorAll('input[type="text"], input[type="search"]').forEach(input => {
+                    input.addEventListener('input', debounceSubmit);
+                });
+
+                // Listen to changes on select elements
+                form.querySelectorAll('select').forEach(select => {
+                    select.addEventListener('change', () => {
+                        form.submit();
+                    });
+                });
+            });
+        })();
     })();
 </script>
 @stack('scripts')
