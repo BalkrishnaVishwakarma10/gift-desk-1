@@ -155,9 +155,9 @@
     {{-- ── Filter card ─────────────────────────────────── --}}
     <div class="card card-pad" style="margin-bottom:18px;">
         <form method="GET" action="{{ route('orders.index') }}" id="filter-form">
-            <div class="grid grid-cols-1 lg:grid-cols-5" style="align-items:end; gap:14px;">
+            <div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px; width: 100%;">
                 {{-- Search --}}
-                <label>
+                <label style="flex: 1.5; min-width: 200px;">
                     <span>Search</span>
                     <div style="position:relative;">
                         <svg style="position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--color-muted);pointer-events:none;" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
@@ -166,7 +166,7 @@
                 </label>
 
                 {{-- Project Name (replaces Project ID) --}}
-                <label>
+                <label style="flex: 1; min-width: 130px; max-width: 160px;">
                     <span>Project</span>
                     <select name="project_name">
                         <option value="">All projects</option>
@@ -180,7 +180,7 @@
                 </label>
 
                 {{-- Printing Status --}}
-                <label>
+                <label style="flex: 1; min-width: 130px; max-width: 160px;">
                     <span>Printing Status</span>
                     <select name="printing_status">
                         <option value="">All printing</option>
@@ -192,7 +192,7 @@
                 </label>
 
                 {{-- Shipment Status --}}
-                <label>
+                <label style="flex: 1; min-width: 130px; max-width: 160px;">
                     <span>Shipment Status</span>
                     <select name="shipment_status">
                         <option value="">All shipments</option>
@@ -207,12 +207,12 @@
                 </label>
 
                 {{-- Action Buttons --}}
-                <div class="flex items-center gap-2">
-                    <button class="btn btn-primary w-full justify-center" type="submit">
+                <div style="display: flex; gap: 8px; flex-shrink: 0; align-items: center; margin-bottom: 2px;">
+                    <button class="btn btn-primary justify-center" type="submit" style="white-space: nowrap;">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 4px;"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
                         Apply
                     </button>
-                    <a class="btn justify-center" href="{{ route('orders.index') }}" style="min-width: 72px;">Reset</a>
+                    <a class="btn justify-center" href="{{ route('orders.index') }}" style="min-width: 72px; white-space: nowrap;">Reset</a>
                     <button type="button" class="btn btn-secondary justify-center" onclick="getAllSuggestions()" style="min-width: 130px; white-space: nowrap;">Get Suggestions</button>
                 </div>
             </div>
