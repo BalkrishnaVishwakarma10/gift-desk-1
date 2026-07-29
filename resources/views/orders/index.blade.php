@@ -213,6 +213,7 @@
                         Apply
                     </button>
                     <a class="btn justify-center" href="{{ route('orders.index') }}" style="min-width: 72px;">Reset</a>
+                    <button type="button" class="btn btn-secondary justify-center" onclick="getAllSuggestions()" style="min-width: 130px; white-space: nowrap;">Get Suggestions</button>
                 </div>
             </div>
 
@@ -468,8 +469,8 @@
                                 <div style="font-weight: 600; text-transform: uppercase; font-size: 0.72rem; color: #EF4444; margin-bottom: 6px; letter-spacing: 0.5px;">
                                     CANCELLED
                                 </div>
-                                <div class="shipment-suggestion" style="font-size: 0.8rem; line-height: 1.3; font-weight: 500;">
-                                    <button type="button" class="btn btn-secondary btn-sm" onclick="getSuggestion({{ $order->id }}, this)" style="padding: 4px 8px; font-size: 0.75rem; border-radius: 6px;">Get Suggestion</button>
+                                <div class="shipment-suggestion" data-order-id="{{ $order->id }}" style="font-size: 0.8rem; line-height: 1.3; font-weight: 500;">
+                                    —
                                 </div>
                             @elseif ($order->awb_number && $order->latest_shipment_log)
                                 @php
@@ -492,8 +493,8 @@
                                     </a>
                                 </div>
                             @else
-                                <div class="shipment-suggestion" style="font-size: 0.8rem; line-height: 1.3; font-weight: 500;">
-                                    <button type="button" class="btn btn-secondary btn-sm" onclick="getSuggestion({{ $order->id }}, this)" style="padding: 4px 8px; font-size: 0.75rem; border-radius: 6px;">Get Suggestion</button>
+                                <div class="shipment-suggestion" data-order-id="{{ $order->id }}" style="font-size: 0.8rem; line-height: 1.3; font-weight: 500;">
+                                    —
                                 </div>
                             @endif
                         </td>
@@ -1130,33 +1131,31 @@
                 msg += '\n' + Object.values(err.errors).flat().join('\n');
             }
             alert(msg);
+        });
     };
 
-    window.getSuggestion = function(orderId, btn) {
-        const parent = btn.parentElement;
-        if (!parent) return;
-
-        // Replace button with loading indicator
-        parent.innerHTML = '<span class="muted" style="font-size:0.8rem;">Loading...</span>';
-
-        fetch(`/orders/${orderId}/suggestion`)
-            .then(response => {
-                if (!response.ok) {
-                    throw new Error('Network response was not ok');
-                }
-                return response.json();
-            })
-            .then(data => {
-                if (data.success && data.suggestion) {
-                    parent.innerHTML = data.suggestion;
-                } else {
-                    parent.innerHTML = '—';
-                }
-            })
-            .catch(err => {
-                console.error(err);
-                parent.innerHTML = '<button type="button" class="btn btn-secondary btn-sm" onclick="getSuggestion(' + orderId + ', this)" style="padding: 4px 8px; font-size: 0.75rem; border-radius: 6px; color: var(--color-danger);">Retry</button>';
-            });
+    window.getAllSuggestions = function() {
+        const containers = document.querySelectorAll('.shipment-suggestion[data-order-id]');
+        containers.forEach(el => {
+            const orderId = el.getAttribute('data-order-id');
+            el.innerHTML = '<span class="muted" style="font-size:0.8rem;">Loading...</span>';
+            
+            fetch(`/orders/${orderId}/suggestion`)
+                .then(response => {
+                    if (!response.ok) throw new Error('Failed');
+                    return response.json();
+                })
+                .then(data => {
+                    if (data.success && data.suggestion) {
+                        el.innerHTML = data.suggestion;
+                    } else {
+                        el.innerHTML = '—';
+                    }
+                })
+                .catch(() => {
+                    el.innerHTML = '<span style="color: var(--color-danger); font-size: 0.8rem;">Error</span>';
+                });
+        });
     };
 
     // ── Clear selection ──────────────────────────────────────────────
