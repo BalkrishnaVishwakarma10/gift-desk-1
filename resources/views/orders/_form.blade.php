@@ -2,7 +2,7 @@
 
 <div class="card card-pad">
     <div class="form-grid">
-        <div class="grid grid-2">
+        <div class="grid grid-3">
             <label>
                 <span>Project</span>
                 <select name="project_id" id="project_select" required>
@@ -10,6 +10,11 @@
                         <option value="{{ $project->id }}" data-products="{{ $project->product_name ?? '' }}" data-amount="{{ $project->amount ?? '0.00' }}" @selected((string) old('project_id', $order->project_id ?? '') === (string) $project->id)>{{ $project->name }}</option>
                     @endforeach
                 </select>
+            </label>
+            <label>
+                <span>Amount (₹)</span>
+                <input class="@error('amount') field-invalid @enderror" type="number" step="0.01" name="amount" id="amount_input" value="{{ old('amount', isset($order->amount) ? floatval($order->amount) : '') }}" required>
+                @error('amount')<small class="input-error">{{ $message }}</small>@enderror
             </label>
             <label>
                 <span>Order Number</span>
@@ -112,6 +117,7 @@
         const projectSelect = document.getElementById('project_select');
         const productSelect = document.getElementById('product_select');
         const initialSelected = "{{ old('items.0.product_name', isset($order) ? ($order->items->first()->product_name ?? '') : '') }}";
+        let isInitialLoad = true;
 
         function updateProducts() {
             const selectedOption = projectSelect.options[projectSelect.selectedIndex];
@@ -122,6 +128,11 @@
             const lineTotalInput = document.getElementById('item_line_total');
             if (unitPriceInput) unitPriceInput.value = amount;
             if (lineTotalInput) lineTotalInput.value = amount;
+
+            const amountInput = document.getElementById('amount_input');
+            if (amountInput && (!isInitialLoad || amountInput.value === '')) {
+                amountInput.value = amount;
+            }
             
             productSelect.innerHTML = '';
             
@@ -148,6 +159,7 @@
         if (projectSelect && productSelect) {
             projectSelect.addEventListener('change', updateProducts);
             updateProducts();
+            isInitialLoad = false;
         }
     });
 </script>

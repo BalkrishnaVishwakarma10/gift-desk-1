@@ -40,6 +40,7 @@ final class Order extends Model
         'weight',
         'city',
         'pincode',
+        'amount',
     ];
 
     protected function casts(): array
@@ -54,15 +55,20 @@ final class Order extends Model
             'width' => 'decimal:2',
             'height' => 'decimal:2',
             'weight' => 'decimal:2',
+            'amount' => 'decimal:2',
         ];
     }
 
     protected static function booted(): void
     {
         static::saving(function (Order $order) {
-            if ($order->project_id) {
+            if ($order->amount > 0) {
+                $order->grand_total = $order->amount;
+                $order->subtotal = $order->amount;
+            } elseif ($order->project_id) {
                 $project = $order->project ?? \App\Models\Project::find($order->project_id);
                 if ($project && $project->amount > 0) {
+                    $order->amount = $project->amount;
                     $order->grand_total = $project->amount;
                     $order->subtotal = $project->amount;
                 }

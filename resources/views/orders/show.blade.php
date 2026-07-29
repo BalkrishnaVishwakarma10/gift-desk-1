@@ -376,6 +376,13 @@
                     </div>
 
                     <div class="flex justify-between items-center border-t border-gray-50 pt-2.5">
+                        <span class="text-muted font-medium">Order Amount</span>
+                        <span class="font-semibold text-ink font-mono">
+                            ₹{{ number_format((float) ($order->amount ?? 0), 2) }}
+                        </span>
+                    </div>
+
+                    <div class="flex justify-between items-center">
                         <span class="text-muted font-medium">Dimensions (cm)</span>
                         <span class="font-semibold text-ink font-mono">
                             {{ floatval($order->length) }} × {{ floatval($order->width) }} × {{ floatval($order->height) }}

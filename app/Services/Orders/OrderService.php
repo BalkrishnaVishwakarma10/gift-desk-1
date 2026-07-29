@@ -40,9 +40,10 @@ final class OrderService implements OrderServiceInterface
         $order = \Illuminate\Support\Facades\DB::transaction(function () use ($data, $itemsData) {
             $order = $this->orders->create($data);
             foreach ($itemsData as $item) {
-                if ($order->project && $order->project->amount > 0) {
-                    $item['unit_price'] = $order->project->amount;
-                    $item['line_total'] = $item['quantity'] * $order->project->amount;
+                $itemAmount = $order->amount > 0 ? $order->amount : ($order->project->amount ?? 0.00);
+                if ($itemAmount > 0) {
+                    $item['unit_price'] = $itemAmount;
+                    $item['line_total'] = $item['quantity'] * $itemAmount;
                 }
                 $order->items()->create($item);
             }
@@ -69,9 +70,10 @@ final class OrderService implements OrderServiceInterface
             $updated = $this->orders->update($order, $data);
             $updated->items()->delete();
             foreach ($itemsData as $item) {
-                if ($updated->project && $updated->project->amount > 0) {
-                    $item['unit_price'] = $updated->project->amount;
-                    $item['line_total'] = $item['quantity'] * $updated->project->amount;
+                $itemAmount = $updated->amount > 0 ? $updated->amount : ($updated->project->amount ?? 0.00);
+                if ($itemAmount > 0) {
+                    $item['unit_price'] = $itemAmount;
+                    $item['line_total'] = $item['quantity'] * $itemAmount;
                 }
                 $updated->items()->create($item);
             }
