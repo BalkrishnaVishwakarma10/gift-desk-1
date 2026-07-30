@@ -417,7 +417,7 @@ final class ShipmentController extends Controller
                 $activePartner,
                 (string)$pickupPincode,
                 $pincode,
-                $weight,
+                $weight * 1000,
                 $length,
                 $width,
                 $height,
@@ -468,7 +468,7 @@ final class ShipmentController extends Controller
             ];
         } else {
             // Query live Shipmozo API
-            $apiCouriers = $activePartner ? $this->shipmozo->fetchRates($activePartner, $pickupPincode, (int)$pincode, $weight, $length, $width, $height) : [];
+            $apiCouriers = $activePartner ? $this->shipmozo->fetchRates($activePartner, $pickupPincode, (int)$pincode, $weight * 1000, $length, $width, $height) : [];
             $couriers = $apiCouriers;
         }
 
@@ -937,7 +937,8 @@ final class ShipmentController extends Controller
             // Query live Blue Dart if configured
             if ($blueDartPartner && !empty($blueDartPartner['public_key'])) {
                 try {
-                    $cacheKey = 'rate_bluedart_' . md5("{$pickupPincode}_{$pincode}_{$weight}_{$length}_{$width}_{$height}");
+                    $weightGrams = $weight * 1000;
+                    $cacheKey = 'rate_bluedart_' . md5("{$pickupPincode}_{$pincode}_{$weightGrams}_{$length}_{$width}_{$height}");
 
                     [$isServiceable, $transitInfo] = Cache::remember($cacheKey, 120, function () use ($blueDartPartner, $pincode, $pickupPincode) {
                         $serviceable = $this->blueDart->checkServiceability($blueDartPartner, $pincode, 'E', '', '');
@@ -968,7 +969,7 @@ final class ShipmentController extends Controller
                         $blueDartPartner,
                         (string)$pickupPincode,
                         $pincode,
-                        $weight,
+                        $weightGrams,
                         $length,
                         $width,
                         $height,
@@ -1015,8 +1016,9 @@ final class ShipmentController extends Controller
             // Query live Shipmozo if configured
             if ($shipmozoPartner && !empty($shipmozoPartner['public_key'])) {
                 try {
+                    $weightGrams = $weight * 1000;
                     Log::info("checkAllRates: Querying live rates from Shipmozo for Order ID {$orderId}");
-                    $apiCouriers = $this->shipmozo->fetchRates($shipmozoPartner, $pickupPincode, (int)$pincode, $weight, $length, $width, $height);
+                    $apiCouriers = $this->shipmozo->fetchRates($shipmozoPartner, $pickupPincode, (int)$pincode, $weightGrams, $length, $width, $height);
                     if (!empty($apiCouriers)) {
                         Log::info("checkAllRates: Successfully retrieved " . count($apiCouriers) . " couriers from Shipmozo API for Order ID {$orderId}");
                         foreach ($apiCouriers as $apiCourier) {
