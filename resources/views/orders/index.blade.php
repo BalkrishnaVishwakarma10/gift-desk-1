@@ -1409,7 +1409,7 @@
         const b = parseFloat(document.getElementById('cs-width').value)  || 0;
         const h = parseFloat(document.getElementById('cs-height').value) || 0;
         if (w > 0 && l > 0 && b > 0 && h > 0) {
-            const volWeight     = (l * b * h) / 5000;
+            const volWeight     = (l * b * h * 7) / 27000; // Blue Dart formula
             const chargeableKg  = Math.max(w / 1000, volWeight);
             document.getElementById('cs-weight-info').textContent =
                 `Volumetric weight: ${volWeight.toFixed(3)} kg | Chargeable: ${chargeableKg.toFixed(3)} kg`;

@@ -82,7 +82,7 @@ final class ShipmentController extends Controller
         $warehouseCode = $request->input('warehouse');
 
         $weightKg         = $weight / 1000;
-        $volumetricWeight = ($length * $width * $height) / 5000;
+        $volumetricWeight = ($length * $width * $height * 7) / 27000; // Blue Dart formula
         $chargeableWeight = max($weightKg, $volumetricWeight);
 
         // Resolve pickup pincode from warehouse
@@ -1043,7 +1043,7 @@ final class ShipmentController extends Controller
                 $firstDigit = $pincode[0];
                 $isOdd = ((int)$firstDigit % 2 !== 0);
                 $weightKg = $weight / 1000;
-                $volumetricWeight = ($length * $width * $height) / 5000;
+                $volumetricWeight = ($length * $width * $height * 7) / 27000; // Blue Dart formula
                 $chargeableWeight = max($weightKg, $volumetricWeight);
 
                 $calcRate = function($baseCost, $additionalCost) use ($chargeableWeight) {

@@ -860,7 +860,8 @@ class BlueDartService
 
         // 4. Weight Calculations
         $weightKg = $weightGrams / 1000;
-        $volumetricWeight = ($length * $width * $height) / ($volumetricDivisor ?: 5000);
+        // Blue Dart volumetric weight formula: (L × W × H × 7) / 27000
+        $volumetricWeight = ($length * $width * $height * 7) / 27000;
         $chargeableWeight = max($weightKg, $volumetricWeight);
 
         // 5. Freight Base Calculation
