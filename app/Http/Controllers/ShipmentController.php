@@ -923,6 +923,10 @@ final class ShipmentController extends Controller
 
             if (!empty($apiCouriers)) {
                 Log::info("checkAllRates: Successfully retrieved " . count($apiCouriers) . " couriers from Shipmozo API for Order ID {$orderId}");
+                foreach ($apiCouriers as &$apiCourier) {
+                    $apiCourier['partner'] = 'Shipmozo';
+                }
+                unset($apiCourier);
                 $results[$orderId] = $apiCouriers;
             } else {
                 Log::info("checkAllRates: No serviceable options from API for Order ID {$orderId}. Using local fallback calculations.");
@@ -944,6 +948,7 @@ final class ShipmentController extends Controller
                 $results[$orderId] = [
                     [
                         'name' => 'Blue Dart',
+                        'partner' => 'Blue Dart',
                         'serviceable' => !$isOdd,
                         'rate' => $calcRate(50.00, 20.00),
                         'eta' => '3 days',
@@ -951,6 +956,7 @@ final class ShipmentController extends Controller
                     ],
                     [
                         'name' => 'Shipmozo',
+                        'partner' => 'Shipmozo',
                         'serviceable' => in_array($firstDigit, ['3', '4', '5'], true),
                         'rate' => $calcRate(43.66, 12.00),
                         'eta' => '3 days',

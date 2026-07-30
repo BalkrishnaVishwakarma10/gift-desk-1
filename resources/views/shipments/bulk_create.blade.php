@@ -551,7 +551,7 @@
             const enabledCouriers = getEnabledCouriers();
 
             // Filter by: serviceable + enabled globally
-            const serviceable = allRates.filter(c => c.serviceable && enabledCouriers.includes(c.name));
+            const serviceable = allRates.filter(c => c.serviceable && enabledCouriers.includes(c.partner || c.name));
 
             if (serviceable.length === 0) {
                 cell.innerHTML = `<span class="badge-error-status">Not Serviceable</span>`;
