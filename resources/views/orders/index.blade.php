@@ -166,7 +166,7 @@
                 </label>
 
                 {{-- Project Name (replaces Project ID) --}}
-                <label style="flex: 1; min-width: 125px; max-width: 155px; display: flex; flex-direction: column; gap: 6px; font-size: 0.85rem; font-weight: 600; color: var(--color-muted);">
+                <label style="flex: 1; min-width: 125px; max-width: 200px; display: flex; flex-direction: column; gap: 6px; font-size: 0.85rem; font-weight: 600; color: var(--color-muted);">
                     <span>Project</span>
                     <select name="project_name" style="width: 100%; height: 40px; padding: 0 24px 0 12px; border-radius: 8px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.88rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 10px center; background-size: 14px;">
                         <option value="">All Projects</option>
@@ -504,7 +504,7 @@
                             <div style="display:flex; flex-direction:column; gap: 8px; max-width: 170px; width: 100%;" class="dimensions-editor" data-order-id="{{ $order->id }}">
                                 {{-- Weight on top row --}}
                                 <div style="width: 100%;">
-                                    <input type="number" step="0.01" value="{{ floatval($order->weight) }}" class="dim-input dim-weight" style="padding: 6px 12px; font-size: 0.85rem; border-radius: 6px; border: 1px solid var(--color-border); width: 100%; box-sizing: border-box; background: var(--color-surface); color: var(--color-text); transition: border-color 150ms ease;" onchange="saveDimensions({{ $order->id }})" title="Weight (grams)" placeholder="Weight" {{ $isBooked ? 'disabled' : '' }}>
+                                    <input type="number" step="0.001" value="{{ floatval($order->weight) }}" class="dim-input dim-weight" style="padding: 6px 12px; font-size: 0.85rem; border-radius: 6px; border: 1px solid var(--color-border); width: 100%; box-sizing: border-box; background: var(--color-surface); color: var(--color-text); transition: border-color 150ms ease;" onchange="saveDimensions({{ $order->id }})" title="Weight (kg)" placeholder="Weight (kg)" {{ $isBooked ? 'disabled' : '' }}>
                                 </div>
                                 {{-- L, W, H on bottom row --}}
                                 <div style="display:flex; gap: 6px; width: 100%;">

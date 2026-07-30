@@ -295,7 +295,7 @@ class ShipmozoService
                 "product_detail"             => $productDetails,
                 "payment_type"               => "PREPAID",
                 "cod_amount"                 => "",
-                "weight"                     => floatval($booking['weight']),
+                "weight"                     => floatval($booking['weight']) * 1000, // kg → grams for Shipmozo API,
                 "length"                     => floatval($booking['length']),
                 "width"                      => floatval($booking['width']),
                 "height"                     => floatval($booking['height']),
@@ -375,7 +375,7 @@ class ShipmozoService
                 "type_of_package" => "SPS",
                 "rov_type" => "ROV_OWNER",
                 "cod_amount" => "",
-                "weight" => floatval($booking['weight']),
+                "weight" => floatval($booking['weight']) * 1000, // kg → grams for Shipmozo API
                 "dimensions" => [
                     [
                         "no_of_box" => "1",

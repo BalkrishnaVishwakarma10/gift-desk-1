@@ -453,7 +453,7 @@ class BlueDartService
         $length      = floatval($booking['length'] ?? 1);
         $width       = floatval($booking['width']  ?? 1);
         $height      = floatval($booking['height'] ?? 1);
-        $weightKg    = floatval($booking['weight'] ?? 500) / 1000; // grams → kg
+        $weightKg    = floatval($booking['weight'] ?? 0.5); // already in kg (DB stores kg)
 
         // ── Product / Sub-product ──────────────────────────────────────────
         $productCode    = $booking['product_code']     ?? $partner['product_code'] ?? 'A';  // A=Air Apex, D=Surface, C=COD
@@ -844,7 +844,7 @@ class BlueDartService
         $docketFee = floatval($fields['docket_fee'] ?? 75);
         $minWeight = floatval($fields['min_weight'] ?? 10);
         $minBaseFreight = floatval($fields['min_base_freight'] ?? 150);
-        $volumetricDivisor = floatval($fields['volumetric_divisor'] ?? 3539.6);
+        $volumetricDivisor = floatval($fields['volumetric_divisor'] ?? 5000);
         $rasRate = floatval($fields['ras_rate'] ?? 4);
         $rvpFee = floatval($fields['rvp_fee'] ?? 100);
 
@@ -860,7 +860,7 @@ class BlueDartService
 
         // 4. Weight Calculations
         $weightKg = $weightGrams / 1000;
-        $volumetricWeight = ($length * $width * $height) / ($volumetricDivisor ?: 3539.6);
+        $volumetricWeight = ($length * $width * $height) / ($volumetricDivisor ?: 5000);
         $chargeableWeight = max($weightKg, $volumetricWeight);
 
         // 5. Freight Base Calculation
