@@ -36,10 +36,8 @@ final class OrderFactory extends Factory
             'city' => $city,
             'pincode' => $pincode,
             'notes' => $this->faker->boolean(25) ? $this->faker->sentence(6) : null,
-            'subtotal' => 0,
             'shipping_cost' => $this->faker->randomElement([0, 40, 60, 99]),
-            'tax_amount' => 0,
-            'grand_total' => 0,
+            'amount' => $this->faker->randomFloat(2, 100, 2000),
             'imported_from' => null,
         ];
     }

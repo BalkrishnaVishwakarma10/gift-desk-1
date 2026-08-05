@@ -188,10 +188,7 @@ final class OrderService implements OrderServiceInterface
             $mapped['order_date'] = $this->normalizeDate($mapped['order_date'] ?? null);
             $mapped['status'] = $this->normalizeOption($mapped['status'] ?? null, ['pending', 'confirmed', 'cancelled', 'completed'], 'pending');
             $mapped['shipment_status'] = 'not_booked';
-            $mapped['subtotal'] = 0.00;
             $mapped['shipping_cost'] = 0.00;
-            $mapped['tax_amount'] = 0.00;
-            $mapped['grand_total'] = 0.00;
             $mapped['courier_name'] = null;
             $mapped['length'] = $this->normalizeDecimal($mapped['length']);
             $mapped['width'] = $this->normalizeDecimal($mapped['width']);

@@ -26,13 +26,12 @@ final class Order extends Model
         'printing_status',
         'shipment_status',
         'courier_name',
+        'shipment_id',
+        'manifest_id',
         'shipping_address',
         'billing_address',
         'notes',
-        'subtotal',
         'shipping_cost',
-        'tax_amount',
-        'grand_total',
         'imported_from',
         'length',
         'width',
@@ -41,16 +40,16 @@ final class Order extends Model
         'city',
         'pincode',
         'amount',
+        'awb_number',
+        'tracking_url',
+        'shipped_at',
     ];
 
     protected function casts(): array
     {
         return [
             'order_date' => 'date',
-            'subtotal' => 'decimal:2',
             'shipping_cost' => 'decimal:2',
-            'tax_amount' => 'decimal:2',
-            'grand_total' => 'decimal:2',
             'length' => 'decimal:2',
             'width' => 'decimal:2',
             'height' => 'decimal:2',
@@ -62,15 +61,10 @@ final class Order extends Model
     protected static function booted(): void
     {
         static::saving(function (Order $order) {
-            if ($order->amount > 0) {
-                $order->grand_total = $order->amount;
-                $order->subtotal = $order->amount;
-            } elseif ($order->project_id) {
+            if (($order->amount <= 0 || empty($order->amount)) && $order->project_id) {
                 $project = $order->project ?? \App\Models\Project::find($order->project_id);
                 if ($project && $project->amount > 0) {
                     $order->amount = $project->amount;
-                    $order->grand_total = $project->amount;
-                    $order->subtotal = $project->amount;
                 }
             }
         });
@@ -109,6 +103,16 @@ final class Order extends Model
     public function manifestItem(): \Illuminate\Database\Eloquent\Relations\HasOne
     {
         return $this->hasOne(ManifestItem::class)->latestOfMany();
+    }
+
+    public function manifest(): BelongsTo
+    {
+        return $this->belongsTo(Manifest::class, 'manifest_id');
+    }
+
+    public function shipmentLog(): BelongsTo
+    {
+        return $this->belongsTo(ShipmentLog::class, 'shipment_id');
     }
 
     public function getCityAndPincodeAttribute(): string
@@ -164,8 +168,12 @@ final class Order extends Model
         return $this->shipmentLogs()->orderByDesc('id')->first();
     }
 
-    public function getTrackingUrlAttribute(): string
+    public function getTrackingUrlAttribute(?string $value): string
     {
+        if (!empty($value)) {
+            return $value;
+        }
+
         $latestLog = $this->latest_shipment_log;
         if (!$latestLog || !in_array($latestLog->shipment_status, ['booked', 'manifested'], true) || empty($latestLog->tracking_number)) {
             return '#';
@@ -186,8 +194,12 @@ final class Order extends Model
         return "https://www.google.com/search?q=track+package+{$awb}";
     }
 
-    public function getAwbNumberAttribute(): ?string
+    public function getAwbNumberAttribute(?string $value): ?string
     {
+        if (!empty($value)) {
+            return $value;
+        }
+
         $latestLog = $this->latest_shipment_log;
         if ($latestLog && in_array($latestLog->shipment_status, ['booked', 'manifested'], true)) {
             return $latestLog->tracking_number;
@@ -285,7 +297,7 @@ final class Order extends Model
                         $bluedartPartner,
                         $pickupPincode,
                         $deliveryPincode,
-                        $weight * 1000,
+                        $weight, // grams (DB now stores grams)
                         $length,
                         $width,
                         $height,
@@ -324,14 +336,15 @@ final class Order extends Model
                         $shipmozoPartner,
                         $pickupPincode,
                         $deliveryPincode,
-                        $weight * 1000,
+                        $weight, // grams (DB now stores grams)
                         $length,
                         $width,
                         $height,
                         $originState,
                         $destState,
                         $originCity,
-                        $destCity
+                        $destCity,
+                        floatval(($this->amount ?? 0) > 0 ? $this->amount : 1000)
                     );
                     if ($res && ($res['serviceable'] ?? false)) {
                         $options[] = [
@@ -342,6 +355,40 @@ final class Order extends Model
                     }
                 } catch (\Throwable $e) {
                     \Illuminate\Support\Facades\Log::warning('[Suggestion] Shipmozo calculation failed: ' . $e->getMessage());
+                }
+            }
+
+            $marutiPartner = collect($partners)->first(function ($p) {
+                return stripos($p['name'] ?? '', 'maruti') !== false || stripos($p['name'] ?? '', 'shree') !== false;
+            });
+
+            // 3. Shree Maruti Calculation
+            if ($marutiPartner && ($marutiPartner['is_active'] ?? false)) {
+                try {
+                    $marutiService = resolve(\App\Services\ShreeMarutiService::class);
+                    $env = $marutiPartner['active_environment'] ?? 'production';
+                    $envConfig = $marutiPartner[$env] ?? $marutiPartner['production'] ?? [];
+                    $activeMaruti = array_merge($marutiPartner, $envConfig, [
+                        'id'   => $marutiPartner['id'] ?? '',
+                        'name' => $marutiPartner['name'] ?? '',
+                    ]);
+                    $authRes = $marutiService->authenticate($activeMaruti);
+                    if ($authRes['success'] && !empty($authRes['token'])) {
+                        $rateRes = $marutiService->calculateRate($activeMaruti, $authRes['token'], [
+                            'from_pincode' => $pickupPincode,
+                            'to_pincode'   => $deliveryPincode,
+                            'weight_grams' => $weight,
+                        ]);
+                        if ($rateRes && ($rateRes['success'] ?? false) && floatval($rateRes['rate'] ?? 0) > 0) {
+                            $options[] = [
+                                'name' => 'Shree Maruti',
+                                'rate' => floatval($rateRes['rate']),
+                                'eta'  => '3-4 days'
+                            ];
+                        }
+                    }
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('[Suggestion] Shree Maruti calculation failed: ' . $e->getMessage());
                 }
             }
 

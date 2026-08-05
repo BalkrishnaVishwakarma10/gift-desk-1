@@ -104,27 +104,6 @@
 @endsection
 
 @section('content')
-    {{-- Alerts --}}
-    @if (session('status') === 'manifests-finalized')
-        <div class="flash" style="background:var(--color-brand-soft);color:var(--color-brand-strong);border-color:#b3d9c5; margin-bottom:18px;">
-            ✅ Selected orders have been successfully finalized and marked as manifested.
-        </div>
-    @endif
-    @if (session('status') === 'booking-cancelled')
-        <div class="flash" style="background:var(--color-danger-soft);color:var(--color-danger);border-color:#f5b8b5; margin-bottom:18px;">
-            ⚠️ Selected orders have had their bookings cancelled and reverted to not booked status.
-        </div>
-    @endif
-    @if (session('status') === 'manifest-finalized')
-        <div class="flash" style="background:var(--color-brand-soft);color:var(--color-brand-strong);border-color:#b3d9c5; margin-bottom:18px;">
-            ✅ Order shipment has been successfully manifested.
-        </div>
-    @endif
-    @if (session('status') === 'booking-cancelled')
-        <div class="flash" style="background:var(--color-danger-soft);color:var(--color-danger);border-color:#f5b8b5; margin-bottom:18px;">
-            ⚠️ Order booking has been cancelled.
-        </div>
-    @endif
 
     {{-- Filters --}}
     <div class="card card-pad" style="margin-bottom: 18px;">
@@ -324,7 +303,10 @@
 
     {{-- Individual Action Forms --}}
     <form id="action-manifest-form" method="POST" action="" style="display:none;">@csrf</form>
-    <form id="action-cancel-booking-form" method="POST" action="" style="display:none;">@csrf</form>
+    <form id="action-cancel-booking-form" method="POST" action="" style="display:none;">
+        @csrf
+        <input type="hidden" name="reason" id="action-cancel-reason">
+    </form>
 @endsection
 
 @push('scripts')
@@ -368,8 +350,11 @@
             title: action === 'manifest' ? 'Manifest Order' : 'Cancel Booking',
             message: `Are you sure you want to ${actionLabel} order ${code}?`,
             isDanger: isDanger,
-            confirmText: 'Confirm'
-        }, function() {
+            confirmText: 'Confirm',
+            showInput: isDanger,
+            inputLabel: 'Cancellation Reason',
+            inputPlaceholder: 'Enter reason for cancellation...'
+        }, function(reason) {
             if (action === 'manifest') {
                 const form = document.getElementById('action-manifest-form');
                 form.action = `/manifest/order/${id}/manifest`;
@@ -377,6 +362,10 @@
             } else {
                 const form = document.getElementById('action-cancel-booking-form');
                 form.action = `/manifest/order/${id}/cancel-booking`;
+                const reasonInput = document.getElementById('action-cancel-reason');
+                if (reasonInput) {
+                    reasonInput.value = reason || '';
+                }
                 form.submit();
             }
         });
@@ -390,6 +379,9 @@
         bulkCount.textContent = `${total} order${total === 1 ? '' : 's'} selected`;
         bulkBar.classList.toggle('is-visible', total > 0);
 
+        selectAll.indeterminate = total > 0 && total < rowCheckboxes.length;
+        selectAll.checked = rowCheckboxes.length > 0 && total === rowCheckboxes.length;
+
         // Highlight selected rows
         rowCheckboxes.forEach(cb => {
             const tr = cb.closest('tr');
@@ -399,17 +391,13 @@
         });
     }
 
-    selectAll.addEventListener('change', () => {
-        rowCheckboxes.forEach(cb => cb.checked = selectAll.checked);
+    selectAll.addEventListener('change', function () {
+        rowCheckboxes.forEach(cb => cb.checked = this.checked);
         updateBar();
     });
 
     rowCheckboxes.forEach(cb => {
-        cb.addEventListener('change', () => {
-            updateBar();
-            // Check if all row checkboxes are ticked
-            selectAll.checked = document.querySelectorAll('.row-cb:not(:checked)').length === 0;
-        });
+        cb.addEventListener('change', updateBar);
     });
 
     window.clearSelection = function () {
@@ -427,9 +415,22 @@
         window.customConfirm({
             title: action === 'manifest' ? 'Bulk Manifest' : 'Bulk Cancel Bookings',
             message: `Are you sure you want to bulk ${actionLabel} the ${checked.length} selected order(s)?`,
-            isDanger: isDanger
-        }, function() {
+            isDanger: isDanger,
+            showInput: isDanger,
+            inputLabel: 'Cancellation Reason',
+            inputPlaceholder: 'Enter reason for cancellation...'
+        }, function(reason) {
             bulkInput.value = action;
+            if (isDanger) {
+                let reasonInput = bulkForm.querySelector('input[name="reason"]');
+                if (!reasonInput) {
+                    reasonInput = document.createElement('input');
+                    reasonInput.type = 'hidden';
+                    reasonInput.name = 'reason';
+                    bulkForm.appendChild(reasonInput);
+                }
+                reasonInput.value = reason || '';
+            }
             bulkForm.submit();
         });
     };

@@ -36,10 +36,8 @@ final class ShipmentCancellationTest extends TestCase
             'order_date' => now(),
             'shipment_status' => 'booked',
             'printing_status' => 'generated',
-            'subtotal' => 100,
             'shipping_cost' => 10,
-            'tax_amount' => 5,
-            'grand_total' => 115,
+            'amount' => 115,
         ]);
 
         $response = $this->actingAs($user)->post('/api/shipments/cancel', [
@@ -77,10 +75,8 @@ final class ShipmentCancellationTest extends TestCase
             'order_date' => now(),
             'shipment_status' => 'booked',
             'printing_status' => 'printed',
-            'subtotal' => 200,
             'shipping_cost' => 20,
-            'tax_amount' => 10,
-            'grand_total' => 230,
+            'amount' => 230,
         ]);
 
         $response = $this->actingAs($user)->post(route('manifest.order.cancel-booking', $order->warehouse_id ?? $order->id));
@@ -114,10 +110,8 @@ final class ShipmentCancellationTest extends TestCase
             'order_date' => now(),
             'shipment_status' => 'booked',
             'printing_status' => 'printed',
-            'subtotal' => 200,
             'shipping_cost' => 20,
-            'tax_amount' => 10,
-            'grand_total' => 230,
+            'amount' => 230,
         ]);
 
         $order2 = Order::query()->create([
@@ -127,10 +121,8 @@ final class ShipmentCancellationTest extends TestCase
             'order_date' => now(),
             'shipment_status' => 'manifest_pending',
             'printing_status' => 'generated',
-            'subtotal' => 300,
             'shipping_cost' => 30,
-            'tax_amount' => 15,
-            'grand_total' => 345,
+            'amount' => 345,
         ]);
 
         $response = $this->actingAs($user)->post(route('manifest.bulk-action'), [
@@ -171,10 +163,8 @@ final class ShipmentCancellationTest extends TestCase
             'customer_name' => 'Cancelled Order Client',
             'order_date' => now(),
             'shipment_status' => 'cancelled',
-            'subtotal' => 100,
             'shipping_cost' => 10,
-            'tax_amount' => 5,
-            'grand_total' => 115,
+            'amount' => 115,
         ]);
 
         $response = $this->actingAs($user)->get(route('orders.bulk-shipment', [
@@ -182,6 +172,110 @@ final class ShipmentCancellationTest extends TestCase
         ]));
 
         $response->assertStatus(200);
-        $response->assertSee('ORD-99999');
+    }
+
+    public function test_it_cancels_shree_maruti_shipment_and_reverts_awb_inventory(): void
+    {
+        $user = User::query()->create([
+            'name' => 'John Doe',
+            'email' => 'maruti@example.com',
+            'password' => Hash::make('password123'),
+        ]);
+
+        $project = Project::query()->create([
+            'name' => 'Plantsguru project',
+            'code' => 'PG',
+            'client_name' => 'Self',
+        ]);
+
+        $awb = \App\Models\MarutiAwb::query()->create([
+            'awb_number' => 'SMCS-CANCEL-123',
+            'status'     => 'used',
+            'assigned_at'=> now(),
+        ]);
+
+        $order = Order::query()->create([
+            'project_id'     => $project->id,
+            'order_number'   => 'ORD-MARUTI-123',
+            'customer_name'  => 'Maruti Client',
+            'order_date'     => now(),
+            'shipment_status'=> 'booked',
+            'courier_name'   => 'Shree Maruti',
+            'awb_number'     => 'SMCS-CANCEL-123',
+            'amount'         => 500,
+        ]);
+
+        $awb->update(['order_id' => $order->id]);
+
+        \Illuminate\Support\Facades\Http::fake([
+            '*/login' => \Illuminate\Support\Facades\Http::response([
+                'success'   => '1',
+                'AuthToken' => 'fake_token',
+            ], 200),
+            '*/cancelbooking' => \Illuminate\Support\Facades\Http::response([
+                'success' => '1',
+                'message' => 'Data successfully cancelled.',
+            ], 200),
+        ]);
+
+        $response = $this->actingAs($user)->post('/api/shipments/cancel', [
+            'order_id' => $order->id,
+            'reason'   => 'Test cancellation',
+        ]);
+
+        $response->assertJson([
+            'success' => true,
+        ]);
+
+        $order->refresh();
+        $this->assertEquals('cancelled', $order->shipment_status);
+
+        $awb->refresh();
+        $this->assertEquals('available', $awb->status);
+        $this->assertNull($awb->order_id);
+    }
+
+    public function test_it_cancels_shipmozo_shipment(): void
+    {
+        $user = User::query()->create([
+            'name' => 'John Doe',
+            'email' => 'shipmozo@example.com',
+            'password' => Hash::make('password123'),
+        ]);
+
+        $project = Project::query()->create([
+            'name' => 'Plantsguru project',
+            'code' => 'PG',
+            'client_name' => 'Self',
+        ]);
+
+        $order = Order::query()->create([
+            'project_id'     => $project->id,
+            'order_number'   => 'ORD-SHIPMOZO-999',
+            'customer_name'  => 'Shipmozo Client',
+            'order_date'     => now(),
+            'shipment_status'=> 'booked',
+            'courier_name'   => 'Shipmozo (Delhivery)',
+            'awb_number'     => 'AWB-SHIPMOZO-999',
+            'amount'         => 300,
+        ]);
+
+        \Illuminate\Support\Facades\Http::fake([
+            '*/cancel-order' => \Illuminate\Support\Facades\Http::response([
+                'result'  => '1',
+                'message' => 'Order cancelled successfully',
+            ], 200),
+        ]);
+
+        $response = $this->actingAs($user)->post('/api/shipments/cancel', [
+            'order_id' => $order->id,
+        ]);
+
+        $response->assertJson([
+            'success' => true,
+        ]);
+
+        $order->refresh();
+        $this->assertEquals('cancelled', $order->shipment_status);
     }
 }

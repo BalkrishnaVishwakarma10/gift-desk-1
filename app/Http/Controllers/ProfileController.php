@@ -36,7 +36,7 @@ final class ProfileController extends Controller
 
         $warehouse->update($validated);
 
-        return back()->with('status', 'warehouse-updated');
+        return back()->with('status', 'warehouse-updated')->with('tab', 'warehouses');
     }
 
     public function destroyWarehouse(\App\Models\Warehouse $warehouse): RedirectResponse
@@ -53,7 +53,7 @@ final class ProfileController extends Controller
 
         $warehouse->delete();
 
-        return back()->with('status', 'warehouse-deleted');
+        return back()->with('status', 'warehouse-deleted')->with('tab', 'warehouses');
     }
 
     public function storeWarehouse(\Illuminate\Http\Request $request): RedirectResponse
@@ -79,7 +79,7 @@ final class ProfileController extends Controller
 
         \App\Models\Warehouse::query()->create($validated);
 
-        return back()->with('status', 'warehouse-created')->with('created_warehouse_id', $warehouseId);
+        return back()->with('status', 'warehouse-created')->with('created_warehouse_id', $warehouseId)->with('tab', 'warehouses');
     }
 
     public function update(UpdateProfileRequest $request): RedirectResponse

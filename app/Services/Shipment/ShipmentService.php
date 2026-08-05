@@ -106,6 +106,34 @@ final class ShipmentService implements ShipmentServiceInterface
             // Call Shipmozo tracking
             $shipmozo = resolve(\App\Services\ShipmozoService::class);
             $result = $shipmozo->trackShipment($partner, $awb);
+        } elseif (str_contains($courier, 'maruti')) {
+            // Resolve Shree Maruti partner settings
+            $json = \App\Models\Setting::getValue('courier_partners', '[]');
+            $partners = json_decode($json, true) ?: [];
+            $partner = collect($partners)->first(function ($p) {
+                return stripos($p['name'] ?? '', 'maruti') !== false;
+            });
+
+            if (!$partner) {
+                \Illuminate\Support\Facades\Log::warning("[ShipmentService] No Shree Maruti settings config found to sync AWB {$awb}");
+                return null;
+            }
+
+            // Call Shree Maruti tracking
+            $shreeMaruti = resolve(\App\Services\ShreeMarutiService::class);
+            $authRes = $shreeMaruti->authenticate($partner);
+            if ($authRes['success'] && !empty($authRes['token'])) {
+                $trackRes = $shreeMaruti->trackShipmentAll($partner, $authRes['token'], $awb);
+                if ($trackRes['success'] && !empty($trackRes['data'])) {
+                    $d = $trackRes['data'];
+                    $deliveryStatus = $d['data']['bookinginfo']['DeliveryStatus'] ?? ($d['data']['deliveryinfo'][0]['StatusName'] ?? '');
+                    $result = [
+                        'success' => true,
+                        'status'  => $deliveryStatus ?: 'in_transit',
+                        'raw_response' => $d,
+                    ];
+                }
+            }
         }
 
         if ($result && !empty($result['success']) && !empty($result['status'])) {

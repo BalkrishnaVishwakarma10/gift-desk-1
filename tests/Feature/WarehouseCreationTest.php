@@ -14,7 +14,7 @@ final class WarehouseCreationTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_it_displays_profile_page_with_warehouse_dropdown(): void
+    public function test_it_displays_courier_settings_page_with_warehouses(): void
     {
         $user = User::query()->create([
             'name' => 'John Doe',
@@ -37,11 +37,10 @@ final class WarehouseCreationTest extends TestCase
         $user->warehouse = $warehouse->warehouse_id;
         $user->save();
 
-        $response = $this->actingAs($user)->get(route('profile.edit'));
+        $response = $this->actingAs($user)->get(route('courier-settings.edit'));
 
         $response->assertStatus(200);
-        $response->assertSee('Warehouse / Default Pickup Location');
-        $response->assertDontSee('Main Warehouse');
+        $response->assertSee('Warehouse Locations');
         $response->assertSee('Custom Hub');
         $response->assertSee('WH-MH-X1Y2Z3');
     }

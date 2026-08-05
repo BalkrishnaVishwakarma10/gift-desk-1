@@ -16,6 +16,7 @@ use App\Http\Controllers\ManifestController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\CourierSettingsController;
 use App\Http\Controllers\ShipmentController;
+use App\Http\Controllers\FulfillmentController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', static fn () => redirect()->route('login'));
@@ -86,7 +87,7 @@ Route::middleware('auth')->group(static function (): void {
     // User management routes
     Route::resource('users', UserController::class)->except(['show']);
 
-    // Courier Settings
+    // Courier Settings & Maruti AWB Inventory
     Route::get('/courier-settings', [CourierSettingsController::class, 'edit'])->name('courier-settings.edit');
     Route::post('/courier-settings', [CourierSettingsController::class, 'store'])->name('courier-settings.store');
     Route::put('/courier-settings/{id}', [CourierSettingsController::class, 'update'])->name('courier-settings.update');
@@ -95,4 +96,13 @@ Route::middleware('auth')->group(static function (): void {
     Route::post('/courier-settings/test', [CourierSettingsController::class, 'testConnection'])->name('courier-settings.test');
     Route::post('/courier-settings/{partnerId}/api', [CourierSettingsController::class, 'addApi'])->name('courier-settings.add-api');
     Route::delete('/courier-settings/{partnerId}/api/{apiId}', [CourierSettingsController::class, 'deleteApi'])->name('courier-settings.delete-api');
+    Route::post('/courier-settings/maruti-awb/upload', [CourierSettingsController::class, 'uploadMarutiAwbs'])->name('courier-settings.maruti-awb.upload');
+    Route::get('/courier-settings/maruti-awb/sample', [CourierSettingsController::class, 'downloadSampleMarutiAwbCsv'])->name('courier-settings.maruti-awb.sample');
+    Route::get('/courier-settings/maruti-awb/export', [CourierSettingsController::class, 'exportMarutiAwbs'])->name('courier-settings.maruti-awb.export');
+
+    // Project Fulfillment Module routes
+    Route::get('/fulfillment', [FulfillmentController::class, 'index'])->name('fulfillment.index');
+    Route::get('/fulfillment/{project}', [FulfillmentController::class, 'show'])->name('fulfillment.show');
+    Route::put('/fulfillment/{project}', [FulfillmentController::class, 'update'])->name('fulfillment.update');
+    Route::post('/fulfillment/{project}/log', [FulfillmentController::class, 'logProcurement'])->name('fulfillment.log-procurement');
 });

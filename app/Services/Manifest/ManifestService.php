@@ -73,6 +73,8 @@ final class ManifestService implements ManifestServiceInterface
             'scanned_at'  => now(),
         ]);
 
+        $order->forceFill(['manifest_id' => $manifest->id])->save();
+
         return $item->load('order.project');
     }
 
@@ -105,8 +107,11 @@ final class ManifestService implements ManifestServiceInterface
 
             $before = $order->toArray();
 
-            // Set shipment status to manifested
-            $order->forceFill(['shipment_status' => 'manifested'])->save();
+            // Set shipment status to manifested and record manifest_id
+            $order->forceFill([
+                'shipment_status' => 'manifested',
+                'manifest_id'     => $manifest->id,
+            ])->save();
 
             ShipmentStatus::query()->updateOrCreate(
                 ['order_id' => $order->id],
@@ -160,8 +165,11 @@ final class ManifestService implements ManifestServiceInterface
             if ($order) {
                 $before = $order->toArray();
                 
-                // Revert shipment status back to booked
-                $order->forceFill(['shipment_status' => 'booked'])->save();
+                // Revert shipment status back to booked and clear manifest_id
+                $order->forceFill([
+                    'shipment_status' => 'booked',
+                    'manifest_id'     => null,
+                ])->save();
 
                 ShipmentStatus::query()->updateOrCreate(
                     ['order_id' => $order->id],

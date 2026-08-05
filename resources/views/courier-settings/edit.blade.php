@@ -5,17 +5,23 @@
 
 @section('content')
 <div style="display: flex; flex-direction: column; gap: 24px;">
-    {{-- Session alerts --}}
-    @if(session('status'))
-        <div class="alert alert-success" style="display: flex; align-items: center; gap: 8px;">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
-            @if(session('status') === 'partner-updated') Settings saved successfully. @endif
-            @if(session('status') === 'api-added') Custom API added successfully. @endif
-            @if(session('status') === 'api-deleted') Custom API deleted successfully. @endif
-        </div>
-    @endif
 
-    <div style="display: grid; grid-template-columns: 300px 1fr; gap: 24px; min-height: 70vh;">
+    <!-- Navigation Pills Bar -->
+    <div style="display: flex; gap: 8px; border-bottom: 1px solid var(--color-border); padding-bottom: 16px;">
+        <button type="button" class="top-nav-tab btn" id="tab-btn-courier-config" onclick="switchTopTab('courier-config')" style="border-radius: 20px; padding: 8px 20px; font-weight: 600; font-size: 0.88rem; background: #1E293B; color: #FFF; border: none;">
+            Courier Config
+        </button>
+        <button type="button" class="top-nav-tab btn" id="tab-btn-awb-inventory" onclick="switchTopTab('awb-inventory')" style="border-radius: 20px; padding: 8px 20px; font-weight: 600; font-size: 0.88rem; background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-border);">
+            AWB Inventory
+        </button>
+        <button type="button" class="top-nav-tab btn" id="tab-btn-warehouses" onclick="switchTopTab('warehouses')" style="border-radius: 20px; padding: 8px 20px; font-weight: 600; font-size: 0.88rem; background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-border);">
+            Warehouses
+        </button>
+    </div>
+
+    <!-- Tab 1: Courier Config -->
+    <div id="tab-content-courier-config" class="top-tab-content">
+        <div style="display: grid; grid-template-columns: 300px 1fr; gap: 24px; min-height: 70vh;">
         <!-- Left Sidebar: Configured Couriers -->
         <div class="card" style="padding: 24px; display: flex; flex-direction: column; gap: 4px; height: fit-content; border: 1.5px solid var(--color-border); border-radius: 12px; background: var(--color-background-soft);">
             <div style="font-weight: 700; font-size: 1.05rem; color: var(--color-text); margin-bottom: 2px;">Configured Couriers</div>
@@ -25,7 +31,6 @@
                 @foreach($partners as $p)
                     @php
                         $slug = strtolower(str_replace(' ', '', $p['name']));
-                        if ($slug === 'shreemaruti') continue;
                     @endphp
                     <div id="sidebar-item-{{ $slug }}" class="sidebar-courier-item" onclick="switchPartner('{{ $slug }}')" style="display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: 12px; border: 1.5px solid var(--color-border); cursor: pointer; transition: all 0.2s; background: var(--color-background);">
                         <div id="sidebar-avatar-{{ $slug }}" style="width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.9rem; text-transform: uppercase; transition: all 0.2s;">
@@ -58,7 +63,6 @@
             @foreach($partners as $p)
                 @php
                     $slug = strtolower(str_replace(' ', '', $p['name']));
-                    if ($slug === 'shreemaruti') continue;
                     $isActive = (bool)$p['is_active'];
                     $activeEnv = $p['active_environment'] ?? 'production';
                 @endphp
@@ -108,7 +112,7 @@
 
                             <div style="background: rgba(59, 130, 246, 0.04); border: 1.5px dashed var(--color-border); border-radius: 10px; padding: 12px; font-size: 0.78rem; line-height: 1.45; color: var(--color-text-muted);">
                                 <strong style="color: var(--color-text); font-weight: 600;">Separate environment storage</strong><br>
-                                Edit test and production independently, then choose which one GrowDesk should use live.
+                                Edit test and production independently, then choose which one Gift Desk should use live.
                             </div>
                         </div>
 
@@ -144,7 +148,7 @@
                                 <button type="button" class="btn" id="test-conn-btn-{{ $slug }}" style="background: rgba(255,255,255,0.03); border: 1.5px solid var(--color-border);" onclick="testEnvConnection('{{ $slug }}')">
                                     Test Connection
                                 </button>
-                                <button type="button" class="btn" style="background: rgba(255,255,255,0.03); border: 1.5px solid var(--color-border);" onclick="openApiListModal({{ json_encode($p) }})">
+                                <button type="button" class="btn" style="background: rgba(255,255,255,0.03); border: 1.5px solid var(--color-border);" onclick="openApiListModalBySlug('{{ $slug }}')">
                                     API List
                                 </button>
                             </div>
@@ -155,6 +159,122 @@
                     </form>
                 </div>
             @endforeach
+        </div>
+    </div>
+    </div>
+    <!-- End Tab 1: Courier Config -->
+
+    <!-- Tab 3: AWB Inventory -->
+    <div id="tab-content-awb-inventory" class="top-tab-content" style="display: none;">
+        <div class="card" style="padding: 32px; border-radius: 16px; border: 1.5px solid var(--color-border); background: var(--color-surface);">
+            
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; margin-bottom: 24px; border-bottom: 1px solid var(--color-border); padding-bottom: 20px;">
+                <div>
+                    <h2 style="font-size: 1.35rem; font-weight: 700; color: var(--color-text); margin: 0 0 6px 0;">Maruti AWB Management</h2>
+                    <div style="font-size: 0.88rem; color: var(--color-text-muted); max-width: 720px; line-height: 1.5;">
+                        Upload AWB numbers outside the courier config form. Gift Desk will consume the next available AWB while creating a Maruti shipment. Uploading a new sheet replaces all existing Maruti AWBs.
+                    </div>
+                </div>
+
+                <!-- Stats Badges -->
+                <div style="display: flex; gap: 8px; flex-shrink: 0; align-items: center;">
+                    <span style="background: var(--color-surface-alt); color: var(--color-text-muted); font-size: 0.82rem; font-weight: 600; padding: 6px 14px; border-radius: 20px; border: 1px solid var(--color-border);">
+                        Total {{ $marutiAwbStats['total'] ?? 0 }}
+                    </span>
+                    <span style="background: rgba(16, 185, 129, 0.12); color: #10B981; font-size: 0.82rem; font-weight: 600; padding: 6px 14px; border-radius: 20px;">
+                        Available {{ $marutiAwbStats['available'] ?? 0 }}
+                    </span>
+                    <span style="background: rgba(245, 158, 11, 0.12); color: #D97706; font-size: 0.82rem; font-weight: 600; padding: 6px 14px; border-radius: 20px;">
+                        Used {{ $marutiAwbStats['used'] ?? 0 }}
+                    </span>
+                </div>
+            </div>
+
+            <!-- Upload Form -->
+            <form method="POST" action="{{ route('courier-settings.maruti-awb.upload') }}" enctype="multipart/form-data" style="display: flex; flex-direction: column; gap: 20px;">
+                @csrf
+                <div style="display: flex; flex-direction: column; gap: 8px; max-width: 580px;">
+                    <label style="font-size: 0.85rem; font-weight: 600; color: var(--color-text);">Upload AWB CSV</label>
+                    <input type="file" name="csv_file" accept=".csv, .txt" required style="padding: 10px 14px; border: 1.5px solid var(--color-border); border-radius: 10px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text);">
+                    <div style="font-size: 0.78rem; color: var(--color-text-muted); margin-top: 2px;">
+                        Use a CSV with an <strong>AWB</strong> column, a <strong>Tracking</strong> column, or put AWB numbers in the first column.
+                    </div>
+                </div>
+
+                <div style="display: flex; align-items: center; gap: 12px; margin-top: 8px; flex-wrap: wrap;">
+                    <button type="submit" class="btn btn-primary" style="padding: 12px 28px; font-weight: 600; border-radius: 10px;">
+                        Upload AWB CSV
+                    </button>
+                    <a href="{{ route('courier-settings.maruti-awb.sample') }}" class="btn" style="border: 1.5px solid var(--color-border); padding: 12px 20px; font-weight: 600; border-radius: 10px; text-decoration: none; color: var(--color-text); background: var(--color-surface);">
+                        Download Sample Sheet
+                    </a>
+                    <a href="{{ route('courier-settings.maruti-awb.export') }}" class="btn" style="border: 1.5px solid var(--color-border); padding: 12px 20px; font-weight: 600; border-radius: 10px; text-decoration: none; color: var(--color-text); background: var(--color-surface);">
+                        Download Uploaded AWBs
+                    </a>
+                </div>
+            </form>
+
+        </div>
+    </div>
+
+    <!-- Tab 4: Warehouses -->
+    <div id="tab-content-warehouses" class="top-tab-content" style="display: none;">
+        <div class="card" style="padding: 32px; border-radius: 16px; border: 1.5px solid var(--color-border); background: var(--color-surface);">
+            
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; margin-bottom: 24px; border-bottom: 1px solid var(--color-border); padding-bottom: 20px;">
+                <div>
+                    <h2 style="font-size: 1.35rem; font-weight: 700; color: var(--color-text); margin: 0 0 6px 0;">Warehouse Locations</h2>
+                    <div style="font-size: 0.88rem; color: var(--color-text-muted); max-width: 720px; line-height: 1.5;">
+                        Create and manage your pickup warehouses and generated warehouse IDs for courier integrations.
+                    </div>
+                </div>
+                <button type="button" class="btn btn-primary" onclick="openAddWarehouseModal()" style="padding: 10px 20px; font-weight: 600; border-radius: 10px; display: inline-flex; align-items: center; gap: 8px;">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    Add Warehouse
+                </button>
+            </div>
+
+            @if(isset($warehouses) && count($warehouses) > 0)
+                <div style="display: flex; flex-direction: column; gap: 16px;">
+                    @foreach($warehouses as $wh)
+                        <div style="padding: 20px; border-radius: 12px; border: 1.5px solid var(--color-border); background: var(--color-background); display: flex; justify-content: space-between; align-items: center; gap: 20px; flex-wrap: wrap;">
+                            <div style="display: flex; flex-direction: column; gap: 6px; flex-grow: 1;">
+                                <div style="display: flex; align-items: center; gap: 12px;">
+                                    <strong style="font-size: 1.05rem; color: var(--color-text); font-weight: 700;">{{ $wh->name }}</strong>
+                                    <span style="font-family: 'IBM Plex Mono', monospace; font-size: 0.78rem; font-weight: 700; background: var(--color-brand-soft); color: var(--color-brand-strong); padding: 3px 10px; border-radius: 6px;">
+                                        {{ $wh->warehouse_id }}
+                                    </span>
+                                </div>
+                                <div style="font-size: 0.85rem; color: var(--color-text-muted); display: flex; gap: 16px; flex-wrap: wrap; margin-top: 2px;">
+                                    <span><strong>Org:</strong> {{ $wh->organization_name }}</span>
+                                    <span><strong>Manager:</strong> {{ $wh->user_name }}</span>
+                                </div>
+                                <div style="font-size: 0.82rem; color: var(--color-text-muted); line-height: 1.4;">
+                                    {{ $wh->street }}{{ $wh->optional_field ? ', ' . $wh->optional_field : '' }}, {{ $wh->city }}, {{ $wh->state }} - {{ $wh->pincode }}
+                                </div>
+                            </div>
+
+                            <div style="display: flex; align-items: center; gap: 10px;">
+                                <button type="button" class="btn" onclick="openEditWarehouseModal({{ json_encode($wh) }})" style="padding: 8px 16px; font-size: 0.85rem; font-weight: 600; border: 1.5px solid var(--color-border); border-radius: 8px; background: var(--color-surface);">
+                                    Edit
+                                </button>
+                                <button type="button" class="btn btn-danger" onclick="deleteWarehouse('{{ $wh->warehouse_id }}', '{{ addslashes($wh->name) }}')" style="padding: 8px 16px; font-size: 0.85rem; font-weight: 600; border-radius: 8px;">
+                                    Delete
+                                </button>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            @else
+                <div style="text-align: center; padding: 48px 20px; color: var(--color-text-muted);">
+                    <div style="font-size: 1.1rem; font-weight: 600; margin-bottom: 6px; color: var(--color-text);">No Warehouses Configured</div>
+                    <div style="font-size: 0.88rem; margin-bottom: 20px;">Click the button below to add your first pickup warehouse.</div>
+                    <button type="button" class="btn btn-primary" onclick="openAddWarehouseModal()" style="padding: 10px 20px; font-weight: 600; border-radius: 10px;">
+                        + Add Warehouse
+                    </button>
+                </div>
+            @endif
+
         </div>
     </div>
 </div>
@@ -230,6 +350,189 @@
     @method('DELETE')
 </form>
 
+{{-- ── WAREHOUSE MANAGEMENT MODALS ────────────────── --}}
+{{-- Add Warehouse Modal --}}
+<div id="add-warehouse-modal" style="
+    display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
+    z-index: 99999; align-items: center; justify-content: center;
+    opacity: 0; transition: opacity 200ms ease;
+">
+    <div class="confirm-card" style="
+        background: var(--color-surface); border: 1px solid var(--color-border);
+        border-radius: 20px; box-shadow: 0 20px 50px rgba(15, 23, 42, 0.18);
+        width: 100%; max-width: 580px; padding: 28px;
+        transform: scale(0.95); transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    ">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:18px;">
+            <h2 style="font-size:1.3rem; font-weight:700; color:var(--color-text); margin:0;">Add Warehouse</h2>
+            <button type="button" onclick="closeAddWarehouseModal()" style="background:none; border:none; color:var(--color-muted); cursor:pointer; padding:4px;">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+        </div>
+        
+        <form method="POST" action="{{ route('warehouses.store') }}" style="display: flex; flex-direction: column; gap: 16px;">
+            @csrf
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
+                <label style="display:flex; flex-direction:column; gap:4px;">
+                    <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Warehouse Name *</span>
+                    <input type="text" name="name" placeholder="e.g. Pune Central Hub" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
+                </label>
+                <label style="display:flex; flex-direction:column; gap:4px;">
+                    <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Organization Name *</span>
+                    <input type="text" name="organization_name" placeholder="e.g. Gift Desk Pvt Ltd" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
+                </label>
+            </div>
+            
+            <label style="display:flex; flex-direction:column; gap:4px;">
+                <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Warehouse Manager Name *</span>
+                <input type="text" name="user_name" placeholder="e.g. Rahul Sharma" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
+            </label>
+            
+            <label style="display:flex; flex-direction:column; gap:4px;">
+                <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Street Address *</span>
+                <input type="text" name="street" placeholder="e.g. Plot 42, Industrial Area" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
+            </label>
+            
+            <label style="display:flex; flex-direction:column; gap:4px;">
+                <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Landmark / Building (Optional)</span>
+                <input type="text" name="optional_field" placeholder="e.g. Near Metro Depot" style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
+            </label>
+            
+            <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:16px;">
+                <label style="display:flex; flex-direction:column; gap:4px;">
+                    <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">City *</span>
+                    <input type="text" name="city" placeholder="e.g. Pune" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
+                </label>
+                <label style="display:flex; flex-direction:column; gap:4px;">
+                    <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Pincode *</span>
+                    <input type="text" name="pincode" placeholder="e.g. 411001" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
+                </label>
+                <label style="display:flex; flex-direction:column; gap:4px;">
+                    <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">State *</span>
+                    <input type="text" name="state" placeholder="e.g. Maharashtra" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
+                </label>
+            </div>
+            
+            <div style="display:flex; gap:12px; justify-content:flex-end; margin-top:8px;">
+                <button type="button" class="btn" onclick="closeAddWarehouseModal()">Cancel</button>
+                <button class="btn btn-primary" type="submit">Save Warehouse</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{{-- Edit Warehouse Modal --}}
+<div id="edit-warehouse-modal" style="
+    display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
+    z-index: 99999; align-items: center; justify-content: center;
+    opacity: 0; transition: opacity 200ms ease;
+">
+    <div class="confirm-card" style="
+        background: var(--color-surface); border: 1px solid var(--color-border);
+        border-radius: 20px; box-shadow: 0 20px 50px rgba(15, 23, 42, 0.18);
+        width: 100%; max-width: 580px; padding: 28px;
+        transform: scale(0.95); transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    ">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:18px;">
+            <h2 style="font-size:1.3rem; font-weight:700; color:var(--color-text); margin:0;">Edit Warehouse</h2>
+            <button type="button" onclick="closeEditWarehouseModal()" style="background:none; border:none; color:var(--color-muted); cursor:pointer; padding:4px;">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+        </div>
+        
+        <form id="edit-warehouse-form" method="POST" action="" style="display: flex; flex-direction: column; gap: 16px;">
+            @csrf
+            @method('PUT')
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
+                <label style="display:flex; flex-direction:column; gap:4px;">
+                    <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Warehouse Name *</span>
+                    <input type="text" name="name" id="edit_wh_name" placeholder="e.g. Pune Central Hub" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
+                </label>
+                <label style="display:flex; flex-direction:column; gap:4px;">
+                    <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Organization Name *</span>
+                    <input type="text" name="organization_name" id="edit_wh_org" placeholder="e.g. Gift Desk Pvt Ltd" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
+                </label>
+            </div>
+            
+            <label style="display:flex; flex-direction:column; gap:4px;">
+                <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Warehouse Manager Name *</span>
+                <input type="text" name="user_name" id="edit_wh_user" placeholder="e.g. Rahul Sharma" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
+            </label>
+            
+            <label style="display:flex; flex-direction:column; gap:4px;">
+                <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Street Address *</span>
+                <input type="text" name="street" id="edit_wh_street" placeholder="e.g. Plot 42, Industrial Area" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
+            </label>
+            
+            <label style="display:flex; flex-direction:column; gap:4px;">
+                <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Landmark / Building (Optional)</span>
+                <input type="text" name="optional_field" id="edit_wh_optional" placeholder="e.g. Near Metro Depot" style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
+            </label>
+            
+            <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:16px;">
+                <label style="display:flex; flex-direction:column; gap:4px;">
+                    <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">City *</span>
+                    <input type="text" name="city" id="edit_wh_city" placeholder="e.g. Pune" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
+                </label>
+                <label style="display:flex; flex-direction:column; gap:4px;">
+                    <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Pincode *</span>
+                    <input type="text" name="pincode" id="edit_wh_pincode" placeholder="e.g. 411001" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
+                </label>
+                <label style="display:flex; flex-direction:column; gap:4px;">
+                    <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">State *</span>
+                    <input type="text" name="state" id="edit_wh_state" placeholder="e.g. Maharashtra" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
+                </label>
+            </div>
+            
+            <div style="display:flex; gap:12px; justify-content:flex-end; margin-top:8px;">
+                <button type="button" class="btn" onclick="closeEditWarehouseModal()">Cancel</button>
+                <button class="btn btn-primary" type="submit">Update Warehouse</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{{-- Hidden Warehouse Delete Form --}}
+<form id="delete-warehouse-form" method="POST" action="" style="display:none;">
+    @csrf
+    @method('DELETE')
+</form>
+
+{{-- Warehouse Created Success Modal --}}
+@if (session('status') === 'warehouse-created')
+    <div id="warehouse-success-modal" style="
+        position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+        background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(5px);
+        z-index: 99999; display: flex; align-items: center; justify-content: center;
+    ">
+        <div class="confirm-card" style="
+            background: var(--color-surface); border: 1px solid var(--color-border);
+            border-radius: 20px; box-shadow: 0 20px 50px rgba(15, 23, 42, 0.18);
+            width: 100%; max-width: 480px; padding: 28px; text-align: center;
+        ">
+            <div style="
+                display: inline-flex; align-items: center; justify-content: center;
+                width: 56px; height: 56px; border-radius: 50%;
+                background: var(--color-brand-soft); color: var(--color-brand-strong);
+                margin-bottom: 18px;
+            ">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            </div>
+            <h3 style="font-size:1.2rem; font-weight:700; margin-bottom:8px; color:var(--color-text); margin-top:0;">Warehouse Created!</h3>
+            <p style="font-size:0.9rem; color:var(--color-text-muted); line-height:1.5; margin-bottom:20px;">
+                Your new pickup warehouse has been registered.
+            </p>
+            <div style="background:var(--color-surface-alt); border:1px solid var(--color-border); border-radius:10px; padding:12px; margin-bottom:24px;">
+                <div style="font-size:0.75rem; color:var(--color-text-muted); text-transform:uppercase; font-weight:600; letter-spacing:0.05em; margin-bottom:4px;">Generated Warehouse ID</div>
+                <code style="font-family:'IBM Plex Mono',monospace; font-size:1.15rem; font-weight:700; color:var(--color-brand-strong);">{{ session('created_warehouse_id') }}</code>
+            </div>
+            <button type="button" class="btn btn-primary" style="width:100%; padding:10px;" onclick="document.getElementById('warehouse-success-modal').style.display='none'">Awesome</button>
+        </div>
+    </div>
+@endif
+
 @endsection
 
 @push('scripts')
@@ -251,7 +554,33 @@
             selectedPartnerSlug = strtolowerName(activePartner.name);
         }
         switchPartner(selectedPartnerSlug);
+
+        // Check session or URL parameter for active top tab
+        const urlParams = new URLSearchParams(window.location.search);
+        const tabParam = urlParams.get('tab') || "{{ session('tab') }}";
+        if (tabParam && ['courier-config', 'awb-inventory', 'warehouses'].includes(tabParam)) {
+            switchTopTab(tabParam);
+        }
     });
+
+    function switchTopTab(tabName) {
+        document.querySelectorAll('.top-tab-content').forEach(el => el.style.display = 'none');
+        document.querySelectorAll('.top-nav-tab').forEach(btn => {
+            btn.style.background = 'var(--color-surface)';
+            btn.style.color = 'var(--color-text)';
+            btn.style.border = '1px solid var(--color-border)';
+        });
+
+        const activeContent = document.getElementById('tab-content-' + tabName);
+        const activeBtn = document.getElementById('tab-btn-' + tabName);
+
+        if (activeContent) activeContent.style.display = 'block';
+        if (activeBtn) {
+            activeBtn.style.background = '#1E293B';
+            activeBtn.style.color = '#FFFFFF';
+            activeBtn.style.border = 'none';
+        }
+    }
 
     function strtolowerName(name) {
         return name.toLowerCase().replace(/\s+/g, '');
@@ -376,6 +705,12 @@
 
     // APIs List Modal Functions
     let currentSelectedPartner = null;
+    function openApiListModalBySlug(slug) {
+        const partner = allPartners.find(p => strtolowerName(p.name) === slug);
+        if (partner) {
+            openApiListModal(partner);
+        }
+    }
     function openApiListModal(partner) {
         currentSelectedPartner = partner;
         document.getElementById('apis_partner_name').innerText = partner.name;
@@ -464,8 +799,10 @@
         let clientCode = '';
         let username = '';
         let password = '';
+        let secretKeyProd = '';
+        let secretKeyBeta = '';
 
-        const inputs = document.querySelectorAll(`#fields-${env}-${slug} input`);
+        const inputs = document.querySelectorAll(`#fields-${env}-${slug} input, #fields-${env}-${slug} select`);
         inputs.forEach(input => {
             if (input.name.includes('[api_base_url]')) baseUrl = input.value;
             if (input.name.includes('[public_key]')) publicKey = input.value;
@@ -473,6 +810,8 @@
             if (input.name.includes('[client_code]')) clientCode = input.value;
             if (input.name.includes('[username]')) username = input.value;
             if (input.name.includes('[password]')) password = input.value;
+            if (input.name.includes('[secret_key_prod]')) secretKeyProd = input.value;
+            if (input.name.includes('[secret_key_beta]')) secretKeyBeta = input.value;
             // Map Blue Dart specific fields if applicable
             if (input.name.includes('[login_id]') && !username) username = input.value;
             if (input.name.includes('[licence_key]') && !password) password = input.value;
@@ -510,7 +849,9 @@
                 private_key: privateKey,
                 client_code: clientCode,
                 username: username,
-                password: password
+                password: password,
+                secret_key_prod: secretKeyProd,
+                secret_key_beta: secretKeyBeta
             })
         })
         .then(res => res.json())
@@ -646,5 +987,75 @@
             }
         })();
     @endif
+
+    // Warehouse Management JS Functions
+    function openAddWarehouseModal() {
+        const modal = document.getElementById('add-warehouse-modal');
+        if (!modal) return;
+        const card = modal.querySelector('.confirm-card');
+        modal.style.display = 'flex';
+        requestAnimationFrame(() => {
+            modal.style.opacity = '1';
+            card.style.transform = 'scale(1)';
+        });
+    }
+    
+    function closeAddWarehouseModal() {
+        const modal = document.getElementById('add-warehouse-modal');
+        if (!modal) return;
+        const card = modal.querySelector('.confirm-card');
+        modal.style.opacity = '0';
+        card.style.transform = 'scale(0.95)';
+        setTimeout(() => {
+            modal.style.display = 'none';
+        }, 200);
+    }
+
+    function openEditWarehouseModal(wh) {
+        document.getElementById('edit_wh_name').value = wh.name;
+        document.getElementById('edit_wh_org').value = wh.organization_name;
+        document.getElementById('edit_wh_user').value = wh.user_name;
+        document.getElementById('edit_wh_street').value = wh.street;
+        document.getElementById('edit_wh_optional').value = wh.optional_field || '';
+        document.getElementById('edit_wh_city').value = wh.city;
+        document.getElementById('edit_wh_pincode').value = wh.pincode;
+        document.getElementById('edit_wh_state').value = wh.state;
+
+        const form = document.getElementById('edit-warehouse-form');
+        form.action = "{{ url('/warehouses') }}/" + wh.warehouse_id;
+
+        const modal = document.getElementById('edit-warehouse-modal');
+        const card = modal.querySelector('.confirm-card');
+        modal.style.display = 'flex';
+        requestAnimationFrame(() => {
+            modal.style.opacity = '1';
+            card.style.transform = 'scale(1)';
+        });
+    }
+
+    function closeEditWarehouseModal() {
+        const modal = document.getElementById('edit-warehouse-modal');
+        if (!modal) return;
+        const card = modal.querySelector('.confirm-card');
+        modal.style.opacity = '0';
+        card.style.transform = 'scale(0.95)';
+        setTimeout(() => {
+            modal.style.display = 'none';
+        }, 200);
+    }
+
+    function deleteWarehouse(whId, whName) {
+        window.customConfirm({
+            title: 'Delete Warehouse',
+            message: `Are you sure you want to delete the warehouse "${whName}" (${whId})?`,
+            confirmText: 'Delete',
+            cancelText: 'Cancel',
+            isDanger: true
+        }, function() {
+            const form = document.getElementById('delete-warehouse-form');
+            form.action = "{{ url('/warehouses') }}/" + whId;
+            form.submit();
+        });
+    }
 </script>
 @endpush

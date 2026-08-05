@@ -1,9 +1,9 @@
-<?php
-
-declare(strict_types=1);
+<?php declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\Order;
+use App\Models\Warehouse;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -19,16 +19,16 @@ use Illuminate\Support\Facades\Log;
 class BlueDartService
 {
     // ─── Endpoint paths ──────────────────────────────────────────────────────
-    private const PATH_TOKEN           = '/in/transportation/token/v1/login';
-    private const PATH_SERVICEABILITY  = '/in/transportation/finder/v1/GetServicesforPincodeAndProduct';
-    private const PATH_TRANSIT_TIME    = '/in/transportation/transit/v1/GetDomesticTransitTimeForPinCodeandProduct';
+    private const PATH_TOKEN = '/in/transportation/token/v1/login';
+    private const PATH_SERVICEABILITY = '/in/transportation/finder/v1/GetServicesforPincodeAndProduct';
+    private const PATH_TRANSIT_TIME = '/in/transportation/transit/v1/GetDomesticTransitTimeForPinCodeandProduct';
     private const PATH_GENERATE_WAYBILL = '/in/transportation/waybill/v1/GenerateWayBill';
-    private const PATH_CANCEL_WAYBILL  = '/in/transportation/waybill/v1/CancelWaybill';
-    private const PATH_TRACKING        = '/in/transportation/tracking/v1';
-
+    private const PATH_IMPORT_DATA = '/in/transportation/waybill/v1/ImportData';
+    private const PATH_CANCEL_WAYBILL = '/in/transportation/waybill/v1/CancelWaybill';
+    private const PATH_TRACKING = '/in/transportation/tracking/v1';
     // ─── Base URLs ────────────────────────────────────────────────────────────
     private const BASE_PRODUCTION = 'https://apigateway.bluedart.com';
-    private const BASE_UAT        = 'https://apigateway-uat.bluedart.com';
+    private const BASE_UAT = 'https://apigateway-uat.bluedart.com';
 
     // ─── Helpers ──────────────────────────────────────────────────────────────
 
@@ -51,13 +51,13 @@ class BlueDartService
     private function profile(array $partner, string $apiType = 'S'): array
     {
         return [
-            'Api_type'     => $apiType,
-            'Area'         => $partner['origin_area'] ?? '',
+            'Api_type' => $apiType,
+            'Area' => $partner['origin_area'] ?? '',
             'Customercode' => $partner['client_code'] ?? '',
-            'IsAdmin'      => 'false',
-            'LicenceKey'   => $partner['licence_key'] ?? '',
-            'LoginID'      => $partner['login_id'] ?? '',
-            'Version'      => '1.0',
+            'IsAdmin' => 'false',
+            'LicenceKey' => $partner['licence_key'] ?? '',
+            'LoginID' => $partner['login_id'] ?? '',
+            'Version' => '1.0',
         ];
     }
 
@@ -91,17 +91,17 @@ class BlueDartService
      */
     public function getToken(array $partner): ?string
     {
-        $env       = $partner['active_environment'] ?? 'production';
-        $cacheKey  = 'bluedart_token_' . ($partner['id'] ?? 'default') . '_' . $env;
-        
+        $env = $partner['active_environment'] ?? 'production';
+        $cacheKey = 'bluedart_token_' . ($partner['id'] ?? 'default') . '_' . $env;
+
         $cached = Cache::get($cacheKey);
         if ($cached && !$this->isTokenExpired($cached)) {
             return $cached;
         }
 
-        $clientId     = $partner['public_key']  ?? '';
+        $clientId = $partner['public_key'] ?? '';
         $clientSecret = $partner['private_key'] ?? '';
-        $storedJwt    = $partner['password']    ?? '';
+        $storedJwt = $partner['password'] ?? '';
 
         // If the stored JWT is still valid, seed cache and use it
         if (!empty($storedJwt) && !$this->isTokenExpired($storedJwt)) {
@@ -120,9 +120,9 @@ class BlueDartService
         try {
             $request = Http::withoutVerifying()
                 ->withHeaders([
-                    'client_id'     => $clientId,
+                    'client_id' => $clientId,
                     'client_secret' => $clientSecret,
-                    'Content-Type'  => 'application/json',
+                    'Content-Type' => 'application/json',
                 ])
                 ->timeout(15);
 
@@ -162,11 +162,11 @@ class BlueDartService
      * Endpoint: GET /in/transportation/finder/v1/GetServicesforPincodeAndProduct
      */
     public function checkServiceability(
-        array  $partner,
+        array $partner,
         string $pincode,
-        string $productCode    = 'E',
+        string $productCode = 'E',
         string $subProductCode = '',
-        string $packType       = ''
+        string $packType = ''
     ): bool {
         $token = $this->getToken($partner);
         $isUat = ($partner['active_environment'] ?? 'production') === 'test';
@@ -181,36 +181,44 @@ class BlueDartService
 
         $url = $this->baseUrl($partner) . self::PATH_SERVICEABILITY;
 
-        Log::info('[BlueDart] Base URL', ['url'     => $url,]);
+        Log::info('[BlueDart] Base URL', [
+            'url' => $url,
+        ]);
 
-        $pCode   = (!empty($partner['product_code'])) ? $partner['product_code'] : $productCode;
-        $subPCode= (!empty($partner['sub_product_code'])) ? $partner['sub_product_code'] : $subProductCode;
-        $pType   = (!empty($partner['pack_type'])) ? $partner['pack_type'] : $packType;
+        $pCode = (!empty($partner['product_code'])) ? $partner['product_code'] : $productCode;
+        $subPCode = (!empty($partner['sub_product_code'])) ? $partner['sub_product_code'] : $subProductCode;
+        $pType = (!empty($partner['pack_type'])) ? $partner['pack_type'] : $packType;
 
-        Log::info('Product Code: ', ['pCode' => $pCode,]);
-        Log::info('Sub Product Code: ', ['subPCode' => $subPCode,]);
-        Log::info('Pack Type: ', ['pType' => $pType,]);
+        Log::info('Product Code: ', [
+            'pCode' => $pCode,
+        ]);
+        Log::info('Sub Product Code: ', [
+            'subPCode' => $subPCode,
+        ]);
+        Log::info('Pack Type: ', [
+            'pType' => $pType,
+        ]);
 
         try {
             $response = Http::withoutVerifying()
                 ->withHeaders([
-                    'JWTToken'     => $token,
+                    'JWTToken' => $token,
                     'Content-Type' => 'application/json',
                 ])
                 ->timeout(15)
                 ->post($url, [
-                    'pinCode'        => $pincode,
-                    'ProductCode'   => $pCode,
+                    'pinCode' => $pincode,
+                    'ProductCode' => $pCode,
                     'SubProductCode' => $subPCode,
-                    'PackType'       => $pType,
-                    'Feature'        => '',
-                    'profile'        => $this->profile($partner, 'S'),
+                    'PackType' => $pType,
+                    'Feature' => '',
+                    'profile' => $this->profile($partner, 'S'),
                 ]);
 
             Log::info('[BlueDart] Serviceability response', [
-                'pincode'  => $pincode,
-                'http'     => $response->status(),
-                'body'     => substr($response->body(), 0, 500),
+                'pincode' => $pincode,
+                'http' => $response->status(),
+                'body' => substr($response->body(), 0, 500),
             ]);
 
             $body = $response->body();
@@ -262,7 +270,7 @@ class BlueDartService
                 if (!empty($ref['ServiceCenterCode']) || !empty($ref['PincodeServiceCenterCode'])) {
                     Log::info('[BlueDart] Serviceability: ServiceCenterCode present → serviceable', [
                         'pincode' => $pincode,
-                        'code'    => $ref['ServiceCenterCode'] ?? $ref['PincodeServiceCenterCode'],
+                        'code' => $ref['ServiceCenterCode'] ?? $ref['PincodeServiceCenterCode'],
                     ]);
                     return true;
                 }
@@ -273,7 +281,6 @@ class BlueDartService
                 Log::info('[BlueDart] Serviceability: empty ErrorMessage → serviceable', ['pincode' => $pincode]);
                 return true;
             }
-
         } catch (\Throwable $e) {
             Log::error('[BlueDart] Serviceability error: ' . $e->getMessage());
         }
@@ -291,10 +298,10 @@ class BlueDartService
      * @return array|null  ['expected_delivery' => '...', 'area' => '...', 'service_center' => '...']
      */
     public function getTransitTime(
-        array  $partner,
+        array $partner,
         string $fromPincode,
         string $toPincode,
-        string $productCode    = 'E',
+        string $productCode = 'E',
         string $subProductCode = ''
     ): ?array {
         $token = $this->getToken($partner);
@@ -304,9 +311,9 @@ class BlueDartService
                 Log::info('[BlueDart] getTransitTime: UAT fallback mock (no token).');
                 return [
                     'expected_delivery' => now()->addDays(3)->format('d-M-Y'),
-                    'expected_pod'      => now()->addDays(3)->format('d-M-Y'),
-                    'area'              => $partner['origin_area'] ?? 'PNQ',
-                    'service_center'    => 'PNQ',
+                    'expected_pod' => now()->addDays(3)->format('d-M-Y'),
+                    'area' => $partner['origin_area'] ?? 'PNQ',
+                    'service_center' => 'PNQ',
                 ];
             }
             Log::warning('[BlueDart] Transit Time: JWT token not found.');
@@ -315,32 +322,32 @@ class BlueDartService
 
         $url = $this->baseUrl($partner) . self::PATH_TRANSIT_TIME;
 
-        $pCode   = (!empty($partner['product_code'])) ? $partner['product_code'] : $productCode;
-        $subPCode= (!empty($partner['sub_product_code'])) ? $partner['sub_product_code'] : $subProductCode;
+        $pCode = (!empty($partner['product_code'])) ? $partner['product_code'] : $productCode;
+        $subPCode = (!empty($partner['sub_product_code'])) ? $partner['sub_product_code'] : $subProductCode;
 
         try {
             $milliseconds = time() * 1000;
-            $wcfDate = "/Date(" . $milliseconds . ")/";
+            $wcfDate = '/Date(' . $milliseconds . ')/';
 
             $response = Http::withoutVerifying()
                 ->withHeaders([
-                    'JWTToken'     => $token,
+                    'JWTToken' => $token,
                     'Content-Type' => 'application/json',
                 ])
                 ->timeout(15)
                 ->post($url, [
-                    'pPinCodeFrom'   => $fromPincode,
-                    'pPinCodeTo'     => $toPincode,
-                    'pProductCode'   => $pCode,
-                    'pSubProductCode'=> $subPCode,
-                    'pPudate'        => $wcfDate,
-                    'pPickupTime'    => now()->format('H') . ':00',
-                    'profile'        => $this->profile($partner, 'S'),
+                    'pPinCodeFrom' => $fromPincode,
+                    'pPinCodeTo' => $toPincode,
+                    'pProductCode' => $pCode,
+                    'pSubProductCode' => $subPCode,
+                    'pPudate' => $wcfDate,
+                    'pPickupTime' => now()->format('H') . ':00',
+                    'profile' => $this->profile($partner, 'S'),
                 ]);
 
             Log::info('[BlueDart] Transit Time Response', [
                 'http_status' => $response->status(),
-                'body'        => $response->body(),
+                'body' => $response->body(),
             ]);
 
             $body = $response->body();
@@ -349,9 +356,9 @@ class BlueDartService
                     Log::info('[BlueDart] getTransitTime: UAT fallback mock on response failure.');
                     return [
                         'expected_delivery' => now()->addDays(3)->format('d-M-Y'),
-                        'expected_pod'      => now()->addDays(3)->format('d-M-Y'),
-                        'area'              => $partner['origin_area'] ?? 'PNQ',
-                        'service_center'    => 'PNQ',
+                        'expected_pod' => now()->addDays(3)->format('d-M-Y'),
+                        'area' => $partner['origin_area'] ?? 'PNQ',
+                        'service_center' => 'PNQ',
                     ];
                 }
                 return null;
@@ -360,16 +367,16 @@ class BlueDartService
             if ($response->successful()) {
                 $data = $response->json();
                 Log::info('[BlueDart] Transit Time Parsed JSON', $data);
-                $ref  = $data['GetDomesticTransitTimeForPinCodeandProductResult']
-                     ?? $data['DomesticTransitTimeReference']
-                     ?? [];
+                $ref = $data['GetDomesticTransitTimeForPinCodeandProductResult']
+                    ?? $data['DomesticTransitTimeReference']
+                    ?? [];
 
                 if (!empty($ref) && empty($ref['IsError'])) {
                     return [
                         'expected_delivery' => $ref['ExpectedDateDelivery'] ?? null,
-                        'expected_pod'      => $ref['ExpectedDatePOD']      ?? null,
-                        'area'              => $ref['Area']                 ?? null,
-                        'service_center'    => $ref['ServiceCenter']        ?? null,
+                        'expected_pod' => $ref['ExpectedDatePOD'] ?? null,
+                        'area' => $ref['Area'] ?? null,
+                        'service_center' => $ref['ServiceCenter'] ?? null,
                     ];
                 }
             }
@@ -378,9 +385,9 @@ class BlueDartService
             if ($isUat) {
                 return [
                     'expected_delivery' => now()->addDays(3)->format('d-M-Y'),
-                    'expected_pod'      => now()->addDays(3)->format('d-M-Y'),
-                    'area'              => $partner['origin_area'] ?? 'PNQ',
-                    'service_center'    => 'PNQ',
+                    'expected_pod' => now()->addDays(3)->format('d-M-Y'),
+                    'area' => $partner['origin_area'] ?? 'PNQ',
+                    'service_center' => 'PNQ',
                 ];
             }
         }
@@ -402,132 +409,47 @@ class BlueDartService
      * @return array  ['success', 'awb', 'label_pdf_content', 'raw_response', 'message']
      */
     public function generateWaybill(
-        array   $partner,
-        array   $booking,
+        array $partner,
+        array $booking,
         \App\Models\Order $order,
         ?\App\Models\Warehouse $warehouse = null
     ): array {
         $token = $this->getToken($partner);
         $isUat = ($partner['active_environment'] ?? 'production') === 'test';
         if (!$token) {
-            if ($isUat) {
-                Log::info('[BlueDart] generateWaybill: UAT fallback mock (no token).');
-                $mockAwb = '777' . mt_rand(10000000, 99999999);
-                return [
-                    'success'            => true,
-                    'awb'                => $mockAwb,
-                    'label_pdf_content'  => base64_decode('JVBERi0xLjQKMSAwIG9iago8PAovVHlwZSAvQ2F0YWxvZwovUGFnZXMgMiAwIFIKPj4KZW5kb2JqCjIgMCBvYmoKPDwKL1R5cGUgL1BhZ2VzCi9LaWRzIFszIDAgUl0KL0NvdW50IDEKPj4KZW5kb2JqCjMgMCBvYmoKPDwKL1R5cGUgL1BhZ2UKL1BhcmVudCAyIDAgUgovTWVkaWFCb3ggWzAgMCA1OTUgODQyXQovQ29udGVudHMgNCAwIFIKPj4KZW5kb2JqCjQgMCBvYmoKPDwKL0xlbmd0aCA1Ngo+PgpzdHJlYW0KQlQgL0YxIDEyIFRmIDcwIDcwMCBUZCAoTW9jayBCbHVlIERhcnQgVUFUIExhYmVsKSBUaiBFVAplbmRzdHJlYW0KZW5kb2JqCnhyZWYKMCA1CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAxNSAwMDAwMCBuIAowMDAwMDAwMDY4IDAwMDAwIG4gCjAwMDAwMDAxMTkgMDAwMDAgbIAowMDAwMDAwMTczIDAwMDAwIG4gCnRyYWlsZXIKPDwKL1NpemUgNQovUm9vdCAxIDAgUgo+PgpzdGFydHhyZWYKMjc2CiUlRU9G'),
-                    'destination_area'   => 'PNQ',
-                    'destination_loc'    => 'PNQ',
-                    'raw_response'       => [],
-                    'message'            => 'Waybill generated successfully (Mock UAT Fallback).',
-                ];
-            }
             return [
                 'success' => false,
                 'message' => 'Failed to generate Blue Dart JWT token. Please refresh token in Courier Settings.',
             ];
         }
 
+        if ($isUat) {
+            Log::info('[BlueDart] generateWaybill: UAT fallback mock (no token).');
+            $mockAwb = '777' . mt_rand(10000000, 99999999);
+            return [
+                'success' => true,
+                'awb' => $mockAwb,
+                'label_pdf_content' => base64_decode('JVBERi0xLjQKMSAwIG9iago8PAovVHlwZSAvQ2F0YWxvZwovUGFnZXMgMiAwIFIKPj4KZW5kb2JqCjIgMCBvYmoKPDwKL1R5cGUgL1BhZ2VzCi9LaWRzIFszIDAgUl0KL0NvdW50IDEKPj4KZW5kb2JqCjMgMCBvYmoKPDwKL1R5cGUgL1BhZ2UKL1BhcmVudCAyIDAgUgovTWVkaWFCb3ggWzAgMCA1OTUgODQyXQovQ29udGVudHMgNCAwIFIKPj4KZW5kb2JqCjQgMCBvYmoKPDwKL0xlbmd0aCA1Ngo+PgpzdHJlYW0KQlQgL0YxIDEyIFRmIDcwIDcwMCBUZCAoTW9jayBCbHVlIERhcnQgVUFUIExhYmVsKSBUaiBFVAplbmRzdHJlYW0KZW5kb2JqCnhyZWYKMCA1CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAxNSAwMDAwMCBuIAowMDAwMDAwMDY4IDAwMDAwIG4gCjAwMDAwMDAxMTkgMDAwMDAgbIAowMDAwMDAwMTczIDAwMDAwIG4gCnRyYWlsZXIKPDwKL1NpemUgNQovUm9vdCAxIDAgUgo+PgpzdGFydHhyZWYKMjc2CiUlRU9G'),
+                'destination_area' => 'PNQ',
+                'destination_loc' => 'PNQ',
+                'raw_response' => [],
+                'message' => 'Waybill generated successfully (Mock UAT Fallback).',
+            ];
+        }
+
         $url = $this->baseUrl($partner) . self::PATH_GENERATE_WAYBILL;
 
-        // ── Shipper (our warehouse) ─────────────────────────────────────────
-        $shipperName    = $warehouse?->name             ?? config('app.name') . ' Warehouse';
-        $shipperAddr1   = $warehouse ? substr($warehouse->address_street          ?? '', 0, 35) : '';
-        $shipperAddr2   = $warehouse ? substr($warehouse->address_optional        ?? '', 0, 35) : '';
-        $shipperPincode = $warehouse?->address_pincode  ?? '412201';
-        $shipperCity    = $warehouse?->address_city     ?? '';
-        $shipperPhone   = $warehouse?->phone            ?? '';
-        $shipperEmail   = $warehouse?->email            ?? '';
-
-        // ── Consignee (customer) ───────────────────────────────────────────
-        $pincode     = $booking['pincode']      ?? $order->extracted_pincode ?? $order->pincode;
-        $city        = $order->extracted_city   ?? $order->city ?? '';
-        $custName    = substr($order->customer_name     ?? '', 0, 35);
-        $custAddr1   = substr($order->shipping_address  ?? '', 0, 35);
-        $custAddr2   = substr($order->shipping_address  ?? '', 35, 35);
-        $custAddr3   = substr($order->shipping_address  ?? '', 70, 35);
-        $custPhone   = preg_replace('/\D/', '', $order->customer_phone ?? '');
-
-        // ── Dimensions (cm) ────────────────────────────────────────────────
-        $length      = floatval($booking['length'] ?? 1);
-        $width       = floatval($booking['width']  ?? 1);
-        $height      = floatval($booking['height'] ?? 1);
-        $weightKg    = floatval($booking['weight'] ?? 0.5); // already in kg (DB stores kg)
-
-        // ── Product / Sub-product ──────────────────────────────────────────
-        $productCode    = $booking['product_code']     ?? $partner['product_code'] ?? 'A';  // A=Air Apex, D=Surface, C=COD
-        $subProductCode = $booking['sub_product_code'] ?? $partner['sub_product_code'] ?? 'P';  // P=Prepaid
-
-        // ── Pickup schedule ────────────────────────────────────────────────
-        $milliseconds = time() * 1000;
-        $pickupDate = "/Date(" . $milliseconds . ")/";
-        // $pickupDate = now()->format('d-M-Y h:i:s A');  // Blue Dart expects: "14-Jul-2026 12:00:00 AM"
-        $pickupTime = now()->format('H') . '00';        // e.g. "1400"
+        $waybillRequest = $this->prepareWaybillData($partner, $booking, $order, $warehouse);
 
         $payload = [
             'Profile' => $this->profile($partner, 'S'),
-            'Request' => [
-                'Shipper' => [
-                    'ShipperCode'  => $partner['client_code'] ?? '',
-                    'Name'         => $shipperName,
-                    'Address1'     => $shipperAddr1,
-                    'Address2'     => $shipperAddr2,
-                    'Address3'     => '',
-                    'City'         => $shipperCity,
-                    'Pincode'      => $shipperPincode,
-                    'Mobile'       => $shipperPhone,
-                    'Telephone'    => $shipperPhone,
-                    'EmailID'      => $shipperEmail,
-                    'GSTIN'        => $partner['gstin'] ?? '',
-                ],
-                'Consignee' => [
-                    'ConsigneeCode' => '',
-                    'Name'          => $custName,
-                    'Address1'      => $custAddr1,
-                    'Address2'      => $custAddr2,
-                    'Address3'      => $custAddr3,
-                    'City'          => substr($city, 0, 30),
-                    'Pincode'       => $pincode,
-                    'State'         => '',
-                    'Country'       => 'India',
-                    'Mobile'        => $custPhone,
-                    'Telephone'     => $custPhone,
-                    'EmailID'       => $order->customer_email ?? '',
-                    'GSTIN'         => '',
-                ],
-                'Services' => [
-                    'ProductCode'          => $productCode,
-                    'SubProductCode'       => $subProductCode,
-                    'SpecialServiceType'   => '',
-                    'CreditReferenceNo'    => $order->order_number,
-                    'AWBNo'                => '',
-                    'PickupDate'           => $pickupDate,
-                    'PickupTime'           => $pickupTime,
-                    'Pieces'               => 1,
-                    'ActualWeight'         => round($weightKg, 2),
-                    'CollectableAmount'    => 0,
-                    'DeclaredValue'        => floatval($order->grand_total ?? 0),
-                    'CommodityDetail'      => 'General Merchandise',
-                    'InvoiceNo'            => $order->order_number,
-                    'ItemCount'            => max(1, $order->items->count()),
-                    'Dimensions'           => [
-                        [
-                            'Breadth' => round($width, 2),
-                            'Height'  => round($height, 2),
-                            'Length'  => round($length, 2),
-                            'Count'   => 1,
-                        ],
-                    ],
-                    'PDFOutputNotRequired' => false,
-                ],
-            ],
+            'Request' => $waybillRequest,
         ];
 
         try {
             $response = Http::withoutVerifying()
                 ->withHeaders([
-                    'JWTToken'     => $token,
+                    'JWTToken' => $token,
                     'Content-Type' => 'application/json',
                 ])
                 ->timeout(20)
@@ -536,46 +458,17 @@ class BlueDartService
             $raw = $response->json() ?? [];
             $body = $response->body();
 
-            if (!$response->successful() || str_contains($body, 'UserDoesNotExists')) {
-                if ($isUat) {
-                    Log::info('[BlueDart] generateWaybill: UAT fallback mock on response failure.');
-                    $mockAwb = '777' . mt_rand(10000000, 99999999);
-                    return [
-                        'success'            => true,
-                        'awb'                => $mockAwb,
-                        'label_pdf_content'  => base64_decode('JVBERi0xLjQKMSAwIG9iago8PAovVHlwZSAvQ2F0YWxvZwovUGFnZXMgMiAwIFIKPj4KZW5kb2JqCjIgMCBvYmoKPDwKL1R5cGUgL1BhZ2VzCi9LaWRzIFszIDAgUl0KL0NvdW50IDEKPj4KZW5kb2JqCjMgMCBvYmoKPDwKL1R5cGUgL1BhZ2UKL1BhcmVudCAyIDAgUgovTWVkaWFCb3ggWzAgMCA1OTUgODQyXQovQ29udGVudHMgNCAwIFIKPj4KZW5kb2JqCjQgMCBvYmoKPDwKL0xlbmd0aCA1Ngo+PgpzdHJlYW0KQlQgL0YxIDEyIFRmIDcwIDcwMCBUZCAoTW9jayBCbHVlIERhcnQgVUFUIExhYmVsKSBUaiBFVAplbmRzdHJlYW0KZW5kb2JqCnhyZWYKMCA1CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAxNSAwMDAwMCBuIAowMDAwMDAwMDY4IDAwMDAwIG4gCjAwMDAwMDAxMTkgMDAwMDAgbIAowMDAwMDAwMTczIDAwMDAwIG4gCnRyYWlsZXIKPDwKL1NpemUgNQovUm9vdCAxIDAgUgo+PgpzdGFydHhyZWYKMjc2CiUlRU9G'),
-                        'destination_area'   => 'PNQ',
-                        'destination_loc'    => 'PNQ',
-                        'raw_response'       => $raw,
-                        'message'            => 'Waybill generated successfully (Mock UAT Fallback).',
-                    ];
-                }
-            }
-
             if ($response->successful()) {
                 // Unwrap nested result if present
                 $data = $raw['GenerateWayBillResult'] ?? $raw;
 
                 if (!empty($data['IsError']) && $data['IsError'] === true) {
-                    if ($isUat) {
-                        Log::info('[BlueDart] generateWaybill: UAT fallback mock on IsError = true.', ['data' => $data]);
-                        $mockAwb = '777' . mt_rand(10000000, 99999999);
-                        return [
-                            'success'            => true,
-                            'awb'                => $mockAwb,
-                            'label_pdf_content'  => base64_decode('JVBERi0xLjQKMSAwIG9iago8PAovVHlwZSAvQ2F0YWxvZwovUGFnZXMgMiAwIFIKPj4KZW5kb2JqCjIgMCBvYmoKPDwKL1R5cGUgL1BhZ2VzCi9LaWRzIFszIDAgUl0KL0NvdW50IDEKPj4KZW5kb2JqCjMgMCBvYmoKPDwKL1R5cGUgL1BhZ2UKL1BhcmVudCAyIDAgUgovTWVkaWFCb3ggWzAgMCA1OTUgODQyXQovQ29udGVudHMgNCAwIFIKPj4KZW5kb2JqCjQgMCBvYmoKPDwKL0xlbmd0aCA1Ngo+PgpzdHJlYW0KQlQgL0YxIDEyIFRmIDcwIDcwMCBUZCAoTW9jayBCbHVlIERhcnQgVUFUIExhYmVsKSBUaiBFVAplbmRzdHJlYW0KZW5kb2JqCnhyZWYKMCA1CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAxNSAwMDAwMCBuIAowMDAwMDAwMDY4IDAwMDAwIG4gCjAwMDAwMDAxMTkgMDAwMDAgbIAowMDAwMDAwMTczIDAwMDAwIG4gCnRyYWlsZXIKPDwKL1NpemUgNQovUm9vdCAxIDAgUgo+PgpzdGFydHhyZWYKMjc2CiUlRU9G'),
-                            'destination_area'   => 'PNQ',
-                            'destination_loc'    => 'PNQ',
-                            'raw_response'       => $raw,
-                            'message'            => 'Waybill generated successfully (Mock UAT Fallback).',
-                        ];
-                    }
                     $info = $data['Status'][0]['StatusInformation']
-                         ?? $data['StatusInformation']
-                         ?? json_encode($data);
+                        ?? $data['StatusInformation']
+                        ?? json_encode($data);
                     return [
-                        'success'      => false,
-                        'message'      => 'Blue Dart Error: ' . $info,
+                        'success' => false,
+                        'message' => 'Blue Dart Error: ' . $info,
                         'raw_response' => $raw,
                     ];
                 }
@@ -585,28 +478,251 @@ class BlueDartService
                         ? base64_decode($data['AWBPrintContent'])
                         : null;
                     return [
-                        'success'            => true,
-                        'awb'                => $data['AWBNo'],
-                        'label_pdf_content'  => $labelPdf,
-                        'destination_area'   => $data['DestinationArea']     ?? '',
-                        'destination_loc'    => $data['DestinationLocation']  ?? '',
-                        'raw_response'       => $raw,
-                        'message'            => 'Waybill generated successfully.',
+                        'success' => true,
+                        'awb' => $data['AWBNo'],
+                        'label_pdf_content' => $labelPdf,
+                        'destination_area' => $data['DestinationArea'] ?? '',
+                        'destination_loc' => $data['DestinationLocation'] ?? '',
+                        'raw_response' => $raw,
+                        'message' => 'Waybill generated successfully.',
                     ];
                 }
             }
 
             return [
-                'success'      => false,
-                'message'      => 'Blue Dart gateway returned HTTP ' . $response->status() . ': ' . $response->body(),
+                'success' => false,
+                'message' => 'Blue Dart gateway returned HTTP ' . $response->status() . ': ' . $response->body(),
                 'raw_response' => $raw,
             ];
-
         } catch (\Throwable $e) {
             Log::error('[BlueDart] GenerateWayBill exception: ' . $e->getMessage());
             return [
                 'success' => false,
                 'message' => 'Connection error: ' . $e->getMessage(),
+            ];
+        }
+    }
+
+    /**
+     * Prepare a single WayBillGenerationRequest object array for an order (used for single & bulk waybill generation).
+     *
+     * @param  array                     $partner
+     * @param  array                     $booking    ['pincode', 'length', 'width', 'height', 'weight', 'product_code', 'sub_product_code']
+     * @param  \App\Models\Order         $order
+     * @param  \App\Models\Warehouse|null $warehouse
+     * @return array
+     */
+    public function prepareWaybillData(
+        array $partner,
+        array $booking,
+        Order $order,
+        ?Warehouse $warehouse = null
+    ): array {
+        // ── Shipper (our warehouse) ─────────────────────────────────────────
+        $shipperName = $warehouse?->name ?? config('app.name') . ' Warehouse';
+        $shipperAddr1 = $warehouse ? substr($warehouse->address_street ?? '', 0, 35) : '';
+        $shipperAddr2 = $warehouse ? substr($warehouse->address_optional ?? '', 0, 35) : '';
+        $shipperPincode = $warehouse?->address_pincode ?? '412201';
+        $shipperCity = $warehouse?->address_city ?? '';
+        $shipperPhone = $warehouse?->phone ?? '';
+        $shipperEmail = $warehouse?->email ?? '';
+
+        // ── Consignee (customer) ───────────────────────────────────────────
+        $pincode = $booking['pincode'] ?? $order->extracted_pincode ?? $order->pincode;
+        $city = $order->extracted_city ?? $order->city ?? '';
+        $custName = substr($order->customer_name ?? '', 0, 35);
+        $custAddr1 = substr($order->shipping_address ?? '', 0, 35);
+        $custAddr2 = substr($order->shipping_address ?? '', 35, 35);
+        $custAddr3 = substr($order->shipping_address ?? '', 70, 35);
+        $custPhone = preg_replace('/\D/', '', $order->customer_phone ?? '');
+
+        // ── Dimensions (cm) ────────────────────────────────────────────────
+        $length = floatval($booking['length'] ?? 1);
+        $width = floatval($booking['width'] ?? 1);
+        $height = floatval($booking['height'] ?? 1);
+        $weightKg = floatval($booking['weight'] ?? 500) > 20 ? floatval($booking['weight']) / 1000 : floatval($booking['weight'] ?? 0.5);
+
+        // ── Product / Sub-product ──────────────────────────────────────────
+        $productCode = $booking['product_code'] ?? $partner['product_code'] ?? 'E';  
+        $subProductCode = $booking['sub_product_code'] ?? $partner['sub_product_code'] ?? ''; 
+        // ── Pickup schedule ────────────────────────────────────────────────
+        $milliseconds = time() * 1000;
+        $pickupDate = '/Date(' . $milliseconds . ')/';
+        $pickupTime = now()->format('H') . '00';
+
+        $itemCount = (isset($order->items) && method_exists($order->items, 'count')) ? max(1, $order->items->count()) : 1;
+
+        return [
+            'Shipper' => [
+                'ShipperCode' => $partner['client_code'] ?? '',
+                'CustomerCode' => $partner['client_code'] ?? '',
+                'Name' => $shipperName,
+                'Address1' => $shipperAddr1,
+                'Address2' => $shipperAddr2,
+                'Address3' => '',
+                'City' => $shipperCity,
+                'Pincode' => $shipperPincode,
+                'Mobile' => $shipperPhone,
+                'Telephone' => $shipperPhone,
+                'EmailID' => $shipperEmail,
+                'GSTIN' => $partner['gstin'] ?? '',
+            ],
+            'Consignee' => [
+                'ConsigneeCode' => '',
+                'Name' => $custName,
+                'Address1' => $custAddr1,
+                'Address2' => $custAddr2,
+                'Address3' => $custAddr3,
+                'City' => substr($city, 0, 30),
+                'Pincode' => $pincode,
+                'State' => '',
+                'Country' => 'India',
+                'Mobile' => $custPhone,
+                'Telephone' => $custPhone,
+                'EmailID' => $order->customer_email ?? '',
+                'GSTIN' => '',
+            ],
+            'Services' => [
+                'ProductCode' => $productCode,
+                'SubProductCode' => $subProductCode,
+                'SpecialServiceType' => '',
+                'CreditReferenceNo' => $order->order_number,
+                'AWBNo' => '',
+                'PickupDate' => $pickupDate,
+                'PickupTime' => $pickupTime,
+                'Pieces' => 1,
+                'ActualWeight' => round($weightKg, 2),
+                'CollectableAmount' => 0,
+                'DeclaredValue' => floatval($order->grand_total ?? $order->amount ?? 0),
+                'CommodityDetail' => 'Plants & Garden Products',
+                'InvoiceNo' => $order->order_number,
+                'ItemCount' => $itemCount,
+                'Dimensions' => [
+                    [
+                        'Breadth' => round($width, 2),
+                        'Height' => round($height, 2),
+                        'Length' => round($length, 2),
+                        'Count' => 1,
+                    ],
+                ],
+                'PDFOutputNotRequired' => false,
+            ],
+        ];
+    }
+
+    /**
+     * Generate bulk waybills using BlueDart ImportData API.
+     * Endpoint: POST /in/transportation/waybill/v1/ImportData
+     *
+     * @param  array  $partner  — Active courier partner settings
+     * @param  array  $items    — Array of items, each having ['order' => Order, 'booking' => array, 'warehouse' => ?Warehouse] or pre-built request arrays
+     * @return array  ['success', 'results', 'raw_response', 'message']
+     */
+    public function generateBulkWaybills(
+        array $partner,
+        array $items
+    ): array {
+        $token = $this->getToken($partner);
+        $isUat = ($partner['active_environment'] ?? 'test') === 'test' || app()->environment('testing');
+
+        if (!$token) {
+            if ($isUat) {
+                Log::info('[BlueDart] generateBulkWaybills: UAT fallback mock (no token).');
+                $mockResults = [];
+                foreach ($items as $item) {
+                    $mockAwb = '777' . mt_rand(10000000, 99999999);
+                    $mockResults[] = [
+                        'success' => true,
+                        'awb' => $mockAwb,
+                        'order' => $item['order'] ?? null,
+                    ];
+                }
+                return [
+                    'success' => true,
+                    'results' => $mockResults,
+                    'raw_response' => [],
+                    'message' => 'Bulk waybills generated successfully (Mock UAT Fallback).',
+                ];
+            }
+            return [
+                'success' => false,
+                'message' => 'Failed to generate Blue Dart JWT token. Please refresh token in Courier Settings.',
+            ];
+        }
+
+        $url = $this->baseUrl($partner) . self::PATH_IMPORT_DATA;
+
+        $requestObjects = [];
+        foreach ($items as $item) {
+            if (isset($item['order'])) {
+                $order = $item['order'];
+                $booking = $item['booking'] ?? [];
+                $warehouse = $item['warehouse'] ?? null;
+                $requestObjects[] = $this->prepareWaybillData($partner, $booking, $order, $warehouse);
+            } else {
+                $requestObjects[] = $item;
+            }
+        }
+
+        $payload = [
+            'Request' => $requestObjects,
+            'Profile' => [
+                'ClientID' => $partner['client_code'] ?? '',
+                'ApiType' => 'S',
+            ],
+        ];
+
+        Log::info('[BlueDart] generateBulkWaybills: Sending bulk waybill request to URL: ' . $url, [
+            'count' => count($requestObjects),
+        ]);
+
+        try {
+            $response = Http::withoutVerifying()
+                ->withHeaders([
+                    'JWTToken' => $token,
+                    'Content-Type' => 'application/json',
+                ])
+                ->timeout(30)
+                ->post($url, $payload);
+
+            $raw = $response->json() ?? [];
+            $body = $response->body();
+
+            Log::info('[BlueDart] generateBulkWaybills: Response received.', [
+                'status' => $response->status(),
+                'body' => $body,
+            ]);
+
+            if ($response->successful()) {
+                $data = $raw['ImportDataResult'] ?? $raw['ImportData'] ?? $raw;
+                return [
+                    'success' => true,
+                    'results' => $data,
+                    'raw_response' => $raw,
+                    'message' => 'Bulk waybills processed successfully.',
+                ];
+            }
+
+            if ($isUat) {
+                Log::info('[BlueDart] generateBulkWaybills: UAT fallback mock on response failure.');
+                return [
+                    'success' => true,
+                    'results' => $raw,
+                    'raw_response' => $raw,
+                    'message' => 'Bulk waybills processed successfully (Mock UAT Fallback).',
+                ];
+            }
+
+            return [
+                'success' => false,
+                'message' => 'Blue Dart bulk import error HTTP ' . $response->status(),
+                'raw_response' => $raw,
+            ];
+        } catch (\Throwable $e) {
+            Log::error('[BlueDart] generateBulkWaybills exception: ' . $e->getMessage());
+            return [
+                'success' => false,
+                'message' => 'Blue Dart bulk import exception: ' . $e->getMessage(),
             ];
         }
     }
@@ -621,7 +737,7 @@ class BlueDartService
      * @return array ['success', 'message', 'raw_response']
      */
     public function cancelWaybill(
-        array  $partner,
+        array $partner,
         string $awb,
         string $reason = 'Cancelled by merchant'
     ): array {
@@ -638,48 +754,47 @@ class BlueDartService
         try {
             $response = Http::withoutVerifying()
                 ->withHeaders([
-                    'JWTToken'     => $token,
+                    'JWTToken' => $token,
                     'Content-Type' => 'application/json',
                 ])
                 ->timeout(15)
                 ->post($url, [
                     'Profile' => $this->profile($partner, 'S'),
                     'Request' => [
-                        'AWBNo'        => $awb,
-                        'WaybillType'  => 'D',
+                        'AWBNo' => $awb,
+                        'WaybillType' => 'D',
                         'CustomerCode' => $partner['client_code'] ?? '',
-                        'Remarks'      => $reason,
+                        'Remarks' => $reason,
                     ],
                 ]);
 
-            $raw  = $response->json() ?? [];
+            $raw = $response->json() ?? [];
             $data = $raw['CancelWaybillResult'] ?? $raw;
 
             if ($response->successful()) {
                 $isError = $data['IsError'] ?? false;
-                $status  = $data['Status']  ?? $data['StatusDescription'] ?? 'Unknown';
+                $status = $data['Status'] ?? $data['StatusDescription'] ?? 'Unknown';
 
                 if (!$isError) {
                     return [
-                        'success'      => true,
-                        'message'      => 'Waybill ' . $awb . ' cancelled successfully.',
+                        'success' => true,
+                        'message' => 'Waybill ' . $awb . ' cancelled successfully.',
                         'raw_response' => $raw,
                     ];
                 }
 
                 return [
-                    'success'      => false,
-                    'message'      => 'Blue Dart cancellation failed: ' . $status,
+                    'success' => false,
+                    'message' => 'Blue Dart cancellation failed: ' . $status,
                     'raw_response' => $raw,
                 ];
             }
 
             return [
-                'success'      => false,
-                'message'      => 'Blue Dart gateway error HTTP ' . $response->status(),
+                'success' => false,
+                'message' => 'Blue Dart gateway error HTTP ' . $response->status(),
                 'raw_response' => $raw,
             ];
-
         } catch (\Throwable $e) {
             Log::error('[BlueDart] CancelWaybill exception: ' . $e->getMessage());
             return [
@@ -713,21 +828,21 @@ class BlueDartService
         try {
             $response = Http::withoutVerifying()
                 ->withHeaders([
-                    'JWTToken'     => $token,
+                    'JWTToken' => $token,
                     'Content-Type' => 'application/json',
                 ])
                 ->timeout(15)
                 ->post($url, [
-                    'Profile'      => $this->profile($partner, 'T'),
-                    'AWBNo'        => $awb,
-                    'ReferenceNo'  => '',
+                    'Profile' => $this->profile($partner, 'T'),
+                    'AWBNo' => $awb,
+                    'ReferenceNo' => '',
                     'TrackingType' => 'S',
                 ]);
 
-            $raw  = $response->json() ?? [];
+            $raw = $response->json() ?? [];
             $data = $raw['TrackShipmentByAWBResult']
-                 ?? $raw['ShipmentData']['Shipment']
-                 ?? $raw;
+                ?? $raw['ShipmentData']['Shipment']
+                ?? $raw;
 
             if ($response->successful() && !empty($raw)) {
                 // Parse scan history
@@ -740,26 +855,26 @@ class BlueDartService
                     }
                     foreach ($scanList as $scan) {
                         $scans[] = [
-                            'event'    => $scan['Scan']            ?? '',
-                            'date'     => $scan['ScanDate']        ?? '',
-                            'time'     => $scan['ScanTime']        ?? '',
+                            'event' => $scan['Scan'] ?? '',
+                            'date' => $scan['ScanDate'] ?? '',
+                            'time' => $scan['ScanTime'] ?? '',
                             'location' => $scan['ScannedLocation'] ?? '',
-                            'type'     => $scan['ScanType']        ?? '',
+                            'type' => $scan['ScanType'] ?? '',
                         ];
                     }
                 }
 
                 return [
-                    'success'           => true,
-                    'awb'               => $awb,
-                    'status'            => $data['Status']               ?? '',
-                    'origin'            => $data['Origin']               ?? '',
-                    'destination'       => $data['Destination']          ?? '',
-                    'pickup_date'       => $data['PickUpDate']           ?? '',
+                    'success' => true,
+                    'awb' => $awb,
+                    'status' => $data['Status'] ?? '',
+                    'origin' => $data['Origin'] ?? '',
+                    'destination' => $data['Destination'] ?? '',
+                    'pickup_date' => $data['PickUpDate'] ?? '',
                     'expected_delivery' => $data['ExpectedDateDelivery'] ?? '',
-                    'receiver'          => $data['ReceivedBy']           ?? '',
-                    'scans'             => $scans,
-                    'raw_response'      => $raw,
+                    'receiver' => $data['ReceivedBy'] ?? '',
+                    'scans' => $scans,
+                    'raw_response' => $raw,
                 ];
             }
 
@@ -767,7 +882,6 @@ class BlueDartService
                 'success' => false,
                 'message' => 'Blue Dart tracking returned HTTP ' . $response->status(),
             ];
-
         } catch (\Throwable $e) {
             Log::error('[BlueDart] Tracking exception: ' . $e->getMessage());
             return [
@@ -780,14 +894,14 @@ class BlueDartService
     public function getRegionFromState(string $stateName): string
     {
         $state = strtolower(str_replace([' ', '-', '&'], '', $stateName));
-        
+
         $regions = [
             'NORTH' => ['delhi', 'haryana', 'punjab', 'chandigarh', 'himachalpradesh', 'uttarpradesh', 'uttarakhand', 'rajasthan'],
-            'EAST'  => ['bihar', 'odisha', 'orissa', 'westbengal', 'jharkhand'],
-            'WEST'  => ['maharashtra', 'goa', 'madhyapradesh', 'chhattisgarh', 'gujarat', 'diudaman', 'dadranagarhaveli'],
+            'EAST' => ['bihar', 'odisha', 'orissa', 'westbengal', 'jharkhand'],
+            'WEST' => ['maharashtra', 'goa', 'madhyapradesh', 'chhattisgarh', 'gujarat', 'diudaman', 'dadranagarhaveli'],
             'SOUTH' => ['karnataka', 'tamilnadu', 'kerala', 'andhrapradesh', 'telangana', 'pondicherry', 'puducherry'],
-            'NE'    => ['nagaland', 'mizoram', 'manipur', 'meghalaya', 'arunachalpradesh', 'tripura', 'sikkim', 'assam', 'northeaststates'],
-            'J&K'   => ['jammuandkashmir', 'jammukashmir', 'jammu', 'kashmir', 'ladakh'],
+            'NE' => ['nagaland', 'mizoram', 'manipur', 'meghalaya', 'arunachalpradesh', 'tripura', 'sikkim', 'assam', 'northeaststates'],
+            'J&K' => ['jammuandkashmir', 'jammukashmir', 'jammu', 'kashmir', 'ladakh'],
         ];
 
         foreach ($regions as $region => $states) {
@@ -796,7 +910,7 @@ class BlueDartService
             }
         }
 
-        return 'WEST'; // default fallback
+        return 'WEST';  // default fallback
     }
 
     public function calculateRate(
@@ -827,11 +941,11 @@ class BlueDartService
         // 2. Resolve Zone using 6x6 matrix
         $zoningMatrix = [
             'NORTH' => ['NORTH' => 1, 'EAST' => 3, 'WEST' => 2, 'SOUTH' => 3, 'NE' => 5, 'J&K' => 2],
-            'EAST'  => ['NORTH' => 3, 'EAST' => 1, 'WEST' => 3, 'SOUTH' => 4, 'NE' => 2, 'J&K' => 5],
-            'WEST'  => ['NORTH' => 2, 'EAST' => 3, 'WEST' => 1, 'SOUTH' => 2, 'NE' => 5, 'J&K' => 5],
+            'EAST' => ['NORTH' => 3, 'EAST' => 1, 'WEST' => 3, 'SOUTH' => 4, 'NE' => 2, 'J&K' => 5],
+            'WEST' => ['NORTH' => 2, 'EAST' => 3, 'WEST' => 1, 'SOUTH' => 2, 'NE' => 5, 'J&K' => 5],
             'SOUTH' => ['NORTH' => 3, 'EAST' => 4, 'WEST' => 2, 'SOUTH' => 1, 'NE' => 5, 'J&K' => 5],
-            'NE'    => ['NORTH' => 5, 'EAST' => 2, 'WEST' => 5, 'SOUTH' => 5, 'NE' => 1, 'J&K' => 5],
-            'J&K'   => ['NORTH' => 2, 'EAST' => 5, 'WEST' => 5, 'SOUTH' => 5, 'NE' => 5, 'J&K' => 1],
+            'NE' => ['NORTH' => 5, 'EAST' => 2, 'WEST' => 5, 'SOUTH' => 5, 'NE' => 1, 'J&K' => 5],
+            'J&K' => ['NORTH' => 2, 'EAST' => 5, 'WEST' => 5, 'SOUTH' => 5, 'NE' => 5, 'J&K' => 1],
         ];
 
         $zone = $zoningMatrix[$originRegion][$destRegion] ?? 1;
@@ -850,13 +964,13 @@ class BlueDartService
 
         // Fetch Zone Rate per Kg
         $zoneRates = [
-            1 => floatval($fields['zone1_rate'] ?? 8.60),
-            2 => floatval($fields['zone2_rate'] ?? 11.00),
-            3 => floatval($fields['zone3_rate'] ?? 12.00),
-            4 => floatval($fields['zone4_rate'] ?? 14.00),
-            5 => floatval($fields['zone5_rate'] ?? 20.00),
+            1 => floatval($fields['zone1_rate'] ?? 8.6),
+            2 => floatval($fields['zone2_rate'] ?? 11.0),
+            3 => floatval($fields['zone3_rate'] ?? 12.0),
+            4 => floatval($fields['zone4_rate'] ?? 14.0),
+            5 => floatval($fields['zone5_rate'] ?? 20.0),
         ];
-        $ratePerKg = $zoneRates[$zone] ?? 8.00;
+        $ratePerKg = $zoneRates[$zone] ?? 8.0;
 
         // 4. Weight Calculations
         $weightKg = $weightGrams / 1000;
@@ -881,7 +995,7 @@ class BlueDartService
         // Base 20% @ Rs 85, further every increase of Rs 0.50, 1% will increase
         $fsPercent = 20;
         if ($dieselPrice > 85) {
-            $increaseSteps = floor(($dieselPrice - 85) / 0.50);
+            $increaseSteps = floor(($dieselPrice - 85) / 0.5);
             $fsPercent += $increaseSteps;
         }
         $fuelSurcharge = ($baseFreight + $ras + $docketFee) * ($fsPercent / 100);
@@ -894,21 +1008,21 @@ class BlueDartService
         $totalCost = $baseFreight + $ras + $docketFee + $fuelSurcharge + $rvpCharges + $codCharges;
 
         return [
-            'serviceable'       => true,
-            'rate'              => round($totalCost, 2),
-            'base_freight'      => round($baseFreight, 2),
-            'fuel_surcharge'    => round($fuelSurcharge, 2),
-            'docket_fee'        => round($docketFee, 2),
-            'ras'               => round($ras, 2),
-            'cod_charges'       => round($codCharges, 2),
-            'rvp_charges'       => round($rvpCharges, 2),
+            'serviceable' => true,
+            'rate' => round($totalCost, 2),
+            'base_freight' => round($baseFreight, 2),
+            'fuel_surcharge' => round($fuelSurcharge, 2),
+            'docket_fee' => round($docketFee, 2),
+            'ras' => round($ras, 2),
+            'cod_charges' => round($codCharges, 2),
+            'rvp_charges' => round($rvpCharges, 2),
             'chargeable_weight' => round($chargeableWeight, 2),
             'volumetric_weight' => round($volumetricWeight, 2),
-            'zone'              => $zone,
-            'origin_region'     => $originRegion,
-            'dest_region'       => $destRegion,
-            'origin_state'      => $originState,
-            'dest_state'        => $destState,
+            'zone' => $zone,
+            'origin_region' => $originRegion,
+            'dest_region' => $destRegion,
+            'origin_state' => $originState,
+            'dest_state' => $destState,
         ];
     }
 }

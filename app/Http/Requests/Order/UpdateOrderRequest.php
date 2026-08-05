@@ -18,9 +18,6 @@ final class UpdateOrderRequest extends FormRequest
     {
         $this->merge([
             'shipping_cost' => 0.00,
-            'subtotal' => 0.00,
-            'tax_amount' => 0.00,
-            'grand_total' => 0.00,
         ]);
     }
 
@@ -44,10 +41,7 @@ final class UpdateOrderRequest extends FormRequest
             'shipping_address' => ['nullable', 'string'],
             'billing_address' => ['nullable', 'string'],
             'notes' => ['nullable', 'string'],
-            'subtotal' => ['nullable', 'numeric', 'min:0'],
             'shipping_cost' => ['nullable', 'numeric', 'min:0'],
-            'tax_amount' => ['nullable', 'numeric', 'min:0'],
-            'grand_total' => ['nullable', 'numeric', 'min:0'],
             'length' => ['required', 'numeric', 'min:0.01'],
             'width' => ['required', 'numeric', 'min:0.01'],
             'height' => ['required', 'numeric', 'min:0.01'],

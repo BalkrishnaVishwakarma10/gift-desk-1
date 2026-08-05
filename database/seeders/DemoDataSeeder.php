@@ -91,13 +91,10 @@ final class DemoDataSeeder extends Seeder
             ->count(random_int(1, 4))
             ->create(['order_id' => $order->id]);
 
-        $subtotal = (float) $items->sum('line_total');
-        $tax = round($subtotal * 0.05, 2);
+        $amount = (float) $items->sum('line_total');
 
         $order->forceFill([
-            'subtotal' => $subtotal,
-            'tax_amount' => $tax,
-            'grand_total' => round($subtotal + $tax + (float) $order->shipping_cost, 2),
+            'amount' => $amount,
         ])->save();
 
         if ($packagingStatus !== 'not_booked') {

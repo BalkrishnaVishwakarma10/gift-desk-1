@@ -392,31 +392,16 @@
                     <div class="flex justify-between items-center">
                         <span class="text-muted font-medium">Weight</span>
                         <span class="font-semibold text-ink font-mono">
-                            {{ floatval($order->weight) }} kg
+                            {{ floatval($order->weight) }} g
                         </span>
                     </div>
 
                     <div class="border-t border-dashed border-gray-200 my-2"></div>
                     
-                    <div class="flex justify-between items-center font-mono">
-                        <span class="text-muted font-medium">Subtotal</span>
-                        <span class="text-ink">₹{{ number_format((float) $order->subtotal, 2) }}</span>
-                    </div>
-                    
-                    <div class="flex justify-between items-center font-mono">
-                        <span class="text-muted font-medium">Shipping Cost</span>
-                        <span class="text-ink">₹{{ number_format((float) $order->shipping_cost, 2) }}</span>
-                    </div>
-                    
-                    <div class="flex justify-between items-center font-mono">
-                        <span class="text-muted font-medium">Tax Amount</span>
-                        <span class="text-ink">₹{{ number_format((float) $order->tax_amount, 2) }}</span>
-                    </div>
-                    
                     <div class="border-t border-gray-200 pt-3 flex justify-between items-center font-mono">
-                        <span class="font-bold text-ink">Grand Total</span>
+                        <span class="font-bold text-ink">Amount</span>
                         <strong class="text-lg font-bold text-brand">
-                            ₹{{ number_format((float) $order->grand_total, 2) }}
+                            ₹{{ number_format((float) $order->amount, 2) }}
                         </strong>
                     </div>
                 </div>

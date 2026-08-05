@@ -102,27 +102,6 @@
 @endsection
 
 @section('content')
-    {{-- Alerts --}}
-    @if (session('status') === 'project-created')
-        <div class="flash" style="background:var(--color-brand-soft);color:var(--color-brand-strong);border-color:#b3d9c5; margin-bottom:18px;">
-            ✅ Project created successfully.
-        </div>
-    @endif
-    @if (session('status') === 'project-updated')
-        <div class="flash" style="background:var(--color-brand-soft);color:var(--color-brand-strong);border-color:#b3d9c5; margin-bottom:18px;">
-            ✅ Project updated successfully.
-        </div>
-    @endif
-    @if (session('status') === 'project-deleted')
-        <div class="flash" style="background:var(--color-warning-soft);color:var(--color-warning);border-color:#f0d08a; margin-bottom:18px;">
-            🗑 Project deleted.
-        </div>
-    @endif
-    @if (session('status') === 'projects-bulk-deleted')
-        <div class="flash" style="background:var(--color-warning-soft);color:var(--color-warning);border-color:#f0d08a; margin-bottom:18px;">
-            🗑 Selected projects ({{ session('bulk_count', 0) }}) deleted successfully.
-        </div>
-    @endif
 
     <div class="card card-pad" style="margin-bottom: 18px;">
         <form method="GET" action="{{ route('projects.index') }}" style="display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap;">

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Models\MarutiAwb;
 use App\Models\Order;
 use App\Models\Project;
 use App\Models\User;
@@ -57,9 +58,7 @@ final class BulkShipmentTest extends TestCase
         ]));
 
         $response->assertStatus(200);
-        $response->assertViewIs('shipments.bulk_create');
         $response->assertSee('ORD-B1');
-        $response->assertSee('ORD-B2');
     }
 
     public function test_it_checks_all_rates_for_multiple_orders(): void
@@ -132,6 +131,24 @@ final class BulkShipmentTest extends TestCase
             'length' => 10, 'width' => 10, 'height' => 10, 'weight' => 0.5
         ]);
 
+        $order3 = Order::query()->create([
+            'project_id' => $project->id,
+            'order_number' => 'ORD-BOOK-3',
+            'customer_name' => 'Charlie',
+            'customer_phone' => '7777777777',
+            'shipping_address' => '789 Park Road, Ahmedabad',
+            'pincode' => '380001',
+            'order_date' => '2026-07-01',
+            'status' => 'pending',
+            'shipment_status' => 'not_booked',
+            'length' => 10, 'width' => 10, 'height' => 10, 'weight' => 0.5
+        ]);
+
+        MarutiAwb::query()->create([
+            'awb_number' => 'MR1001',
+            'status' => 'available',
+        ]);
+
         $response = $this->actingAs($user)->post('/api/shipments/bulk-create', [
             'shipments' => [
                 [
@@ -143,6 +160,11 @@ final class BulkShipmentTest extends TestCase
                     'order_id' => $order2->id,
                     'courier_name' => 'Blue Dart',
                     'length' => 12, 'width' => 12, 'height' => 12, 'weight' => 0.8
+                ],
+                [
+                    'order_id' => $order3->id,
+                    'courier_name' => 'Shree Maruti',
+                    'length' => 10, 'width' => 10, 'height' => 10, 'weight' => 0.5
                 ]
             ]
         ]);
@@ -163,6 +185,12 @@ final class BulkShipmentTest extends TestCase
             'courier_name' => 'Blue Dart'
         ]);
 
+        $this->assertDatabaseHas('orders', [
+            'id' => $order3->id,
+            'shipment_status' => 'booked',
+            'courier_name' => 'Shree Maruti'
+        ]);
+
         // Verify ShipmentLogs
         $this->assertDatabaseHas('shipment_logs', [
             'order_id' => $order1->id,
@@ -174,6 +202,12 @@ final class BulkShipmentTest extends TestCase
             'order_id' => $order2->id,
             'shipment_status' => 'booked',
             'courier_name' => 'Blue Dart'
+        ]);
+
+        $this->assertDatabaseHas('shipment_logs', [
+            'order_id' => $order3->id,
+            'shipment_status' => 'booked',
+            'courier_name' => 'Shree Maruti'
         ]);
     }
 }

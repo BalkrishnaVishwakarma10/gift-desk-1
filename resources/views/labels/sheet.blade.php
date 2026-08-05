@@ -460,8 +460,8 @@
                     <div class="mid-left border-r">
                         <div class="amount-label">Order Amount</div>
                         <div class="payment-status">PREPAID</div>
-                        <div class="amount-value">Rs {{ number_format((float)$order->grand_total, 2) }}</div>
-                        <div class="amount-words">({{ numberToWords($order->grand_total) }})</div>
+                        <div class="amount-value">Rs {{ number_format((float)$order->amount, 2) }}</div>
+                        <div class="amount-words">({{ numberToWords($order->amount) }})</div>
                     </div>
                     <div class="mid-right">
                         <div class="meta-row">
@@ -534,7 +534,7 @@
                     <div>
                         <div class="footer-total-row">
                             <span>Order Total</span>
-                            <span>Rs {{ number_format((float)$order->grand_total, 2) }}</span>
+                            <span>Rs {{ number_format((float)$order->amount, 2) }}</span>
                         </div>
                         <div class="footer-return-address">
                             <strong>Return Address:</strong> MixerLabs IT Services Pvt Ltd, Gat No 589, Theur Phata, Pune Solapur Highway, Pune, MH, 412201
