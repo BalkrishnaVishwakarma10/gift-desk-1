@@ -301,13 +301,27 @@ final class ShreeMarutiService
                 'body'   => $response->body(),
             ]);
 
-            $jsonData   = $response->json() ?: [];
-            $successVal = $jsonData['success'] ?? null;
-            $statusVal  = $jsonData['status'] ?? null;
-            $msg        = $jsonData['message'] ?? '';
+            $jsonData    = $response->json() ?: [];
+            $rootSuccess = (string)($jsonData['success'] ?? ($jsonData['status'] ?? ''));
+            $rootMsg     = trim((string)($jsonData['message'] ?? ''));
+            $dataItems   = $jsonData['data'] ?? [];
 
-            $isExplicitFailure = ($successVal === '0' || $successVal === 0 || $successVal === false || $statusVal === '0' || $statusVal === 0 || $statusVal === false);
-            $isSuccess  = $response->successful() && !$isExplicitFailure;
+            $isSuccess = false;
+            $msg       = $rootMsg;
+
+            if (is_array($dataItems) && !empty($dataItems) && is_array($dataItems[0])) {
+                $item         = $dataItems[0];
+                $itemSuccess  = (string)($item['success'] ?? '');
+                $itemMsg      = trim((string)($item['message'] ?? ''));
+                $isItemFailed = ($itemSuccess === '0' || $itemSuccess === 'false');
+                $isSuccess    = $response->successful() && !$isItemFailed;
+                if ($itemMsg) {
+                    $msg = $itemMsg;
+                }
+            } else {
+                $isExplicitFailure = ($rootSuccess === '0' || $rootSuccess === 'false');
+                $isSuccess         = $response->successful() && !$isExplicitFailure;
+            }
 
             return [
                 'success' => $isSuccess,
@@ -361,18 +375,57 @@ final class ShreeMarutiService
                 'body'   => $response->body(),
             ]);
 
-            $jsonData   = $response->json() ?: [];
-            $successVal = $jsonData['success'] ?? null;
-            $statusVal  = $jsonData['status'] ?? null;
-            $msg        = $jsonData['message'] ?? '';
+            $jsonData    = $response->json() ?: [];
+            $rootSuccess = (string)($jsonData['success'] ?? ($jsonData['status'] ?? ''));
+            $rootMsg     = trim((string)($jsonData['message'] ?? ''));
+            $dataItems   = $jsonData['data'] ?? [];
 
-            $isExplicitFailure = ($successVal === '0' || $successVal === 0 || $successVal === false || $statusVal === '0' || $statusVal === 0 || $statusVal === false);
-            $isSuccess  = $response->successful() && !$isExplicitFailure;
+            $resultsByDoc  = [];
+            $failedCount   = 0;
+            $successCount  = 0;
+            $firstErrorMsg = '';
+
+            if (is_array($dataItems) && !empty($dataItems)) {
+                foreach ($dataItems as $idx => $item) {
+                    if (!is_array($item)) continue;
+                    $docNo        = trim((string)($item['documentno'] ?? ''));
+                    $itemSuccess  = (string)($item['success'] ?? '');
+                    $itemMsg      = trim((string)($item['message'] ?? ''));
+
+                    $isItemFailed = ($itemSuccess === '0' || $itemSuccess === 'false');
+                    $isItemOk     = $response->successful() && !$isItemFailed;
+
+                    if ($isItemOk) {
+                        $successCount++;
+                    } else {
+                        $failedCount++;
+                        if (!$firstErrorMsg && $itemMsg) {
+                            $firstErrorMsg = $itemMsg;
+                        }
+                    }
+
+                    if ($docNo) {
+                        $resultsByDoc[$docNo] = [
+                            'success' => $isItemOk,
+                            'message' => $itemMsg ?: ($isItemOk ? 'Data successfully added.' : 'Booking failed.'),
+                            'raw'     => $item,
+                        ];
+                    }
+                }
+            }
+
+            $isRootOk = ($rootSuccess === '1' || $rootSuccess === 'true' || ($jsonData['status'] ?? false));
+            $isOverallSuccess = $response->successful() && $isRootOk && ($failedCount === 0 || $successCount > 0);
+
+            $summaryMsg = $rootMsg ?: ($isOverallSuccess ? 'Data successfully added.' : ($firstErrorMsg ?: 'Shree Maruti bulk booking failed.'));
 
             return [
-                'success' => $isSuccess,
-                'message' => $msg ?: ($isSuccess ? 'Data successfully added.' : 'Shree Maruti bulk booking failed.'),
-                'data'    => $jsonData,
+                'success'        => $isOverallSuccess,
+                'message'        => $summaryMsg,
+                'results_by_doc' => $resultsByDoc,
+                'success_count'  => $successCount,
+                'failed_count'   => $failedCount,
+                'data'           => $jsonData,
             ];
         } catch (\Throwable $e) {
             Log::error('[ShreeMaruti] insertBulkBooking: Exception.', ['error' => $e->getMessage()]);

@@ -1522,10 +1522,15 @@ final class ShipmentController extends Controller
 
                 Log::info("bulkCreateShipments: Processing " . count($bookingsData) . " orders via Shree Maruti Bulk API.");
                 $bulkRes = $this->shreeMaruti->insertBulkBooking($activePartner, $token, $bookingsData);
-                if (!$bulkRes['success']) {
+                $resultsByDoc = $bulkRes['results_by_doc'] ?? [];
+
+                if (!$bulkRes['success'] && empty($resultsByDoc)) {
                     Log::error("bulkCreateShipments: Shree Maruti bulk booking failed.");
                     throw new \RuntimeException('Shree Maruti Bulk Booking Error: ' . ($bulkRes['message'] ?? 'Failed to insert bulk booking.'));
                 }
+
+                $anyMarutiSuccess = false;
+                $marutiErrors = [];
 
                 foreach ($marutiList as $b) {
                     $order = $b['order'];
@@ -1533,6 +1538,20 @@ final class ShipmentController extends Controller
                     $awbInfo = $assignedAwbs[$order->id];
                     $awbRecord = $awbInfo['record'];
                     $awb = $awbInfo['docRefNo'];
+
+                    $itemResult  = $resultsByDoc[$awb] ?? null;
+                    $itemSuccess = $itemResult ? ($itemResult['success'] ?? false) : ($bulkRes['success'] ?? false);
+                    $itemMsg     = $itemResult ? ($itemResult['message'] ?? 'Booking failed.') : ($bulkRes['message'] ?? 'Booking failed.');
+
+                    if (!$itemSuccess) {
+                        Log::error("bulkCreateShipments: Shree Maruti booking failed for Order #{$order->id} (AWB #{$awb}): {$itemMsg}");
+                        // Revert AWB in inventory back to available
+                        $awbRecord->update(['status' => 'available', 'order_id' => null, 'assigned_at' => null]);
+                        $marutiErrors[] = "Order #{$order->order_number}: " . trim($itemMsg);
+                        continue;
+                    }
+
+                    $anyMarutiSuccess = true;
 
                     $awbRecord->update([
                         'status'      => 'used',
@@ -1546,7 +1565,7 @@ final class ShipmentController extends Controller
                         'tracking_number' => $awb,
                         'courier_name'    => $courier,
                         'pickup_date'     => now()->toDateString(),
-                        'awb_response'    => $bulkRes['data'] ?? [],
+                        'awb_response'    => $itemResult['raw'] ?? ($bulkRes['data'] ?? []),
                         'remarks'         => 'Shipment booked via Shree Maruti Bulk API.',
                         'metadata'        => [
                             'pincode'    => $b['pincode'],
@@ -1577,6 +1596,10 @@ final class ShipmentController extends Controller
                         'label_ready'     => true,
                         'tracking_url'    => $order->tracking_url,
                     ];
+                }
+
+                if (!$anyMarutiSuccess && !empty($marutiErrors)) {
+                    throw new \RuntimeException('Shree Maruti Bulk Booking Error: ' . implode(' | ', $marutiErrors));
                 }
             }
 
