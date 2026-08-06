@@ -688,149 +688,158 @@ final class ShipmentController extends Controller
         $json = \App\Models\Setting::getValue('courier_partners', '[]');
         $partners = json_decode($json, true) ?: [];
 
-        DB::transaction(function () use ($ordersToBook, $partners, &$results) {
-            foreach ($ordersToBook as $booking) {
-                $order = $booking['order'];
-                $courier = $booking['courier_name'];
-                $awb = null;
-                $labelPdfContent = null;
-                $awbResponse = null;
+        try {
+            DB::transaction(function () use ($ordersToBook, $partners, &$results) {
+                foreach ($ordersToBook as $booking) {
+                    $order = $booking['order'];
+                    $courier = $booking['courier_name'];
+                    $awb = null;
+                    $labelPdfContent = null;
+                    $awbResponse = null;
 
-                Log::info("createShipment: Starting booking for Order ID: {$order->id}, Number: {$order->order_number}, Courier: {$courier}");
+                    Log::info("createShipment: Starting booking for Order ID: {$order->id}, Number: {$order->order_number}, Courier: {$courier}");
 
-                // Resolve the partner config for this specific courier selection
-                $targetPartner = null;
-                if ($courier !== 'auto') {
-                    $cleanCourier = strtolower(str_replace(' ', '', $courier));
-                    $targetPartner = collect($partners)->first(function ($p) use ($cleanCourier) {
-                        $cleanName = strtolower(str_replace(' ', '', $p['name'] ?? ''));
-                        return stripos($cleanName, $cleanCourier) !== false || stripos($cleanCourier, $cleanName) !== false;
-                    });
-                }
-
-                $activePartner = null;
-                if ($targetPartner) {
-                    $env = $targetPartner['active_environment'] ?? 'production';
-                    $envConfig = $targetPartner[$env] ?? $targetPartner['production'] ?? [];
-                    $activePartner = array_merge($targetPartner, $envConfig, [
-                        'id'   => $targetPartner['id'] ?? '',
-                        'name' => $targetPartner['name'] ?? '',
-                    ]);
-                }
-
-                // ── Book via Blue Dart API ─────────────────────────────────
-                if ($activePartner && (stripos($activePartner['name'], 'blue') !== false || stripos($activePartner['name'], 'dart') !== false)) {
-                    Log::info("createShipment: Booking via Blue Dart API for Order ID: {$order->id}");
-                    $warehouse    = \App\Models\Warehouse::where('warehouse_id', $activePartner['warehouse_id'] ?? null)->first();
-                    $bookResult   = $this->blueDart->generateWaybill($activePartner, $booking, $order, $warehouse);
-                    if (!$bookResult['success']) {
-                        Log::error("createShipment: Blue Dart booking failed for Order ID {$order->id}: " . $bookResult['message']);
-                        throw new \RuntimeException($bookResult['message']);
+                    // Resolve the partner config for this specific courier selection
+                    $targetPartner = null;
+                    if ($courier !== 'auto') {
+                        $cleanCourier = strtolower(str_replace(' ', '', $courier));
+                        $targetPartner = collect($partners)->first(function ($p) use ($cleanCourier) {
+                            $cleanName = strtolower(str_replace(' ', '', $p['name'] ?? ''));
+                            return stripos($cleanName, $cleanCourier) !== false || stripos($cleanCourier, $cleanName) !== false;
+                        });
                     }
-                    $awb             = $bookResult['awb'];
-                    $labelPdfContent = $bookResult['label_pdf_content'] ?? null;
-                    $awbResponse     = $bookResult['raw_response']      ?? [];
-                    Log::info("createShipment: Blue Dart booked successfully for Order ID: {$order->id}, AWB: {$awb}");
-                }
 
-                // ── Book via Shree Maruti API ──────────────────────────────
-                if (!$awb && $activePartner && (stripos($activePartner['name'], 'maruti') !== false || stripos($activePartner['name'], 'shree') !== false || stripos($courier, 'maruti') !== false)) {
-                    Log::info("createShipment: Booking via Shree Maruti API for Order ID: {$order->id}");
-                    $bookResult = $this->shreeMaruti->generateWaybill($order, $activePartner, $booking);
-                    if (!$bookResult['success']) {
-                        Log::error("createShipment: Shree Maruti booking failed for Order ID {$order->id}: " . $bookResult['message']);
-                        throw new \RuntimeException($bookResult['message']);
-                    }
-                    $awb         = $bookResult['awb_number'];
-                    $awbResponse = $bookResult['raw_response'] ?? [];
-                    Log::info("createShipment: Shree Maruti booked successfully for Order ID: {$order->id}, AWB: {$awb}");
-                }
-
-                // ── Book via Shipmozo API ──────────────────────────────────
-                if (!$awb) {
-                    $shipmozoPartner = collect($partners)->first(fn($p) => stripos($p['name'] ?? '', 'shipmozo') !== false);
-                    if ($shipmozoPartner) {
-                        Log::info("createShipment: Booking via Shipmozo API for Order ID: {$order->id}");
-                        $env = $shipmozoPartner['active_environment'] ?? 'production';
-                        $envConfig = $shipmozoPartner[$env] ?? $shipmozoPartner['production'] ?? [];
-                        $activePartner = array_merge($shipmozoPartner, $envConfig, [
-                            'id'   => $shipmozoPartner['id'] ?? '',
-                            'name' => $shipmozoPartner['name'] ?? '',
+                    $activePartner = null;
+                    if ($targetPartner) {
+                        $env = $targetPartner['active_environment'] ?? 'production';
+                        $envConfig = $targetPartner[$env] ?? $targetPartner['production'] ?? [];
+                        $activePartner = array_merge($targetPartner, $envConfig, [
+                            'id'   => $targetPartner['id'] ?? '',
+                            'name' => $targetPartner['name'] ?? '',
                         ]);
+                    }
 
-                        $bookResult = $this->shipmozo->generateWaybill($activePartner, $booking, $order);
+                    // ── Book via Blue Dart API ─────────────────────────────────
+                    if ($activePartner && (stripos($activePartner['name'], 'blue') !== false || stripos($activePartner['name'], 'dart') !== false)) {
+                        Log::info("createShipment: Booking via Blue Dart API for Order ID: {$order->id}");
+                        $warehouse    = \App\Models\Warehouse::where('warehouse_id', $activePartner['warehouse_id'] ?? null)->first();
+                        $bookResult   = $this->blueDart->generateWaybill($activePartner, $booking, $order, $warehouse);
                         if (!$bookResult['success']) {
-                            Log::error("createShipment: Shipmozo booking failed for Order ID {$order->id}: " . $bookResult['message']);
+                            Log::error("createShipment: Blue Dart booking failed for Order ID {$order->id}: " . $bookResult['message']);
                             throw new \RuntimeException($bookResult['message']);
                         }
-                        $awb         = $bookResult['awb'];
-                        $awbResponse = $bookResult['raw_response'] ?? [];
-                        Log::info("createShipment: Shipmozo booked successfully for Order ID: {$order->id}, AWB: {$awb}");
+                        $awb             = $bookResult['awb'];
+                        $labelPdfContent = $bookResult['label_pdf_content'] ?? null;
+                        $awbResponse     = $bookResult['raw_response']      ?? [];
+                        Log::info("createShipment: Blue Dart booked successfully for Order ID: {$order->id}, AWB: {$awb}");
                     }
-                }
 
-                // For non-Blue Dart couriers — AWB is assigned later by courier or if booking API failed
-                if (!$awb) {
-                    $awb = 'PENDING-' . strtoupper(substr(preg_replace('/\s+/', '', $courier), 0, 4)) . '-' . mt_rand(100000, 999999);
-                    Log::info("createShipment: Assigned pending/fallback tracking AWB: {$awb} for Order ID: {$order->id}");
-                }
+                    // ── Book via Shree Maruti API ──────────────────────────────
+                    if (!$awb && $activePartner && (stripos($activePartner['name'], 'maruti') !== false || stripos($activePartner['name'], 'shree') !== false || stripos($courier, 'maruti') !== false)) {
+                        Log::info("createShipment: Booking via Shree Maruti API for Order ID: {$order->id}");
+                        $bookResult = $this->shreeMaruti->generateWaybill($order, $activePartner, $booking);
+                        if (!$bookResult['success']) {
+                            Log::error("createShipment: Shree Maruti booking failed for Order ID {$order->id}: " . $bookResult['message']);
+                            throw new \RuntimeException($bookResult['message']);
+                        }
+                        $awb         = $bookResult['awb_number'];
+                        $awbResponse = $bookResult['raw_response'] ?? [];
+                        Log::info("createShipment: Shree Maruti booked successfully for Order ID: {$order->id}, AWB: {$awb}");
+                    }
 
-                // Create ShipmentLog — store full AWB response in DB
-                $log = ShipmentLog::create([
-                    'order_id'        => $order->id,
-                    'shipment_status' => 'booked',
-                    'tracking_number' => $awb,
-                    'courier_name'    => $courier,
-                    'remarks'         => 'Shipment booked.',
-                    'pickup_date'     => now()->toDateString(),
-                    'awb_response'    => $awbResponse ?? null,
-                    'metadata'        => [
-                        'pincode'    => $booking['pincode'],
-                        'rate'       => $booking['rate'],
-                        'dimensions' => [
-                            'length' => $booking['length'],
-                            'width'  => $booking['width'],
-                            'height' => $booking['height'],
+                    // ── Book via Shipmozo API ──────────────────────────────────
+                    if (!$awb) {
+                        $shipmozoPartner = collect($partners)->first(fn($p) => stripos($p['name'] ?? '', 'shipmozo') !== false);
+                        if ($shipmozoPartner) {
+                            Log::info("createShipment: Booking via Shipmozo API for Order ID: {$order->id}");
+                            $env = $shipmozoPartner['active_environment'] ?? 'production';
+                            $envConfig = $shipmozoPartner[$env] ?? $shipmozoPartner['production'] ?? [];
+                            $activePartner = array_merge($shipmozoPartner, $envConfig, [
+                                'id'   => $shipmozoPartner['id'] ?? '',
+                                'name' => $shipmozoPartner['name'] ?? '',
+                            ]);
+
+                            $bookResult = $this->shipmozo->generateWaybill($activePartner, $booking, $order);
+                            if (!$bookResult['success']) {
+                                Log::error("createShipment: Shipmozo booking failed for Order ID {$order->id}: " . $bookResult['message']);
+                                throw new \RuntimeException($bookResult['message']);
+                            }
+                            $awb         = $bookResult['awb'];
+                            $awbResponse = $bookResult['raw_response'] ?? [];
+                            Log::info("createShipment: Shipmozo booked successfully for Order ID: {$order->id}, AWB: {$awb}");
+                        }
+                    }
+
+                    // For non-Blue Dart couriers — AWB is assigned later by courier or if booking API failed
+                    if (!$awb) {
+                        $awb = 'PENDING-' . strtoupper(substr(preg_replace('/\s+/', '', $courier), 0, 4)) . '-' . mt_rand(100000, 999999);
+                        Log::info("createShipment: Assigned pending/fallback tracking AWB: {$awb} for Order ID: {$order->id}");
+                    }
+
+                    // Create ShipmentLog — store full AWB response in DB
+                    $log = ShipmentLog::create([
+                        'order_id'        => $order->id,
+                        'shipment_status' => 'booked',
+                        'tracking_number' => $awb,
+                        'courier_name'    => $courier,
+                        'remarks'         => 'Shipment booked.',
+                        'pickup_date'     => now()->toDateString(),
+                        'awb_response'    => $awbResponse ?? null,
+                        'metadata'        => [
+                            'pincode'    => $booking['pincode'],
+                            'rate'       => $booking['rate'],
+                            'dimensions' => [
+                                'length' => $booking['length'],
+                                'width'  => $booking['width'],
+                                'height' => $booking['height'],
+                            ],
+                            'weight'     => $booking['weight'],
+                            'booked_by'  => auth()->id(),
                         ],
-                        'weight'     => $booking['weight'],
-                        'booked_by'  => auth()->id(),
-                    ],
-                ]);
+                    ]);
 
-                // Update Order details with courier info and shipment_id
-                $order->update([
-                    'courier_name'    => $courier,
-                    'shipment_status' => 'booked',
-                    'shipment_id'     => $log->id,
-                    'length'          => $booking['length'],
-                    'width'           => $booking['width'],
-                    'height'          => $booking['height'],
-                    'weight'          => $booking['weight'],
-                    'pincode'         => $booking['pincode'],
-                ]);
+                    // Update Order details with courier info and shipment_id
+                    $order->update([
+                        'courier_name'    => $courier,
+                        'shipment_status' => 'booked',
+                        'shipment_id'     => $log->id,
+                        'length'          => $booking['length'],
+                        'width'           => $booking['width'],
+                        'height'          => $booking['height'],
+                        'weight'          => $booking['weight'],
+                        'pincode'         => $booking['pincode'],
+                    ]);
 
-                // Generate Shipping Label PDF
-                $this->documents->generateLabel($order, $labelPdfContent);
+                    // Generate Shipping Label PDF
+                    $this->documents->generateLabel($order, $labelPdfContent);
 
-                $results[] = [
-                    'order_id'         => $order->id,
-                    'order_number'     => $order->order_number,
-                    'customer_name'    => $order->customer_name,
-                    'customer_phone'   => $order->customer_phone,
-                    'shipping_address' => $order->shipping_address,
-                    'city'             => $order->extracted_city,
-                    'pincode'          => $booking['pincode'],
-                    'weight'           => $booking['weight'],
-                    'dimensions'       => "{$booking['length']} x {$booking['width']} x {$booking['height']} cm",
-                    'rate'             => $booking['rate'],
-                    'tracking_number'  => $awb,
-                    'courier_name'     => $courier,
-                    'label_ready'      => true,
-                    'tracking_url'     => $order->tracking_url,
-                    'shipment_details' => $bookResult['shipment_details'] ?? null,
-                ];
-            }
-        });
+                    $results[] = [
+                        'order_id'         => $order->id,
+                        'order_number'     => $order->order_number,
+                        'customer_name'    => $order->customer_name,
+                        'customer_phone'   => $order->customer_phone,
+                        'shipping_address' => $order->shipping_address,
+                        'city'             => $order->extracted_city,
+                        'pincode'          => $booking['pincode'],
+                        'weight'           => $booking['weight'],
+                        'dimensions'       => "{$booking['length']} x {$booking['width']} x {$booking['height']} cm",
+                        'rate'             => $booking['rate'],
+                        'tracking_number'  => $awb,
+                        'courier_name'     => $courier,
+                        'label_ready'      => true,
+                        'tracking_url'     => $order->tracking_url,
+                        'shipment_details' => $bookResult['shipment_details'] ?? null,
+                    ];
+                }
+            });
+        } catch (\Throwable $e) {
+            Log::error("createShipment: Booking failed - " . $e->getMessage());
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+                'errors'  => [$orderIds[0] ?? 0 => [$e->getMessage()]],
+            ], 422);
+        }
 
         return response()->json([
             'success' => true,

@@ -274,7 +274,7 @@ final class ShreeMarutiService
                 [
                     'data' => array_merge([
                         'ClientRefID'   => (string)($cfg['client_ref_id'] ?: $cfg['client_code']),
-                        'IsDP'          => (string)($cfg['is_dp'] ?? '1'),
+                        'IsDP'          => (string)($cfg['is_dp'] ?? '0'),
                         'TypeID'        => (string)($cfg['type_id'] ?? '2'),
                         'ServiceTypeID' => (string)($cfg['service_type_id'] ?? '1'),
                         'TravelBy'      => (string)($cfg['travel_by'] ?? '1'),
@@ -301,9 +301,18 @@ final class ShreeMarutiService
                 'body'   => $response->body(),
             ]);
 
+            $jsonData   = $response->json() ?: [];
+            $successVal = $jsonData['success'] ?? null;
+            $statusVal  = $jsonData['status'] ?? null;
+            $msg        = $jsonData['message'] ?? '';
+
+            $isExplicitFailure = ($successVal === '0' || $successVal === 0 || $successVal === false || $statusVal === '0' || $statusVal === 0 || $statusVal === false);
+            $isSuccess  = $response->successful() && !$isExplicitFailure;
+
             return [
-                'success' => $response->successful(),
-                'data'    => $response->json(),
+                'success' => $isSuccess,
+                'message' => $msg ?: ($isSuccess ? 'Data successfully added.' : 'Shree Maruti booking failed.'),
+                'data'    => $jsonData,
             ];
         } catch (\Throwable $e) {
             Log::error('[ShreeMaruti] insertBooking: Exception.', ['error' => $e->getMessage()]);
@@ -352,9 +361,18 @@ final class ShreeMarutiService
                 'body'   => $response->body(),
             ]);
 
+            $jsonData   = $response->json() ?: [];
+            $successVal = $jsonData['success'] ?? null;
+            $statusVal  = $jsonData['status'] ?? null;
+            $msg        = $jsonData['message'] ?? '';
+
+            $isExplicitFailure = ($successVal === '0' || $successVal === 0 || $successVal === false || $statusVal === '0' || $statusVal === 0 || $statusVal === false);
+            $isSuccess  = $response->successful() && !$isExplicitFailure;
+
             return [
-                'success' => $response->successful(),
-                'data'    => $response->json(),
+                'success' => $isSuccess,
+                'message' => $msg ?: ($isSuccess ? 'Data successfully added.' : 'Shree Maruti bulk booking failed.'),
+                'data'    => $jsonData,
             ];
         } catch (\Throwable $e) {
             Log::error('[ShreeMaruti] insertBulkBooking: Exception.', ['error' => $e->getMessage()]);
@@ -704,6 +722,12 @@ final class ShreeMarutiService
 
         if (!$res['success']) {
             Log::error("[ShreeMaruti] generateWaybill: Push booking API request failed for Order #{$order->id}.", ['response' => $res]);
+
+            // Revert assigned AWB inventory record back to available
+            if ($awbRecord) {
+                $awbRecord->update(['status' => 'available', 'order_id' => null, 'assigned_at' => null]);
+            }
+
             return [
                 'success' => false,
                 'message' => 'Shree Maruti Booking Error: ' . ($res['message'] ?? 'Failed to insert booking.'),
