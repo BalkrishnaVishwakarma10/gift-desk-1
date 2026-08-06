@@ -947,15 +947,30 @@ final class ShipmentController extends Controller
         ]);
     }
 
-    public function trackShipment(Request $request): JsonResponse
-    {
+    public function trackShipment(
+        Request $request,
+        ?\App\Services\Contracts\ShipmentServiceInterface $packaging = null
+    ): JsonResponse {
         $request->validate([
-            'awb'      => ['required', 'string'],
+            'awb'      => ['nullable', 'string'],
             'order_id' => ['nullable', 'integer', 'exists:orders,id'],
         ]);
 
-        $awb   = trim($request->input('awb'));
-        $order = $request->input('order_id') ? Order::find($request->input('order_id')) : null;
+        $orderId = $request->input('order_id');
+        $order   = $orderId ? Order::find($orderId) : null;
+        $awb     = trim($request->input('awb') ?? ($order?->awb_number ?? ''));
+
+        if (empty($awb) && $order) {
+            $latestLog = $order->latest_shipment_log;
+            $awb = $latestLog?->tracking_number ?? '';
+        }
+
+        if (empty($awb)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No tracking AWB number found for this order.',
+            ], 422);
+        }
 
         $courierName = $order?->courier_name ?? '';
         $latestLog   = $order?->latest_shipment_log;
@@ -997,6 +1012,14 @@ final class ShipmentController extends Controller
                     'status'  => 'In Transit',
                     'message' => 'Tracking information fetched.',
                 ];
+            }
+        }
+
+        // If order exists and packaging service is present, sync status to DB as well
+        if ($order && $packaging) {
+            $newStatus = $packaging->syncTrackingStatus($order);
+            if ($newStatus) {
+                $result['status'] = $newStatus;
             }
         }
 
