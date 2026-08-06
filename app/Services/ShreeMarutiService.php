@@ -440,9 +440,15 @@ final class ShreeMarutiService
                 'body'   => $response->body(),
             ]);
 
+            $jsonData  = $response->json();
+            $apiStatus = (string)($jsonData['success'] ?? '0');
+            $msg       = $jsonData['message'] ?? '';
+            $isSuccess = $response->successful() && ($apiStatus === '1' || strtolower($msg) === 'data successfully cancelled.');
+
             return [
-                'success' => $response->successful(),
-                'data'    => $response->json(),
+                'success' => $isSuccess,
+                'message' => $msg ?: ($isSuccess ? 'Booking cancelled successfully.' : 'Cancellation failed.'),
+                'data'    => $jsonData,
             ];
         } catch (\Throwable $e) {
             Log::error('[ShreeMaruti] cancelBooking: Exception.', ['error' => $e->getMessage()]);
@@ -463,13 +469,14 @@ final class ShreeMarutiService
             ];
         }
 
-        $res = $this->cancelBooking($partner, $authRes['token'], $documentNoRef);
-        $data = $res['data'] ?? [];
-        $isSuccess = ($res['success'] ?? false) && (($data['success'] ?? '0') == '1' || strtolower($data['message'] ?? '') === 'data successfully cancelled.');
+        $res       = $this->cancelBooking($partner, $authRes['token'], $documentNoRef);
+        $data      = $res['data'] ?? [];
+        $isSuccess = (bool)($res['success'] ?? false);
+        $msg       = $res['message'] ?? ($data['message'] ?? 'Cancellation failed.');
 
         return [
             'success'      => $isSuccess,
-            'message'      => $data['message'] ?? ($res['message'] ?? ($isSuccess ? 'Booking cancelled successfully.' : 'Cancellation failed.')),
+            'message'      => $msg,
             'raw_response' => $data ?: $res,
         ];
     }

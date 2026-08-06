@@ -904,6 +904,14 @@ final class ShipmentController extends Controller
             }
         }
 
+        if ($apiCancelResult && !$apiCancelResult['success']) {
+            $msg = $apiCancelResult['message'] ?? 'No booking found.';
+            return response()->json([
+                'success' => false,
+                'message' => 'Cannot cancel shipment: ' . ($courierName ? "{$courierName} API returned - " : '') . $msg,
+            ], 422);
+        }
+
         DB::transaction(function () use ($order, $reason, $apiCancelResult, $awbToCancel, $courierName) {
             $order->update([
                 'shipment_status' => 'cancelled',
@@ -924,14 +932,9 @@ final class ShipmentController extends Controller
             ]);
         });
 
-        $message = 'Shipment booking cancelled successfully.';
-        if ($apiCancelResult && !$apiCancelResult['success']) {
-            $message .= ' Note: ' . ($courierName ?: 'Courier') . ' API returned: ' . $apiCancelResult['message'];
-        }
-
         return response()->json([
             'success' => true,
-            'message' => $message,
+            'message' => 'Shipment booking cancelled successfully.',
         ]);
     }
 

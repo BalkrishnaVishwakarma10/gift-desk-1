@@ -592,6 +592,16 @@
 </script>
 @endif
 
+@if ($errors->any())
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        @foreach ($errors->all() as $err)
+            showToast(@json($err), 'danger', 6000);
+        @endforeach
+    });
+</script>
+@endif
+
 <script>
     // Mobile nav toggle
     document.getElementById('nav-toggle')?.addEventListener('click', function () {

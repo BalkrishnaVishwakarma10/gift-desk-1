@@ -227,7 +227,11 @@ final class ManifestController extends Controller
         $awbToCancel = $order->awb_number ?: ($latestLog?->tracking_number ?? '');
 
         // ── Call Courier Cancellation API & Revert Maruti AWB Inventory ───────
-        $this->cancelCourierWaybill($order, $reason);
+        $cancelResult = $this->cancelCourierWaybill($order, $reason);
+
+        if (!$cancelResult['success']) {
+            return back()->withErrors('Cannot cancel shipment: ' . ($cancelResult['message'] ?? 'No booking found.'));
+        }
 
         // Create ShipmentLog before status reset to record cancellation reason
         \App\Models\ShipmentLog::create([
@@ -319,7 +323,12 @@ final class ManifestController extends Controller
                     $awbToCancel = $order->awb_number ?: ($latestLog?->tracking_number ?? '');
 
                     // ── Call Courier Cancellation API & Revert Maruti AWB Inventory ───────
-                    $this->cancelCourierWaybill($order, $reason);
+                    $cancelResult = $this->cancelCourierWaybill($order, $reason);
+
+                    if (!$cancelResult['success']) {
+                        $errors[] = "Order #{$order->order_number}: Cannot cancel shipment - " . ($cancelResult['message'] ?? 'No booking found.');
+                        continue;
+                    }
 
                     \App\Models\ShipmentLog::create([
                         'order_id'        => $order->id,
@@ -358,7 +367,7 @@ final class ManifestController extends Controller
     /**
      * Helper to invoke courier API cancellations (BlueDart, Shree Maruti, Shipmozo) and revert Maruti AWBs.
      */
-    private function cancelCourierWaybill(Order $order, ?string $reason = null): void
+    private function cancelCourierWaybill(Order $order, ?string $reason = null): array
     {
         $latestLog   = $order->latest_shipment_log;
         $courierName = $order->courier_name ?: ($latestLog?->courier_name ?? '');
@@ -366,6 +375,7 @@ final class ManifestController extends Controller
 
         $json     = \App\Models\Setting::getValue('courier_partners', '[]');
         $partners = json_decode($json, true) ?: [];
+        $res      = null;
 
         if (stripos($courierName, 'blue') !== false) {
             // Blue Dart Cancellation
@@ -373,7 +383,7 @@ final class ManifestController extends Controller
                     ?? collect($partners)->firstWhere('is_active', true);
 
             if ($partner && $awbToCancel) {
-                $this->blueDart->cancelWaybill($partner, $awbToCancel, $reason ?? 'Customer requested');
+                $res = $this->blueDart->cancelWaybill($partner, $awbToCancel, $reason ?? 'Customer requested');
             }
         } elseif (stripos($courierName, 'maruti') !== false) {
             // Shree Maruti Cancellation
@@ -382,17 +392,19 @@ final class ManifestController extends Controller
                     ?? ['active_environment' => 'test'];
 
             if ($awbToCancel) {
-                $this->shreeMaruti->cancelWaybill($partner, $awbToCancel);
+                $res = $this->shreeMaruti->cancelWaybill($partner, $awbToCancel);
             }
 
-            // Revert assigned Maruti AWB inventory record back to available upon cancellation
-            \App\Models\MarutiAwb::where('order_id', $order->id)
-                ->orWhere('awb_number', $awbToCancel)
-                ->update([
-                    'status'      => 'available',
-                    'order_id'    => null,
-                    'assigned_at' => null,
-                ]);
+            if (!$res || ($res['success'] ?? false)) {
+                // Revert assigned Maruti AWB inventory record back to available upon cancellation
+                \App\Models\MarutiAwb::where('order_id', $order->id)
+                    ->orWhere('awb_number', $awbToCancel)
+                    ->update([
+                        'status'      => 'available',
+                        'order_id'    => null,
+                        'assigned_at' => null,
+                    ]);
+            }
         } elseif (!empty($courierName) && (stripos($courierName, 'shipmozo') !== false || collect($partners)->firstWhere('is_active', true))) {
             // Shipmozo Cancellation
             $partner = collect($partners)->first(fn($p) => stripos($p['name'] ?? '', 'shipmozo') !== false)
@@ -401,9 +413,11 @@ final class ManifestController extends Controller
             if ($partner) {
                 $identifier = $order->order_number ?: $awbToCancel;
                 if ($identifier) {
-                    $this->shipmozo->cancelWaybill($partner, (string)$identifier);
+                    $res = $this->shipmozo->cancelWaybill($partner, (string)$identifier);
                 }
             }
         }
+
+        return $res ?? ['success' => true, 'message' => 'Shipment cancelled'];
     }
 }
