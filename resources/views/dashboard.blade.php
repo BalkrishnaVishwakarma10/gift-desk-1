@@ -40,14 +40,6 @@
 
     <section class="grid grid-4" style="margin-top: 18px;">
         <div class="card card-pad metric">
-            <div class="metric-label">Ready for Packing</div>
-            <div class="metric-value">{{ $summary['ready_for_packing'] ?? 0 }}</div>
-        </div>
-        <div class="card card-pad metric">
-            <div class="metric-label">Packed Orders</div>
-            <div class="metric-value">{{ $summary['packed_orders'] ?? 0 }}</div>
-        </div>
-        <div class="card card-pad metric">
             <div class="metric-label">Shipped Orders</div>
             <div class="metric-value">{{ $summary['shipped_orders'] ?? 0 }}</div>
         </div>
@@ -70,8 +62,8 @@
         <div class="card card-pad">
             <div class="section-head">
                 <div>
-                    <h2>Packaging Status</h2>
-                    <p>Current work in progress across the packing flow.</p>
+                    <h2>Shipping Status</h2>
+                    <p>Current work in progress across the Shipping flow.</p>
                 </div>
             </div>
             <div class="chart-box"><canvas id="shipmentStatusChart"></canvas></div>

@@ -639,6 +639,125 @@ final class ShreeMarutiService
     }
 
     /**
+     * Helper to parse Shree Maruti tracking response containing travelinginfo and deliveryinfo.
+     */
+    public function parseTrackingResponse(array $responseJson, bool $httpSuccessful = true): array
+    {
+        $rootSuccess = (string)($responseJson['success'] ?? '0');
+        $rootData    = $responseJson['data'] ?? [];
+
+        $rawTraveling = $rootData['travelinginfo'] ?? [];
+        $rawDelivery  = $rootData['deliveryinfo']  ?? [];
+
+        $travelingEvents = [];
+        $seenEventKeys   = [];
+
+        // 1. Extract travelinginfo events: only (to, transDateTime, timpstamp, process)
+        if (is_array($rawTraveling)) {
+            foreach ($rawTraveling as $dateKey => $group) {
+                $eventsList = is_array($group) && isset($group[0]) ? $group : [$group];
+                foreach ($eventsList as $ev) {
+                    if (!is_array($ev)) continue;
+
+                    $to            = trim((string)($ev['to'] ?? ''));
+                    $transDateTime = trim((string)($ev['transDateTime'] ?? ''));
+                    $timpstamp     = (int)($ev['timpstamp'] ?? ($ev['timestamp'] ?? 0));
+                    $process       = trim((string)($ev['process'] ?? ''));
+
+                    $dedupKey = md5(strtolower("{$to}|{$transDateTime}|{$timpstamp}|{$process}"));
+                    if (isset($seenEventKeys[$dedupKey])) {
+                        continue; // Ignore duplicate event data
+                    }
+                    $seenEventKeys[$dedupKey] = true;
+
+                    $travelingEvents[] = [
+                        'to'            => $to,
+                        'transDateTime' => $transDateTime,
+                        'timpstamp'     => $timpstamp,
+                        'process'       => $process,
+                    ];
+                }
+            }
+        }
+
+        // 2. Extract deliveryinfo: check StatusName ("PENDING", "DELIVERED", etc.)
+        $deliveryEvents     = [];
+        $latestStatusName   = '';
+
+        if (is_array($rawDelivery) && !empty($rawDelivery)) {
+            foreach ($rawDelivery as $del) {
+                if (!is_array($del)) continue;
+
+                $statusName     = trim((string)($del['StatusName'] ?? ''));
+                $statusDateTime = trim((string)($del['StatusDateTime'] ?? ($del['EntryDateTime'] ?? '')));
+                $toCenter       = trim((string)($del['ToCenterName'] ?? ($del['FromCenterName'] ?? '')));
+                $ts             = (int)($del['TimeStamp'] ?? 0);
+                $reason         = trim((string)($del['Reason'] ?? ''));
+                $receiver       = trim((string)($del['Receiver'] ?? ''));
+
+                if ($statusName && !$latestStatusName) {
+                    $latestStatusName = $statusName;
+                }
+
+                $dedupKey = md5(strtolower("del|{$statusName}|{$toCenter}|{$statusDateTime}|{$ts}"));
+                if (!isset($seenEventKeys[$dedupKey])) {
+                    $seenEventKeys[$dedupKey] = true;
+                    $deliveryEvents[] = [
+                        'StatusName'     => $statusName,
+                        'StatusDateTime' => $statusDateTime,
+                        'ToCenterName'   => $toCenter,
+                        'TimeStamp'      => $ts,
+                        'Reason'         => $reason,
+                        'Receiver'       => $receiver,
+                    ];
+                }
+            }
+        }
+
+        // 3. Determine Overall Status based on deliveryinfo StatusName and travelinginfo process
+        $statusStr = 'In Transit';
+        if ($latestStatusName) {
+            $upperStatus = strtoupper($latestStatusName);
+            if (str_contains($upperStatus, 'DELIVERED')) {
+                $statusStr = 'Delivered';
+            } elseif (str_contains($upperStatus, 'OUT FOR DELIVERY')) {
+                $statusStr = 'Out for Delivery';
+            } elseif (str_contains($upperStatus, 'CANCEL')) {
+                $statusStr = 'Cancelled';
+            } elseif (str_contains($upperStatus, 'RTO') || str_contains($upperStatus, 'RETURN')) {
+                $statusStr = 'RTO';
+            } elseif ($upperStatus === 'PENDING') {
+                if (!empty($travelingEvents)) {
+                    $lastEv = end($travelingEvents);
+                    $proc = trim($lastEv['process'] ?? '');
+                    $statusStr = $proc ?: 'In Transit';
+                } else {
+                    $statusStr = 'In Transit';
+                }
+            } else {
+                $statusStr = ucfirst(strtolower($latestStatusName));
+            }
+        } elseif (!empty($travelingEvents)) {
+            $lastEv = end($travelingEvents);
+            $proc = trim($lastEv['process'] ?? '');
+            if ($proc) {
+                $statusStr = $proc;
+            }
+        }
+
+        $isSuccess = $httpSuccessful && ($rootSuccess === '1' || !empty($travelingEvents) || !empty($deliveryEvents) || !empty($rootData));
+
+        return [
+            'success'       => $isSuccess,
+            'status'        => $statusStr,
+            'travelinginfo' => $travelingEvents,
+            'deliveryinfo'  => $deliveryEvents,
+            'data'          => $responseJson,
+            'raw_response'  => $responseJson,
+        ];
+    }
+
+    /**
      * 10. API Track Shipment Complete (/client_tracking_all)
      */
     public function trackShipmentAll(array $partner, string $authToken, string $referenceNo): array
@@ -666,10 +785,7 @@ final class ShreeMarutiService
                 'body'   => $response->body(),
             ]);
 
-            return [
-                'success' => $response->successful(),
-                'data'    => $response->json(),
-            ];
+            return $this->parseTrackingResponse($response->json() ?? [], $response->successful());
         } catch (\Throwable $e) {
             Log::error('[ShreeMaruti] trackShipmentAll: Exception.', ['error' => $e->getMessage()]);
             return ['success' => false, 'message' => $e->getMessage()];
@@ -692,37 +808,7 @@ final class ShreeMarutiService
             $authToken = $authRes['token'];
         }
 
-        $cfg = $this->getEnvConfig($partner);
-        $url = $cfg['api_base_url'] . '/client_tracking_all';
-
-        $payload = [
-            'data' => [
-                'reference_no' => $awb,
-            ],
-        ];
-
-        Log::info('[ShreeMaruti] trackShipment: Tracking shipment.', ['url' => $url, 'ref' => $awb]);
-
-        try {
-            $response = Http::withoutVerifying()->withHeaders([
-                'token'        => $authToken,
-                'clientcode'   => $cfg['client_code'],
-                'Content-Type' => 'application/json',
-            ])->timeout(15)->post($url, $payload);
-
-            $data = $response->json() ?? [];
-            $statusStr = $data['status'] ?? $data['shipment_status'] ?? ($data['data']['status'] ?? null) ?? ($response->successful() ? 'In Transit' : 'Unknown');
-
-            return [
-                'success'      => $response->successful(),
-                'status'       => $statusStr,
-                'data'         => $data,
-                'raw_response' => $data,
-            ];
-        } catch (\Throwable $e) {
-            Log::error('[ShreeMaruti] trackShipment: Exception.', ['error' => $e->getMessage()]);
-            return ['success' => false, 'message' => $e->getMessage()];
-        }
+        return $this->trackShipmentAll($partner, $authToken, $awb);
     }
 
     /**

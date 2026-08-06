@@ -949,7 +949,7 @@ final class ShipmentController extends Controller
 
     public function trackShipment(
         Request $request,
-        ?\App\Services\Contracts\ShipmentServiceInterface $packaging = null
+        ?\App\Services\Contracts\ShipmentServiceInterface $shipping = null
     ): JsonResponse {
         $request->validate([
             'awb'      => ['nullable', 'string'],
@@ -1015,9 +1015,9 @@ final class ShipmentController extends Controller
             }
         }
 
-        // If order exists and packaging service is present, sync status to DB as well
-        if ($order && $packaging) {
-            $newStatus = $packaging->syncTrackingStatus($order);
+        // If order exists and shipping service is present, sync status to DB as well
+        if ($order && $shipping) {
+            $newStatus = $shipping->syncTrackingStatus($order);
             if ($newStatus) {
                 $result['status'] = $newStatus;
             }
@@ -1721,7 +1721,7 @@ final class ShipmentController extends Controller
 
     public function syncTrackingStatus(
         Request $request,
-        \App\Services\Contracts\ShipmentServiceInterface $packaging
+        \App\Services\Contracts\ShipmentServiceInterface $shipping
     ): JsonResponse {
         $request->validate([
             'order_id'    => ['nullable', 'integer', 'exists:orders,id'],
@@ -1734,7 +1734,7 @@ final class ShipmentController extends Controller
 
         if ($orderId) {
             $order = Order::findOrFail($orderId);
-            $newStatus = $packaging->syncTrackingStatus($order);
+            $newStatus = $shipping->syncTrackingStatus($order);
             return response()->json([
                 'success' => true,
                 'results' => [
@@ -1751,7 +1751,7 @@ final class ShipmentController extends Controller
             $results = [];
             $orders = Order::whereIn('id', $orderIds)->get();
             foreach ($orders as $order) {
-                $newStatus = $packaging->syncTrackingStatus($order);
+                $newStatus = $shipping->syncTrackingStatus($order);
                 $results[] = [
                     'order_id'     => $order->id,
                     'order_number' => $order->order_number,
