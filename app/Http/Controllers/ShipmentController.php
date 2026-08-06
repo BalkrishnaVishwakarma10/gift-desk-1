@@ -849,10 +849,10 @@ final class ShipmentController extends Controller
         $reason  = $request->input('reason');
         $order   = Order::find($orderId);
 
-        if ($order->shipment_status !== 'booked') {
+        if (!in_array($order->shipment_status, ['booked', 'manifest_pending', 'manifested'])) {
             return response()->json([
                 'success' => false,
-                'message' => 'Only booked orders can be cancelled.'
+                'message' => 'Only booked, manifest pending, or manifested orders can be cancelled.'
             ], 422);
         }
 
