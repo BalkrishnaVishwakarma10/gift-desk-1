@@ -232,6 +232,7 @@ class ShipmozoService
                     'public-key'  => $partner['public_key'] ?? '',
                     'private-key' => $partner['private_key'] ?? '',
                 ])->get($whUrl);
+
                 if ($whRes->successful()) {
                     $whData = $whRes->json();
                     if (isset($whData['result']) && $whData['result'] == '1' && !empty($whData['data'])) {
@@ -251,7 +252,7 @@ class ShipmozoService
             }
 
             // 2. Resolve default warehouse pincode
-            $pickupPincode = 411001;
+            $pickupPincode = 412201;
             if ($warehouseId) {
                 $wh = \App\Models\Warehouse::where('warehouse_id', $warehouseId)->first();
                 if ($wh) {
@@ -294,14 +295,14 @@ class ShipmozoService
                 "order_date"                 => $order->order_date ? $order->order_date->toDateString() : date('Y-m-d'),
                 "order_type"                 => "NON-ESSENTIALS",
                 "consignee_name"             => $order->customer_name,
-                "consignee_phone"            => intval(preg_replace('/\D/', '', $order->customer_phone ?: '9876543210')),
+                "consignee_phone"            => $order->customer_phone,
                 "consignee_alternate_phone"  => "",
-                "consignee_email"            => $order->customer_email ?: "admin@plantsguru.in",
+                "consignee_email"            => $order->customer_email,
                 "consignee_address_line_one" => substr($order->shipping_address, 0, 100),
                 "consignee_address_line_two" => substr($order->shipping_address, 100, 100) ?: "",
-                "consignee_pin_code"         => intval($booking['pincode']),
-                "consignee_city"             => $order->extracted_city ?: "Pune",
-                "consignee_state"            => $order->extracted_state ?: "Maharashtra",
+                "consignee_pin_code"         => $booking['pincode'],
+                "consignee_city"             => $order->extracted_city,
+                "consignee_state"            => $order->extracted_state,
                 "product_detail"             => $productDetails,
                 "payment_type"               => "PREPAID",
                 "cod_amount"                 => "",
@@ -332,7 +333,7 @@ class ShipmozoService
                 }
             }
 
-            if (!$pushResponse->successful() || ($pushResponse->json()['result'] ?? '0') !== '1') {
+            if (!$pushResponse->successful() || (string)($pushResponse->json()['result'] ?? '0') !== '1') {
                 if ($isWarehouseInvalid) {
                     Log::warning("[Shipmozo] generateWaybill: Warehouse ID is invalid. Initiating self-healing retry.");
                     $whUrl = rtrim($partner['api_base_url'], '/') . '/get-warehouses';
@@ -363,7 +364,7 @@ class ShipmozoService
                 }
             }
 
-            if (!$pushResponse->successful() || ($pushResponse->json()['result'] ?? '0') !== '1') {
+            if (!$pushResponse->successful() || (string)($pushResponse->json()['result'] ?? '0') !== '1') {
                 $msg = $pushResponse->json()['message'] ?? 'Push-Order failed';
                 Log::error("[Shipmozo] generateWaybill: Push order failed for Order: {$order->order_number}. Error: {$msg}");
                 return [
@@ -419,9 +420,10 @@ class ShipmozoService
             }
 
             // Fallback to first courier if not found
-            if (!$courierId && isset($rateData['data'][0]['id'])) {
-                $courierId = $rateData['data'][0]['id'];
-                Log::info("[Shipmozo] generateWaybill: Courier '{$courier}' not found in serviceable list. Defaulting to first available Courier ID: {$courierId}");
+            if (!$courierId && !empty($rateData['data']) && is_array($rateData['data'])) {
+                $firstItem = is_array(reset($rateData['data'])) ? reset($rateData['data']) : $rateData['data'];
+                $courierId = $firstItem['id'] ?? $firstItem['courier_id'] ?? 1;
+                Log::info("[Shipmozo] generateWaybill: Courier '{$courier}' not found in serviceable list. Defaulting to Courier ID: {$courierId}");
             }
 
             if (!$courierId) {
@@ -447,7 +449,7 @@ class ShipmozoService
 
             Log::info("[Shipmozo] generateWaybill: Assign courier response status: " . $assignResponse->status() . " Body: " . $assignResponse->body());
 
-            if (!$assignResponse->successful() || ($assignResponse->json()['result'] ?? '0') !== '1') {
+            if (!$assignResponse->successful() || (string)($assignResponse->json()['result'] ?? '0') !== '1') {
                 $msg = $assignResponse->json()['message'] ?? 'Assign-Courier failed';
                 Log::error("[Shipmozo] generateWaybill: Assign courier failed for Order: {$order->order_number}. Error: {$msg}");
                 return [
@@ -468,7 +470,7 @@ class ShipmozoService
 
             Log::info("[Shipmozo] generateWaybill: Schedule pickup response status: " . $scheduleResponse->status() . " Body: " . $scheduleResponse->body());
 
-            if (!$scheduleResponse->successful() || ($scheduleResponse->json()['result'] ?? '0') !== '1') {
+            if (!$scheduleResponse->successful() || (string)($scheduleResponse->json()['result'] ?? '0') !== '1') {
                 $msg = $scheduleResponse->json()['message'] ?? 'Schedule-Pickup failed';
                 Log::error("[Shipmozo] generateWaybill: Schedule pickup failed for Order: {$order->order_number}. Error: {$msg}");
                 return [
@@ -487,17 +489,6 @@ class ShipmozoService
             ];
         } catch (\Throwable $e) {
             Log::error("[Shipmozo] generateWaybill Exception: " . $e->getMessage() . " - Trace: " . $e->getTraceAsString());
-            $isUat = ($partner['active_environment'] ?? 'test') === 'test' || app()->environment('testing');
-            if ($isUat) {
-                Log::info("[Shipmozo] generateWaybill: UAT fallback mock on exception.");
-                $mockAwb = 'SMZ' . mt_rand(10000000, 99999999);
-                return [
-                    'success'      => true,
-                    'awb'          => $mockAwb,
-                    'raw_response' => ['mock' => true],
-                    'message'      => 'Waybill generated successfully (Mock UAT Fallback).',
-                ];
-            }
             return [
                 'success' => false,
                 'message' => 'Shipmozo booking exception: ' . $e->getMessage()

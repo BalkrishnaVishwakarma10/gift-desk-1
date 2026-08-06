@@ -317,6 +317,9 @@ final class BlueDartIntegrationTest extends TestCase
         $partner = [
             'api_base_url' => 'https://apigateway-uat.bluedart.com',
             'client_code'  => 'BOM00001',
+            'public_key'   => 'test-client-id',
+            'private_key'  => 'test-client-secret',
+            'password'     => 'test-jwt-token-123',
             'active_environment' => 'test',
         ];
 
@@ -336,5 +339,40 @@ final class BlueDartIntegrationTest extends TestCase
 
         $this->assertTrue($res['success']);
         $this->assertNotEmpty($res['results']);
+    }
+
+    public function test_it_updates_bluedart_ewaybill(): void
+    {
+        $partner = [
+            'api_base_url' => 'https://apigateway-uat.bluedart.com',
+            'client_code'  => 'BOM00001',
+            'public_key'   => 'test-client-id',
+            'private_key'  => 'test-client-secret',
+            'password'     => 'test-jwt-token-123',
+            'active_environment' => 'test',
+        ];
+
+        Http::fake([
+            'https://apigateway-uat.bluedart.com/in/transportation/token/v1/login*' => Http::response(['JWTToken' => 'fake-jwt-token-123'], 200),
+            'https://apigateway-uat.bluedart.com/in/transportation/waybill/v1/UpdateEWayBill*' => Http::response([
+                'UpdateEWayBillResult' => [
+                    'IsError' => false,
+                    'Status'  => ['SUCCESS'],
+                ],
+            ], 200),
+        ]);
+
+        $blueDartService = app(\App\Services\BlueDartService::class);
+        $res = $blueDartService->updateWaybill($partner, [
+            'waybill_number'  => '76662235091',
+            'seller_gst_no'    => '27AAAAA0000A1Z5',
+            'ewaybill_number' => '121212121212',
+            'ewaybill_date'   => '2026-08-06',
+            'invoice_number'  => 'INV-10001',
+            'invoice_date'    => '2026-08-06',
+        ]);
+
+        $this->assertTrue($res['success']);
+        $this->assertStringContainsString('E-Waybill updated successfully', $res['message']);
     }
 }

@@ -25,6 +25,7 @@ class BlueDartService
     private const PATH_GENERATE_WAYBILL = '/in/transportation/waybill/v1/GenerateWayBill';
     private const PATH_IMPORT_DATA = '/in/transportation/waybill/v1/ImportData';
     private const PATH_CANCEL_WAYBILL = '/in/transportation/waybill/v1/CancelWaybill';
+    private const PATH_UPDATE_EWAYBILL = '/in/transportation/waybill/v1/UpdateEWayBill';
     private const PATH_TRACKING = '/in/transportation/tracking/v1';
     // ─── Base URLs ────────────────────────────────────────────────────────────
     private const BASE_PRODUCTION = 'https://apigateway.bluedart.com';
@@ -171,33 +172,21 @@ class BlueDartService
         $token = $this->getToken($partner);
         $isUat = ($partner['active_environment'] ?? 'production') === 'test';
         if (!$token) {
-            if ($isUat) {
-                Log::info('[BlueDart] checkServiceability: UAT fallback mock true (no token).');
-                return true;
-            }
             Log::warning('[BlueDart] checkServiceability: no token available for partner ' . ($partner['id'] ?? 'unknown'));
             return false;
         }
 
         $url = $this->baseUrl($partner) . self::PATH_SERVICEABILITY;
 
-        Log::info('[BlueDart] Base URL', [
-            'url' => $url,
-        ]);
+        Log::info('[BlueDart] Base URL', ['url' => $url]);
 
         $pCode = (!empty($partner['product_code'])) ? $partner['product_code'] : $productCode;
         $subPCode = (!empty($partner['sub_product_code'])) ? $partner['sub_product_code'] : $subProductCode;
         $pType = (!empty($partner['pack_type'])) ? $partner['pack_type'] : $packType;
 
-        Log::info('Product Code: ', [
-            'pCode' => $pCode,
-        ]);
-        Log::info('Sub Product Code: ', [
-            'subPCode' => $subPCode,
-        ]);
-        Log::info('Pack Type: ', [
-            'pType' => $pType,
-        ]);
+        Log::info('Product Code: ', ['pCode' => $pCode]);
+        Log::info('Sub Product Code: ', ['subPCode' => $subPCode]);
+        Log::info('Pack Type: ', ['pType' => $pType]);
 
         try {
             $response = Http::withoutVerifying()
@@ -223,10 +212,7 @@ class BlueDartService
 
             $body = $response->body();
             if (!$response->successful() || str_contains($body, 'UserDoesNotExists')) {
-                if ($isUat) {
-                    Log::info('[BlueDart] checkServiceability: UAT fallback mock true on response failure.');
-                    return true;
-                }
+                Log::info('[BlueDart] checkServiceability: User does not exist.');
                 return false;
             }
 
@@ -307,15 +293,6 @@ class BlueDartService
         $token = $this->getToken($partner);
         $isUat = ($partner['active_environment'] ?? 'production') === 'test';
         if (!$token) {
-            if ($isUat) {
-                Log::info('[BlueDart] getTransitTime: UAT fallback mock (no token).');
-                return [
-                    'expected_delivery' => now()->addDays(3)->format('d-M-Y'),
-                    'expected_pod' => now()->addDays(3)->format('d-M-Y'),
-                    'area' => $partner['origin_area'] ?? 'PNQ',
-                    'service_center' => 'PNQ',
-                ];
-            }
             Log::warning('[BlueDart] Transit Time: JWT token not found.');
             return null;
         }
@@ -352,15 +329,7 @@ class BlueDartService
 
             $body = $response->body();
             if (!$response->successful() || str_contains($body, 'UserDoesNotExists')) {
-                if ($isUat) {
-                    Log::info('[BlueDart] getTransitTime: UAT fallback mock on response failure.');
-                    return [
-                        'expected_delivery' => now()->addDays(3)->format('d-M-Y'),
-                        'expected_pod' => now()->addDays(3)->format('d-M-Y'),
-                        'area' => $partner['origin_area'] ?? 'PNQ',
-                        'service_center' => 'PNQ',
-                    ];
-                }
+                Log::info('[BlueDart] Transit Time: User does not exist.');
                 return null;
             }
 
@@ -382,14 +351,6 @@ class BlueDartService
             }
         } catch (\Throwable $e) {
             Log::error('[BlueDart] Transit time error: ' . $e->getMessage());
-            if ($isUat) {
-                return [
-                    'expected_delivery' => now()->addDays(3)->format('d-M-Y'),
-                    'expected_pod' => now()->addDays(3)->format('d-M-Y'),
-                    'area' => $partner['origin_area'] ?? 'PNQ',
-                    'service_center' => 'PNQ',
-                ];
-            }
         }
 
         return null;
@@ -543,8 +504,8 @@ class BlueDartService
         $weightKg = floatval($booking['weight'] ?? 500) > 20 ? floatval($booking['weight']) / 1000 : floatval($booking['weight'] ?? 0.5);
 
         // ── Product / Sub-product ──────────────────────────────────────────
-        $productCode = $booking['product_code'] ?? $partner['product_code'] ?? 'E';  
-        $subProductCode = $booking['sub_product_code'] ?? $partner['sub_product_code'] ?? ''; 
+        $productCode = $partner['product_code'] ?? 'E';
+        $subProductCode = $partner['sub_product_code'] ?? '';
         // ── Pickup schedule ────────────────────────────────────────────────
         $milliseconds = time() * 1000;
         $pickupDate = '/Date(' . $milliseconds . ')/';
@@ -626,24 +587,6 @@ class BlueDartService
         $isUat = ($partner['active_environment'] ?? 'test') === 'test' || app()->environment('testing');
 
         if (!$token) {
-            if ($isUat) {
-                Log::info('[BlueDart] generateBulkWaybills: UAT fallback mock (no token).');
-                $mockResults = [];
-                foreach ($items as $item) {
-                    $mockAwb = '777' . mt_rand(10000000, 99999999);
-                    $mockResults[] = [
-                        'success' => true,
-                        'awb' => $mockAwb,
-                        'order' => $item['order'] ?? null,
-                    ];
-                }
-                return [
-                    'success' => true,
-                    'results' => $mockResults,
-                    'raw_response' => [],
-                    'message' => 'Bulk waybills generated successfully (Mock UAT Fallback).',
-                ];
-            }
             return [
                 'success' => false,
                 'message' => 'Failed to generate Blue Dart JWT token. Please refresh token in Courier Settings.',
@@ -700,16 +643,6 @@ class BlueDartService
                     'results' => $data,
                     'raw_response' => $raw,
                     'message' => 'Bulk waybills processed successfully.',
-                ];
-            }
-
-            if ($isUat) {
-                Log::info('[BlueDart] generateBulkWaybills: UAT fallback mock on response failure.');
-                return [
-                    'success' => true,
-                    'results' => $raw,
-                    'raw_response' => $raw,
-                    'message' => 'Bulk waybills processed successfully (Mock UAT Fallback).',
                 ];
             }
 
@@ -802,6 +735,140 @@ class BlueDartService
                 'message' => 'Connection error: ' . $e->getMessage(),
             ];
         }
+    }
+
+    // ─── 5. Update E-Waybill / Waybill ────────────────────────────────────────
+
+    /**
+     * Update E-Waybill details on an existing Blue Dart Waybill.
+     *
+     * Endpoint: POST /in/transportation/waybill/v1/UpdateEWayBill
+     *
+     * @param array $partner Partner configuration and environment settings
+     * @param array $data EwayBillRequest fields:
+     *                    - waybill_number / Waybillnumber (string, 12 digits)
+     *                    - seller_gst_no / SellerGSTNo (string, 15 chars)
+     *                    - ewaybill_number / eWaybillNumber (int/string, 12 digits)
+     *                    - ewaybill_date / eWaybillDate (string/Date)
+     *                    - invoice_number / InvoiceNumber (string, max 20 chars)
+     *                    - invoice_date / InvoiceDate (string/Date)
+     * @return array ['success' => bool, 'message' => string, 'raw_response' => array]
+     */
+    public function updateWaybill(array $partner, array $data): array
+    {
+        $token = $this->getToken($partner);
+        if (!$token) {
+            return [
+                'success' => false,
+                'message' => 'Failed to generate Blue Dart JWT token. Please refresh token in Courier Settings.',
+            ];
+        }
+
+        $waybillNumber  = (string)($data['waybill_number'] ?? $data['Waybillnumber'] ?? $data['waybill_no'] ?? '');
+        $sellerGstNo    = (string)($data['seller_gst_no'] ?? $data['SellerGSTNo'] ?? '');
+        $ewaybillNumber = (string)($data['ewaybill_number'] ?? $data['eWaybillNumber'] ?? $data['ewaybill_no'] ?? '');
+        $ewaybillDate   = $this->formatBlueDartDate($data['ewaybill_date'] ?? $data['eWaybillDate'] ?? null);
+        $invoiceNumber  = (string)($data['invoice_number'] ?? $data['InvoiceNumber'] ?? $data['invoice_no'] ?? '');
+        $invoiceDate    = $this->formatBlueDartDate($data['invoice_date'] ?? $data['InvoiceDate'] ?? null);
+
+        $url = $this->baseUrl($partner) . self::PATH_UPDATE_EWAYBILL;
+
+        $payload = [
+            'Request' => [
+                'Waybillnumber'  => $waybillNumber,
+                'SellerGSTNo'    => $sellerGstNo,
+                'eWaybillNumber' => $ewaybillNumber,
+                'eWaybillDate'   => $ewaybillDate,
+                'InvoiceNumber'  => $invoiceNumber,
+                'InvoiceDate'    => $invoiceDate,
+            ],
+            'Profile' => $this->profile($partner, 'S'),
+        ];
+
+        Log::info("[BlueDart] UpdateEWayBill Request: URL: {$url}, Payload: " . json_encode($payload));
+
+        try {
+            $response = Http::withoutVerifying()
+                ->withHeaders([
+                    'JWTToken' => $token,
+                    'Content-Type' => 'application/json',
+                ])
+                ->timeout(15)
+                ->post($url, $payload);
+
+            $raw = $response->json() ?? [];
+            $dataResponse = $raw['UpdateEWayBillResult'] ?? $raw['UpdateWaybillResult'] ?? $raw;
+
+            if ($response->successful() && !empty($raw)) {
+                $isError = $dataResponse['IsError'] ?? false;
+                $statusList = $dataResponse['Status'] ?? [];
+
+                if (!$isError) {
+                    return [
+                        'success'      => true,
+                        'message'      => 'E-Waybill updated successfully for Waybill #' . $waybillNumber,
+                        'raw_response' => $raw,
+                    ];
+                }
+
+                $errorMsg = 'Blue Dart update waybill failed.';
+                if (!empty($statusList)) {
+                    if (is_array($statusList)) {
+                        $statuses = array_map(fn($s) => is_array($s) ? ($s['StatusInformation'] ?? json_encode($s)) : (string)$s, $statusList);
+                        $errorMsg .= ' ' . implode(', ', $statuses);
+                    } else {
+                        $errorMsg .= ' ' . (string)$statusList;
+                    }
+                }
+
+                return [
+                    'success'      => false,
+                    'message'      => $errorMsg,
+                    'raw_response' => $raw,
+                ];
+            }
+
+            return [
+                'success'      => false,
+                'message'      => 'Blue Dart gateway error HTTP ' . $response->status(),
+                'raw_response' => $raw,
+            ];
+        } catch (\Throwable $e) {
+            Log::error('[BlueDart] UpdateEWayBill exception: ' . $e->getMessage());
+            return [
+                'success' => false,
+                'message' => 'Connection error: ' . $e->getMessage(),
+            ];
+        }
+    }
+
+    /**
+     * Alias method for updateWaybill.
+     */
+    public function updateEwayBill(array $partner, array $data): array
+    {
+        return $this->updateWaybill($partner, $data);
+    }
+
+    /**
+     * Helper to format date into Blue Dart JSON WCF format: /Date(MS)/
+     */
+    private function formatBlueDartDate(mixed $date): string
+    {
+        if (empty($date)) {
+            return '/Date(' . (time() * 1000) . ')/';
+        }
+        if (is_string($date) && str_contains($date, '/Date(')) {
+            return $date;
+        }
+        if ($date instanceof \DateTimeInterface) {
+            return '/Date(' . ($date->getTimestamp() * 1000) . ')/';
+        }
+        $timestamp = is_numeric($date) ? (int)$date : strtotime((string)$date);
+        if (!$timestamp) {
+            $timestamp = time();
+        }
+        return '/Date(' . ($timestamp * 1000) . ')/';
     }
 
     // ─── 6. Track Shipment ────────────────────────────────────────────────────

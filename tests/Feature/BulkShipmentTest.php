@@ -10,6 +10,7 @@ use App\Models\Project;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -142,6 +143,56 @@ final class BulkShipmentTest extends TestCase
             'status' => 'pending',
             'shipment_status' => 'not_booked',
             'length' => 10, 'width' => 10, 'height' => 10, 'weight' => 0.5
+        ]);
+
+        \App\Models\Setting::setValue('courier_partners', json_encode([
+            [
+                'id' => 'bd-1',
+                'name' => 'Blue Dart',
+                'api_base_url' => 'https://apigateway-uat.bluedart.com',
+                'public_key' => 'test-id',
+                'private_key' => 'test-secret',
+                'client_code' => 'BOM00001',
+                'password' => 'test-jwt-token-123',
+                'is_active' => true,
+            ],
+            [
+                'id' => 'sm-1',
+                'name' => 'Shipmozo',
+                'api_base_url' => 'https://api.shipmozo.com/v1',
+                'public_key' => 'test-pk',
+                'private_key' => 'test-sk',
+                'is_active' => true,
+            ],
+            [
+                'id' => 'sm-2',
+                'name' => 'Shree Maruti',
+                'api_base_url' => 'https://api.shreemaruti.com',
+                'is_active' => true,
+            ]
+        ]), 'courier');
+
+        Http::fake([
+            'https://apigateway-uat.bluedart.com/*' => Http::response([
+                'GenerateWayBillResult' => [
+                    'IsError' => false,
+                    'AWBNo' => '77700011122',
+                ],
+                'JWTToken' => 'test-jwt-token-123',
+            ], 200),
+            'https://api.shipmozo.com/*' => Http::response([
+                'result' => 1,
+                'data' => [
+                    ['id' => 1, 'name' => 'Shipmozo', 'awb_number' => 'SMZ123456']
+                ]
+            ], 200),
+            '*shreemaruti*' => Http::response([
+                'status' => true,
+                'token' => 'mock-token',
+                'data' => [
+                    ['awb_number' => 'MR1001', 'reference_number' => 'ORD-BOOK-3']
+                ]
+            ], 200),
         ]);
 
         MarutiAwb::query()->create([
