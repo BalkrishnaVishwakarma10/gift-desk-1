@@ -437,15 +437,19 @@
 
 <main class="content">
     <div class="page">
+        @if(View::hasSection('page_title') && trim(View::yieldContent('page_title')) !== '')
         <div class="topbar">
             <div>
-                <h1 class="page-title">@yield('page_title', config('app.name'))</h1>
-                <p class="page-subtitle">@yield('page_subtitle', 'Production order operations and automation')</p>
+                <h1 class="page-title">@yield('page_title')</h1>
+                @hasSection('page_subtitle')
+                    <p class="page-subtitle">@yield('page_subtitle')</p>
+                @endif
             </div>
             <div class="toolbar">
                 @yield('page_actions')
             </div>
         </div>
+        @endif
 
         @yield('content')
     </div>

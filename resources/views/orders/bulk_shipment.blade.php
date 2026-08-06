@@ -44,13 +44,13 @@
             <table class="bulk-table">
                 <thead>
                     <tr>
-                        <th style="width: 44px; text-align: center;">
-                            <input type="checkbox" id="select-all-orders" checked onchange="toggleSelectAll(this.checked)" style="accent-color: var(--color-brand); width: 16px; height: 16px; margin: 0; cursor: pointer;">
+                        <th style="width: 48px; text-align: center; padding: 14px 10px;">
+                            <input type="checkbox" id="select-all-orders" checked onchange="toggleSelectAll(this.checked)" style="accent-color: var(--color-brand); width: 16px; height: 16px; margin: 0; cursor: pointer; vertical-align: middle;">
                         </th>
-                        <th style="width: 150px;">Order Details</th>
-                        <th style="width: 150px;">Destination</th>
-                        <th style="width: 310px;">Package Dimensions</th>
-                        <th style="width: 270px; position: relative;">
+                        <th style="width: 170px; padding: 14px 16px;">Order Details</th>
+                        <th style="width: 150px; padding: 14px 16px;">Destination</th>
+                        <th style="width: 320px; padding: 14px 16px;">Package Dimensions</th>
+                        <th style="width: 300px; padding: 14px 16px; position: relative;">
                             {{-- Integrated Dropdown Column Header --}}
                             <div style="position: relative; display: inline-block;">
                                 <button type="button" id="courier-filter-btn" onclick="toggleCourierFilterDropdown()" style="background: transparent; border: none; padding: 0; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--color-muted); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-family: inherit;">
@@ -94,7 +94,7 @@
                                 </div>
                             </div>
                         </th>
-                        <th style="width: 120px; text-align: right;">Selected Rate</th>
+                        <th style="width: 140px; text-align: right; padding: 14px 24px;">Selected Rate</th>
                     </tr>
                 </thead>
                 <tbody id="bulk-orders-tbody">
@@ -106,26 +106,26 @@
                             $wgt = floatval($order->weight > 0 ? $order->weight : 500); // grams
                         @endphp
                         <tr id="order-row-{{ $order->id }}" class="order-row" data-order-id="{{ $order->id }}">
-                            <td style="text-align: center; vertical-align: middle;">
-                                <input type="checkbox" class="order-cb" value="{{ $order->id }}" checked onchange="recalculateTotals()" style="accent-color: var(--color-brand); width: 16px; height: 16px; cursor: pointer;">
+                            <td style="text-align: center; vertical-align: middle; padding: 16px 10px;">
+                                <input type="checkbox" class="order-cb" value="{{ $order->id }}" checked onchange="recalculateTotals()" style="accent-color: var(--color-brand); width: 16px; height: 16px; cursor: pointer; vertical-align: middle;">
                             </td>
-                            <td style="vertical-align: middle;">
-                                <div style="font-weight: 700; font-family: 'IBM Plex Mono', monospace; color: var(--color-brand); font-size: 0.95rem;">
+                            <td style="vertical-align: middle; padding: 16px 16px;">
+                                <div style="font-weight: 700; font-family: 'IBM Plex Mono', monospace; color: var(--color-brand); font-size: 0.92rem;">
                                     #{{ $order->order_number }}
                                 </div>
                                 <div style="font-size: 0.78rem; color: var(--color-muted); margin-top: 3px;">
                                     Project: {{ optional($order->project)->name ?: '—' }}
                                 </div>
                             </td>
-                            <td style="vertical-align: middle;">
-                                <div style="font-weight: 700; font-size: 0.9rem; color: var(--color-text);">
+                            <td style="vertical-align: middle; padding: 16px 16px;">
+                                <div style="font-weight: 700; font-size: 0.88rem; color: var(--color-text);">
                                     {{ $order->city ?: '—' }}
                                 </div>
-                                <div style="font-size: 0.8rem; color: var(--color-muted); margin-top: 2px;">
+                                <div style="font-size: 0.78rem; color: var(--color-muted); margin-top: 2px;">
                                     <span class="order-pincode" style="font-family: 'IBM Plex Mono', monospace; font-weight: 600; color: var(--color-muted);">{{ $order->pincode }}</span>
                                 </div>
                             </td>
-                            <td style="vertical-align: middle;">
+                            <td style="vertical-align: middle; padding: 16px 16px;">
                                 <div class="dim-input-group">
                                     <div>
                                         <span class="dim-field-label">L (cm)</span>
@@ -145,12 +145,12 @@
                                     </div>
                                 </div>
                             </td>
-                            <td style="vertical-align: middle;">
+                            <td style="vertical-align: middle; padding: 16px 16px;">
                                 <div id="courier-options-{{ $order->id }}" class="courier-options-container">
                                     <span style="color: var(--color-muted); font-size: 0.82rem;">Loading live rates...</span>
                                 </div>
                             </td>
-                            <td style="text-align: right; vertical-align: middle; font-weight: 700; font-family: 'IBM Plex Mono', monospace; font-size: 1.05rem; color: var(--color-brand);" id="selected-rate-{{ $order->id }}">
+                            <td style="text-align: right; vertical-align: middle; padding: 16px 24px; font-weight: 700; font-family: 'IBM Plex Mono', monospace; font-size: 1.05rem; color: var(--color-brand);" id="selected-rate-{{ $order->id }}">
                                 ₹0.00
                             </td>
                         </tr>
