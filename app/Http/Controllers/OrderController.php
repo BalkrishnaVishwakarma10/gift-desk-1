@@ -141,7 +141,9 @@ final class OrderController extends Controller
                     $prev = $log->previous_value[$key] ?? null;
                     if ($prev !== $val) {
                         $keyFormatted = ucfirst(str_replace('_', ' ', $key));
-                        $changes[] = "{$keyFormatted} changed from '" . ($prev ?? 'empty') . "' to '" . $val . "'";
+                        $prevStr = is_array($prev) ? json_encode($prev) : (string)($prev ?? 'empty');
+                        $valStr = is_array($val) ? json_encode($val) : (string)($val ?? '');
+                        $changes[] = "{$keyFormatted} changed from '{$prevStr}' to '{$valStr}'";
                     }
                 }
                 $details = implode(', ', $changes);
