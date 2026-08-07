@@ -907,42 +907,9 @@ class BlueDartService
                 ]);
 
             $raw = $response->json() ?? [];
-            $data = $raw['TrackShipmentByAWBResult']
-                ?? $raw['ShipmentData']['Shipment']
-                ?? $raw;
 
             if ($response->successful() && !empty($raw)) {
-                // Parse scan history
-                $scans = [];
-                if (isset($data['Scans']['ScanDetail'])) {
-                    $scanList = $data['Scans']['ScanDetail'];
-                    // Normalise single item vs array
-                    if (isset($scanList['Scan'])) {
-                        $scanList = [$scanList];
-                    }
-                    foreach ($scanList as $scan) {
-                        $scans[] = [
-                            'event' => $scan['Scan'] ?? '',
-                            'date' => $scan['ScanDate'] ?? '',
-                            'time' => $scan['ScanTime'] ?? '',
-                            'location' => $scan['ScannedLocation'] ?? '',
-                            'type' => $scan['ScanType'] ?? '',
-                        ];
-                    }
-                }
-
-                return [
-                    'success' => true,
-                    'awb' => $awb,
-                    'status' => $data['Status'] ?? '',
-                    'origin' => $data['Origin'] ?? '',
-                    'destination' => $data['Destination'] ?? '',
-                    'pickup_date' => $data['PickUpDate'] ?? '',
-                    'expected_delivery' => $data['ExpectedDateDelivery'] ?? '',
-                    'receiver' => $data['ReceivedBy'] ?? '',
-                    'scans' => $scans,
-                    'raw_response' => $raw,
-                ];
+                return $this->parseTrackingResponse($raw, $awb, true);
             }
 
             return [
@@ -956,6 +923,120 @@ class BlueDartService
                 'message' => 'Connection error: ' . $e->getMessage(),
             ];
         }
+    }
+
+    /**
+     * Parses Blue Dart tracking response.
+     * Extracts top-level Status, Scans (ScanDetail list with Scan, ScanDate, ScanTime, ScannedLocation),
+     * applies deduplication, and normalises tracking status.
+     */
+    public function parseTrackingResponse(array $raw, string $awb, bool $httpSuccessful = true): array
+    {
+        $shipmentData = $raw['TrackShipmentByAWBResult']['ShipmentData']['Shipment']
+            ?? $raw['ShipmentData']['Shipment']
+            ?? $raw['Shipment']
+            ?? $raw['TrackShipmentByAWBResult']
+            ?? $raw;
+
+        if (is_array($shipmentData) && isset($shipmentData[0]) && is_array($shipmentData[0])) {
+            $shipmentData = $shipmentData[0];
+        }
+
+        $rawStatus = trim((string)($shipmentData['Status'] ?? ''));
+        $scans = [];
+        $seenScanKeys = [];
+
+        $rawScans = $shipmentData['Scans']['ScanDetail']
+            ?? ($shipmentData['Scans'] ?? ($shipmentData['ScanDetail'] ?? []));
+
+        if (is_array($rawScans)) {
+            // Normalise single item vs array
+            if (isset($rawScans['Scan'])) {
+                $rawScans = [$rawScans];
+            }
+            foreach ($rawScans as $scan) {
+                if (!is_array($scan)) continue;
+
+                $scanText = trim((string)($scan['Scan'] ?? ''));
+                $scanDate = trim((string)($scan['ScanDate'] ?? ''));
+                $scanTime = trim((string)($scan['ScanTime'] ?? ''));
+                $location = trim((string)($scan['ScannedLocation'] ?? ''));
+                $scanCode = trim((string)($scan['ScanCode'] ?? ''));
+                $scanType = trim((string)($scan['ScanType'] ?? ''));
+                $locCode  = trim((string)($scan['ScannedLocationCode'] ?? ''));
+
+                if (!$scanText && !$scanDate && !$location) continue;
+
+                // Deduplication key: ignore duplicate scan data
+                $dedupKey = md5(strtolower("{$scanText}|{$scanDate}|{$scanTime}|{$location}"));
+                if (isset($seenScanKeys[$dedupKey])) {
+                    continue;
+                }
+                $seenScanKeys[$dedupKey] = true;
+
+                $scans[] = [
+                    'Scan'                => $scanText,
+                    'event'               => $scanText,
+                    'ScanDate'            => $scanDate,
+                    'date'                => $scanDate,
+                    'ScanTime'            => $scanTime,
+                    'time'                => $scanTime,
+                    'ScannedLocation'     => $location,
+                    'location'            => $location,
+                    'ScanCode'            => $scanCode,
+                    'ScanType'            => $scanType,
+                    'type'                => $scanType,
+                    'ScannedLocationCode' => $locCode,
+                ];
+            }
+        }
+
+        // Determine normalised status
+        $statusStr = 'In Transit';
+        if ($rawStatus) {
+            $upperStatus = strtoupper($rawStatus);
+            if (str_contains($upperStatus, 'DELIVERED')) {
+                $statusStr = 'Delivered';
+            } elseif (str_contains($upperStatus, 'OUT FOR DELIVERY')) {
+                $statusStr = 'Out for Delivery';
+            } elseif (str_contains($upperStatus, 'CANCEL')) {
+                $statusStr = 'Cancelled';
+            } elseif (str_contains($upperStatus, 'RTO') || str_contains($upperStatus, 'RETURN') || str_contains($upperStatus, 'UNDELIVERED')) {
+                $statusStr = 'RTO';
+            } else {
+                $statusStr = ucfirst(strtolower($rawStatus));
+            }
+        } elseif (!empty($scans)) {
+            $firstScan = $scans[0]['event'] ?? '';
+            if ($firstScan) {
+                $upperFirst = strtoupper($firstScan);
+                if (str_contains($upperFirst, 'DELIVERED')) {
+                    $statusStr = 'Delivered';
+                } elseif (str_contains($upperFirst, 'OUT FOR DELIVERY')) {
+                    $statusStr = 'Out for Delivery';
+                } else {
+                    $statusStr = 'In Transit';
+                }
+            }
+        }
+
+        $isSuccess = $httpSuccessful && (!empty($rawStatus) || !empty($scans) || !empty($raw));
+
+        return [
+            'success'           => $isSuccess,
+            'awb'               => $awb,
+            'status'            => $statusStr,
+            'raw_status'        => $rawStatus,
+            'origin'            => $shipmentData['Origin'] ?? '',
+            'destination'       => $shipmentData['Destination'] ?? '',
+            'pickup_date'       => $shipmentData['PickUpDate'] ?? '',
+            'expected_delivery' => $shipmentData['ExpectedDeliveryDate'] ?? ($shipmentData['ExpectedDateDelivery'] ?? ''),
+            'receiver'          => $shipmentData['ReceivedBy'] ?? '',
+            'scans'             => $scans,
+            'events'            => $scans,
+            'data'              => $raw,
+            'raw_response'      => $raw,
+        ];
     }
 
     public function getRegionFromState(string $stateName): string
