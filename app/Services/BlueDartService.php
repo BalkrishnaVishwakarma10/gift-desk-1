@@ -961,9 +961,6 @@ class BlueDartService
                 $scanDate = trim((string)($scan['ScanDate'] ?? ''));
                 $scanTime = trim((string)($scan['ScanTime'] ?? ''));
                 $location = trim((string)($scan['ScannedLocation'] ?? ''));
-                $scanCode = trim((string)($scan['ScanCode'] ?? ''));
-                $scanType = trim((string)($scan['ScanType'] ?? ''));
-                $locCode  = trim((string)($scan['ScannedLocationCode'] ?? ''));
 
                 if (!$scanText && !$scanDate && !$location) continue;
 
@@ -975,18 +972,10 @@ class BlueDartService
                 $seenScanKeys[$dedupKey] = true;
 
                 $scans[] = [
-                    'Scan'                => $scanText,
-                    'event'               => $scanText,
-                    'ScanDate'            => $scanDate,
-                    'date'                => $scanDate,
-                    'ScanTime'            => $scanTime,
-                    'time'                => $scanTime,
-                    'ScannedLocation'     => $location,
-                    'location'            => $location,
-                    'ScanCode'            => $scanCode,
-                    'ScanType'            => $scanType,
-                    'type'                => $scanType,
-                    'ScannedLocationCode' => $locCode,
+                    'Scan'            => $scanText,
+                    'ScanDate'        => $scanDate,
+                    'ScanTime'        => $scanTime,
+                    'ScannedLocation' => $location,
                 ];
             }
         }
@@ -1007,7 +996,7 @@ class BlueDartService
                 $statusStr = ucfirst(strtolower($rawStatus));
             }
         } elseif (!empty($scans)) {
-            $firstScan = $scans[0]['event'] ?? '';
+            $firstScan = $scans[0]['Scan'] ?? '';
             if ($firstScan) {
                 $upperFirst = strtoupper($firstScan);
                 if (str_contains($upperFirst, 'DELIVERED')) {
