@@ -934,20 +934,24 @@ class BlueDartService
     {
         $shipmentData = $raw['TrackShipmentByAWBResult']['ShipmentData']['Shipment']
             ?? $raw['ShipmentData']['Shipment']
+            ?? $raw['ShipmentData']
             ?? $raw['Shipment']
             ?? $raw['TrackShipmentByAWBResult']
             ?? $raw;
+
+        if (is_array($shipmentData) && isset($shipmentData['Shipment']) && is_array($shipmentData['Shipment'])) {
+            $shipmentData = $shipmentData['Shipment'];
+        }
 
         if (is_array($shipmentData) && isset($shipmentData[0]) && is_array($shipmentData[0])) {
             $shipmentData = $shipmentData[0];
         }
 
-        $rawStatus = trim((string)($shipmentData['Status'] ?? ''));
+        $topStatus = trim((string)($shipmentData['Status'] ?? ''));
         $scans = [];
         $seenScanKeys = [];
 
-        $rawScans = $shipmentData['Scans']['ScanDetail']
-            ?? ($shipmentData['Scans'] ?? ($shipmentData['ScanDetail'] ?? []));
+        $rawScans = $shipmentData['Scans']['ScanDetail'] ?? [];
 
         if (is_array($rawScans)) {
             // Normalise single item vs array
@@ -980,36 +984,48 @@ class BlueDartService
             }
         }
 
-        // Determine normalised status
+        // 1. First check if top-level <Status> is DELIVERED
         $statusStr = 'In Transit';
-        if ($rawStatus) {
-            $upperStatus = strtoupper($rawStatus);
-            if (str_contains($upperStatus, 'DELIVERED')) {
-                $statusStr = 'Delivered';
-            } elseif (str_contains($upperStatus, 'OUT FOR DELIVERY')) {
-                $statusStr = 'Out for Delivery';
-            } elseif (str_contains($upperStatus, 'CANCEL')) {
-                $statusStr = 'Cancelled';
-            } elseif (str_contains($upperStatus, 'RTO') || str_contains($upperStatus, 'RETURN') || str_contains($upperStatus, 'UNDELIVERED')) {
-                $statusStr = 'RTO';
-            } else {
-                $statusStr = ucfirst(strtolower($rawStatus));
-            }
-        } elseif (!empty($scans)) {
-            $firstScan = $scans[0]['Scan'] ?? '';
-            if ($firstScan) {
-                $upperFirst = strtoupper($firstScan);
-                if (str_contains($upperFirst, 'DELIVERED')) {
-                    $statusStr = 'Delivered';
-                } elseif (str_contains($upperFirst, 'OUT FOR DELIVERY')) {
+        $rawStatus = $topStatus;
+
+        if ($topStatus && str_contains(strtoupper($topStatus), 'DELIVERED')) {
+            $statusStr = 'Delivered';
+            $rawStatus = $topStatus;
+        } else {
+            // 2. If top-level <Status> is not delivered, check scans
+            if (!empty($scans)) {
+                $latestScanText = trim((string)($scans[0]['Scan'] ?? ''));
+                if ($latestScanText) {
+                    $rawStatus = $latestScanText;
+                    $upperScan = strtoupper($latestScanText);
+
+                    if (str_contains($upperScan, 'DELIVERED')) {
+                        $statusStr = 'Delivered';
+                    } elseif (str_contains($upperScan, 'OUT FOR DELIVERY')) {
+                        $statusStr = 'Out for Delivery';
+                    } elseif (str_contains($upperScan, 'CANCEL')) {
+                        $statusStr = 'Cancelled';
+                    } elseif (str_contains($upperScan, 'RTO') || str_contains($upperScan, 'RETURN') || str_contains($upperScan, 'UNDELIVERED')) {
+                        $statusStr = 'RTO';
+                    } else {
+                        $statusStr = 'In Transit';
+                    }
+                }
+            } elseif ($topStatus) {
+                $upperTop = strtoupper($topStatus);
+                if (str_contains($upperTop, 'OUT FOR DELIVERY')) {
                     $statusStr = 'Out for Delivery';
+                } elseif (str_contains($upperTop, 'CANCEL')) {
+                    $statusStr = 'Cancelled';
+                } elseif (str_contains($upperTop, 'RTO') || str_contains($upperTop, 'RETURN')) {
+                    $statusStr = 'RTO';
                 } else {
                     $statusStr = 'In Transit';
                 }
             }
         }
 
-        $isSuccess = $httpSuccessful && (!empty($rawStatus) || !empty($scans) || !empty($raw));
+        $isSuccess = $httpSuccessful && (!empty($topStatus) || !empty($scans) || !empty($raw));
 
         return [
             'success'           => $isSuccess,
