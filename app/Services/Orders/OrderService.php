@@ -27,19 +27,33 @@ final class OrderService implements OrderServiceInterface
     ) {
     }
 
-    public function paginate(array $filters = [], int $perPage = 15): LengthAwarePaginator
+    public function paginate(array $filters = [], int $perPage = 50): LengthAwarePaginator
     {
         return $this->orders->search($filters, $perPage);
     }
 
     public function create(array $data): Order
     {
-        $order = $this->orders->create($data);
+        $itemsData = $data['items'] ?? [];
+        unset($data['items']);
+
+        $order = \Illuminate\Support\Facades\DB::transaction(function () use ($data, $itemsData) {
+            $order = $this->orders->create($data);
+            foreach ($itemsData as $item) {
+                $itemAmount = $order->amount > 0 ? $order->amount : ($order->project->amount ?? 0.00);
+                if ($itemAmount > 0) {
+                    $item['unit_price'] = $itemAmount;
+                    $item['line_total'] = $item['quantity'] * $itemAmount;
+                }
+                $order->items()->create($item);
+            }
+            return $order;
+        });
 
         $this->activityLogger->record(
             module: Module::ORDERS,
             action: 'create',
-            newValue: $order->toArray(),
+            newValue: $order->load('items')->toArray(),
             status: 'success'
         );
 
@@ -48,14 +62,29 @@ final class OrderService implements OrderServiceInterface
 
     public function update(Order $order, array $data): Order
     {
-        $before = $order->toArray();
-        $updated = $this->orders->update($order, $data);
+        $before = $order->load('items')->toArray();
+        $itemsData = $data['items'] ?? [];
+        unset($data['items']);
+
+        $updated = \Illuminate\Support\Facades\DB::transaction(function () use ($order, $data, $itemsData) {
+            $updated = $this->orders->update($order, $data);
+            $updated->items()->delete();
+            foreach ($itemsData as $item) {
+                $itemAmount = $updated->amount > 0 ? $updated->amount : ($updated->project->amount ?? 0.00);
+                if ($itemAmount > 0) {
+                    $item['unit_price'] = $itemAmount;
+                    $item['line_total'] = $item['quantity'] * $itemAmount;
+                }
+                $updated->items()->create($item);
+            }
+            return $updated;
+        });
 
         $this->activityLogger->record(
             module: Module::ORDERS,
             action: 'update',
             previousValue: $before,
-            newValue: $updated->toArray(),
+            newValue: $updated->load('items')->toArray(),
             status: 'success'
         );
 
@@ -158,11 +187,9 @@ final class OrderService implements OrderServiceInterface
 
             $mapped['order_date'] = $this->normalizeDate($mapped['order_date'] ?? null);
             $mapped['status'] = $this->normalizeOption($mapped['status'] ?? null, ['pending', 'confirmed', 'cancelled', 'completed'], 'pending');
-            $mapped['shipment_status'] = $this->normalizeOption($mapped['packaging_status'] ?? null, self::SHIPMENT_SEQUENCE, 'pending');
-            $mapped['subtotal'] = $this->normalizeDecimal($mapped['subtotal'] ?? null);
-            $mapped['shipping_cost'] = $this->normalizeDecimal($mapped['shipping_cost'] ?? null);
-            $mapped['tax_amount'] = $this->normalizeDecimal($mapped['tax_amount'] ?? null);
-            $mapped['grand_total'] = $this->normalizeDecimal($mapped['grand_total'] ?? null);
+            $mapped['shipment_status'] = 'not_booked';
+            $mapped['shipping_cost'] = 0.00;
+            $mapped['courier_name'] = null;
             $mapped['length'] = $this->normalizeDecimal($mapped['length']);
             $mapped['width'] = $this->normalizeDecimal($mapped['width']);
             $mapped['height'] = $this->normalizeDecimal($mapped['height']);

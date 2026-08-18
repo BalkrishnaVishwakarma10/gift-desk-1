@@ -12,25 +12,6 @@
 
 @section('content')
 
-    {{-- Flash messages --}}
-    @if (session('status') === 'user-created')
-        <div class="flash" style="background:var(--color-brand-soft);color:var(--color-brand-strong);border-color:#b3d9c5;margin-bottom:18px;">
-            ✅ User created successfully.
-        </div>
-    @elseif (session('status') === 'user-updated')
-        <div class="flash" style="background:var(--color-brand-soft);color:var(--color-brand-strong);border-color:#b3d9c5;margin-bottom:18px;">
-            ✅ User updated successfully.
-        </div>
-    @elseif (session('status') === 'user-deleted')
-        <div class="flash" style="background:var(--color-warning-soft);color:var(--color-warning);border-color:#f0d08a;margin-bottom:18px;">
-            🗑 User deleted successfully.
-        </div>
-    @elseif (session('status') === 'cannot-delete-self')
-        <div class="flash" style="background:var(--color-danger-soft);color:var(--color-danger);border-color:#f5b8b5;margin-bottom:18px;">
-            ⚠️ You cannot delete your own account.
-        </div>
-    @endif
-
     {{-- Filters --}}
     <div class="card card-pad" style="margin-bottom:18px;">
         <form method="GET" action="{{ route('users.index') }}" class="grid grid-4" style="align-items:end;">

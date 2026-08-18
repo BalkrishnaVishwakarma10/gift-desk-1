@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ config('app.name') }}</title>
+    <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
@@ -83,7 +84,6 @@
                 box-shadow: 0 12px 40px rgba(16,24,38,.16);
                 margin-top: 6px;
             }
-            .profile-menu:hover .profile-dropdown,
             .profile-menu.is-open .profile-dropdown { display: block; }
             .profile-dropdown-header {
                 @apply px-4 py-3 border-b;
@@ -226,6 +226,84 @@
             .chart-box { @apply relative; min-height: 240px; }
             .input-error { color: var(--color-danger); font-size: .82rem; }
             .field-invalid { border-color: var(--color-danger) !important; background: var(--color-danger-soft); }
+
+            /* ── Toast Notifications (Bottom Right Popup) ───── */
+            #toast-container {
+                position: fixed;
+                bottom: 24px;
+                right: 24px;
+                z-index: 99999;
+                display: flex;
+                flex-direction: column-reverse;
+                gap: 10px;
+                max-width: 380px;
+                width: calc(100vw - 48px);
+                pointer-events: none;
+            }
+            .toast-item {
+                pointer-events: auto;
+                display: flex;
+                align-items: flex-start;
+                gap: 10px;
+                padding: 12px 16px;
+                border-radius: 10px;
+                background: #ffffff;
+                box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.12), 0 4px 10px rgba(0, 0, 0, 0.04);
+                border: 1px solid var(--color-border);
+                font-size: 0.88rem;
+                line-height: 1.45;
+                color: var(--color-text);
+                transform: translateY(20px) scale(0.95);
+                opacity: 0;
+                transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease;
+            }
+            .toast-item.toast-show {
+                transform: translateY(0) scale(1);
+                opacity: 1;
+            }
+            .toast-item.toast-hide {
+                transform: translateY(12px) scale(0.95);
+                opacity: 0;
+            }
+            .toast-item.toast-success {
+                border-left: 4px solid var(--color-brand, #10b981);
+                background: #f0fdf4;
+                color: #14532d;
+                border-color: #bbf7d0;
+            }
+            .toast-item.toast-warning {
+                border-left: 4px solid #f59e0b;
+                background: #fffbeb;
+                color: #78350f;
+                border-color: #fef3c7;
+            }
+            .toast-item.toast-danger, .toast-item.toast-error {
+                border-left: 4px solid #ef4444;
+                background: #fef2f2;
+                color: #7f1d1d;
+                border-color: #fecaca;
+            }
+            .toast-item.toast-info {
+                border-left: 4px solid #3b82f6;
+                background: #eff6ff;
+                color: #1e3a8a;
+                border-color: #bfdbfe;
+            }
+            .toast-icon { flex-shrink: 0; font-size: 1.05rem; margin-top: 1px; }
+            .toast-body { flex: 1; word-break: break-word; font-weight: 500; }
+            .toast-close {
+                flex-shrink: 0;
+                background: none;
+                border: none;
+                color: currentColor;
+                opacity: 0.5;
+                cursor: pointer;
+                font-size: 1.2rem;
+                line-height: 1;
+                padding: 0 2px;
+                transition: opacity 0.15s ease;
+            }
+            .toast-close:hover { opacity: 1; }
         }
 
         @media (max-width: 768px) {
@@ -243,7 +321,7 @@
     <div class="topnav-inner">
         <a class="brand" href="{{ route('dashboard') }}">
             <span class="brand-mark">
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22c0-6 4-10 9-11-1 6-4 10-9 11Z"/><path d="M12 22C7 21 4 16 4 10c6 0 9 4 9 11-1-3-2-6-5-9"/></svg>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.5c-2.5-1.5-4.5-4-4.5-6.5 0-1.5 1-2.5 2.5-2.5 1.5 0 2 3.5 2 9z"/><path d="M12 20.5c2.5-1.5 4.5-4 4.5-6.5 0-1.5-1-2.5-2.5-2.5-1.5 0-2 3.5-2 9z"/></svg>
             </span>
             <span>{{ config('app.name') }}</span>
         </a>
@@ -261,13 +339,13 @@
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5V8Z"/><path d="M3 8l9 5 9-5"/><path d="M12 13v8"/></svg>
                 Orders
             </a>
-            <a class="nav-link {{ request()->routeIs('shipments.*') ? 'active' : '' }}" href="{{ route('shipments.index') }}">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13" rx="2" ry="2"/><path d="M16 8h4l3 3v5h-7V8Z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
-                Shipment
-            </a>
             <a class="nav-link {{ request()->routeIs('manifest.*') ? 'active' : '' }}" href="{{ route('manifest.index') }}">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>
                 Manifest
+            </a>
+            <a class="nav-link {{ request()->routeIs('fulfillment.*') ? 'active' : '' }}" href="{{ route('fulfillment.index') }}">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                Fulfillment
             </a>
             <a class="nav-link {{ request()->routeIs('activity-logs.*') ? 'active' : '' }}" href="{{ route('activity-logs.index') }}">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>
@@ -343,8 +421,8 @@
         <a class="nav-link {{ request()->routeIs('dashboard') ? 'active' : '' }}" href="{{ route('dashboard') }}">Dashboard</a>
         <a class="nav-link {{ request()->routeIs('projects.*') ? 'active' : '' }}" href="{{ route('projects.index') }}">Projects</a>
         <a class="nav-link {{ request()->routeIs('orders.*') ? 'active' : '' }}" href="{{ route('orders.index') }}">Orders</a>
-        <a class="nav-link {{ request()->routeIs('shipments.*') ? 'active' : '' }}" href="{{ route('shipments.index') }}">Shipment</a>
         <a class="nav-link {{ request()->routeIs('manifest.*') ? 'active' : '' }}" href="{{ route('manifest.index') }}">Manifest</a>
+        <a class="nav-link {{ request()->routeIs('fulfillment.*') ? 'active' : '' }}" href="{{ route('fulfillment.index') }}">Fulfillment</a>
         <a class="nav-link {{ request()->routeIs('activity-logs.*') ? 'active' : '' }}" href="{{ route('activity-logs.index') }}">Activity Logs</a>
         <a class="nav-link {{ request()->routeIs('profile.edit') ? 'active' : '' }}" href="{{ route('profile.edit') }}">Edit Profile</a>
         <a class="nav-link {{ request()->routeIs('users.*') ? 'active' : '' }}" href="{{ route('users.index') }}">All Users</a>
@@ -359,23 +437,170 @@
 
 <main class="content">
     <div class="page">
+        @if(View::hasSection('page_title') && trim(View::yieldContent('page_title')) !== '')
         <div class="topbar">
             <div>
-                <h1 class="page-title">@yield('page_title', config('app.name'))</h1>
-                <p class="page-subtitle">@yield('page_subtitle', 'Production order operations and automation')</p>
+                <h1 class="page-title">@yield('page_title')</h1>
+                @hasSection('page_subtitle')
+                    <p class="page-subtitle">@yield('page_subtitle')</p>
+                @endif
             </div>
             <div class="toolbar">
                 @yield('page_actions')
             </div>
         </div>
-
-        @if (session('status'))
-            <div class="flash">{{ session('status') }}</div>
         @endif
 
         @yield('content')
     </div>
 </main>
+
+{{-- Toast Container --}}
+<div id="toast-container"></div>
+
+<script>
+    (function () {
+        window.showToast = function (message, type = 'success', duration = 5000) {
+            let container = document.getElementById('toast-container');
+            if (!container) {
+                container = document.createElement('div');
+                container.id = 'toast-container';
+                document.body.appendChild(container);
+            }
+
+            const iconMap = {
+                success: '✅',
+                warning: '⚠️',
+                danger: '❌',
+                error: '❌',
+                info: 'ℹ️'
+            };
+
+            const toast = document.createElement('div');
+            toast.className = `toast-item toast-${type}`;
+
+            const iconSpan = document.createElement('span');
+            iconSpan.className = 'toast-icon';
+            iconSpan.textContent = iconMap[type] || 'ℹ️';
+
+            const bodyDiv = document.createElement('div');
+            bodyDiv.className = 'toast-body';
+            if (typeof message === 'string' && (message.includes('<') || message.includes('&'))) {
+                bodyDiv.innerHTML = message;
+            } else {
+                bodyDiv.textContent = message;
+            }
+
+            const closeBtn = document.createElement('button');
+            closeBtn.className = 'toast-close';
+            closeBtn.innerHTML = '&times;';
+            closeBtn.title = 'Close';
+            closeBtn.onclick = function () {
+                dismissToast(toast);
+            };
+
+            toast.appendChild(iconSpan);
+            toast.appendChild(bodyDiv);
+            toast.appendChild(closeBtn);
+            container.appendChild(toast);
+
+            requestAnimationFrame(() => {
+                toast.classList.add('toast-show');
+            });
+
+            if (duration > 0) {
+                setTimeout(() => {
+                    dismissToast(toast);
+                }, duration);
+            }
+        };
+
+        function dismissToast(toast) {
+            if (toast.classList.contains('toast-hide')) return;
+            toast.classList.remove('toast-show');
+            toast.classList.add('toast-hide');
+            setTimeout(() => {
+                toast.remove();
+            }, 300);
+        }
+    })();
+</script>
+
+@php
+    $statusKey = session('status');
+    $statusMsg = null;
+    $statusType = 'success';
+
+    if ($statusKey) {
+        $skipped = session('bulk_skipped', 0);
+        $count   = session('bulk_count', 0);
+
+        $statusMsg = match($statusKey) {
+            'order-created'          => 'Order created successfully.',
+            'order-updated'          => 'Order updated successfully.',
+            'orders-updated'         => 'Orders updated successfully.',
+            'orders-imported'        => 'Orders imported successfully.',
+            'orders-deleted'         => 'Order deleted successfully.',
+            'order-status-updated'   => 'Order status updated successfully.',
+            'shipment-updated'       => 'Shipment status updated successfully.',
+            'manifest-pending-updated' => 'Order marked as manifest pending.',
+            'bulk-orders-deleted'    => "{$count} order(s) deleted.",
+            'bulk-labels-generated'  => "Labels generated for {$count} order(s)." . ($skipped ? " ({$skipped} skipped)" : ''),
+            'bulk-shipment-created'  => "Shipment created for {$count} order(s)." . ($skipped ? " ({$skipped} skipped)" : ''),
+            'bulk-labels-downloaded' => "Labels ready for {$count} order(s).",
+            'bulk-labels-printed'    => "Labels sent to print queue for {$count} order(s).",
+            'project-created'        => 'Project created successfully.',
+            'project-updated'        => 'Project updated successfully.',
+            'project-deleted'        => 'Project deleted successfully.',
+            'projects-bulk-deleted'  => "Selected projects deleted successfully.",
+            'user-created'           => 'User created successfully.',
+            'user-updated'           => 'User updated successfully.',
+            'user-deleted'           => 'User deleted successfully.',
+            'cannot-delete-self'     => 'You cannot delete your own account.',
+            'warehouse-created'      => 'Warehouse created successfully.',
+            'partner-updated'        => 'Courier partner settings saved successfully.',
+            'api-added'              => 'Custom API added successfully.',
+            'api-deleted'            => 'Custom API deleted successfully.',
+            'manifest-finalized'     => 'Manifest finalized successfully.',
+            'manifests-finalized'    => 'Manifests finalized successfully.',
+            'booking-cancelled'      => 'Shipment booking cancelled successfully.',
+            default                  => is_string($statusKey) ? ucwords(str_replace(['-', '_'], ' ', $statusKey)) : null,
+        };
+
+        if ($statusKey === 'cannot-delete-self' || str_contains($statusKey, 'delete')) {
+            $statusType = 'warning';
+        }
+    }
+
+    if (session('error')) {
+        $statusMsg = session('error');
+        $statusType = 'danger';
+    } elseif (session('success')) {
+        $statusMsg = session('success');
+        $statusType = 'success';
+    } elseif (session('warning')) {
+        $statusMsg = session('warning');
+        $statusType = 'warning';
+    }
+@endphp
+
+@if ($statusMsg)
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        showToast(@json($statusMsg), '{{ $statusType }}', 5000);
+    });
+</script>
+@endif
+
+@if ($errors->any())
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        @foreach ($errors->all() as $err)
+            showToast(@json($err), 'danger', 6000);
+        @endforeach
+    });
+</script>
+@endif
 
 <script>
     // Mobile nav toggle
@@ -405,9 +630,6 @@
             }
         });
 
-        // Keep open on hover (desktop)
-        menu.addEventListener('mouseenter', () => menu.classList.add('is-open'));
-        menu.addEventListener('mouseleave', () => menu.classList.remove('is-open'));
     })();
 </script>
 
@@ -463,8 +685,16 @@
             font-size: 0.9rem;
             line-height: 1.5;
             color: var(--color-muted);
-            margin-bottom: 24px;
+            margin-bottom: 20px;
         " id="confirm-message">Are you sure you want to proceed?</p>
+
+        {{-- Optional Input Container (e.g. Cancellation Reason) --}}
+        <div id="confirm-input-container" style="display:none; margin-bottom: 20px; text-align: left;">
+            <label id="confirm-input-label" style="display:block; font-size:0.85rem; font-weight:600; color:var(--color-muted); margin-bottom:6px;">Cancellation Reason</label>
+            <textarea id="confirm-input-field" rows="2" placeholder="Enter reason for cancellation..." style="width:100%; border:1px solid var(--color-border); border-radius:8px; padding:10px 12px; font-size:0.88rem; background:var(--color-surface); color:var(--color-text); font-family:inherit; resize:vertical; box-sizing:border-box; outline:none; transition:border-color 140ms;"></textarea>
+            <div id="confirm-input-error" style="display:none; color:var(--color-danger); font-size:0.78rem; margin-top:4px; font-weight:500;">Please enter a cancellation reason.</div>
+        </div>
+
         <div style="
             display: flex;
             gap: 12px;
@@ -485,15 +715,22 @@
         const cancelBtn = document.getElementById('confirm-cancel-btn');
         const submitBtn = document.getElementById('confirm-submit-btn');
         const iconWrapper = document.getElementById('confirm-icon-wrapper');
+        const inputContainer = document.getElementById('confirm-input-container');
+        const inputLabel = document.getElementById('confirm-input-label');
+        const inputField = document.getElementById('confirm-input-field');
+        const inputError = document.getElementById('confirm-input-error');
 
         let currentCallback = null;
+        let currentOptions = null;
 
         window.customConfirm = function(options, callback) {
-            const title = options.title || 'Confirm Action';
-            const message = typeof options === 'string' ? options : options.message;
-            const confirmText = options.confirmText || 'Confirm';
-            const cancelText = options.cancelText || 'Cancel';
-            const isDanger = options.isDanger || false;
+            currentOptions = typeof options === 'string' ? { message: options } : (options || {});
+            const title = currentOptions.title || 'Confirm Action';
+            const message = currentOptions.message || '';
+            const confirmText = currentOptions.confirmText || 'Confirm';
+            const cancelText = currentOptions.cancelText || 'Cancel';
+            const isDanger = currentOptions.isDanger || false;
+            const showInput = currentOptions.showInput || false;
 
             titleEl.textContent = title;
             msgEl.textContent = message;
@@ -501,7 +738,19 @@
             cancelBtn.textContent = cancelText;
             currentCallback = callback;
 
-            if (options.alertOnly) {
+            if (showInput) {
+                inputContainer.style.display = 'block';
+                inputLabel.textContent = currentOptions.inputLabel || 'Cancellation Reason';
+                inputField.placeholder = currentOptions.inputPlaceholder || 'Enter reason for cancellation...';
+                inputField.value = currentOptions.inputValue || '';
+                if (inputError) inputError.style.display = 'none';
+                inputField.style.borderColor = 'var(--color-border)';
+            } else {
+                inputContainer.style.display = 'none';
+                inputField.value = '';
+            }
+
+            if (currentOptions.alertOnly) {
                 cancelBtn.style.display = 'none';
             } else {
                 cancelBtn.style.display = '';
@@ -523,18 +772,43 @@
             requestAnimationFrame(() => {
                 modal.style.opacity = '1';
                 card.style.transform = 'scale(1)';
+                if (showInput) inputField.focus();
             });
         };
 
+        window.customAlert = function(options, callback) {
+            if (typeof options === 'string') {
+                options = { message: options };
+            }
+            options.alertOnly = true;
+            options.confirmText = options.confirmText || 'OK';
+            window.customConfirm(options, callback);
+        };
+
         function closeConfirm(confirmed) {
+            if (confirmed && currentOptions && currentOptions.showInput && currentOptions.inputRequired) {
+                const val = inputField.value.trim();
+                if (!val) {
+                    if (inputError) inputError.style.display = 'block';
+                    inputField.style.borderColor = 'var(--color-danger)';
+                    inputField.focus();
+                    return;
+                }
+            }
+
             modal.style.opacity = '0';
             card.style.transform = 'scale(0.95)';
             setTimeout(() => {
                 modal.style.display = 'none';
                 if (confirmed && typeof currentCallback === 'function') {
-                    currentCallback();
+                    if (currentOptions && currentOptions.showInput) {
+                        currentCallback(inputField.value.trim());
+                    } else {
+                        currentCallback(true);
+                    }
                 }
                 currentCallback = null;
+                currentOptions = null;
             }, 200);
         }
 

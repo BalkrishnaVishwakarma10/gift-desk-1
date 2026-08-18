@@ -60,13 +60,6 @@
 
 @section('content')
 
-    {{-- Success flash --}}
-    @if (session('status') === 'manifest-finalized')
-        <div class="flash" style="background:var(--color-brand-soft);color:var(--color-brand-strong);border-color:#b3d9c5; margin-bottom:18px;">
-            ✅ Manifest finalized — all scanned orders have been marked as <strong>Shipped</strong>.
-        </div>
-    @endif
-
     {{-- Header card --}}
     <div class="card card-pad" style="margin-bottom:18px;">
         <div style="display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;">

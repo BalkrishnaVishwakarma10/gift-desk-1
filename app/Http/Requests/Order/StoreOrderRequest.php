@@ -19,6 +19,7 @@ final class StoreOrderRequest extends FormRequest
         $this->merge([
             'status' => $this->status ?? 'pending',
             'shipment_status' => $this->shipment_status ?? 'not_booked',
+            'shipping_cost' => 0.00,
         ]);
     }
 
@@ -37,16 +38,21 @@ final class StoreOrderRequest extends FormRequest
             'shipping_address' => ['nullable', 'string'],
             'billing_address' => ['nullable', 'string'],
             'notes' => ['nullable', 'string'],
-            'subtotal' => ['nullable', 'numeric', 'min:0'],
             'shipping_cost' => ['nullable', 'numeric', 'min:0'],
-            'tax_amount' => ['nullable', 'numeric', 'min:0'],
-            'grand_total' => ['nullable', 'numeric', 'min:0'],
             'length' => ['required', 'numeric', 'min:0.01'],
             'width' => ['required', 'numeric', 'min:0.01'],
             'height' => ['required', 'numeric', 'min:0.01'],
             'weight' => ['required', 'numeric', 'min:0.01'],
             'city' => ['nullable', 'string', 'max:255'],
             'pincode' => ['nullable', 'string', 'max:20'],
+            'amount' => ['required', 'numeric', 'min:0'],
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.product_name' => ['required', 'string', 'max:255'],
+            'items.*.sku' => ['nullable', 'string', 'max:100'],
+            'items.*.quantity' => ['required', 'integer', 'min:1'],
+            'items.*.unit_price' => ['required', 'numeric', 'min:0'],
+            'items.*.line_total' => ['required', 'numeric', 'min:0'],
+            'items.*.notes' => ['nullable', 'string'],
         ];
     }
 

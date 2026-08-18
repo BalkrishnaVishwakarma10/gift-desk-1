@@ -1,7 +1,7 @@
 @extends('layouts.guest')
 
 @section('page_title', 'Login')
-@section('page_subtitle', 'Access the Plantsguru operations panel')
+@section('page_subtitle', 'Access the Gift Desk operations panel')
 
 @section('content')
         <form method="POST" action="{{ route('login') }}" class="form-grid">
@@ -25,7 +25,6 @@
 
             <div class="toolbar">
                 <button class="btn btn-primary" type="submit">Login</button>
-                <a class="btn" href="{{ route('register') }}">Create account</a>
                 <a class="btn" href="{{ route('password.request') }}">Forgot password</a>
             </div>
         </form>

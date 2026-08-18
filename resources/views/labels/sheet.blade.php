@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ $mode === 'print_labels' ? 'Print Labels' : 'Download Labels' }} — {{ count($orders) }} Orders</title>
+    <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
     <link href="https://fonts.googleapis.com/css2?family=Libre+Barcode+39&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -430,7 +431,7 @@
                 {{-- Section 1: Logo & Ship To --}}
                 <div class="header-section border-b">
                     <div class="header-logo border-r">
-                        plantsguru
+                        {{ config('app.name') }}
                     </div>
                     <div class="header-ship-to">
                         <div class="ship-title">Ship to:</div>
@@ -459,8 +460,8 @@
                     <div class="mid-left border-r">
                         <div class="amount-label">Order Amount</div>
                         <div class="payment-status">PREPAID</div>
-                        <div class="amount-value">Rs {{ number_format((float)$order->grand_total, 2) }}</div>
-                        <div class="amount-words">({{ numberToWords($order->grand_total) }})</div>
+                        <div class="amount-value">Rs {{ number_format((float)$order->amount, 2) }}</div>
+                        <div class="amount-words">({{ numberToWords($order->amount) }})</div>
                     </div>
                     <div class="mid-right">
                         <div class="meta-row">
@@ -533,7 +534,7 @@
                     <div>
                         <div class="footer-total-row">
                             <span>Order Total</span>
-                            <span>Rs {{ number_format((float)$order->grand_total, 2) }}</span>
+                            <span>Rs {{ number_format((float)$order->amount, 2) }}</span>
                         </div>
                         <div class="footer-return-address">
                             <strong>Return Address:</strong> MixerLabs IT Services Pvt Ltd, Gat No 589, Theur Phata, Pune Solapur Highway, Pune, MH, 412201

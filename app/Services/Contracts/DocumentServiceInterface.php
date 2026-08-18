@@ -9,7 +9,7 @@ use Illuminate\Support\Collection;
 
 interface DocumentServiceInterface
 {
-    public function generateLabel(Order $order): string;
+    public function generateLabel(Order $order, ?string $pdfContent = null): string;
 
     public function generateInvoice(Order $order): string;
 

@@ -43,7 +43,7 @@
                         </div>
                         <div>
                             <span class="muted" style="display: block; font-size: 0.8rem; margin-bottom: 2px;">Total Value</span>
-                            <strong style="color: var(--color-brand); font-family: 'IBM Plex Mono', monospace;">₹{{ number_format($order->grand_total, 2) }}</strong>
+                            <strong style="color: var(--color-brand); font-family: 'IBM Plex Mono', monospace;">₹{{ number_format($order->amount, 2) }}</strong>
                         </div>
                     </div>
                 </div>
@@ -72,8 +72,8 @@
                         </label>
                         
                         <label style="display: flex; flex-direction: column; gap: 4px;">
-                            <span class="muted" style="font-size: 0.8rem; font-weight: 500;">Weight (kg) <span style="color: var(--color-danger)">*</span></span>
-                            <input class="dim-form-input" type="number" step="0.01" name="weight" id="field-weight" value="{{ old('weight', floatval($order->weight)) }}" required style="width: 100%; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); font-size: 0.9rem;">
+                            <span class="muted" style="font-size: 0.8rem; font-weight: 500;">Weight (grams) <span style="color: var(--color-danger)">*</span></span>
+                            <input class="dim-form-input" type="number" step="1" name="weight" id="field-weight" value="{{ old('weight', floatval($order->weight)) }}" required style="width: 100%; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); font-size: 0.9rem;">
                         </label>
                     </div>
                 </div>
@@ -176,16 +176,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Courier definitions & rules
     const courierOptions = [
-        {
-            id: 'Delhivery',
-            name: 'Delhivery',
-            rateText: 'Rs 60.18',
-            etaText: 'ETA 5 days',
-            isServiceable: (pin) => {
-                // Delhivery is always serviceable if it's a valid 6 digit pincode
-                return /^\d{6}$/.test(pin);
-            }
-        },
+        /*
         {
             id: 'Shree Maruti',
             name: 'Shree Maruti',
@@ -196,6 +187,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 return /^\d{6}$/.test(pin) && (parseInt(pin.charAt(0)) % 2 !== 0);
             }
         },
+        */
         {
             id: 'Bluedart',
             name: 'Bluedart',
@@ -247,10 +239,7 @@ document.addEventListener('DOMContentLoaded', function () {
             card.dataset.courier = c.id;
 
             let details = '';
-            if (c.id === 'Delhivery') {
-                details = `<span class="courier-name" style="color: var(--color-success);">${c.name}</span>
-                           <span class="muted" style="font-size: 0.85rem;"><strong class="courier-rate">${c.rateText}</strong> | ${c.etaText}</span>`;
-            } else if (c.id === 'Shree Maruti') {
+            if (c.id === 'Shree Maruti') {
                 details = `<span class="courier-name" style="color: var(--color-brand);">${c.name}</span>
                            <span class="muted" style="font-size: 0.85rem;"><strong class="courier-rate">${c.rateText}</strong> | ${c.etaText}</span>`;
             } else if (c.id === 'Bluedart') {
@@ -296,7 +285,6 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const randomNum = Math.floor(1000000000 + Math.random() * 9000000000);
         let prefix = courier.substring(0, 4).toUpperCase();
-        if (courier === 'Delhivery') prefix = 'DELH';
         if (courier === 'Shree Maruti') prefix = 'MARU';
         if (courier === 'Bluedart') prefix = 'BLUE';
         if (courier === 'Shipmozo') prefix = 'MOZO';

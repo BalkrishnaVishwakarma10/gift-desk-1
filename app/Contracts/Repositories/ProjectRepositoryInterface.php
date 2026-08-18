@@ -12,7 +12,7 @@ interface ProjectRepositoryInterface
 {
     public function findById(int $id): ?Project;
 
-    public function search(string $term = '', int $perPage = 15): LengthAwarePaginator;
+    public function search(string $term = '', ?string $status = null, int $perPage = 15): LengthAwarePaginator;
 
     public function create(array $data): Project;
 
