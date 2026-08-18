@@ -16,7 +16,7 @@ final class ProjectRepository implements ProjectRepositoryInterface
         return Project::query()->find($id);
     }
 
-    public function search(string $term = '', int $perPage = 15): LengthAwarePaginator
+    public function search(string $term = '', ?string $status = null, int $perPage = 15): LengthAwarePaginator
     {
         return Project::query()
             ->when($term !== '', static function ($query) use ($term): void {
@@ -25,6 +25,9 @@ final class ProjectRepository implements ProjectRepositoryInterface
                         ->orWhere('code', 'like', '%' . $term . '%')
                         ->orWhere('client_name', 'like', '%' . $term . '%');
                 });
+            })
+            ->when($status !== null && $status !== '', static function ($query) use ($status): void {
+                $query->where('status', $status);
             })
             ->withCount('orders')
             ->latest()

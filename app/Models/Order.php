@@ -26,13 +26,14 @@ final class Order extends Model
         'printing_status',
         'shipment_status',
         'courier_name',
+        'ship_id',
+        'reference_id',
+        'shipment_id',
+        'manifest_id',
         'shipping_address',
         'billing_address',
         'notes',
-        'subtotal',
         'shipping_cost',
-        'tax_amount',
-        'grand_total',
         'imported_from',
         'length',
         'width',
@@ -40,31 +41,32 @@ final class Order extends Model
         'weight',
         'city',
         'pincode',
+        'amount',
+        'awb_number',
+        'tracking_url',
+        'shipped_at',
     ];
 
     protected function casts(): array
     {
         return [
             'order_date' => 'date',
-            'subtotal' => 'decimal:2',
             'shipping_cost' => 'decimal:2',
-            'tax_amount' => 'decimal:2',
-            'grand_total' => 'decimal:2',
             'length' => 'decimal:2',
             'width' => 'decimal:2',
             'height' => 'decimal:2',
             'weight' => 'decimal:2',
+            'amount' => 'decimal:2',
         ];
     }
 
     protected static function booted(): void
     {
         static::saving(function (Order $order) {
-            if ($order->project_id) {
+            if (($order->amount <= 0 || empty($order->amount)) && $order->project_id) {
                 $project = $order->project ?? \App\Models\Project::find($order->project_id);
                 if ($project && $project->amount > 0) {
-                    $order->grand_total = $project->amount;
-                    $order->subtotal = $project->amount;
+                    $order->amount = $project->amount;
                 }
             }
         });
@@ -103,6 +105,16 @@ final class Order extends Model
     public function manifestItem(): \Illuminate\Database\Eloquent\Relations\HasOne
     {
         return $this->hasOne(ManifestItem::class)->latestOfMany();
+    }
+
+    public function manifest(): BelongsTo
+    {
+        return $this->belongsTo(Manifest::class, 'manifest_id');
+    }
+
+    public function shipmentLog(): BelongsTo
+    {
+        return $this->belongsTo(ShipmentLog::class, 'shipment_id');
     }
 
     public function getCityAndPincodeAttribute(): string
@@ -158,8 +170,12 @@ final class Order extends Model
         return $this->shipmentLogs()->orderByDesc('id')->first();
     }
 
-    public function getTrackingUrlAttribute(): string
+    public function getTrackingUrlAttribute(?string $value): string
     {
+        if (!empty($value)) {
+            return $value;
+        }
+
         $latestLog = $this->latest_shipment_log;
         if (!$latestLog || !in_array($latestLog->shipment_status, ['booked', 'manifested'], true) || empty($latestLog->tracking_number)) {
             return '#';
@@ -180,8 +196,12 @@ final class Order extends Model
         return "https://www.google.com/search?q=track+package+{$awb}";
     }
 
-    public function getAwbNumberAttribute(): ?string
+    public function getAwbNumberAttribute(?string $value): ?string
     {
+        if (!empty($value)) {
+            return $value;
+        }
+
         $latestLog = $this->latest_shipment_log;
         if ($latestLog && in_array($latestLog->shipment_status, ['booked', 'manifested'], true)) {
             return $latestLog->tracking_number;
@@ -243,110 +263,150 @@ final class Order extends Model
             return 'Not Available';
         }
 
-        // Resolve origin warehouse
-        $warehouse = \App\Models\Warehouse::query()->orderBy('name')->first();
-        $pickupPincode = $warehouse->pincode ?? '412201';
-        $originState = $warehouse->state ?? 'Maharashtra';
-        $originCity = $warehouse->city ?? 'Pune';
+        $settingsHash = md5(Setting::getValue('courier_partners', '[]'));
+        $cacheKey = "order_suggestion_{$this->id}_{$pincode}_{$weight}_{$length}_{$width}_{$height}_{$settingsHash}";
 
-        $deliveryPincode = $pincode;
-        $destState = $this->extracted_state;
-        $destCity = $this->extracted_city;
+        return \Illuminate\Support\Facades\Cache::remember($cacheKey, 86400, function () use ($length, $width, $height, $weight, $pincode) {
+            // Resolve origin warehouse
+            $warehouse = \App\Models\Warehouse::query()->orderBy('name')->first();
+            $pickupPincode = $warehouse->pincode ?? '412201';
+            $originState = $warehouse->state ?? 'Maharashtra';
+            $originCity = $warehouse->city ?? 'Pune';
 
-        // Retrieve settings
-        $json = Setting::getValue('courier_partners', '[]');
-        $partners = json_decode($json, true) ?: [];
+            $deliveryPincode = $pincode;
+            $destState = $this->extracted_state;
+            $destCity = $this->extracted_city;
 
-        $bluedartPartner = collect($partners)->first(function ($p) {
-            return stripos($p['name'] ?? '', 'blue') !== false;
-        });
+            // Retrieve settings
+            $json = Setting::getValue('courier_partners', '[]');
+            $partners = json_decode($json, true) ?: [];
 
-        $shipmozoPartner = collect($partners)->first(function ($p) {
-            return stripos($p['name'] ?? '', 'shipmozo') !== false;
-        });
+            $bluedartPartner = collect($partners)->first(function ($p) {
+                return stripos($p['name'] ?? '', 'blue') !== false;
+            });
 
-        $options = [];
+            $shipmozoPartner = collect($partners)->first(function ($p) {
+                return stripos($p['name'] ?? '', 'shipmozo') !== false;
+            });
 
-        // 1. Blue Dart Calculation
-        if ($bluedartPartner) {
-            try {
-                $bluedartService = resolve(\App\Services\BlueDartService::class);
-                $res = $bluedartService->calculateRate(
-                    $bluedartPartner,
-                    $pickupPincode,
-                    $deliveryPincode,
-                    $weight,
-                    $length,
-                    $width,
-                    $height,
-                    false, // isCod
-                    0.0,   // orderAmount
-                    false, // isRvp
-                    $originState,
-                    $destState
-                );
-                if ($res && ($res['serviceable'] ?? false)) {
-                    $bdZone = $res['zone'] ?? 1;
-                    $bluedartEta = match ($bdZone) {
-                        1 => '1-2 days',
-                        2 => '2-3 days',
-                        3 => '2-4 days',
-                        4 => '4-5 days',
-                        5 => '5-7 days',
-                        default => '3-5 days'
-                    };
-                    $options[] = [
-                        'name' => 'Bluedart',
-                        'rate' => $res['rate'],
-                        'eta'  => $bluedartEta
-                    ];
+            $options = [];
+
+            // 1. Blue Dart Calculation
+            if ($bluedartPartner) {
+                try {
+                    $bluedartService = resolve(\App\Services\BlueDartService::class);
+                    $res = $bluedartService->calculateRate(
+                        $bluedartPartner,
+                        $pickupPincode,
+                        $deliveryPincode,
+                        $weight, // grams (DB now stores grams)
+                        $length,
+                        $width,
+                        $height,
+                        false, // isCod
+                        0.0,   // orderAmount
+                        false, // isRvp
+                        $originState,
+                        $destState
+                    );
+                    if ($res && ($res['serviceable'] ?? false)) {
+                        $bdZone = $res['zone'] ?? 1;
+                        $bluedartEta = match ($bdZone) {
+                            1 => '1-2 days',
+                            2 => '2-3 days',
+                            3 => '2-4 days',
+                            4 => '4-5 days',
+                            5 => '5-7 days',
+                            default => '3-5 days'
+                        };
+                        $options[] = [
+                            'name' => 'Bluedart',
+                            'rate' => $res['rate'],
+                            'eta'  => $bluedartEta
+                        ];
+                    }
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('[Suggestion] Bluedart calculation failed: ' . $e->getMessage());
                 }
-            } catch (\Throwable $e) {
-                \Illuminate\Support\Facades\Log::warning('[Suggestion] Bluedart calculation failed: ' . $e->getMessage());
             }
-        }
 
-        // 2. Shipmozo Calculation
-        if ($shipmozoPartner) {
-            try {
-                $shipmozoService = resolve(\App\Services\ShipmozoService::class);
-                $res = $shipmozoService->calculateRate(
-                    $shipmozoPartner,
-                    $pickupPincode,
-                    $deliveryPincode,
-                    $weight,
-                    $length,
-                    $width,
-                    $height,
-                    $originState,
-                    $destState,
-                    $originCity,
-                    $destCity
-                );
-                if ($res && ($res['serviceable'] ?? false)) {
-                    $options[] = [
-                        'name' => 'Shipmozo',
-                        'rate' => $res['rate'],
-                        'eta'  => $res['eta'] ?? '3-5 days'
-                    ];
+            // 2. Shipmozo Calculation
+            if ($shipmozoPartner) {
+                try {
+                    $shipmozoService = resolve(\App\Services\ShipmozoService::class);
+                    $res = $shipmozoService->calculateRate(
+                        $shipmozoPartner,
+                        $pickupPincode,
+                        $deliveryPincode,
+                        $weight, // grams (DB now stores grams)
+                        $length,
+                        $width,
+                        $height,
+                        $originState,
+                        $destState,
+                        $originCity,
+                        $destCity,
+                        floatval(($this->amount ?? 0) > 0 ? $this->amount : 1000)
+                    );
+                    if ($res && ($res['serviceable'] ?? false)) {
+                        $options[] = [
+                            'name' => 'Shipmozo',
+                            'rate' => $res['rate'],
+                            'eta'  => $res['eta'] ?? '3-5 days'
+                        ];
+                    }
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('[Suggestion] Shipmozo calculation failed: ' . $e->getMessage());
                 }
-            } catch (\Throwable $e) {
-                \Illuminate\Support\Facades\Log::warning('[Suggestion] Shipmozo calculation failed: ' . $e->getMessage());
             }
-        }
 
-        if (empty($options)) {
-            return 'Not Available';
-        }
+            $marutiPartner = collect($partners)->first(function ($p) {
+                return stripos($p['name'] ?? '', 'maruti') !== false || stripos($p['name'] ?? '', 'shree') !== false;
+            });
 
-        // Sort options by rate ascending
-        usort($options, function ($a, $b) {
-            return $a['rate'] <=> $b['rate'];
+            // 3. Shree Maruti Calculation
+            if ($marutiPartner && ($marutiPartner['is_active'] ?? false)) {
+                try {
+                    $marutiService = resolve(\App\Services\ShreeMarutiService::class);
+                    $env = $marutiPartner['active_environment'] ?? 'production';
+                    $envConfig = $marutiPartner[$env] ?? $marutiPartner['production'] ?? [];
+                    $activeMaruti = array_merge($marutiPartner, $envConfig, [
+                        'id'   => $marutiPartner['id'] ?? '',
+                        'name' => $marutiPartner['name'] ?? '',
+                    ]);
+                    $authRes = $marutiService->authenticate($activeMaruti);
+                    if ($authRes['success'] && !empty($authRes['token'])) {
+                        $rateRes = $marutiService->calculateRate($activeMaruti, $authRes['token'], [
+                            'from_pincode' => $pickupPincode,
+                            'to_pincode'   => $deliveryPincode,
+                            'weight_grams' => $weight,
+                        ]);
+                        if ($rateRes && ($rateRes['success'] ?? false) && floatval($rateRes['rate'] ?? 0) > 0) {
+                            $options[] = [
+                                'name' => 'Shree Maruti',
+                                'rate' => floatval($rateRes['rate']),
+                                'eta'  => '3-4 days'
+                            ];
+                        }
+                    }
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('[Suggestion] Shree Maruti calculation failed: ' . $e->getMessage());
+                }
+            }
+
+            if (empty($options)) {
+                return 'Not Available';
+            }
+
+            // Sort options by rate ascending
+            usort($options, function ($a, $b) {
+                return $a['rate'] <=> $b['rate'];
+            });
+
+            $best = $options[0];
+            
+            return $best['name'] . ' <br><span class="muted" style="font-size:0.75rem;">Rs ' . number_format($best['rate'], 2) . ' | ' . ($best['eta'] !== 'None' ? 'ETA ' . $best['eta'] : 'ETA None') . '</span>';
         });
-
-        $best = $options[0];
-        
-        return $best['name'] . ' <br><span class="muted" style="font-size:0.75rem;">Rs ' . number_format($best['rate'], 2) . ' | ' . ($best['eta'] !== 'None' ? 'ETA ' . $best['eta'] : 'ETA None') . '</span>';
     }
 
     public static function getStateFromPincode(string $pincode): string

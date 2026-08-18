@@ -43,7 +43,7 @@
                         </div>
                         <div>
                             <span class="muted" style="display: block; font-size: 0.8rem; margin-bottom: 2px;">Total Value</span>
-                            <strong style="color: var(--color-brand); font-family: 'IBM Plex Mono', monospace;">₹{{ number_format($order->grand_total, 2) }}</strong>
+                            <strong style="color: var(--color-brand); font-family: 'IBM Plex Mono', monospace;">₹{{ number_format($order->amount, 2) }}</strong>
                         </div>
                     </div>
                 </div>
@@ -72,8 +72,8 @@
                         </label>
                         
                         <label style="display: flex; flex-direction: column; gap: 4px;">
-                            <span class="muted" style="font-size: 0.8rem; font-weight: 500;">Weight (kg) <span style="color: var(--color-danger)">*</span></span>
-                            <input class="dim-form-input" type="number" step="0.01" name="weight" id="field-weight" value="{{ old('weight', floatval($order->weight)) }}" required style="width: 100%; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); font-size: 0.9rem;">
+                            <span class="muted" style="font-size: 0.8rem; font-weight: 500;">Weight (grams) <span style="color: var(--color-danger)">*</span></span>
+                            <input class="dim-form-input" type="number" step="1" name="weight" id="field-weight" value="{{ old('weight', floatval($order->weight)) }}" required style="width: 100%; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); font-size: 0.9rem;">
                         </label>
                     </div>
                 </div>

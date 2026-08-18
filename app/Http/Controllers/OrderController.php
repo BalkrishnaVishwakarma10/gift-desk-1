@@ -141,7 +141,9 @@ final class OrderController extends Controller
                     $prev = $log->previous_value[$key] ?? null;
                     if ($prev !== $val) {
                         $keyFormatted = ucfirst(str_replace('_', ' ', $key));
-                        $changes[] = "{$keyFormatted} changed from '" . ($prev ?? 'empty') . "' to '" . $val . "'";
+                        $prevStr = is_array($prev) ? json_encode($prev) : (string)($prev ?? 'empty');
+                        $valStr = is_array($val) ? json_encode($val) : (string)($val ?? '');
+                        $changes[] = "{$keyFormatted} changed from '{$prevStr}' to '{$valStr}'";
                     }
                 }
                 $details = implode(', ', $changes);
@@ -274,11 +276,11 @@ final class OrderController extends Controller
                         'Printing Status',
                         'Shipment Status',
                         'Courier Name',
+                        'Shipment ID',
+                        'Manifest ID',
                         'AWB Number',
-                        'Subtotal',
+                        'Amount',
                         'Shipping Cost',
-                        'Tax Amount',
-                        'Grand Total',
                         'Length',
                         'Width',
                         'Height',
@@ -299,11 +301,11 @@ final class OrderController extends Controller
                             $order->printing_status,
                             $order->shipment_status,
                             $order->courier_name ?: ($order->latest_shipment_log ? $order->latest_shipment_log->courier_name : 'N/A'),
+                            $order->shipment_id ?: ($order->latest_shipment_log ? $order->latest_shipment_log->id : 'N/A'),
+                            $order->manifest_id ?: ($order->manifestItem ? $order->manifestItem->manifest_id : 'N/A'),
                             $order->awb_number ?: ($order->latest_shipment_log ? $order->latest_shipment_log->tracking_number : 'N/A'),
-                            $order->subtotal,
+                            $order->amount,
                             $order->shipping_cost,
-                            $order->tax_amount,
-                            $order->grand_total,
                             $order->length,
                             $order->width,
                             $order->height,
@@ -334,7 +336,20 @@ final class OrderController extends Controller
                     ->with('bulk_results', $results);
 
             case 'create_shipment':
-                $results  = $this->documents->bulkCreateShipment($ids);
+                $unbookedIds = Order::query()
+                    ->whereIn('id', $ids)
+                    ->where(function ($q) {
+                        $q->whereNull('shipment_status')
+                          ->orWhereNotIn('shipment_status', ['booked', 'manifested', 'in_transit', 'delivered']);
+                    })
+                    ->pluck('id')
+                    ->toArray();
+
+                if (empty($unbookedIds)) {
+                    return back()->with('error', 'Bulk shipment creation is only allowed for unbooked orders. Selected order(s) are already booked.');
+                }
+
+                $results  = $this->documents->bulkCreateShipment($unbookedIds);
                 $success  = collect($results)->where('status', 'success')->count();
                 $skipped  = collect($results)->where('status', 'skipped')->count();
                 return back()
@@ -410,10 +425,8 @@ final class OrderController extends Controller
                         'shipping_address' => $row['shipping_address'] ?? null,
                         'billing_address' => $row['billing_address'] ?? null,
                         'notes' => $row['notes'] ?? null,
-                        'subtotal' => $row['subtotal'],
-                        'shipping_cost' => $row['shipping_cost'],
-                        'tax_amount' => $row['tax_amount'],
-                        'grand_total' => $row['grand_total'],
+                        'shipping_cost' => $row['shipping_cost'] ?? 0,
+                        'amount' => $row['amount'] ?? ($row['grand_total'] ?? ($row['subtotal'] ?? 0)),
                         'imported_from' => 'csv',
                         'length' => $row['length'],
                         'width' => $row['width'],
@@ -465,6 +478,14 @@ final class OrderController extends Controller
         return response()->json([
             'success' => true,
             'suggestion' => $freshOrder->best_courier_suggestion
+        ]);
+    }
+
+    public function getSuggestion(Order $order): JsonResponse
+    {
+        return response()->json([
+            'success' => true,
+            'suggestion' => $order->best_courier_suggestion
         ]);
     }
 
@@ -576,11 +597,11 @@ final class OrderController extends Controller
                 'Printing Status',
                 'Shipment Status',
                 'Courier Name',
+                'Shipment ID',
+                'Manifest ID',
                 'AWB Number',
-                'Subtotal',
+                'Amount',
                 'Shipping Cost',
-                'Tax Amount',
-                'Grand Total',
                 'Length',
                 'Width',
                 'Height',
@@ -601,11 +622,11 @@ final class OrderController extends Controller
                     $order->printing_status,
                     $order->shipment_status,
                     $order->courier_name ?: ($order->latest_shipment_log ? $order->latest_shipment_log->courier_name : 'N/A'),
+                    $order->shipment_id ?: ($order->latest_shipment_log ? $order->latest_shipment_log->id : 'N/A'),
+                    $order->manifest_id ?: ($order->manifestItem ? $order->manifestItem->manifest_id : 'N/A'),
                     $order->awb_number ?: ($order->latest_shipment_log ? $order->latest_shipment_log->tracking_number : 'N/A'),
-                    $order->subtotal,
+                    $order->amount,
                     $order->shipping_cost,
-                    $order->tax_amount,
-                    $order->grand_total,
                     $order->length,
                     $order->width,
                     $order->height,

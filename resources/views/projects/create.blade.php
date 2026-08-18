@@ -7,9 +7,5 @@
     <form method="POST" action="{{ route('projects.store') }}">
         @csrf
         @include('projects._form')
-        <div class="toolbar" style="margin-top: 16px;">
-            <button class="btn btn-primary" type="submit">Save Project</button>
-            <a class="btn" href="{{ route('projects.index') }}">Cancel</a>
-        </div>
     </form>
 @endsection

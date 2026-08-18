@@ -122,7 +122,7 @@
             </form>
 
             <!-- Refresh Shipment Status Button -->
-            @if(in_array($order->shipment_status, ['manifested', 'in_transit', 'delivered', 'RTO']))
+            @if(in_array($order->shipment_status, ['booked', 'manifest_pending', 'manifested', 'in_transit', 'delivered', 'rto', 'RTO']))
                 <button type="button" onclick="syncOrderTrackingStatus({{ $order->id }})" class="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold rounded-lg border border-gray-200 bg-white hover:bg-gray-50 text-ink shadow-2xs transition cursor-pointer">
                     <svg class="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                         <path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
@@ -376,6 +376,13 @@
                     </div>
 
                     <div class="flex justify-between items-center border-t border-gray-50 pt-2.5">
+                        <span class="text-muted font-medium">Order Amount</span>
+                        <span class="font-semibold text-ink font-mono">
+                            ₹{{ number_format((float) ($order->amount ?? 0), 2) }}
+                        </span>
+                    </div>
+
+                    <div class="flex justify-between items-center">
                         <span class="text-muted font-medium">Dimensions (cm)</span>
                         <span class="font-semibold text-ink font-mono">
                             {{ floatval($order->length) }} × {{ floatval($order->width) }} × {{ floatval($order->height) }}
@@ -385,31 +392,16 @@
                     <div class="flex justify-between items-center">
                         <span class="text-muted font-medium">Weight</span>
                         <span class="font-semibold text-ink font-mono">
-                            {{ floatval($order->weight) }} kg
+                            {{ floatval($order->weight) }} g
                         </span>
                     </div>
 
                     <div class="border-t border-dashed border-gray-200 my-2"></div>
                     
-                    <div class="flex justify-between items-center font-mono">
-                        <span class="text-muted font-medium">Subtotal</span>
-                        <span class="text-ink">₹{{ number_format((float) $order->subtotal, 2) }}</span>
-                    </div>
-                    
-                    <div class="flex justify-between items-center font-mono">
-                        <span class="text-muted font-medium">Shipping Cost</span>
-                        <span class="text-ink">₹{{ number_format((float) $order->shipping_cost, 2) }}</span>
-                    </div>
-                    
-                    <div class="flex justify-between items-center font-mono">
-                        <span class="text-muted font-medium">Tax Amount</span>
-                        <span class="text-ink">₹{{ number_format((float) $order->tax_amount, 2) }}</span>
-                    </div>
-                    
                     <div class="border-t border-gray-200 pt-3 flex justify-between items-center font-mono">
-                        <span class="font-bold text-ink">Grand Total</span>
+                        <span class="font-bold text-ink">Amount</span>
                         <strong class="text-lg font-bold text-brand">
-                            ₹{{ number_format((float) $order->grand_total, 2) }}
+                            ₹{{ number_format((float) $order->amount, 2) }}
                         </strong>
                     </div>
                 </div>
@@ -436,20 +428,24 @@
             &nbsp;Refreshing...
         `;
 
-        fetch('/api/shipments/sync-tracking', {
+        fetch('/api/shipments/track', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
                 'X-CSRF-TOKEN': '{{ csrf_token() }}'
             },
-            body: JSON.stringify({ order_id: orderId })
+            body: JSON.stringify({
+                order_id: orderId,
+                awb: '{{ $order->awb_number }}'
+            })
         })
         .then(response => response.json())
         .then(data => {
-            if (data.success && data.results && data.results.length > 0) {
+            const statusText = data.status || data.tracking_status || data.message || 'Updated';
+            if (data.success || data.status || data.tracking_status) {
                 window.customConfirm({
                     title: 'Status Refreshed',
-                    message: `Status successfully refreshed! New Status: ${data.results[0].status}`,
+                    message: `Status successfully refreshed! Current Status: ${statusText}`,
                     alertOnly: true,
                     confirmText: 'OK'
                 }, function() {

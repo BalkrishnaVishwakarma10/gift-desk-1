@@ -9,7 +9,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
 interface ProjectServiceInterface
 {
-    public function paginate(string $term = '', int $perPage = 15): LengthAwarePaginator;
+    public function paginate(string $term = '', ?string $status = null, int $perPage = 15): LengthAwarePaginator;
 
     public function create(array $data): Project;
 

@@ -83,10 +83,8 @@ final class BlueDartIntegrationTest extends TestCase
             'shipping_address' => '123 Test Street, Mumbai',
             'pincode' => '400057',
             'order_date' => now(),
-            'subtotal' => 100,
             'shipping_cost' => 10,
-            'tax_amount' => 5,
-            'grand_total' => 115,
+            'amount' => 115,
             'length' => 10,
             'width' => 10,
             'height' => 10,
@@ -140,10 +138,8 @@ final class BlueDartIntegrationTest extends TestCase
             'shipping_address' => '123 Test Street, Mumbai',
             'pincode' => '400057',
             'order_date' => now(),
-            'subtotal' => 100,
             'shipping_cost' => 10,
-            'tax_amount' => 5,
-            'grand_total' => 115,
+            'amount' => 115,
             'length' => 10,
             'width' => 10,
             'height' => 10,
@@ -198,10 +194,8 @@ final class BlueDartIntegrationTest extends TestCase
             'shipping_address' => '123 Test Street, Mumbai',
             'pincode' => '400057',
             'order_date' => now(),
-            'subtotal' => 100,
             'shipping_cost' => 10,
-            'tax_amount' => 5,
-            'grand_total' => 115,
+            'amount' => 115,
             'length' => 10,
             'width' => 10,
             'height' => 10,
@@ -265,5 +259,120 @@ final class BlueDartIntegrationTest extends TestCase
             }
             return true;
         });
+    }
+
+    public function test_it_prepares_waybill_data_object_properly(): void
+    {
+        $project = Project::query()->create([
+            'name' => 'Plantsguru project',
+            'code' => 'PG',
+            'client_name' => 'Self',
+        ]);
+
+        $order = Order::query()->create([
+            'project_id' => $project->id,
+            'order_number' => 'BD-ORD-101',
+            'customer_name' => 'John Customer',
+            'order_date' => now(),
+            'shipping_address' => 'Test Address Street 1',
+            'pincode' => '411001',
+            'city' => 'Pune',
+            'amount' => 1500,
+        ]);
+
+        $partner = [
+            'client_code' => 'TEST_CLIENT_CODE',
+            'gstin'       => '27AAAAA0000A1Z5',
+        ];
+
+        $blueDartService = app(\App\Services\BlueDartService::class);
+        $data = $blueDartService->prepareWaybillData($partner, ['length' => 12, 'width' => 12, 'height' => 12, 'weight' => 1000], $order);
+
+        $this->assertArrayHasKey('Shipper', $data);
+        $this->assertArrayHasKey('Consignee', $data);
+        $this->assertArrayHasKey('Services', $data);
+        $this->assertEquals('BD-ORD-101', $data['Services']['CreditReferenceNo']);
+        $this->assertEquals('John Customer', $data['Consignee']['Name']);
+    }
+
+    public function test_it_generates_bulk_waybills_using_import_data_api(): void
+    {
+        $project = Project::query()->create([
+            'name' => 'Plantsguru project',
+            'code' => 'PG',
+            'client_name' => 'Self',
+        ]);
+
+        $order = Order::query()->create([
+            'project_id' => $project->id,
+            'order_number' => 'BD-BULK-1',
+            'customer_name' => 'Bulk Customer 1',
+            'order_date' => now(),
+            'shipping_address' => 'Test Address Street 1',
+            'pincode' => '411001',
+            'city' => 'Pune',
+            'amount' => 1200,
+        ]);
+
+        $partner = [
+            'api_base_url' => 'https://apigateway-uat.bluedart.com',
+            'client_code'  => 'BOM00001',
+            'public_key'   => 'test-client-id',
+            'private_key'  => 'test-client-secret',
+            'password'     => 'test-jwt-token-123',
+            'active_environment' => 'test',
+        ];
+
+        Http::fake([
+            'https://apigateway-uat.bluedart.com/in/transportation/token/v1/login*' => Http::response(['JWTToken' => 'fake-jwt-token-123'], 200),
+            'https://apigateway-uat.bluedart.com/in/transportation/waybill/v1/ImportData*' => Http::response([
+                'ImportDataResult' => [
+                    ['AWBNo' => '76662235091', 'Status' => 'SUCCESS'],
+                ],
+            ], 200),
+        ]);
+
+        $blueDartService = app(\App\Services\BlueDartService::class);
+        $res = $blueDartService->generateBulkWaybills($partner, [
+            ['order' => $order, 'booking' => ['length' => 10, 'width' => 10, 'height' => 10, 'weight' => 500]],
+        ]);
+
+        $this->assertTrue($res['success']);
+        $this->assertNotEmpty($res['results']);
+    }
+
+    public function test_it_updates_bluedart_ewaybill(): void
+    {
+        $partner = [
+            'api_base_url' => 'https://apigateway-uat.bluedart.com',
+            'client_code'  => 'BOM00001',
+            'public_key'   => 'test-client-id',
+            'private_key'  => 'test-client-secret',
+            'password'     => 'test-jwt-token-123',
+            'active_environment' => 'test',
+        ];
+
+        Http::fake([
+            'https://apigateway-uat.bluedart.com/in/transportation/token/v1/login*' => Http::response(['JWTToken' => 'fake-jwt-token-123'], 200),
+            'https://apigateway-uat.bluedart.com/in/transportation/waybill/v1/UpdateEWayBill*' => Http::response([
+                'UpdateEWayBillResult' => [
+                    'IsError' => false,
+                    'Status'  => ['SUCCESS'],
+                ],
+            ], 200),
+        ]);
+
+        $blueDartService = app(\App\Services\BlueDartService::class);
+        $res = $blueDartService->updateWaybill($partner, [
+            'waybill_number'  => '76662235091',
+            'seller_gst_no'    => '27AAAAA0000A1Z5',
+            'ewaybill_number' => '121212121212',
+            'ewaybill_date'   => '2026-08-06',
+            'invoice_number'  => 'INV-10001',
+            'invoice_date'    => '2026-08-06',
+        ]);
+
+        $this->assertTrue($res['success']);
+        $this->assertStringContainsString('E-Waybill updated successfully', $res['message']);
     }
 }

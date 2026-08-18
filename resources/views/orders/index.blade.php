@@ -97,79 +97,25 @@
 
 @section('content')
 
-    {{-- ── Flash messages ──────────────────────────────── --}}
-    @php
-        $skipped  = session('bulk_skipped', 0);
-        $flashMsg = match(session('status')) {
-            'bulk-orders-deleted'    => ['🗑 ' . session('bulk_count', 0) . ' order(s) deleted.', 'warning'],
-            'bulk-labels-generated'  => ['🏷 Labels generated for ' . session('bulk_count', 0) . ' order(s).' . ($skipped ? " ({$skipped} skipped — must be packed/shipped)" : ''), 'success'],
-            'bulk-shipment-created'  => ['🚚 Shipment created for ' . session('bulk_count', 0) . ' order(s).' . ($skipped ? " ({$skipped} skipped — must be packed)" : ''), 'success'],
-            'bulk-labels-downloaded' => ['⬇ Labels generated & ready for ' . session('bulk_count', 0) . ' order(s).', 'success'],
-            'bulk-labels-printed'    => ['🖨 Labels sent to print queue for ' . session('bulk_count', 0) . ' order(s).', 'success'],
-            'orders-deleted'         => ['🗑 Order deleted.', 'warning'],
-            'order-created'          => ['✅ Order created.', 'success'],
-            'order-updated'          => ['✅ Order updated.', 'success'],
-            'orders-imported'        => ['✅ Orders imported successfully.', 'success'],
-            'order-status-updated'   => ['✅ Order status updated successfully.', 'success'],
-            'shipment-updated'      => ['✅ Shipment status updated successfully.', 'success'],
-            'manifest-pending-updated' => ['✅ Order marked as manifest pending successfully.', 'success'],
-            default                  => null,
-        };
-    @endphp
-    @if ($flashMsg)
-        @php [$msg, $type] = $flashMsg; @endphp
-        <div class="flash" style="
-            margin-bottom:18px;
-            {{ $type === 'success' ? 'background:var(--color-brand-soft);color:var(--color-brand-strong);border-color:#b3d9c5;' : '' }}
-            {{ $type === 'warning' ? 'background:var(--color-warning-soft);color:var(--color-warning);border-color:#f0d08a;' : '' }}
-        ">
-            {{ $msg }}
-            {{-- Per-order result detail --}}
-            @if(session('bulk_results') && count(session('bulk_results')) > 0)
-                <details style="margin-top:8px;cursor:pointer;">
-                    <summary style="font-size:.82rem;opacity:.75;">View per-order details</summary>
-                    <div style="margin-top:8px;display:flex;flex-direction:column;gap:4px;">
-                        @foreach(session('bulk_results') as $r)
-                            <div style="display:flex;align-items:center;gap:8px;font-size:.82rem;">
-                                <span style="
-                                    display:inline-block;width:8px;height:8px;border-radius:50%;flex-shrink:0;
-                                    background: {{ $r['status'] === 'success' ? 'var(--color-success)' : ($r['status'] === 'skipped' ? 'var(--color-warning)' : 'var(--color-danger)') }};
-                                "></span>
-                                <strong>{{ $r['order_number'] }}</strong>
-                                <span style="opacity:.7;">{{ $r['message'] }}</span>
-                                @if(isset($r['tracking_number']))
-                                    <code style="font-family:'IBM Plex Mono',monospace;font-size:.78rem;background:rgba(0,0,0,.06);padding:1px 6px;border-radius:4px;">{{ $r['tracking_number'] }}</code>
-                                @endif
-                                @if(isset($r['label_number']))
-                                    <code style="font-family:'IBM Plex Mono',monospace;font-size:.78rem;background:rgba(0,0,0,.06);padding:1px 6px;border-radius:4px;">{{ $r['label_number'] }}</code>
-                                @endif
-                            </div>
-                        @endforeach
-                    </div>
-                </details>
-            @endif
-        </div>
-    @endif
-
 
     {{-- ── Filter card ─────────────────────────────────── --}}
     <div class="card card-pad" style="margin-bottom:18px;">
         <form method="GET" action="{{ route('orders.index') }}" id="filter-form">
-            <div class="grid grid-cols-1 lg:grid-cols-5" style="align-items:end; gap:14px;">
+            <div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px; width: 100%;">
                 {{-- Search --}}
-                <label>
+                <label style="flex: 1.5; min-width: 180px; max-width: 240px; display: flex; flex-direction: column; gap: 6px; font-size: 0.85rem; font-weight: 600; color: var(--color-muted);">
                     <span>Search</span>
-                    <div style="position:relative;">
+                    <div style="position: relative;">
                         <svg style="position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--color-muted);pointer-events:none;" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-                        <input type="text" name="search" value="{{ request('search') }}" placeholder="Order #, customer name, email…" style="padding-left:36px;">
+                        <input type="text" name="search" value="{{ request('search') }}" placeholder="Search orders..." style="width: 100%; height: 40px; padding: 0 12px 0 36px; border-radius: 8px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.88rem;">
                     </div>
                 </label>
 
                 {{-- Project Name (replaces Project ID) --}}
-                <label>
+                <label style="flex: 1; min-width: 125px; max-width: 200px; display: flex; flex-direction: column; gap: 6px; font-size: 0.85rem; font-weight: 600; color: var(--color-muted);">
                     <span>Project</span>
-                    <select name="project_name">
-                        <option value="">All projects</option>
+                    <select name="project_name" style="width: 100%; height: 40px; padding: 0 24px 0 12px; border-radius: 8px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.88rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 10px center; background-size: 14px;">
+                        <option value="">All Projects</option>
                         @foreach ($projects as $project)
                             <option value="{{ $project->name }}"
                                 {{ request('project_name') === $project->name ? 'selected' : '' }}>
@@ -180,10 +126,10 @@
                 </label>
 
                 {{-- Printing Status --}}
-                <label>
+                <label style="flex: 1; min-width: 125px; max-width: 155px; display: flex; flex-direction: column; gap: 6px; font-size: 0.85rem; font-weight: 600; color: var(--color-muted);">
                     <span>Printing Status</span>
-                    <select name="printing_status">
-                        <option value="">All printing</option>
+                    <select name="printing_status" style="width: 100%; height: 40px; padding: 0 24px 0 12px; border-radius: 8px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.88rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 10px center; background-size: 14px;">
+                        <option value="">All Printing</option>
                         <option value="not_printed" {{ request('printing_status') === 'not_printed' ? 'selected' : '' }}>Not Printed</option>
                         <option value="generated"   {{ request('printing_status') === 'generated'   ? 'selected' : '' }}>Generated</option>
                         <option value="printed"     {{ request('printing_status') === 'printed'     ? 'selected' : '' }}>Printed</option>
@@ -192,10 +138,10 @@
                 </label>
 
                 {{-- Shipment Status --}}
-                <label>
+                <label style="flex: 1; min-width: 125px; max-width: 155px; display: flex; flex-direction: column; gap: 6px; font-size: 0.85rem; font-weight: 600; color: var(--color-muted);">
                     <span>Shipment Status</span>
-                    <select name="shipment_status">
-                        <option value="">All shipments</option>
+                    <select name="shipment_status" style="width: 100%; height: 40px; padding: 0 24px 0 12px; border-radius: 8px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.88rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 10px center; background-size: 14px;">
+                        <option value="">All Shipments</option>
                         <option value="not_booked"       {{ request('shipment_status') === 'not_booked'       ? 'selected' : '' }}>Pending</option>
                         <option value="booked"           {{ request('shipment_status') === 'booked'           ? 'selected' : '' }}>Booked</option>
                         <option value="manifested"       {{ request('shipment_status') === 'manifested'       ? 'selected' : '' }}>Manifested</option>
@@ -207,12 +153,12 @@
                 </label>
 
                 {{-- Action Buttons --}}
-                <div class="flex items-center gap-2">
-                    <button class="btn btn-primary w-full justify-center" type="submit">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 4px;"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+                <div style="display: flex; gap: 8px; flex-shrink: 0; align-items: center; margin-bottom: 2px;">
+                    <button class="btn btn-primary justify-center" type="submit" style="white-space: nowrap; height: 40px; padding: 0 18px; display: inline-flex; align-items: center; border-radius: 8px; font-size: 0.88rem; font-weight: 600;">
                         Apply
                     </button>
-                    <a class="btn justify-center" href="{{ route('orders.index') }}" style="min-width: 72px;">Reset</a>
+                    <a class="btn justify-center" href="{{ route('orders.index') }}" style="min-width: 72px; white-space: nowrap; height: 40px; padding: 0 18px; display: inline-flex; align-items: center; border-radius: 8px; border: 1px solid var(--color-border); color: var(--color-text); text-decoration: none; font-size: 0.88rem; font-weight: 500; background: var(--color-surface);">Reset</a>
+                    <button type="button" class="btn btn-secondary justify-center" onclick="getAllSuggestions()" style="white-space: nowrap; height: 40px; padding: 0 18px; display: inline-flex; align-items: center; border-radius: 8px; font-size: 0.88rem; font-weight: 500;">Get Suggestions</button>
                 </div>
             </div>
 
@@ -468,8 +414,8 @@
                                 <div style="font-weight: 600; text-transform: uppercase; font-size: 0.72rem; color: #EF4444; margin-bottom: 6px; letter-spacing: 0.5px;">
                                     CANCELLED
                                 </div>
-                                <div class="shipment-suggestion" style="font-size: 0.8rem; line-height: 1.3; font-weight: 500;">
-                                    {!! $order->best_courier_suggestion !!}
+                                <div class="shipment-suggestion" data-order-id="{{ $order->id }}" style="font-size: 0.8rem; line-height: 1.3; font-weight: 500;">
+                                    —
                                 </div>
                             @elseif ($order->awb_number && $order->latest_shipment_log)
                                 @php
@@ -492,8 +438,8 @@
                                     </a>
                                 </div>
                             @else
-                                <div class="shipment-suggestion" style="font-size: 0.8rem; line-height: 1.3; font-weight: 500;">
-                                    {!! $order->best_courier_suggestion !!}
+                                <div class="shipment-suggestion" data-order-id="{{ $order->id }}" style="font-size: 0.8rem; line-height: 1.3; font-weight: 500;">
+                                    <button type="button" onclick="getSingleSuggestion({{ $order->id }}, this)" style="background: none; border: none; color: var(--color-brand); font-size: 0.78rem; text-decoration: underline; cursor: pointer; padding: 0;">Get Suggestion</button>
                                 </div>
                             @endif
                         </td>
@@ -504,7 +450,7 @@
                             <div style="display:flex; flex-direction:column; gap: 8px; max-width: 170px; width: 100%;" class="dimensions-editor" data-order-id="{{ $order->id }}">
                                 {{-- Weight on top row --}}
                                 <div style="width: 100%;">
-                                    <input type="number" step="0.01" value="{{ floatval($order->weight) }}" class="dim-input dim-weight" style="padding: 6px 12px; font-size: 0.85rem; border-radius: 6px; border: 1px solid var(--color-border); width: 100%; box-sizing: border-box; background: var(--color-surface); color: var(--color-text); transition: border-color 150ms ease;" onchange="saveDimensions({{ $order->id }})" title="Weight (grams)" placeholder="Weight" {{ $isBooked ? 'disabled' : '' }}>
+                                    <input type="number" step="1" value="{{ floatval($order->weight) }}" class="dim-input dim-weight" style="padding: 6px 12px; font-size: 0.85rem; border-radius: 6px; border: 1px solid var(--color-border); width: 100%; box-sizing: border-box; background: var(--color-surface); color: var(--color-text); transition: border-color 150ms ease;" onchange="saveDimensions({{ $order->id }})" title="Weight (grams)" placeholder="Weight (g)" {{ $isBooked ? 'disabled' : '' }}>
                                 </div>
                                 {{-- L, W, H on bottom row --}}
                                 <div style="display:flex; gap: 6px; width: 100%;">
@@ -515,7 +461,7 @@
                             </div>
                         </td>
                         <td style="font-family:'IBM Plex Mono',monospace; font-size:.88rem;">
-                            ₹{{ number_format((float) $order->grand_total, 2) }}
+                            ₹{{ number_format((float) $order->amount, 2) }}
                         </td>
                         <td style="text-align:right;">
                             <div class="options-dropdown" style="position:relative; display:inline-block;">
@@ -582,6 +528,7 @@
     {{-- Hidden standalone cancel booking form --}}
     <form method="POST" id="cancel-booking-single-form" style="display:none;">
         @csrf
+        <input type="hidden" name="reason" id="cancel-booking-reason">
     </form>
 
     {{-- Hidden standalone manifest form --}}
@@ -734,8 +681,8 @@
                             <option value="">Select warehouse...</option>
                             @if(isset($warehouses) && count($warehouses) > 0)
                                 @foreach($warehouses as $wh)
-                                    <option value="{{ $wh->warehouse_id }}" data-pincode="{{ $wh->pincode }}" {{ auth()->user()->warehouse === $wh->warehouse_id ? 'selected' : '' }}>
-                                        {{ $wh->name }} — {{ $wh->city }}, {{ $wh->state }} ({{ $wh->pincode }}) [{{ $wh->warehouse_id }}]
+                                    <option value="{{ $wh->warehouse_id }}" data-pincode="{{ $wh->pin_code }}" {{ auth()->user()->warehouse === $wh->warehouse_id ? 'selected' : '' }}>
+                                        {{ $wh->address_title }} — {{ $wh->address_line_one }} ({{ $wh->pin_code }}) [{{ $wh->warehouse_id }}]
                                     </option>
                                 @endforeach
                             @endif
@@ -797,42 +744,88 @@
         </div>
     </div>
 
-    {{-- ── Shipment Details Success Modal ─────────────────── --}}
+    <!-- Single Shipment Success Details Modal -->
     <div id="shipment-success-modal" style="
-        display: none; position: fixed; inset: 0; z-index: 1100;
-        background: rgba(0,0,0,.5); align-items: center; justify-content: center;
+        display: none; position: fixed; inset: 0;
+        background: rgba(16, 24, 38, 0.65); backdrop-filter: blur(6px);
+        z-index: 9999; align-items: center; justify-content: center;
         padding: 16px;
     ">
         <div style="
-            background: var(--color-surface); border-radius: 16px;
-            width: 100%; max-width: 480px;
-            box-shadow: 0 24px 80px rgba(0,0,0,.25);
+            background: var(--color-surface); border-radius: 18px;
+            width: 100%; max-width: 540px;
+            box-shadow: 0 24px 80px rgba(0,0,0,.28);
             overflow: hidden; padding: 28px;
-            text-align: center;
+            text-align: left;
         ">
-            <div style="width: 56px; height: 56px; border-radius: 50%; background: var(--color-brand-soft); color: var(--color-brand-strong); display: flex; align-items: center; justify-content: center; margin: 0 auto 16px;">
-                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-            </div>
-            <h3 style="font-size: 1.25rem; font-weight: 700; margin-bottom: 8px;">Shipment Booked!</h3>
-            <p class="muted" style="font-size: 0.9rem; margin-bottom: 24px;">Your AWB has been generated successfully.</p>
-            
-            <div style="background: var(--color-surface-alt); border: 1px solid var(--color-border); border-radius: 12px; padding: 16px; margin-bottom: 24px; text-align: left;">
-                <div style="display: flex; justify-content: space-between; margin-bottom: 10px;">
-                    <span class="muted" style="font-size: 0.85rem;">Courier Partner:</span>
-                    <strong id="success-courier-name" style="font-size: 0.85rem; color: var(--color-text);">—</strong>
+            <div style="display: flex; align-items: center; gap: 14px; margin-bottom: 20px; border-bottom: 1px solid var(--color-border); padding-bottom: 16px;">
+                <div style="width: 46px; height: 46px; border-radius: 50%; background: var(--color-brand-soft); color: var(--color-brand-strong); display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
                 </div>
-                <div style="display: flex; justify-content: space-between;">
-                    <span class="muted" style="font-size: 0.85rem;">AWB Number:</span>
-                    <strong id="success-awb-number" style="font-size: 0.85rem; font-family: 'IBM Plex Mono', monospace; color: var(--color-brand);">—</strong>
+                <div>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <h3 style="font-size: 1.15rem; font-weight: 700; margin: 0;">Shipment Booked Successfully</h3>
+                        <span id="success-order-number" style="font-size: 0.8rem; font-family: 'IBM Plex Mono', monospace; font-weight: 600; background: var(--color-surface-alt); padding: 2px 8px; border-radius: 6px; color: var(--color-text);">#—</span>
+                    </div>
+                    <p class="muted" style="font-size: 0.82rem; margin: 2px 0 0 0;">AWB number generated and tracking record created.</p>
                 </div>
             </div>
             
-            <div style="display: flex; gap: 12px; justify-content: center;">
-                <button type="button" id="success-print-btn" class="btn btn-primary" style="display: flex; align-items: center; gap: 8px;">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/></svg>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px;">
+                <div style="background: var(--color-surface-alt); border: 1px solid var(--color-border); border-radius: 10px; padding: 12px;">
+                    <div class="muted" style="font-size: 0.75rem; font-weight: 600; text-transform: uppercase; margin-bottom: 4px;">AWB / Tracking Number</div>
+                    <div style="display: flex; align-items: center; gap: 6px;">
+                        <strong id="success-awb-number" style="font-size: 0.95rem; font-family: 'IBM Plex Mono', monospace; color: var(--color-brand); word-break: break-all;">—</strong>
+                    </div>
+                </div>
+                <div style="background: var(--color-surface-alt); border: 1px solid var(--color-border); border-radius: 10px; padding: 12px;">
+                    <div class="muted" style="font-size: 0.75rem; font-weight: 600; text-transform: uppercase; margin-bottom: 4px;">Courier Partner</div>
+                    <strong id="success-courier-name" style="font-size: 0.92rem; color: var(--color-text);">—</strong>
+                </div>
+            </div>
+
+            <div style="background: var(--color-surface-alt); border: 1px solid var(--color-border); border-radius: 12px; padding: 14px; margin-bottom: 16px;">
+                <div class="muted" style="font-size: 0.75rem; font-weight: 700; text-transform: uppercase; margin-bottom: 10px; letter-spacing: 0.5px;">Recipient & Package Breakdown</div>
+                
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; font-size: 0.84rem; margin-bottom: 8px;">
+                    <div>
+                        <span class="muted">Customer:</span> <strong id="success-customer-name" style="color: var(--color-text);">—</strong>
+                    </div>
+                    <div>
+                        <span class="muted">Phone:</span> <strong id="success-customer-phone" style="color: var(--color-text);">—</strong>
+                    </div>
+                </div>
+                <div style="font-size: 0.82rem; margin-bottom: 8px;">
+                    <span class="muted">Delivery Address:</span> <span id="success-address" style="color: var(--color-text);">—</span>
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; font-size: 0.82rem; border-top: 1px dashed var(--color-border); margin-top: 8px; padding-top: 8px;">
+                    <div>
+                        <span class="muted">Weight:</span> <strong id="success-weight">—</strong>
+                    </div>
+                    <div>
+                        <span class="muted">Dimensions:</span> <strong id="success-dimensions">—</strong>
+                    </div>
+                    <div>
+                        <span class="muted">Shipping Charge:</span> <strong id="success-rate" style="color: var(--color-brand);">—</strong>
+                    </div>
+                </div>
+            </div>
+
+            <div id="success-extra-details-container" style="display: none; background: rgba(59, 130, 246, 0.04); border: 1px solid rgba(59, 130, 246, 0.2); border-radius: 10px; padding: 12px; margin-bottom: 20px; font-size: 0.8rem; line-height: 1.45;">
+                <div style="font-weight: 700; color: var(--color-brand); margin-bottom: 4px; font-size: 0.78rem; text-transform: uppercase;">Confirmed API Shipment Details</div>
+                <div id="success-extra-details" style="color: var(--color-text-muted);"></div>
+            </div>
+
+            <div style="display: flex; gap: 10px; justify-content: flex-end;">
+                <a id="success-track-btn" href="#" target="_blank" class="btn" style="display: flex; align-items: center; gap: 6px; text-decoration: none; font-size: 0.86rem;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                    Track Shipment
+                </a>
+                <button type="button" id="success-print-btn" class="btn btn-primary" style="display: flex; align-items: center; gap: 6px; font-size: 0.86rem;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/></svg>
                     Print Label
                 </button>
-                <button type="button" id="success-close-btn" class="btn" style="padding-left: 24px; padding-right: 24px;">
+                <button type="button" id="success-close-btn" class="btn" style="padding-left: 20px; padding-right: 20px; font-size: 0.86rem;">
                     Close
                 </button>
             </div>
@@ -952,7 +945,36 @@
         const checked = getChecked();
         if (checked.length === 0) return;
 
-        if (action === 'create_shipment' && checked.length > 1) {
+        if (action === 'create_shipment' && checked.length >= 1) {
+            const hasBooked = checked.some(cb => {
+                const status = (cb.getAttribute('data-shipment-status') || '').toLowerCase();
+                return status === 'booked' || status === 'manifested' || status === 'in_transit' || status === 'delivered';
+            });
+
+            if (hasBooked) {
+                const alertTitle = 'Booked Order Selected';
+                const alertMsg = 'Selected orders contain booked order(s). Please remove / deselect booked orders before creating shipment.';
+                
+                if (typeof window.customAlert === 'function') {
+                    window.customAlert({
+                        title: alertTitle,
+                        message: alertMsg,
+                        isDanger: true
+                    });
+                } else if (typeof window.customConfirm === 'function') {
+                    window.customConfirm({
+                        title: alertTitle,
+                        message: alertMsg,
+                        alertOnly: true,
+                        confirmText: 'OK',
+                        isDanger: true
+                    });
+                } else {
+                    alert(alertMsg);
+                }
+                return;
+            }
+
             const idsQuery = checked.map(cb => 'ids[]=' + cb.value).join('&');
             window.location.href = '{{ url("/orders/bulk-shipment") }}?' + idsQuery + '&from=orders';
             return;
@@ -1133,6 +1155,54 @@
         });
     };
 
+    window.getSingleSuggestion = function(orderId, btnEl) {
+        const container = btnEl ? btnEl.closest('.shipment-suggestion') : document.querySelector(`.shipment-suggestion[data-order-id="${orderId}"]`);
+        if (container) {
+            container.innerHTML = '<span class="muted" style="font-size:0.8rem;">Loading...</span>';
+        }
+        fetch(`/orders/${orderId}/suggestion`)
+            .then(response => {
+                if (!response.ok) throw new Error('Failed');
+                return response.json();
+            })
+            .then(data => {
+                if (data.success && data.suggestion && container) {
+                    container.innerHTML = data.suggestion;
+                } else if (container) {
+                    container.innerHTML = '—';
+                }
+            })
+            .catch(() => {
+                if (container) {
+                    container.innerHTML = '<span style="color: var(--color-danger); font-size: 0.8rem;">Error</span>';
+                }
+            });
+    };
+
+    window.getAllSuggestions = function() {
+        const containers = document.querySelectorAll('.shipment-suggestion[data-order-id]');
+        containers.forEach(el => {
+            const orderId = el.getAttribute('data-order-id');
+            el.innerHTML = '<span class="muted" style="font-size:0.8rem;">Loading...</span>';
+            
+            fetch(`/orders/${orderId}/suggestion`)
+                .then(response => {
+                    if (!response.ok) throw new Error('Failed');
+                    return response.json();
+                })
+                .then(data => {
+                    if (data.success && data.suggestion) {
+                        el.innerHTML = data.suggestion;
+                    } else {
+                        el.innerHTML = '—';
+                    }
+                })
+                .catch(() => {
+                    el.innerHTML = '<span style="color: var(--color-danger); font-size: 0.8rem;">Error</span>';
+                });
+        });
+    };
+
     // ── Clear selection ──────────────────────────────────────────────
     window.clearSelection = function () {
         document.querySelectorAll('.row-cb').forEach(cb => cb.checked = false);
@@ -1145,10 +1215,17 @@
         window.customConfirm({
             title: 'Cancel Booking',
             message: 'Cancel this shipment booking? This will revert the order to not booked status.',
-            isDanger: true
-        }, function() {
+            isDanger: true,
+            showInput: true,
+            inputLabel: 'Cancellation Reason',
+            inputPlaceholder: 'Enter reason for cancellation...'
+        }, function(reason) {
             const form = document.getElementById('cancel-booking-single-form');
             form.action = actionUrl;
+            const reasonInput = document.getElementById('cancel-booking-reason');
+            if (reasonInput) {
+                reasonInput.value = reason || '';
+            }
             form.submit();
         });
     };
@@ -1300,10 +1377,10 @@
         document.getElementById('cs-address').innerHTML = [
             data.city, data.pincode ? '— ' + data.pincode : ''
         ].filter(Boolean).join(' ') + (data.shipping_address ? '<br>' + data.shipping_address : '');
-        document.getElementById('cs-order-value').textContent = '₹' + parseFloat(data.grand_total || 0).toFixed(2);
+        document.getElementById('cs-order-value').textContent = '₹' + parseFloat(data.amount || 0).toFixed(2);
 
         // Pre-fill dimensions & weight (from saved order data)
-        if (data.weight > 0) document.getElementById('cs-weight').value = data.weight * 1000; // kg → grams
+        if (data.weight > 0) document.getElementById('cs-weight').value = data.weight; // already grams from DB
         if (data.length > 0) document.getElementById('cs-length').value = data.length;
         if (data.width  > 0) document.getElementById('cs-width').value  = data.width;
         if (data.height > 0) document.getElementById('cs-height').value = data.height;
@@ -1385,7 +1462,7 @@
         const b = parseFloat(document.getElementById('cs-width').value)  || 0;
         const h = parseFloat(document.getElementById('cs-height').value) || 0;
         if (w > 0 && l > 0 && b > 0 && h > 0) {
-            const volWeight     = (l * b * h) / 5000;
+            const volWeight     = (l * b * h * 7) / 27000; // Blue Dart formula
             const chargeableKg  = Math.max(w / 1000, volWeight);
             document.getElementById('cs-weight-info').textContent =
                 `Volumetric weight: ${volWeight.toFixed(3)} kg | Chargeable: ${chargeableKg.toFixed(3)} kg`;
@@ -1544,7 +1621,7 @@
             body: JSON.stringify({
                 order_ids:         [csOrderId],
                 courier_selection: csSelectedCourier.courier,
-                weight_override:   weight / 1000,  // convert grams → kg
+                weight_override:   weight,  // grams (DB now stores grams)
                 length:            length,
                 width:             width,
                 height:            height,
@@ -1557,9 +1634,49 @@
                 closeCreateShipmentModal();
                 
                 // Populate and show the Success Details Modal
-                document.getElementById('success-courier-name').textContent = result.courier_name;
-                document.getElementById('success-awb-number').textContent = result.tracking_number;
-                
+                document.getElementById('success-order-number').textContent = '#' + (result.order_number || result.order_id);
+                document.getElementById('success-courier-name').textContent = result.courier_name || '—';
+                document.getElementById('success-awb-number').textContent = result.tracking_number || '—';
+                document.getElementById('success-customer-name').textContent = result.customer_name || '—';
+                document.getElementById('success-customer-phone').textContent = result.customer_phone || '—';
+                document.getElementById('success-address').textContent = (result.shipping_address || '') + (result.city ? ', ' + result.city : '') + (result.pincode ? ' - ' + result.pincode : '');
+                document.getElementById('success-weight').textContent = result.weight ? (result.weight >= 1000 ? (result.weight / 1000).toFixed(2) + ' kg' : result.weight + ' g') : '—';
+                document.getElementById('success-dimensions').textContent = result.dimensions || '—';
+                document.getElementById('success-rate').textContent = result.rate ? '₹' + parseFloat(result.rate).toFixed(2) : '—';
+
+                // Configure Track button
+                const trackBtn = document.getElementById('success-track-btn');
+                if (result.tracking_url) {
+                    trackBtn.href = result.tracking_url;
+                    trackBtn.style.display = 'inline-flex';
+                } else {
+                    trackBtn.style.display = 'none';
+                }
+
+                // Handle Extended API Shipment Details (from Shree Maruti /getshipmentdetails or API)
+                const extraContainer = document.getElementById('success-extra-details-container');
+                const extraDiv = document.getElementById('success-extra-details');
+                if (result.shipment_details && typeof result.shipment_details === 'object') {
+                    const sd = result.shipment_details;
+                    let infoHtml = [];
+                    if (sd.WayBillNo || sd.TrackingNo) infoHtml.push(`<strong>Waybill/AWB:</strong> ${sd.WayBillNo || sd.TrackingNo}`);
+                    if (sd.ServiceType) infoHtml.push(`<strong>Service:</strong> ${sd.ServiceType}`);
+                    if (sd.ShippingMode || sd.TravelType) infoHtml.push(`<strong>Mode:</strong> ${sd.ShippingMode || sd.TravelType}`);
+                    if (sd.DocumentNoRef) infoHtml.push(`<strong>Ref:</strong> ${sd.DocumentNoRef}`);
+                    if (sd.Piece || sd.TotalPiece) infoHtml.push(`<strong>Pieces:</strong> ${sd.Piece || sd.TotalPiece}`);
+                    if (sd.ActualWeight) infoHtml.push(`<strong>Actual Wt:</strong> ${sd.ActualWeight} g`);
+                    if (sd.bookingdate || sd.BookingDate) infoHtml.push(`<strong>Booking Date:</strong> ${sd.bookingdate || sd.BookingDate}`);
+
+                    if (infoHtml.length > 0) {
+                        extraDiv.innerHTML = infoHtml.join(' &bull; ');
+                        extraContainer.style.display = 'block';
+                    } else {
+                        extraContainer.style.display = 'none';
+                    }
+                } else {
+                    extraContainer.style.display = 'none';
+                }
+
                 // Configure Print Label button
                 document.getElementById('success-print-btn').onclick = function() {
                     printSingleLabel(csOrderId);

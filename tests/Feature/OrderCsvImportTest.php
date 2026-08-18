@@ -32,8 +32,8 @@ final class OrderCsvImportTest extends TestCase
         ]);
 
         $csv = implode("\n", [
-            'order_number,customer_name,customer_email,order_date,status,packaging_status,subtotal,shipping_cost,tax_amount,grand_total,length,width,height,weight',
-            'ORD-1001,Jane Doe,jane@example.com,2026-07-01,confirmed,ready_for_packing,100.50,10.00,5.00,115.50,10,10,10,0.5',
+            'order_number,customer_name,customer_email,order_date,status,packaging_status,amount,shipping_cost,length,width,height,weight',
+            'ORD-1001,Jane Doe,jane@example.com,2026-07-01,confirmed,ready_for_packing,115.50,10.00,10,10,10,500',
         ]);
 
         $response = $this->actingAs($user)->post(route('orders.import'), [

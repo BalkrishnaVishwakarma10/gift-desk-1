@@ -16,6 +16,8 @@ use App\Http\Controllers\ManifestController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\CourierSettingsController;
 use App\Http\Controllers\ShipmentController;
+use App\Http\Controllers\FulfillmentController;
+use App\Http\Controllers\WarehouseController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', static fn () => redirect()->route('login'));
@@ -35,9 +37,13 @@ Route::middleware('auth')->group(static function (): void {
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
-    Route::post('/warehouses', [ProfileController::class, 'storeWarehouse'])->name('warehouses.store');
-    Route::put('/warehouses/{warehouse}', [ProfileController::class, 'updateWarehouse'])->name('warehouses.update');
-    Route::delete('/warehouses/{warehouse}', [ProfileController::class, 'destroyWarehouse'])->name('warehouses.destroy');
+    Route::get('/warehouses', [WarehouseController::class, 'index'])->name('warehouses.index');
+    Route::post('/warehouses', [WarehouseController::class, 'store'])->name('warehouses.store');
+    Route::put('/warehouses/{warehouse}', [WarehouseController::class, 'update'])->name('warehouses.update');
+    Route::delete('/warehouses/{warehouse}', [WarehouseController::class, 'destroy'])->name('warehouses.destroy');
+    Route::get('/warehouses/shipmozo-api', [WarehouseController::class, 'getWarehousesFromApi'])->name('warehouses.api-list');
+    Route::post('/warehouses/import-api', [WarehouseController::class, 'syncFromApi'])->name('warehouses.import-api');
+    Route::get('/warehouses/details', [WarehouseController::class, 'getDetails'])->name('warehouses.details');
     Route::put('/password', [PasswordController::class, 'update'])->name('password.update');
     Route::get('/activity-logs', [ActivityLogController::class, 'index'])->name('activity-logs.index');
 
@@ -54,6 +60,7 @@ Route::middleware('auth')->group(static function (): void {
     Route::patch('/orders/{order}/shipment-status', [ShipmentStatusController::class, 'update'])->name('orders.shipment-status.update');
     Route::patch('/orders/{order}/status', [OrderController::class, 'updateStatus'])->name('orders.status.update');
     Route::patch('/orders/{order}/dimensions', [OrderController::class, 'updateDimensions'])->name('orders.dimensions.update');
+    Route::get('/orders/{order}/suggestion', [OrderController::class, 'getSuggestion'])->name('orders.suggestion');
     Route::post('/orders/{order}/label', [DocumentController::class, 'label'])->name('orders.label');
     Route::post('/orders/{order}/invoice', [DocumentController::class, 'invoice'])->name('orders.invoice');
     Route::get('/orders/{order}/shipment', [OrderController::class, 'shipmentForm'])->name('orders.shipment.form');
@@ -67,7 +74,7 @@ Route::middleware('auth')->group(static function (): void {
     Route::post('/api/shipments/check-all-rates', [ShipmentController::class, 'checkAllRates']);
     Route::post('/api/shipments/create', [ShipmentController::class, 'createShipment']);
     Route::post('/api/shipments/bulk-create', [ShipmentController::class, 'bulkCreateShipments']);
-    Route::post('/api/shipments/cancel', [ShipmentController::class, 'cancelShipment']);
+    Route::post('/api/shipments/cancel', [ShipmentController::class, 'cancelShipment'])->name('shipments.cancel');
     Route::post('/api/shipments/track', [ShipmentController::class, 'trackShipment']);
     Route::post('/api/shipments/sync-tracking', [ShipmentController::class, 'syncTrackingStatus']);
     Route::get('/api/orders/{order}/shipment-form', [ShipmentController::class, 'getShipmentFormData']);
@@ -85,7 +92,7 @@ Route::middleware('auth')->group(static function (): void {
     // User management routes
     Route::resource('users', UserController::class)->except(['show']);
 
-    // Courier Settings
+    // Courier Settings & Maruti AWB Inventory
     Route::get('/courier-settings', [CourierSettingsController::class, 'edit'])->name('courier-settings.edit');
     Route::post('/courier-settings', [CourierSettingsController::class, 'store'])->name('courier-settings.store');
     Route::put('/courier-settings/{id}', [CourierSettingsController::class, 'update'])->name('courier-settings.update');
@@ -94,4 +101,13 @@ Route::middleware('auth')->group(static function (): void {
     Route::post('/courier-settings/test', [CourierSettingsController::class, 'testConnection'])->name('courier-settings.test');
     Route::post('/courier-settings/{partnerId}/api', [CourierSettingsController::class, 'addApi'])->name('courier-settings.add-api');
     Route::delete('/courier-settings/{partnerId}/api/{apiId}', [CourierSettingsController::class, 'deleteApi'])->name('courier-settings.delete-api');
+    Route::post('/courier-settings/maruti-awb/upload', [CourierSettingsController::class, 'uploadMarutiAwbs'])->name('courier-settings.maruti-awb.upload');
+    Route::get('/courier-settings/maruti-awb/sample', [CourierSettingsController::class, 'downloadSampleMarutiAwbCsv'])->name('courier-settings.maruti-awb.sample');
+    Route::get('/courier-settings/maruti-awb/export', [CourierSettingsController::class, 'exportMarutiAwbs'])->name('courier-settings.maruti-awb.export');
+
+    // Project Fulfillment Module routes
+    Route::get('/fulfillment', [FulfillmentController::class, 'index'])->name('fulfillment.index');
+    Route::get('/fulfillment/{project}', [FulfillmentController::class, 'show'])->name('fulfillment.show');
+    Route::put('/fulfillment/{project}', [FulfillmentController::class, 'update'])->name('fulfillment.update');
+    Route::post('/fulfillment/{project}/log', [FulfillmentController::class, 'logProcurement'])->name('fulfillment.log-procurement');
 });

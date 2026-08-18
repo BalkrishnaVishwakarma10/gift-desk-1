@@ -10,7 +10,7 @@ use Illuminate\Support\Collection;
 
 interface OrderServiceInterface
 {
-    public function paginate(array $filters = [], int $perPage = 15): LengthAwarePaginator;
+    public function paginate(array $filters = [], int $perPage = 50): LengthAwarePaginator;
 
     public function create(array $data): Order;
 

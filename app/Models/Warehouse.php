@@ -11,14 +11,14 @@ final class Warehouse extends Model
 {
     protected $fillable = [
         'warehouse_id',
+        'address_title',
         'name',
-        'organization_name',
-        'user_name',
-        'street',
-        'optional_field',
-        'city',
-        'pincode',
-        'state',
+        'phone',
+        'alternate_phone',
+        'email',
+        'address_line_one',
+        'address_line_two',
+        'pin_code',
         'user_id',
     ];
 

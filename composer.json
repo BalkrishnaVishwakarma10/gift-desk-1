@@ -1,7 +1,7 @@
 {
     "name": "corporate/gift-management",
     "type": "project",
-    "description": "Corporate Gift Management System",
+    "description": "Gift Desk Management System",
     "keywords": [
         "laravel",
         "orders",

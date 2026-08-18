@@ -9,6 +9,25 @@ use Illuminate\Support\Facades\Log;
 
 class ShipmozoService
 {
+    // ─── Endpoint constants ──────────────────────────────────────────────────
+    private const DEFAULT_BASE_URL     = 'https://api.shipmozo.com/v1';
+    private const PATH_TRACKING         = '/track';
+    private const PATH_RATE_CALCULATOR  = '/rate-calculator';
+    private const PATH_GET_WAREHOUSES   = '/get-warehouses';
+    private const PATH_PUSH_ORDER       = '/push-order';
+    private const PATH_ASSIGN_COURIER   = '/assign-courier';
+    private const PATH_SCHEDULE_PICKUP  = '/schedule-pickup';
+    private const PATH_CANCEL_ORDER     = '/cancel-order';
+
+    /**
+     * Resolve API Base URL from partner settings or default fallback.
+     */
+    private function baseUrl(array $partner): string
+    {
+        $url = trim((string)($partner['api_base_url'] ?? ''));
+        return rtrim($url ?: self::DEFAULT_BASE_URL, '/');
+    }
+
     /**
      * Track a shipment by AWB number.
      *
@@ -32,7 +51,7 @@ class ShipmozoService
             ];
         }
 
-        $url = rtrim($partner['api_base_url'] ?? '', '/') . '/track';
+        $url = $this->baseUrl($partner) . self::PATH_TRACKING;
         Log::info("[Shipmozo] trackShipment: Querying tracking for AWB: {$awb} at URL: {$url}");
 
         try {
@@ -87,7 +106,8 @@ class ShipmozoService
         string $originState = '',
         string $destState = '',
         string $originCity = '',
-        string $destCity = ''
+        string $destCity = '',
+        float $orderAmount = 1000
     ): array {
         Log::info("[Shipmozo] calculateRate (suggestion): Querying live rates dynamically for suggestions. Origin: {$pickupPincode}, Dest: {$deliveryPincode}");
 
@@ -98,7 +118,8 @@ class ShipmozoService
             $weightGrams,
             $length,
             $width,
-            $height
+            $height,
+            $orderAmount
         );
 
         if (empty($apiRates)) {
@@ -142,9 +163,9 @@ class ShipmozoService
     /**
      * Fetch rates from Shipmozo API.
      */
-    public function fetchRates(array $partner, int $pickupPincode, int $deliveryPincode, float $weight, float $length, float $width, float $height): array
+    public function fetchRates(array $partner, int $pickupPincode, int $deliveryPincode, float $weight, float $length, float $width, float $height, float $orderAmount): array
     {
-        $url = rtrim($partner['api_base_url'], '/') . '/rate-calculator';
+        $url = $this->baseUrl($partner) . self::PATH_RATE_CALCULATOR;
         Log::info("[Shipmozo] fetchRates: Querying live rates at URL: {$url} from: {$pickupPincode} to: {$deliveryPincode}");
 
         try {
@@ -154,7 +175,7 @@ class ShipmozoService
                 "delivery_pincode" => $deliveryPincode, 
                 "payment_type" => "PREPAID", 
                 "shipment_type" => "FORWARD", 
-                "order_amount" => 1000, 
+                "order_amount" => $orderAmount > 0 ? $orderAmount : 1000, 
                 "type_of_package" => "SPS", 
                 "rov_type" => "ROV_OWNER", 
                 "cod_amount" => "", 
@@ -208,6 +229,53 @@ class ShipmozoService
     }
 
     /**
+     * Save/persist draft shipment state when push order succeeds but a subsequent booking step fails.
+     */
+    public function saveDraftShipment(
+        \App\Models\Order $order,
+        array $pushResponse,
+        ?string $shipId = null,
+        ?string $referenceId = null
+    ): void {
+        try {
+            $pushData = $pushResponse['data'] ?? [];
+            $shipId = $shipId
+                ?: ($pushData['order_id'] ?? $order->ship_id ?? null);
+            $refId = $referenceId
+                ?: ($pushData['reference_id'] ?? $order->reference_id ?? $order->order_number);
+
+            $order->ship_id         = $shipId;
+            $order->reference_id    = $refId;
+            $order->shipment_status = 'draft';
+            $order->save();
+
+            \App\Models\ShipmentLog::updateOrCreate(
+                [
+                    'order_id'        => $order->id,
+                    'shipment_status' => 'draft',
+                ],
+                [
+                    'courier_name'    => 'Shipmozo',
+                    'tracking_number' => $refId,
+                    'remarks'         => 'Order pushed to Shipmozo as draft.',
+                    'metadata'        => [
+                        'provider'          => 'shipmozo',
+                        'ship_id'           => $shipId,
+                        'reference_id'      => $refId,
+                        'shipmozo_order_id' => $shipId,
+                        'push_response'     => $pushResponse,
+                    ],
+                    'awb_response'    => $pushResponse,
+                ]
+            );
+
+            Log::info("[Shipmozo] saveDraftShipment: Order #{$order->order_number} saved as draft with Ship ID: {$shipId}, Reference ID: {$refId}");
+        } catch (\Throwable $e) {
+            Log::error("[Shipmozo] saveDraftShipment failed for Order #{$order->order_number}: " . $e->getMessage());
+        }
+    }
+
+    /**
      * Book shipment via Shipmozo API.
      *
      * @param  array  $partner  — Active Shipmozo partner settings
@@ -219,22 +287,56 @@ class ShipmozoService
     {
         Log::info("[Shipmozo] generateWaybill: Starting booking process for Order Number: {$order->order_number}");
 
+        $pushResponseData = null;
+        $shipId           = $order->ship_id ?? null;
+        $referenceId      = $order->reference_id ?? null;
+
         try {
+            // Check if both ship_id and reference_id are already present on order (or from draft log)
+            if (empty($shipId) || empty($referenceId)) {
+                $draftLog = \App\Models\ShipmentLog::where('order_id', $order->id)
+                    ->where('shipment_status', 'draft')
+                    ->latest()
+                    ->first();
+
+                if ($draftLog) {
+                    $shipId           = $draftLog->metadata['ship_id'] ?? $draftLog->metadata['shipmozo_order_id'] ?? $shipId;
+                    $referenceId      = $draftLog->metadata['reference_id'] ?? $draftLog->tracking_number ?? $referenceId;
+                    $pushResponseData = $draftLog->awb_response ?? $draftLog->metadata['push_response'] ?? [];
+                }
+            }
+
+            if (!empty($shipId) && !empty($referenceId)) {
+                Log::info("[Shipmozo] generateWaybill: Both ship_id ({$shipId}) and reference_id ({$referenceId}) are available. Skipping Push Order API and jumping to Assign Courier.");
+            }
+
             // 1. Resolve Warehouse ID
             $warehouseId = $partner['warehouse_id'] ?? null;
             if (empty($warehouseId)) {
-                $whUrl = rtrim($partner['api_base_url'], '/') . '/get-warehouses';
+
+                $whUrl = $this->baseUrl($partner) . self::PATH_GET_WAREHOUSES;
+
                 Log::info("[Shipmozo] generateWaybill: Warehouse ID is empty. Querying warehouses from URL: {$whUrl}");
+
                 $whRes = Http::withoutVerifying()->withHeaders([
                     'public-key'  => $partner['public_key'] ?? '',
                     'private-key' => $partner['private_key'] ?? '',
                 ])->get($whUrl);
+
                 if ($whRes->successful()) {
+
                     $whData = $whRes->json();
+
                     if (isset($whData['result']) && $whData['result'] == '1' && !empty($whData['data'])) {
                         $firstWh = collect($whData['data'])->first(fn($w) => ($w['default'] ?? '') === 'YES') ?? $whData['data'][0];
                         $warehouseId = $firstWh['id'] ?? $firstWh['warehouse_id'] ?? null;
                         Log::info("[Shipmozo] generateWaybill: Resolved default Warehouse ID: {$warehouseId}");
+                    }
+                }
+                if (empty($warehouseId)) {
+                    $isUat = ($partner['active_environment'] ?? 'test') === 'test' || app()->environment('testing');
+                    if ($isUat) {
+                        $warehouseId = '1';
                     }
                 } else {
                     Log::warning("[Shipmozo] generateWaybill: Failed to query warehouses. HTTP: " . $whRes->status());
@@ -242,7 +344,7 @@ class ShipmozoService
             }
 
             // 2. Resolve default warehouse pincode
-            $pickupPincode = 411001;
+            $pickupPincode = 412201;
             if ($warehouseId) {
                 $wh = \App\Models\Warehouse::where('warehouse_id', $warehouseId)->first();
                 if ($wh) {
@@ -251,131 +353,143 @@ class ShipmozoService
             }
             Log::info("[Shipmozo] generateWaybill: resolved pickup pincode: {$pickupPincode} for warehouse: {$warehouseId}");
 
-            // 3. Build product details
-            $productDetails = [];
-            if ($order->items->count() > 0) {
-                foreach ($order->items as $item) {
+            // Push order to Shipmozo only if ship_id and reference_id are not both available
+            if (empty($shipId) || empty($referenceId)) {
+                // 3. Build product details
+                $productDetails = [];
+                if ($order->items->count() > 0) {
+                    foreach ($order->items as $item) {
+                        $productDetails[] = [
+                            'name'             => $item->product_name ?: 'Plants Product',
+                            'sku_number'       => $item->sku ?: 'SKU-GENERIC',
+                            'quantity'         => max(1, intval($item->quantity)),
+                            'discount'         => '',
+                            'hsn'              => '#123',
+                            'unit_price'       => floatval($item->unit_price ?: 0) ?: 10.0,
+                            'product_category' => 'Plants'
+                        ];
+                    }
+                } else {
                     $productDetails[] = [
-                        'name'             => $item->product_name ?: 'Plants Product',
-                        'sku_number'       => $item->sku ?: 'SKU-GENERIC',
-                        'quantity'         => max(1, intval($item->quantity)),
+                        'name'             => 'Plantsguru Product',
+                        'sku_number'       => 'SKU-GENERIC',
+                        'quantity'         => 1,
                         'discount'         => '',
                         'hsn'              => '#123',
-                        'unit_price'       => floatval($item->unit_price ?: 0) ?: 10.0,
+                        'unit_price'       => 10.0,
                         'product_category' => 'Other'
                     ];
                 }
-            } else {
-                $productDetails[] = [
-                    'name'             => 'Plantsguru Product',
-                    'sku_number'       => 'SKU-GENERIC',
-                    'quantity'         => 1,
-                    'discount'         => '',
-                    'hsn'              => '#123',
-                    'unit_price'       => 10.0,
-                    'product_category' => 'Other'
+
+                // 4. Push Order details to Shipmozo
+                $pushUrl = $this->baseUrl($partner) . self::PATH_PUSH_ORDER;
+                $pushPayload = [
+                    "order_id"                   => $order->order_number,
+                    "order_date"                 => $order->order_date ? $order->order_date->toDateString() : date('Y-m-d'),
+                    "order_type"                 => "NON-ESSENTIALS",
+                    "consignee_name"             => $order->customer_name,
+                    "consignee_phone"            => $order->customer_phone,
+                    "consignee_alternate_phone"  => "",
+                    "consignee_email"            => $order->customer_email,
+                    "consignee_address_line_one" => substr($order->shipping_address, 0, 100),
+                    "consignee_address_line_two" => substr($order->shipping_address, 100, 100) ?: "",
+                    "consignee_pin_code"         => $booking['pincode'],
+                    "consignee_city"             => $order->extracted_city,
+                    "consignee_state"            => $order->extracted_state,
+                    "product_detail"             => $productDetails,
+                    "payment_type"               => "PREPAID",
+                    "cod_amount"                 => "",
+                    "weight"                     => floatval($booking['weight']), // grams (DB now stores grams)
+                    "length"                     => floatval($booking['length']),
+                    "width"                      => floatval($booking['width']),
+                    "height"                     => floatval($booking['height']),
+                    "warehouse_id"               => (string)$warehouseId,
+                    "gst_ewaybill_number"        => "",
+                    "gstin_number"               => ""
                 ];
-            }
 
-            // 4. Push Order details to Shipmozo
-            $pushUrl = rtrim($partner['api_base_url'], '/') . '/push-order';
-            $pushPayload = [
-                "order_id"                   => $order->order_number,
-                "order_date"                 => $order->order_date ? $order->order_date->toDateString() : date('Y-m-d'),
-                "order_type"                 => "NON-ESSENTIALS",
-                "consignee_name"             => $order->customer_name,
-                "consignee_phone"            => intval(preg_replace('/\D/', '', $order->customer_phone ?: '9876543210')),
-                "consignee_alternate_phone"  => "",
-                "consignee_email"            => $order->customer_email ?: "admin@plantsguru.in",
-                "consignee_address_line_one" => substr($order->shipping_address, 0, 100),
-                "consignee_address_line_two" => substr($order->shipping_address, 100, 100) ?: "",
-                "consignee_pin_code"         => intval($booking['pincode']),
-                "consignee_city"             => $order->extracted_city ?: "Pune",
-                "consignee_state"            => $order->extracted_state ?: "Maharashtra",
-                "product_detail"             => $productDetails,
-                "payment_type"               => "PREPAID",
-                "cod_amount"                 => "",
-                "weight"                     => floatval($booking['weight']),
-                "length"                     => floatval($booking['length']),
-                "width"                      => floatval($booking['width']),
-                "height"                     => floatval($booking['height']),
-                "warehouse_id"               => (string)$warehouseId,
-                "gst_ewaybill_number"        => "",
-                "gstin_number"               => ""
-            ];
+                Log::info("[Shipmozo] generateWaybill: Pushing order to URL: {$pushUrl}");
+                $pushResponse = Http::withoutVerifying()->withHeaders([
+                    'public-key'  => $partner['public_key'] ?? '',
+                    'private-key' => $partner['private_key'] ?? '',
+                ])->post($pushUrl, $pushPayload);
 
-            Log::info("[Shipmozo] generateWaybill: Pushing order to URL: {$pushUrl}");
-            $pushResponse = Http::withoutVerifying()->withHeaders([
-                'public-key'  => $partner['public_key'] ?? '',
-                'private-key' => $partner['private_key'] ?? '',
-            ])->post($pushUrl, $pushPayload);
+                Log::info("[Shipmozo] generateWaybill: Push order Response: " . $pushResponse->status() . " Body: " . $pushResponse->body());
 
-            Log::info("[Shipmozo] generateWaybill: Push order Response: " . $pushResponse->status() . " Body: " . $pushResponse->body());
-
-            // Self-healing: if fails with invalid warehouse id, retry once by resolving a valid warehouse ID
-            $isWarehouseInvalid = false;
-            if ($pushResponse->successful()) {
-                $resJson = $pushResponse->json() ?? [];
-                $errorMsg = $resJson['data']['error'] ?? '';
-                if (stripos($errorMsg, 'warehouse') !== false) {
-                    $isWarehouseInvalid = true;
+                // Self-healing: if fails with invalid warehouse id, retry once by resolving a valid warehouse ID
+                $isWarehouseInvalid = false;
+                if ($pushResponse->successful()) {
+                    $resJson = $pushResponse->json() ?? [];
+                    $errorMsg = $resJson['data']['error'] ?? '';
+                    if (stripos($errorMsg, 'warehouse') !== false) {
+                        $isWarehouseInvalid = true;
+                    }
                 }
-            }
 
-            if (!$pushResponse->successful() || ($pushResponse->json()['result'] ?? '0') !== '1') {
-                if ($isWarehouseInvalid) {
-                    Log::warning("[Shipmozo] generateWaybill: Warehouse ID is invalid. Initiating self-healing retry.");
-                    $whUrl = rtrim($partner['api_base_url'], '/') . '/get-warehouses';
-                    $whRes = Http::withoutVerifying()->withHeaders([
-                        'public-key'  => $partner['public_key'] ?? '',
-                        'private-key' => $partner['private_key'] ?? '',
-                    ])->get($whUrl);
-                    if ($whRes->successful()) {
-                        $whData = $whRes->json();
-                        if (isset($whData['result']) && $whData['result'] == '1' && !empty($whData['data'])) {
-                            $firstWh = collect($whData['data'])->first(fn($w) => ($w['default'] ?? '') === 'YES') ?? $whData['data'][0];
-                            $newWarehouseId = $firstWh['id'] ?? $firstWh['warehouse_id'] ?? null;
-                            if ($newWarehouseId && (string)$newWarehouseId !== (string)$warehouseId) {
-                                $warehouseId = $newWarehouseId;
-                                $pushPayload['warehouse_id'] = (string)$warehouseId;
-                                Log::info("[Shipmozo] generateWaybill: Retrying push order with Warehouse ID: {$warehouseId}");
-                                $pushResponse = Http::withoutVerifying()->withHeaders([
-                                    'public-key'  => $partner['public_key'] ?? '',
-                                    'private-key' => $partner['private_key'] ?? '',
-                                ])->post($pushUrl, $pushPayload);
-                                Log::info("[Shipmozo] generateWaybill: Retry push order Response: " . $pushResponse->status() . " Body: " . $pushResponse->body());
-                                if ($pushResponse->successful()) {
-                                    $resJson = $pushResponse->json() ?? [];
+                if (!$pushResponse->successful() || (string)($pushResponse->json()['result'] ?? '0') !== '1') {
+                    if ($isWarehouseInvalid) {
+                        Log::warning("[Shipmozo] generateWaybill: Warehouse ID is invalid. Initiating self-healing retry.");
+                        $whUrl = $this->baseUrl($partner) . self::PATH_GET_WAREHOUSES;
+                        $whRes = Http::withoutVerifying()->withHeaders([
+                            'public-key'  => $partner['public_key'] ?? '',
+                            'private-key' => $partner['private_key'] ?? '',
+                        ])->get($whUrl);
+                        if ($whRes->successful()) {
+                            $whData = $whRes->json();
+                            if (isset($whData['result']) && $whData['result'] == '1' && !empty($whData['data'])) {
+                                $firstWh = collect($whData['data'])->first(fn($w) => ($w['default'] ?? '') === 'YES') ?? $whData['data'][0];
+                                $newWarehouseId = $firstWh['id'] ?? $firstWh['warehouse_id'] ?? null;
+                                if ($newWarehouseId && (string)$newWarehouseId !== (string)$warehouseId) {
+                                    $warehouseId = $newWarehouseId;
+                                    $pushPayload['warehouse_id'] = (string)$warehouseId;
+                                    Log::info("[Shipmozo] generateWaybill: Retrying push order with Warehouse ID: {$warehouseId}");
+                                    $pushResponse = Http::withoutVerifying()->withHeaders([
+                                        'public-key'  => $partner['public_key'] ?? '',
+                                        'private-key' => $partner['private_key'] ?? '',
+                                    ])->post($pushUrl, $pushPayload);
+                                    Log::info("[Shipmozo] generateWaybill: Retry push order Response: " . $pushResponse->status() . " Body: " . $pushResponse->body());
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            if (!$pushResponse->successful() || ($pushResponse->json()['result'] ?? '0') !== '1') {
-                $msg = $pushResponse->json()['message'] ?? 'Push-Order failed';
-                Log::error("[Shipmozo] generateWaybill: Push order failed for Order: {$order->order_number}. Error: {$msg}");
-                return [
-                    'success'      => false,
-                    'message'      => "Shipmozo push-order error: " . $msg . " - Status: " . $pushResponse->status() . " - Details: " . $pushResponse->body(),
-                    'raw_response' => $pushResponse->json() ?? ['body' => $pushResponse->body()]
-                ];
+                if (!$pushResponse->successful() || (string)($pushResponse->json()['result'] ?? '0') !== '1') {
+                    $msg = $pushResponse->json()['message'] ?? 'Push-Order failed';
+                    Log::error("[Shipmozo] generateWaybill: Push order failed for Order: {$order->order_number}. Error: {$msg}");
+                    return [
+                        'success'      => false,
+                        'message'      => "Shipmozo push-order error: " . $msg . " - Status: " . $pushResponse->status() . " - Details: " . $pushResponse->body(),
+                        'raw_response' => $pushResponse->json() ?? ['body' => $pushResponse->body()]
+                    ];
+                }
+
+                $pushResponseData = $pushResponse->json() ?? [];
+                $pushData         = $pushResponseData['data'] ?? [];
+                $shipId           = (string)($pushData['order_id'] ?? $order->order_number);
+                $referenceId      = (string)($pushData['reference_id'] ?? $order->order_number);
+
+                // Save both ship_id and reference_id to the Order model
+                $order->ship_id      = $shipId;
+                $order->reference_id = $referenceId;
+                $order->save();
             }
 
             // 5. Look up Courier ID matching the chosen courier name
             $courier = $booking['courier_name'];
-            $rateUrl = rtrim($partner['api_base_url'], '/') . '/rate-calculator';
+            $rateUrl = $this->baseUrl($partner) . self::PATH_RATE_CALCULATOR;
+            $orderAmt = floatval(($order->amount ?? 0) > 0 ? $order->amount : 1000);
             $ratePayload = [
                 "pickup_pincode" => $pickupPincode,
                 "delivery_pincode" => intval($booking['pincode']),
                 "payment_type" => "PREPAID",
                 "shipment_type" => "FORWARD",
-                "order_amount" => 1000,
+                "order_amount" => $orderAmt,
                 "type_of_package" => "SPS",
                 "rov_type" => "ROV_OWNER",
                 "cod_amount" => "",
-                "weight" => floatval($booking['weight']),
+                "weight" => floatval($booking['weight']), // grams (DB now stores grams)
+
                 "dimensions" => [
                     [
                         "no_of_box" => "1",
@@ -407,13 +521,15 @@ class ShipmozoService
             }
 
             // Fallback to first courier if not found
-            if (!$courierId && isset($rateData['data'][0]['id'])) {
-                $courierId = $rateData['data'][0]['id'];
-                Log::info("[Shipmozo] generateWaybill: Courier '{$courier}' not found in serviceable list. Defaulting to first available Courier ID: {$courierId}");
+            if (!$courierId && !empty($rateData['data']) && is_array($rateData['data'])) {
+                $firstItem = is_array(reset($rateData['data'])) ? reset($rateData['data']) : $rateData['data'];
+                $courierId = $firstItem['id'] ?? $firstItem['courier_id'] ?? 1;
+                Log::info("[Shipmozo] generateWaybill: Courier '{$courier}' not found in serviceable list. Defaulting to Courier ID: {$courierId}");
             }
 
             if (!$courierId) {
                 Log::error("[Shipmozo] generateWaybill: No serviceable courier ID found for Order: {$order->order_number}");
+                $this->saveDraftShipment($order, $pushResponseData ?? [], $shipId, $referenceId);
                 return [
                     'success' => false,
                     'message' => 'Shipmozo rate calculation error: No serviceable courier ID found.'
@@ -422,43 +538,45 @@ class ShipmozoService
 
             Log::info("[Shipmozo] generateWaybill: Resolved Courier ID: {$courierId} for Courier: {$courier}");
 
-            // 6. Assign Courier to the pushed order
-            $assignUrl = rtrim($partner['api_base_url'], '/') . '/assign-courier';
-            Log::info("[Shipmozo] generateWaybill: Assigning Courier ID {$courierId} to Order: {$order->order_number} at URL: {$assignUrl}");
+            // 6. Assign Courier to the pushed order using ship_id ($shipId)
+            $assignUrl = $this->baseUrl($partner) . self::PATH_ASSIGN_COURIER;
+            Log::info("[Shipmozo] generateWaybill: Assigning Courier ID {$courierId} to Order: {$order->order_number} (ship_id: {$shipId}, Ref: {$referenceId}) at URL: {$assignUrl}");
             $assignResponse = Http::withoutVerifying()->withHeaders([
                 'public-key'  => $partner['public_key'] ?? '',
                 'private-key' => $partner['private_key'] ?? '',
             ])->post($assignUrl, [
-                'order_id' => $order->order_number,
+                'order_id'   => $shipId,
                 'courier_id' => $courierId
             ]);
 
             Log::info("[Shipmozo] generateWaybill: Assign courier response status: " . $assignResponse->status() . " Body: " . $assignResponse->body());
 
-            if (!$assignResponse->successful() || ($assignResponse->json()['result'] ?? '0') !== '1') {
+            if (!$assignResponse->successful() || (string)($assignResponse->json()['result'] ?? '0') !== '1') {
                 $msg = $assignResponse->json()['message'] ?? 'Assign-Courier failed';
                 Log::error("[Shipmozo] generateWaybill: Assign courier failed for Order: {$order->order_number}. Error: {$msg}");
+                $this->saveDraftShipment($order, $pushResponseData ?? [], $shipId, $referenceId);
                 return [
                     'success' => false,
                     'message' => "Shipmozo assign-courier error: " . $msg
                 ];
             }
 
-            // 7. Schedule Pickup and get AWB
-            $scheduleUrl = rtrim($partner['api_base_url'], '/') . '/schedule-pickup';
-            Log::info("[Shipmozo] generateWaybill: Scheduling pickup for Order: {$order->order_number} at URL: {$scheduleUrl}");
+            // 7. Schedule Pickup using ship_id ($shipId) and get AWB
+            $scheduleUrl = $this->baseUrl($partner) . self::PATH_SCHEDULE_PICKUP;
+            Log::info("[Shipmozo] generateWaybill: Scheduling pickup for Order: {$order->order_number} (ship_id: {$shipId}) at URL: {$scheduleUrl}");
             $scheduleResponse = Http::withoutVerifying()->withHeaders([
                 'public-key'  => $partner['public_key'] ?? '',
                 'private-key' => $partner['private_key'] ?? '',
             ])->post($scheduleUrl, [
-                'order_id' => $order->order_number
+                'order_id' => $shipId
             ]);
 
             Log::info("[Shipmozo] generateWaybill: Schedule pickup response status: " . $scheduleResponse->status() . " Body: " . $scheduleResponse->body());
 
-            if (!$scheduleResponse->successful() || ($scheduleResponse->json()['result'] ?? '0') !== '1') {
+            if (!$scheduleResponse->successful() || (string)($scheduleResponse->json()['result'] ?? '0') !== '1') {
                 $msg = $scheduleResponse->json()['message'] ?? 'Schedule-Pickup failed';
                 Log::error("[Shipmozo] generateWaybill: Schedule pickup failed for Order: {$order->order_number}. Error: {$msg}");
+                $this->saveDraftShipment($order, $pushResponseData ?? [], $shipId, $referenceId);
                 return [
                     'success' => false,
                     'message' => "Shipmozo schedule-pickup error: " . $msg
@@ -467,17 +585,82 @@ class ShipmozoService
 
             $scheduleData = $scheduleResponse->json();
             $awb = $scheduleData['data']['awb_number'] ?? null;
-            Log::info("[Shipmozo] generateWaybill: Booking complete for Order: {$order->order_number}. Waybill AWB generated: {$awb}");
+
+            // Update shipment status from 'draft' to 'booked' on successful completion
+            $order->ship_id         = $shipId;
+            $order->reference_id    = $referenceId;
+            $order->shipment_status = 'booked';
+            $order->save();
+
+            \App\Models\ShipmentLog::where('order_id', $order->id)
+                ->where('shipment_status', 'draft')
+                ->update(['shipment_status' => 'booked']);
+
+            Log::info("[Shipmozo] generateWaybill: Booking complete for Order: {$order->order_number} (ship_id: {$shipId}). Waybill AWB generated: {$awb}");
             return [
                 'success'      => true,
                 'awb'          => $awb,
                 'raw_response' => $scheduleData
             ];
         } catch (\Throwable $e) {
+            if (!empty($shipId) || !empty($referenceId) || !empty($pushResponseData)) {
+                $this->saveDraftShipment($order, $pushResponseData ?? [], $shipId, $referenceId);
+            }
             Log::error("[Shipmozo] generateWaybill Exception: " . $e->getMessage() . " - Trace: " . $e->getTraceAsString());
             return [
                 'success' => false,
                 'message' => 'Shipmozo booking exception: ' . $e->getMessage()
+            ];
+        }
+    }
+
+    /**
+     * Cancel an order/shipment in Shipmozo.
+     *
+     * @param  array   $partner          — Active Shipmozo partner settings
+     * @param  string  $orderNumberOrAwb — Order number or AWB to cancel
+     * @return array   ['success', 'message', 'raw_response']
+     */
+    public function cancelWaybill(array $partner, string $orderNumberOrAwb): array
+    {
+        $url = $this->baseUrl($partner) . self::PATH_CANCEL_ORDER;
+        Log::info("[Shipmozo] cancelWaybill: Cancelling order/AWB: {$orderNumberOrAwb} at URL: {$url}");
+
+        try {
+            $response = Http::withoutVerifying()
+                ->withHeaders([
+                    'public-key'  => $partner['public_key']  ?? '',
+                    'private-key' => $partner['private_key'] ?? '',
+                    'Content-Type' => 'application/json',
+                ])
+                ->timeout(15)
+                ->post($url, [
+                    'order_id' => $orderNumberOrAwb,
+                ]);
+
+            $data = $response->json() ?? [];
+
+            if ($response->successful() && (string)($data['result'] ?? '0') === '1') {
+                Log::info("[Shipmozo] cancelWaybill: Cancellation successful for {$orderNumberOrAwb}.");
+                return [
+                    'success'      => true,
+                    'message'      => $data['message'] ?? 'Shipment cancelled successfully.',
+                    'raw_response' => $data,
+                ];
+            }
+
+            $msg = $data['message'] ?? ('HTTP ' . $response->status());
+            Log::warning("[Shipmozo] cancelWaybill: Cancellation failed for {$orderNumberOrAwb}. Response: " . json_encode($data));
+            return [
+                'success'      => false,
+                'message'      => 'Shipmozo cancellation failed: ' . $msg,
+                'raw_response' => $data,
+            ];
+        } catch (\Throwable $e) {
+            Log::error('[Shipmozo] cancelWaybill exception: ' . $e->getMessage());
+            return [
+                'success' => false,
+                'message' => 'Connection error: ' . $e->getMessage(),
             ];
         }
     }

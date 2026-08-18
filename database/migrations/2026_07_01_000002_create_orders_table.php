@@ -18,6 +18,9 @@ return new class extends Migration {
             $table->string('status', 30)->default('pending')->index();
             $table->string('packaging_status', 30)->default('pending')->index();
             $table->string('courier_name')->nullable()->index();
+            $table->string('awb_number', 100)->nullable()->index();
+            $table->text('tracking_url')->nullable();
+            $table->timestamp('shipped_at')->nullable();
             $table->text('shipping_address')->nullable();
             $table->text('billing_address')->nullable();
             $table->text('notes')->nullable();

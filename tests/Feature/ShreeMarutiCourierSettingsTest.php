@@ -4,23 +4,20 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Models\Order;
 use App\Models\User;
 use App\Models\Setting;
+use App\Services\ShreeMarutiService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 final class ShreeMarutiCourierSettingsTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_maruti_is_temporarily_disabled(): void
-    {
-        $this->markTestSkipped('Shree Maruti courier is currently commented out/disabled.');
-    }
-
-    /*
-    public function test_it_initializes_the_three_couriers(): void
+    public function test_it_initializes_the_three_couriers_including_shree_maruti(): void
     {
         $user = User::query()->create([
             'name' => 'John Doe',
@@ -34,7 +31,7 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
         $json = Setting::getValue('courier_partners', '[]');
         $partners = json_decode($json, true);
 
-        // We must have exactly 3 partners: Shipmozo, Shree Maruti, Bluedart
+        // We must have 3 partners: Shipmozo, Shree Maruti, Bluedart
         $this->assertCount(3, $partners);
         $names = array_column($partners, 'name');
         $this->assertContains('Shipmozo', $names);
@@ -42,7 +39,7 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
         $this->assertContains('Bluedart', $names);
     }
 
-    public function test_it_allows_updating_courier_partner_with_environment_fields(): void
+    public function test_it_allows_updating_shree_maruti_courier_partner_fields(): void
     {
         $user = User::query()->create([
             'name' => 'John Doe',
@@ -50,7 +47,6 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
             'password' => Hash::make('password123'),
         ]);
 
-        // Seed the default partners first
         $this->actingAs($user)->get(route('courier-settings.edit'));
 
         $json = Setting::getValue('courier_partners', '[]');
@@ -61,39 +57,261 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
             'active_environment' => 'production',
             'is_active' => '1',
             'production' => [
-                'api_base_url' => 'https://customerapi.sevasetu.in/index.php/clientbooking_v5',
-                'client_code' => 'SMC54321',
-                'username' => 'new_username',
-                'password' => 'new_password',
-                'warehouse_id' => '2002',
-                'public_key' => '',
-                'private_key' => ''
+                'api_base_url'    => 'https://customerapi.sevasetu.in/index.php/clientbooking_v5',
+                'client_name'     => 'Plantsguru',
+                'client_code'     => 'SMC54321',
+                'client_ref_id'   => 'SMC54321',
+                'secret_key_prod' => 'prod_secret_key_123',
+                'secret_key_beta' => '',
+                'user_id'         => '12345',
+                'username'        => 'new_username',
+                'password'        => 'new_password',
+                'shipment_type'   => 'Non Dox',
+                'shipping_mode'   => 'Surface',
+                'service_type'    => 'Standard',
+                'is_dp'           => '0',
+                'warehouse_id'    => '2002',
             ],
             'test' => [
-                'api_base_url' => 'https://uat.sevasetu.in',
-                'client_code' => 'SMC54321_TEST',
-                'username' => 'test_username',
-                'password' => 'test_password',
-                'warehouse_id' => '2002',
-                'public_key' => '',
-                'private_key' => ''
-            ]
+                'api_base_url'    => 'https://customerapi.sevasetu.in/index.php/clientbookingbeta_v5',
+                'client_name'     => 'Plantsguru Test',
+                'client_code'     => 'SMC54321_TEST',
+                'client_ref_id'   => 'SMC54321_TEST',
+                'secret_key_prod' => '',
+                'secret_key_beta' => 'beta_secret_key_123',
+                'user_id'         => '12345',
+                'username'        => 'test_username',
+                'password'        => 'test_password',
+                'shipment_type'   => 'Non Dox',
+                'shipping_mode'   => 'Surface',
+                'service_type'    => 'Standard',
+                'is_dp'           => '0',
+                'warehouse_id'    => '2002',
+            ],
         ]);
 
         $response->assertRedirect(route('courier-settings.edit'));
         $response->assertSessionHas('status', 'partner-updated');
 
-        // Reload from DB and verify
         $json = Setting::getValue('courier_partners', '[]');
         $partners = json_decode($json, true);
         $updatedMaruti = collect($partners)->firstWhere('name', 'Shree Maruti');
 
         $this->assertEquals('production', $updatedMaruti['active_environment']);
         $this->assertTrue($updatedMaruti['is_active']);
-        $this->assertEquals('https://customerapi.sevasetu.in/index.php/clientbooking_v5', $updatedMaruti['production']['api_base_url']);
         $this->assertEquals('SMC54321', $updatedMaruti['production']['client_code']);
-        $this->assertEquals('new_username', $updatedMaruti['production']['username']);
-        $this->assertEquals('new_password', $updatedMaruti['production']['password']);
+        $this->assertEquals('prod_secret_key_123', $updatedMaruti['production']['secret_key_prod']);
     }
-    */
+
+    public function test_shree_maruti_service_authentication_and_booking(): void
+    {
+        Http::fake([
+            '*/login' => Http::response([
+                'success' => '1',
+                'message' => 'Logged in successfully.',
+                'AuthToken' => 'fake_auth_token_999',
+            ], 200),
+            '*/insertbooking' => Http::response([
+                'success' => '1',
+                'message' => 'Booking inserted successfully.',
+                'data' => [
+                    [
+                        'TrackingNo' => 'SMCS99887766',
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $service = new ShreeMarutiService();
+        $partner = [
+            'active_environment' => 'test',
+            'test' => [
+                'api_base_url'    => 'https://customerapi.sevasetu.in/index.php/clientbookingbeta_v5',
+                'client_code'     => 'TEST_CLIENT',
+                'secret_key_beta' => 'TEST_SECRET',
+                'username'        => 'testuser',
+                'password'        => 'testpass',
+                'user_id'         => '101',
+                'shipment_type'   => 'Non Dox',
+                'shipping_mode'   => 'Surface',
+                'service_type'    => 'Standard',
+                'is_dp'           => '0',
+            ],
+        ];
+
+        // Test Authentication
+        $auth = $service->authenticate($partner);
+        $this->assertTrue($auth['success']);
+        $this->assertEquals('fake_auth_token_999', $auth['token']);
+
+        // Create Maruti AWB in Inventory
+        \App\Models\MarutiAwb::query()->create([
+            'awb_number' => 'SMCS99887766',
+            'status'     => 'available',
+        ]);
+
+        // Create Project for Order
+        $project = \App\Models\Project::query()->create([
+            'name'           => 'Test Plant Project',
+            'client_name'    => 'Test Client',
+            'code'           => 'PRJ-999',
+            'po_number'      => 'PO-999',
+            'po_date'        => now(),
+            'project_amount' => 15000,
+            'status'         => 'active',
+        ]);
+
+        // Test Waybill Generation
+        $order = Order::query()->create([
+            'project_id'            => $project->id,
+            'order_number'          => 'ORD-999',
+            'order_date'            => now(),
+            'customer_name'         => 'Jane Customer',
+            'customer_phone'        => '9876543210',
+            'customer_email'        => 'jane@example.com',
+            'shipping_full_name'    => 'Jane Customer',
+            'shipping_address_line1'=> '123 Green Street',
+            'shipping_city'         => 'Mumbai',
+            'shipping_state'        => 'Maharashtra',
+            'shipping_pincode'      => '400001',
+            'amount'                => 1500,
+            'payment_method'        => 'Prepaid',
+            'status'                => 'processing',
+        ]);
+
+        $res = $service->generateWaybill($order, $partner);
+        $this->assertTrue($res['success']);
+        $this->assertEquals('SMCS99887766', $res['awb_number']);
+        $this->assertStringContainsString('SMCS99887766', $res['tracking_url']);
+
+        $order->refresh();
+        $this->assertEquals('SMCS99887766', $order->awb_number);
+        $this->assertEquals('Shree Maruti', $order->courier_name);
+        $this->assertEquals('booked', $order->shipment_status);
+    }
+
+    public function test_it_assigns_awb_from_inventory_if_available(): void
+    {
+        \App\Models\MarutiAwb::query()->create([
+            'awb_number' => 'AWB-INV-12345',
+            'status'     => 'available',
+        ]);
+
+        Http::fake([
+            '*/login' => Http::response([
+                'success'   => '1',
+                'message'   => 'Success',
+                'AuthToken' => 'fake_auth_token_999',
+            ], 200),
+            '*/insertbooking' => Http::response([
+                'success' => '1',
+                'message' => 'Data successfully added.',
+                'data'    => [['TrackingNo' => 'AWB-INV-12345']],
+            ], 200),
+            '*/getshipmentdetails' => Http::response([
+                'success'     => '1',
+                'bookingdata' => [
+                    [
+                        'DocumentNoRef' => 'AWB-INV-12345',
+                        'TrackingNo'    => 'AWB-INV-12345',
+                    ]
+                ],
+            ], 200),
+        ]);
+
+        $service = new ShreeMarutiService();
+        $partner = [
+            'active_environment' => 'test',
+            'client_code'        => 'CLIENT123',
+            'user_id'            => '12345',
+            'test' => [
+                'api_base_url'    => 'https://customerapi.sevasetu.in/index.php/clientbookingbeta_v5',
+                'secret_key_beta' => 'secret_123',
+            ]
+        ];
+
+        $project = \App\Models\Project::query()->create([
+            'name'           => 'Test Plant Project',
+            'client_name'    => 'Test Client',
+            'code'           => 'PRJ-888',
+            'po_number'      => 'PO-888',
+            'po_date'        => now(),
+            'project_amount' => 10000,
+            'status'         => 'active',
+        ]);
+
+        $order = Order::query()->create([
+            'project_id'            => $project->id,
+            'order_number'          => 'ORD-888',
+            'order_date'            => now(),
+            'customer_name'         => 'John Doe',
+            'customer_phone'        => '9876543210',
+            'customer_email'        => 'john@example.com',
+            'shipping_full_name'    => 'John Doe',
+            'shipping_address_line1'=> '123 Green Street',
+            'shipping_city'         => 'Mumbai',
+            'shipping_state'        => 'Maharashtra',
+            'shipping_pincode'      => '400001',
+            'amount'                => 1500,
+            'payment_method'        => 'Prepaid',
+            'status'                => 'processing',
+        ]);
+
+        $res = $service->generateWaybill($order, $partner);
+
+        $this->assertTrue($res['success']);
+        $this->assertEquals('AWB-INV-12345', $res['awb_number']);
+
+        $awbInDb = \App\Models\MarutiAwb::where('awb_number', 'AWB-INV-12345')->first();
+        $this->assertEquals('used', $awbInDb->status);
+        $this->assertEquals($order->id, $awbInDb->order_id);
+        $this->assertNotNull($awbInDb->assigned_at);
+    }
+
+    public function test_it_gets_and_maps_state_master_response(): void
+    {
+        Http::fake([
+            '*/getstatedata' => Http::response([
+                'success' => '1',
+                'message' => 'Detail successfully fetched.',
+                'data'    => [
+                    'state_data' => [
+                        [
+                            'StateID'   => 35,
+                            'StateName' => 'ANDAMAN AND NICOBAR',
+                            'ZoneName'  => 'SOUTH2',
+                        ],
+                        [
+                            'StateID'   => 27,
+                            'StateName' => 'MAHARASHTRA',
+                            'ZoneName'  => 'WEST1',
+                        ],
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $service = new ShreeMarutiService();
+        $partner = [
+            'active_environment' => 'production',
+            'production' => [
+                'api_base_url' => 'https://api.shreemaruticourier.org/api/v1',
+                'client_code'  => 'TESTCODE',
+            ],
+        ];
+
+        $map = $service->getStateMaster($partner, 'fake_token');
+
+        $this->assertIsArray($map);
+        $this->assertArrayHasKey(35, $map);
+        $this->assertArrayHasKey(27, $map);
+        $this->assertEquals([
+            'StateName' => 'ANDAMAN AND NICOBAR',
+            'ZoneName'  => 'SOUTH2',
+        ], $map[35]);
+        $this->assertEquals([
+            'StateName' => 'MAHARASHTRA',
+            'ZoneName'  => 'WEST1',
+        ], $map[27]);
+    }
 }
