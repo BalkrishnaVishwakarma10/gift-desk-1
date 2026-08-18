@@ -169,24 +169,30 @@ final class ShipmentController extends Controller
                             'E',   // Surface
                             ''    // Prepaid
                         );
+                        if ($transit === null) {
+                            $serviceable = false;
+                        }
                     }
                     Log::info('Transit: ', ['transit' => $transit,]);
 
-                    $destState = \App\Models\Order::getStateFromPincode($pincode);
-                    $rateDetails = $this->blueDart->calculateRate(
-                        $flat,
-                        (string)$pickupPincode,
-                        $pincode,
-                        $weight, // grams
-                        $length,
-                        $width,
-                        $height,
-                        false, // isCod
-                        0.0,   // orderAmount
-                        false, // isRvp
-                        $originState,
-                        $destState
-                    );
+                    $rateDetails = ['rate' => 0];
+                    if ($serviceable) {
+                        $destState = \App\Models\Order::getStateFromPincode($pincode);
+                        $rateDetails = $this->blueDart->calculateRate(
+                            $flat,
+                            (string)$pickupPincode,
+                            $pincode,
+                            $weight, // grams
+                            $length,
+                            $width,
+                            $height,
+                            false, // isCod
+                            0.0,   // orderAmount
+                            false, // isRvp
+                            $originState,
+                            $destState
+                        );
+                    }
 
                     return [$serviceable, $transit, $rateDetails];
                 });
@@ -448,21 +454,6 @@ final class ShipmentController extends Controller
                 }
             }
             
-            $rateDetails = $this->blueDart->calculateRate(
-                $activePartner,
-                (string)$pickupPincode,
-                $pincode,
-                $weight,
-                $length,
-                $width,
-                $height,
-                false, // isCod
-                0.0,   // orderAmount
-                false, // isRvp
-                $originState,
-                $destState
-            );
-
             $transitInfo = null;
             if ($isServiceable) {
                 $transitInfo = $this->blueDart->getTransitTime(
@@ -471,6 +462,27 @@ final class ShipmentController extends Controller
                     $pincode,
                     'E', // Air Apex
                     ''  // Prepaid
+                );
+                if ($transitInfo === null) {
+                    $isServiceable = false;
+                }
+            }
+
+            $rateDetails = ['rate' => 0];
+            if ($isServiceable) {
+                $rateDetails = $this->blueDart->calculateRate(
+                    $activePartner,
+                    (string)$pickupPincode,
+                    $pincode,
+                    $weight,
+                    $length,
+                    $width,
+                    $height,
+                    false, // isCod
+                    0.0,   // orderAmount
+                    false, // isRvp
+                    $originState,
+                    $destState
                 );
             }
 
@@ -1159,6 +1171,9 @@ final class ShipmentController extends Controller
                                     'E',   // Surface
                                     ''    // Prepaid
                                 );
+                                if ($transit === null) {
+                                    $serviceable = false;
+                                }
                             }
                             Log::info('checkAllRates Blue Dart Transit: ', ['transit' => $transit]);
                             return [$serviceable, $transit];
@@ -1172,20 +1187,23 @@ final class ShipmentController extends Controller
 
                         $destState = \App\Models\Order::getStateFromPincode($pincode);
 
-                        $rateDetails = $this->blueDart->calculateRate(
-                            $blueDartPartner,
-                            (string)$pickupPincode,
-                            $pincode,
-                            $weightGrams,
-                            $length,
-                            $width,
-                            $height,
-                            false, // isCod
-                            0.0, // orderAmount
-                            false, // isRvp
-                            $originState,
-                            $destState
-                        );
+                        $rateDetails = ['rate' => 0];
+                        if ($isServiceable) {
+                            $rateDetails = $this->blueDart->calculateRate(
+                                $blueDartPartner,
+                                (string)$pickupPincode,
+                                $pincode,
+                                $weightGrams,
+                                $length,
+                                $width,
+                                $height,
+                                false, // isCod
+                                0.0, // orderAmount
+                                false, // isRvp
+                                $originState,
+                                $destState
+                            );
+                        }
 
                         $etaStr = null;
                         $etaDays = 3;

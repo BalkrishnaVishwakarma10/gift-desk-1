@@ -26,6 +26,8 @@ final class Order extends Model
         'printing_status',
         'shipment_status',
         'courier_name',
+        'ship_id',
+        'reference_id',
         'shipment_id',
         'manifest_id',
         'shipping_address',

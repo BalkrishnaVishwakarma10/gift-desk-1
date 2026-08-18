@@ -133,14 +133,26 @@ final class ShreeMarutiService
                 'body'   => $response->body(),
             ]);
 
-            return [
-                'success' => $response->successful(),
-                'status'  => $response->status(),
-                'data'    => $response->json(),
-            ];
+            $json = $response->json() ?? [];
+            $stateList = $json['data']['state_data'] ?? $json['state_data'] ?? [];
+
+            $stateMap = [];
+            if (is_array($stateList)) {
+                foreach ($stateList as $item) {
+                    $stateId = $item['StateID'] ?? $item['state_id'] ?? null;
+                    if ($stateId !== null) {
+                        $stateMap[$stateId] = [
+                            'StateName' => $item['StateName'] ?? $item['state_name'] ?? '',
+                            'ZoneName'  => $item['ZoneName'] ?? $item['zone_name'] ?? '',
+                        ];
+                    }
+                }
+            }
+
+            return $stateMap;
         } catch (\Throwable $e) {
             Log::error('[ShreeMaruti] getStateMaster: Exception.', ['error' => $e->getMessage()]);
-            return ['success' => false, 'message' => $e->getMessage()];
+            return [];
         }
     }
 
@@ -854,7 +866,7 @@ final class ShreeMarutiService
         $docRefNo = $awbRecord->awb_number;
         Log::info("[ShreeMaruti] generateWaybill: Assigned AWB #{$docRefNo} from AWB Inventory for Order #{$order->id}.");
 
-        $bookingData = $this->prepareBookingData($order, $docRefNo, $bookingParams);
+        $bookingData = $this->prepareBookingData($order, $docRefNo, $bookingParams, $partner, $token);
 
         // 3. Execute Insert Booking
         $res = $this->insertBooking($partner, $token, $bookingData);
@@ -955,16 +967,45 @@ final class ShreeMarutiService
      * @param  \App\Models\Order  $order
      * @param  string             $docRefNo        AWB Number assigned from inventory
      * @param  array              $bookingParams   Optional weight/dimension/pincode inputs
+     * @param  array|null         $partner         Optional partner settings
+     * @param  string|null        $authToken       Optional auth token
      * @return array
      */
-    public function prepareBookingData(Order $order, string $docRefNo, array $bookingParams = []): array
-    {
+    public function prepareBookingData(
+        Order $order,
+        string $docRefNo,
+        array $bookingParams = [],
+        ?array $partner = null,
+        ?string $authToken = null
+    ): array {
         $orderAmt = floatval(($order->amount ?? 0) > 0 ? $order->amount : 1000);
         $isCod = (strtoupper($order->payment_method ?? '') === 'COD') ? 1 : 0;
 
         $weightGrams = intval(($bookingParams['weight'] ?? ($order->weight_grams ?? 500)));
         if ($weightGrams < 50) {
             $weightGrams = 500;
+        }
+
+        // Fetch state map via getStateMaster to resolve StateID for ReceiverState
+        $receiverState = 1;
+
+        if (!empty($partner) && !empty($authToken)) {
+            $stateMap = $this->getStateMaster($partner, $authToken);
+            if (!empty($receiverState) && !empty($stateMap)) {
+                $cleanOrderState = strtoupper(trim($receiverState));
+                foreach ($stateMap as $stateId => $info) {
+                    $stateName = strtoupper(trim($info['StateName'] ?? ''));
+                    if ($cleanOrderState === $stateName || stripos($cleanOrderState, $stateName) !== false || stripos($stateName, $cleanOrderState) !== false) {
+                        $receiverState = (string)$stateId;
+                        break;
+                    }
+                }
+            }
+        } else {
+            return [
+                'success' => false,
+                'message' => 'Partner or Auth Token is missing.'.'Failed to fetch state map.',
+            ];
         }
 
         return [
@@ -981,7 +1022,7 @@ final class ShreeMarutiService
             'ReceiverName'    => (string)($order->customer_name),
             'ReceiverAddress' => (string)($order->shipping_address),
             'ReceiverCity'    => (string)($order->city),
-            'ReceiverState'   => (string)($order->state),
+            'ReceiverState'   => $receiverState,
             'Area'            => (string)($order->city),
             'ReceiverMobile'  => (string)($order->customer_phone),
             'ReceiverEmail'   => (string)($order->customer_email),

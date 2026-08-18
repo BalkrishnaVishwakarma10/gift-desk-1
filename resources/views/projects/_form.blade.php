@@ -237,7 +237,7 @@ select.form-control:not([multiple]) {
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
             Purchase Order
         </div>
-        <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px;">
+        <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px;">
             <label class="form-label">
                 <span>PO Number</span>
                 <input class="form-control @error('po_number') field-invalid @enderror" type="text" name="po_number" value="{{ old('po_number', $project->po_number ?? '') }}" placeholder="PO-2026-9901">
@@ -248,12 +248,6 @@ select.form-control:not([multiple]) {
                 <span>PO Date</span>
                 <input class="form-control @error('po_date') field-invalid @enderror" type="date" name="po_date" value="{{ old('po_date', isset($project->po_date) ? \Illuminate\Support\Carbon::parse($project->po_date)->format('Y-m-d') : '') }}">
                 @error('po_date')<small class="input-error">{{ $message }}</small>@enderror
-            </label>
-
-            <label class="form-label">
-                <span>Total Orders <small style="font-weight:400; color:var(--color-text-muted);">(qty)</small></span>
-                <input class="form-control @error('order_quantity') field-invalid @enderror" type="number" name="order_quantity" id="po_order_quantity" value="{{ old('order_quantity', $project->order_quantity ?? '') }}" placeholder="e.g. 100" min="0" oninput="autoCalcProjectValue()">
-                @error('order_quantity')<small class="input-error">{{ $message }}</small>@enderror
             </label>
 
             <label class="form-label">
@@ -268,6 +262,23 @@ select.form-control:not([multiple]) {
                 @error('amount')<small class="input-error">{{ $message }}</small>@enderror
             </label>
         </div>
+
+        <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-top: 16px;">
+            <label class="form-label">
+                <span>Total Plants Order</span>
+                <input class="form-control @error('order_quantity') field-invalid @enderror" type="number" name="order_quantity" id="po_order_quantity" value="{{ old('order_quantity', $project->order_quantity ?? '') }}" placeholder="e.g. 500" min="0" oninput="autoCalcProjectValue()">
+                @error('order_quantity')<small class="input-error">{{ $message }}</small>@enderror
+            </label>
+
+            <label class="form-label">
+                <span>Box Pack Size</span>
+                <input class="form-control @error('box_pack_size') field-invalid @enderror" type="number" name="box_pack_size" id="po_box_pack_size" value="{{ old('box_pack_size', $project->box_pack_size ?? '') }}" placeholder="e.g. 20" min="1">
+                @error('box_pack_size')<small class="input-error">{{ $message }}</small>@enderror
+            </label>
+
+            <div></div>
+            <div></div>
+        </div>
     </div>
 
     {{-- Merged Card: Product, Plant & Packaging Requirements --}}
@@ -278,29 +289,35 @@ select.form-control:not([multiple]) {
         </div>
 
         <!-- Interactive Add Requirement Bar -->
-        <div style="background: var(--color-background-soft, #f8fafc); border: 1.5px solid var(--color-border); border-radius: 10px; padding: 16px; margin-bottom: 20px;">
-            <div style="font-size: 0.82rem; font-weight: 700; color: var(--color-text-muted); text-transform: uppercase; margin-bottom: 10px;">
+        <div style="background: var(--color-background-soft, #f8fafc); border: 1.5px solid var(--color-border); border-radius: 10px; padding: 20px; margin-bottom: 20px;">
+            <div style="font-size: 0.82rem; font-weight: 700; color: var(--color-text-muted); text-transform: uppercase; margin-bottom: 12px;">
                 Add Requirement Item
             </div>
-            <div style="display: grid; grid-template-columns: 1.5fr 2fr 1fr auto; gap: 12px; align-items: center;">
-                <select id="new_req_cat" onchange="onReqCategoryChange(this.value)" class="form-control" style="font-weight: 600;">
-                    <option value="plants_name">Plants name</option>
-                    <option value="master_box_type">Master box type</option>
-                    <option value="sub_box_type">Sub box type</option>
-                    <option value="pot_size">Pot size</option>
-                    <option value="pot_type">Pot type</option>
-                    <option value="brandings">Brandings</option>
-                    <option value="box_pack_size">Box pack size</option>
-                </select>
+            <div style="display: flex; gap: 16px; align-items: flex-end; flex-wrap: wrap; width: 100%;">
+                <label style="display: flex; flex-direction: column; gap: 4px; width: 180px; flex-shrink: 0;">
+                    <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Category</span>
+                    <select id="new_req_cat" onchange="onReqCategoryChange(this.value)" class="form-control" style="font-weight: 600; height: 42px;">
+                        <option value="plants_name">Plants Name</option>
+                        <option value="master_box_type">Master Box</option>
+                        <option value="sub_box_type">Sub Box</option>
+                        <option value="pot_type">Pots</option>
+                        <option value="brandings">Branding</option>
+                        <option value="other">Other</option>
+                    </select>
+                </label>
 
-                <div id="new_req_val_container">
-                    <input class="form-control" type="text" id="new_req_val_input" placeholder="Plant Name (e.g. Pantium Spider Plant)">
+                <div id="new_req_val_container" style="display: flex; gap: 12px; align-items: flex-end; flex: 1; flex-wrap: wrap; min-width: 250px;">
+                    <!-- Dynamically filled by JS -->
                 </div>
 
-                <input class="form-control" type="number" id="new_req_qty_input" placeholder="Quantity (e.g. 500)" min="0" value="500">
+                <label style="display: flex; flex-direction: column; gap: 4px; width: 120px; flex-shrink: 0;">
+                    <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Quantity *</span>
+                    <input class="form-control" type="number" id="new_req_qty_input" placeholder="e.g. 500" min="1" value="1" style="height: 42px;">
+                </label>
 
-                <button type="button" class="btn btn-primary" onclick="addRequirementFromBar()" style="padding: 10px 18px; font-weight: 600; white-space: nowrap;">
-                    + Add
+                <button type="button" class="btn btn-primary" onclick="addRequirementFromBar()" style="padding: 0 24px; height: 42px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex-shrink: 0; white-space: nowrap;">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    Add Item
                 </button>
             </div>
         </div>
@@ -409,61 +426,268 @@ select.form-control:not([multiple]) {
 let reqRowIndex = 0;
 
 const categoryOptions = {
-    'plants_name': { label: 'Plants name', badgeClass: 'badge-success' },
-    'master_box_type': { label: 'Master box type', badgeClass: 'badge-info' },
-    'sub_box_type': { label: 'Sub box type', badgeClass: 'badge-info' },
-    'pot_size': { label: 'Pot size', badgeClass: 'badge-secondary' },
-    'pot_type': { label: 'Pot type', badgeClass: 'badge-secondary' },
-    'brandings': { label: 'Brandings', badgeClass: 'badge-warning' },
-    'box_pack_size': { label: 'Box pack size', badgeClass: 'badge-primary' }
+    'plants_name': { label: 'Plants Name', badgeClass: 'badge-success' },
+    'master_box_type': { label: 'Master Box', badgeClass: 'badge-info' },
+    'sub_box_type': { label: 'Sub Box', badgeClass: 'badge-info' },
+    'pot_type': { label: 'Pots', badgeClass: 'badge-secondary' },
+    'brandings': { label: 'Branding', badgeClass: 'badge-warning' },
+    'other': { label: 'Other', badgeClass: 'badge-primary' }
 };
 
-const categoryChoices = {
-    'master_box_type': ['Brown', 'Four Colour', 'Other'],
-    'sub_box_type': ['Brown', 'Four Colour', 'Single Plant Box', 'Double Pack Box', 'Other'],
-    'pot_type': ['Plastic', 'Ceramic', 'Terracotta', 'Self Watering', 'Other'],
-    'pot_size': ['3 inch', '4 inch', '5 inch', '6 inch', '8 inch', '10 inch', '12 inch', 'Custom'],
-    'brandings': ['Custom Sleeve', 'Branded Ribbon', 'Custom Gift Card', 'Logo Sticker', 'Custom Outer Print', 'Thank You Note', 'No Branding']
-};
+function toggleCustomField(type, val) {
+    const lbl = document.getElementById(type + '_custom_lbl');
+    if (lbl) {
+        lbl.style.display = (val === 'Custom') ? 'flex' : 'none';
+    }
+}
 
 function onReqCategoryChange(cat) {
     const container = document.getElementById('new_req_val_container');
     if (!container) return;
 
-    if (categoryChoices[cat]) {
-        let optsHtml = `<select class="form-control" id="new_req_val_input">`;
-        categoryChoices[cat].forEach(opt => {
-            optsHtml += `<option value="${opt}">${opt}</option>`;
-        });
-        optsHtml += `</select>`;
-        container.innerHTML = optsHtml;
-    } else if (cat === 'box_pack_size') {
-        container.innerHTML = `<input class="form-control" type="number" id="new_req_val_input" placeholder="Pack Size (e.g. 20)" min="1" value="20">`;
-    } else {
-        container.innerHTML = `<input class="form-control" type="text" id="new_req_val_input" placeholder="Plant Name (e.g. Pantium Spider Plant)">`;
+    if (cat === 'plants_name') {
+        container.innerHTML = `
+            <label style="display: flex; flex-direction: column; gap: 4px; flex: 2; min-width: 180px;">
+                <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Plant Name *</span>
+                <input class="form-control" type="text" id="plant_name_input" placeholder="e.g. Jade Plant" style="height: 42px;">
+            </label>
+            <label style="display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 120px;">
+                <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Size</span>
+                <select id="plant_size_select" onchange="toggleCustomField('plant_size', this.value)" class="form-control" style="height: 42px;">
+                    <option value="Small">Small</option>
+                    <option value="Medium">Medium</option>
+                    <option value="Large">Large</option>
+                    <option value="Custom">Custom...</option>
+                </select>
+            </label>
+            <label id="plant_size_custom_lbl" style="display: none; flex-direction: column; gap: 4px; flex: 1; min-width: 120px;">
+                <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Custom Size</span>
+                <input class="form-control" type="text" id="plant_size_custom_input" placeholder="e.g. Extra Small" style="height: 42px;">
+            </label>
+        `;
+    } else if (cat === 'master_box_type' || cat === 'sub_box_type') {
+        container.innerHTML = `
+            <label style="display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 120px;">
+                <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Box Type</span>
+                <select id="box_type_select" onchange="toggleCustomField('box_type', this.value)" class="form-control" style="height: 42px;">
+                    <option value="Brown">Brown</option>
+                    <option value="Printed">Printed</option>
+                    <option value="Custom">Custom...</option>
+                </select>
+            </label>
+            <label id="box_type_custom_lbl" style="display: none; flex-direction: column; gap: 4px; flex: 1.5; min-width: 140px;">
+                <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Custom Type</span>
+                <input class="form-control" type="text" id="box_type_custom_input" placeholder="e.g. White" style="height: 42px;">
+            </label>
+            <label style="display: flex; flex-direction: column; gap: 4px; flex: 1.5; min-width: 140px;">
+                <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Size (L x W x H) *</span>
+                <input class="form-control" type="text" id="box_size_input" placeholder="e.g. 12x12x12" style="height: 42px;">
+            </label>
+        `;
+    } else if (cat === 'pot_type') {
+        container.innerHTML = `
+            <label style="display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 120px;">
+                <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Pot Type</span>
+                <select id="pot_type_select" onchange="toggleCustomField('pot_type', this.value)" class="form-control" style="height: 42px;">
+                    <option value="Plastic">Plastic</option>
+                    <option value="Ceramic">Ceramic</option>
+                    <option value="Custom">Custom...</option>
+                </select>
+            </label>
+            <label id="pot_type_custom_lbl" style="display: none; flex-direction: column; gap: 4px; flex: 1.5; min-width: 140px;">
+                <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Custom Type</span>
+                <input class="form-control" type="text" id="pot_type_custom_input" placeholder="e.g. Terracotta" style="height: 42px;">
+            </label>
+            <label style="display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 120px;">
+                <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Size</span>
+                <select id="pot_size_select" onchange="toggleCustomField('pot_size', this.value)" class="form-control" style="height: 42px;">
+                    <option value="2 inch">2 inch</option>
+                    <option value="3 inch">3 inch</option>
+                    <option value="5 inch">5 inch</option>
+                    <option value="Custom">Custom...</option>
+                </select>
+            </label>
+            <label id="pot_size_custom_lbl" style="display: none; flex-direction: column; gap: 4px; flex: 1; min-width: 120px;">
+                <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Custom Size</span>
+                <input class="form-control" type="text" id="pot_size_custom_input" placeholder="e.g. 4 inch" style="height: 42px;">
+            </label>
+        `;
+    } else if (cat === 'brandings') {
+        container.innerHTML = `
+            <label style="display: flex; flex-direction: column; gap: 4px; flex: 1.5; min-width: 180px;">
+                <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Branding Type</span>
+                <select id="branding_type_select" onchange="toggleCustomField('branding_type', this.value)" class="form-control" style="height: 42px;">
+                    <option value="Logo Sticker">Logo Sticker</option>
+                    <option value="Branded Ribbon">Branded Ribbon</option>
+                    <option value="Custom">Custom...</option>
+                </select>
+            </label>
+            <label id="branding_type_custom_lbl" style="display: none; flex-direction: column; gap: 4px; flex: 1.5; min-width: 160px;">
+                <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Custom Branding</span>
+                <input class="form-control" type="text" id="branding_type_custom_input" placeholder="e.g. Gift Card" style="height: 42px;">
+            </label>
+        `;
+    } else if (cat === 'other') {
+        container.innerHTML = `
+            <label style="display: flex; flex-direction: column; gap: 4px; flex: 1.5; min-width: 180px;">
+                <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Other Item Type</span>
+                <select id="other_type_select" onchange="toggleCustomField('other_type', this.value)" class="form-control" style="height: 42px;">
+                    <option value="Care Tips">Care Tips</option>
+                    <option value="Flags">Flags</option>
+                    <option value="Custom">Custom...</option>
+                </select>
+            </label>
+            <label id="other_type_custom_lbl" style="display: none; flex-direction: column; gap: 4px; flex: 1.5; min-width: 160px;">
+                <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Custom Item Spec</span>
+                <input class="form-control" type="text" id="other_type_custom_input" placeholder="e.g. Coloured Stones" style="height: 42px;">
+            </label>
+        `;
     }
 }
 
 function addRequirementFromBar() {
     const catSelect = document.getElementById('new_req_cat');
-    const valInput = document.getElementById('new_req_val_input');
     const qtyInput = document.getElementById('new_req_qty_input');
 
-    if (!catSelect || !valInput) return;
+    if (!catSelect) return;
 
     const cat = catSelect.value;
-    const name = valInput.value.trim();
     const qty = parseInt(qtyInput ? qtyInput.value : 0) || 0;
+    let name = '';
+
+    if (cat === 'plants_name') {
+        const nameInp = document.getElementById('plant_name_input');
+        const sizeSel = document.getElementById('plant_size_select');
+        const customSizeInp = document.getElementById('plant_size_custom_input');
+
+        if (!nameInp || !nameInp.value.trim()) {
+            alert('Please enter a Plant Name.');
+            return;
+        }
+
+        let size = sizeSel.value;
+        if (size === 'Custom') {
+            size = customSizeInp ? customSizeInp.value.trim() : '';
+            if (!size) {
+                alert('Please enter a Custom Plant Size.');
+                return;
+            }
+        }
+        name = `${nameInp.value.trim()} (${size})`;
+    } else if (cat === 'master_box_type' || cat === 'sub_box_type') {
+        const typeSel = document.getElementById('box_type_select');
+        const customTypeInp = document.getElementById('box_type_custom_input');
+        const sizeInp = document.getElementById('box_size_input');
+
+        let type = typeSel.value;
+        if (type === 'Custom') {
+            type = customTypeInp ? customTypeInp.value.trim() : '';
+            if (!type) {
+                alert('Please enter a Custom Box Type.');
+                return;
+            }
+        }
+
+        if (!sizeInp || !sizeInp.value.trim()) {
+            alert('Please enter Box Size.');
+            return;
+        }
+
+        name = `${type} Box (Size: ${sizeInp.value.trim()})`;
+    } else if (cat === 'pot_type') {
+        const typeSel = document.getElementById('pot_type_select');
+        const customTypeInp = document.getElementById('pot_type_custom_input');
+        const sizeSel = document.getElementById('pot_size_select');
+        const customSizeInp = document.getElementById('pot_size_custom_input');
+
+        let type = typeSel.value;
+        if (type === 'Custom') {
+            type = customTypeInp ? customTypeInp.value.trim() : '';
+            if (!type) {
+                alert('Please enter a Custom Pot Type.');
+                return;
+            }
+        }
+
+        let size = sizeSel.value;
+        if (size === 'Custom') {
+            size = customSizeInp ? customSizeInp.value.trim() : '';
+            if (!size) {
+                alert('Please enter a Custom Pot Size.');
+                return;
+            }
+        }
+
+        name = `${type} Pot (Size: ${size})`;
+    } else if (cat === 'brandings') {
+        const typeSel = document.getElementById('branding_type_select');
+        const customTypeInp = document.getElementById('branding_type_custom_input');
+
+        let type = typeSel.value;
+        if (type === 'Custom') {
+            type = customTypeInp ? customTypeInp.value.trim() : '';
+            if (!type) {
+                alert('Please enter Custom Branding specification.');
+                return;
+            }
+        }
+        name = type;
+    } else if (cat === 'other') {
+        const typeSel = document.getElementById('other_type_select');
+        const customTypeInp = document.getElementById('other_type_custom_input');
+
+        let type = typeSel.value;
+        if (type === 'Custom') {
+            type = customTypeInp ? customTypeInp.value.trim() : '';
+            if (!type) {
+                alert('Please enter Custom Item specification.');
+                return;
+            }
+        }
+        name = type;
+    }
 
     if (!name) {
-        alert('Please enter or select a specification name.');
+        alert('Please complete the item specifications.');
         return;
     }
 
     addRequirementRow(cat, name, qty);
-
-    if (valInput.tagName.toLowerCase() === 'input') {
-        valInput.value = '';
+    
+    // Reset fields back to empty where appropriate
+    if (document.getElementById('plant_name_input')) document.getElementById('plant_name_input').value = '';
+    if (document.getElementById('plant_size_custom_input')) document.getElementById('plant_size_custom_input').value = '';
+    if (document.getElementById('box_type_custom_input')) document.getElementById('box_type_custom_input').value = '';
+    if (document.getElementById('box_size_input')) document.getElementById('box_size_input').value = '';
+    if (document.getElementById('pot_type_custom_input')) document.getElementById('pot_type_custom_input').value = '';
+    if (document.getElementById('pot_size_custom_input')) document.getElementById('pot_size_custom_input').value = '';
+    if (document.getElementById('branding_type_custom_input')) document.getElementById('branding_type_custom_input').value = '';
+    if (document.getElementById('other_type_custom_input')) document.getElementById('other_type_custom_input').value = '';
+    
+    // Also reset selections to first option
+    if (document.getElementById('plant_size_select')) {
+        document.getElementById('plant_size_select').value = 'Small';
+        toggleCustomField('plant_size', 'Small');
+    }
+    if (document.getElementById('box_type_select')) {
+        document.getElementById('box_type_select').value = 'Brown';
+        toggleCustomField('box_type', 'Brown');
+    }
+    if (document.getElementById('pot_type_select')) {
+        document.getElementById('pot_type_select').value = 'Plastic';
+        toggleCustomField('pot_type', 'Plastic');
+    }
+    if (document.getElementById('pot_size_select')) {
+        document.getElementById('pot_size_select').value = '2 inch';
+        toggleCustomField('pot_size', '2 inch');
+    }
+    if (document.getElementById('branding_type_select')) {
+        document.getElementById('branding_type_select').value = 'Logo Sticker';
+        toggleCustomField('branding_type', 'Logo Sticker');
+    }
+    if (document.getElementById('other_type_select')) {
+        document.getElementById('other_type_select').value = 'Care Tips';
+        toggleCustomField('other_type', 'Care Tips');
     }
 }
 
@@ -538,6 +762,7 @@ function autoCalcProjectValue() {
 }
 
 document.addEventListener('DOMContentLoaded', function() {
+    onReqCategoryChange('plants_name');
     const initialData = @json($initialReqs);
     if (Array.isArray(initialData) && initialData.length > 0) {
         initialData.forEach(item => {

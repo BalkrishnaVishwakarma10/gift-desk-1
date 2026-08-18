@@ -17,6 +17,7 @@ use App\Http\Controllers\UserController;
 use App\Http\Controllers\CourierSettingsController;
 use App\Http\Controllers\ShipmentController;
 use App\Http\Controllers\FulfillmentController;
+use App\Http\Controllers\WarehouseController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', static fn () => redirect()->route('login'));
@@ -36,9 +37,13 @@ Route::middleware('auth')->group(static function (): void {
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
-    Route::post('/warehouses', [ProfileController::class, 'storeWarehouse'])->name('warehouses.store');
-    Route::put('/warehouses/{warehouse}', [ProfileController::class, 'updateWarehouse'])->name('warehouses.update');
-    Route::delete('/warehouses/{warehouse}', [ProfileController::class, 'destroyWarehouse'])->name('warehouses.destroy');
+    Route::get('/warehouses', [WarehouseController::class, 'index'])->name('warehouses.index');
+    Route::post('/warehouses', [WarehouseController::class, 'store'])->name('warehouses.store');
+    Route::put('/warehouses/{warehouse}', [WarehouseController::class, 'update'])->name('warehouses.update');
+    Route::delete('/warehouses/{warehouse}', [WarehouseController::class, 'destroy'])->name('warehouses.destroy');
+    Route::get('/warehouses/shipmozo-api', [WarehouseController::class, 'getWarehousesFromApi'])->name('warehouses.api-list');
+    Route::post('/warehouses/import-api', [WarehouseController::class, 'syncFromApi'])->name('warehouses.import-api');
+    Route::get('/warehouses/details', [WarehouseController::class, 'getDetails'])->name('warehouses.details');
     Route::put('/password', [PasswordController::class, 'update'])->name('password.update');
     Route::get('/activity-logs', [ActivityLogController::class, 'index'])->name('activity-logs.index');
 

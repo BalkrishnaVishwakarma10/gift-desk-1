@@ -12,14 +12,12 @@ final class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        User::query()->firstOrCreate(
-            ['email' => 'admin@plantsguru.local'],
-            [
-                'name' => 'System Admin',
-                'password' => Hash::make('password'),
-                'role' => 'admin',
-            ]
-        );
+        User::query()->create([
+            'name' => 'Krishna',
+            'email' => 'krishna@plantsguru.com',
+            'password' => Hash::make('Krishna@123'),
+            'role' => 'admin',
+        ]);
     }
 }
 

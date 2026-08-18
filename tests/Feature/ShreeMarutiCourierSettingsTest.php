@@ -267,4 +267,51 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
         $this->assertEquals($order->id, $awbInDb->order_id);
         $this->assertNotNull($awbInDb->assigned_at);
     }
+
+    public function test_it_gets_and_maps_state_master_response(): void
+    {
+        Http::fake([
+            '*/getstatedata' => Http::response([
+                'success' => '1',
+                'message' => 'Detail successfully fetched.',
+                'data'    => [
+                    'state_data' => [
+                        [
+                            'StateID'   => 35,
+                            'StateName' => 'ANDAMAN AND NICOBAR',
+                            'ZoneName'  => 'SOUTH2',
+                        ],
+                        [
+                            'StateID'   => 27,
+                            'StateName' => 'MAHARASHTRA',
+                            'ZoneName'  => 'WEST1',
+                        ],
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $service = new ShreeMarutiService();
+        $partner = [
+            'active_environment' => 'production',
+            'production' => [
+                'api_base_url' => 'https://api.shreemaruticourier.org/api/v1',
+                'client_code'  => 'TESTCODE',
+            ],
+        ];
+
+        $map = $service->getStateMaster($partner, 'fake_token');
+
+        $this->assertIsArray($map);
+        $this->assertArrayHasKey(35, $map);
+        $this->assertArrayHasKey(27, $map);
+        $this->assertEquals([
+            'StateName' => 'ANDAMAN AND NICOBAR',
+            'ZoneName'  => 'SOUTH2',
+        ], $map[35]);
+        $this->assertEquals([
+            'StateName' => 'MAHARASHTRA',
+            'ZoneName'  => 'WEST1',
+        ], $map[27]);
+    }
 }

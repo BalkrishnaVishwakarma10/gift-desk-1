@@ -439,7 +439,7 @@
                                 </div>
                             @else
                                 <div class="shipment-suggestion" data-order-id="{{ $order->id }}" style="font-size: 0.8rem; line-height: 1.3; font-weight: 500;">
-                                    {!! $order->best_courier_suggestion !!}
+                                    <button type="button" onclick="getSingleSuggestion({{ $order->id }}, this)" style="background: none; border: none; color: var(--color-brand); font-size: 0.78rem; text-decoration: underline; cursor: pointer; padding: 0;">Get Suggestion</button>
                                 </div>
                             @endif
                         </td>
@@ -681,8 +681,8 @@
                             <option value="">Select warehouse...</option>
                             @if(isset($warehouses) && count($warehouses) > 0)
                                 @foreach($warehouses as $wh)
-                                    <option value="{{ $wh->warehouse_id }}" data-pincode="{{ $wh->pincode }}" {{ auth()->user()->warehouse === $wh->warehouse_id ? 'selected' : '' }}>
-                                        {{ $wh->name }} — {{ $wh->city }}, {{ $wh->state }} ({{ $wh->pincode }}) [{{ $wh->warehouse_id }}]
+                                    <option value="{{ $wh->warehouse_id }}" data-pincode="{{ $wh->pin_code }}" {{ auth()->user()->warehouse === $wh->warehouse_id ? 'selected' : '' }}>
+                                        {{ $wh->address_title }} — {{ $wh->address_line_one }} ({{ $wh->pin_code }}) [{{ $wh->warehouse_id }}]
                                     </option>
                                 @endforeach
                             @endif
@@ -1153,6 +1153,30 @@
             }
             alert(msg);
         });
+    };
+
+    window.getSingleSuggestion = function(orderId, btnEl) {
+        const container = btnEl ? btnEl.closest('.shipment-suggestion') : document.querySelector(`.shipment-suggestion[data-order-id="${orderId}"]`);
+        if (container) {
+            container.innerHTML = '<span class="muted" style="font-size:0.8rem;">Loading...</span>';
+        }
+        fetch(`/orders/${orderId}/suggestion`)
+            .then(response => {
+                if (!response.ok) throw new Error('Failed');
+                return response.json();
+            })
+            .then(data => {
+                if (data.success && data.suggestion && container) {
+                    container.innerHTML = data.suggestion;
+                } else if (container) {
+                    container.innerHTML = '—';
+                }
+            })
+            .catch(() => {
+                if (container) {
+                    container.innerHTML = '<span style="color: var(--color-danger); font-size: 0.8rem;">Error</span>';
+                }
+            });
     };
 
     window.getAllSuggestions = function() {

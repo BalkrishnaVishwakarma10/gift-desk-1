@@ -160,6 +160,9 @@ final class FulfillmentController extends Controller
             'item_name'      => ['required', 'string', 'max:255'],
             'quantity_added' => ['required', 'integer', 'min:1'],
             'notes'          => ['nullable', 'string', 'max:500'],
+            'amount_per_unit'=> ['nullable', 'numeric', 'min:0'],
+            'other_expenses' => ['nullable', 'numeric', 'min:0'],
+            'total_amount'   => ['nullable', 'numeric', 'min:0'],
         ]);
 
         $fulfillment = $project->getOrCreateFulfillment();
@@ -170,17 +173,79 @@ final class FulfillmentController extends Controller
             'category'       => $validated['category'],
             'item_name'      => $validated['item_name'],
             'quantity_added' => $validated['quantity_added'],
+            'amount_per_unit'=> $validated['amount_per_unit'] ?? 0.00,
+            'other_expenses' => $validated['other_expenses'] ?? 0.00,
+            'total_amount'   => $validated['total_amount'] ?? 0.00,
             'notes'          => $validated['notes'] ?? null,
         ]);
 
-        // Increment corresponding count
-        if ($validated['category'] === 'plants') {
-            $fulfillment->increment('purchased_plants_count', $validated['quantity_added']);
-        } elseif ($validated['category'] === 'pots') {
-            $fulfillment->increment('purchased_pots_count', $validated['quantity_added']);
-        } elseif ($validated['category'] === 'boxes') {
-            $fulfillment->increment('purchased_boxes_count', $validated['quantity_added']);
+        // Retrieve and update the specific item in requirements_progress JSON array
+        $progress = $fulfillment->requirements_progress;
+        if (empty($progress)) {
+            $progress = [];
+            foreach ($project->requirements_list as $idx => $req) {
+                $progress[$idx] = [
+                    'category' => $req['category'] ?? '',
+                    'name' => $req['name'] ?? '',
+                    'purchased_qty' => 0,
+                    'spend_amount' => 0.00,
+                ];
+            }
         }
+
+        $found = false;
+        foreach ($progress as $idx => &$item) {
+            if (($item['name'] ?? '') === $validated['item_name']) {
+                $item['purchased_qty'] = ($item['purchased_qty'] ?? 0) + $validated['quantity_added'];
+                $item['spend_amount']   = ($item['spend_amount'] ?? 0.0) + (float) $validated['total_amount'];
+                $found = true;
+                break;
+            }
+        }
+
+        if (!$found) {
+            $reqCat = 'other';
+            if ($validated['category'] === 'plants') {
+                $reqCat = 'plants_name';
+            } elseif ($validated['category'] === 'pots') {
+                $reqCat = 'pot_type';
+            } elseif ($validated['category'] === 'boxes') {
+                $reqCat = 'master_box_type';
+            } elseif ($validated['category'] === 'branding') {
+                $reqCat = 'brandings';
+            }
+
+            $progress[] = [
+                'category' => $reqCat,
+                'name' => $validated['item_name'],
+                'purchased_qty' => $validated['quantity_added'],
+                'spend_amount' => (float) ($validated['total_amount'] ?? 0.00),
+            ];
+        }
+
+        $fulfillment->requirements_progress = $progress;
+
+        // Recalculate overall counts based on requirements_progress to keep them in sync
+        $plantPurchased = 0;
+        $potPurchased   = 0;
+        $boxPurchased   = 0;
+
+        foreach ($progress as $item) {
+            $cat = $item['category'] ?? '';
+            $pQty = max(0, (int) ($item['purchased_qty'] ?? 0));
+            if ($cat === 'plants_name') {
+                $plantPurchased += $pQty;
+            } elseif (in_array($cat, ['pot_type', 'pot_size'])) {
+                $potPurchased = max($potPurchased, $pQty);
+            } elseif (in_array($cat, ['master_box_type', 'sub_box_type'])) {
+                $boxPurchased = max($boxPurchased, $pQty);
+            }
+        }
+
+        $fulfillment->purchased_plants_count = $plantPurchased;
+        $fulfillment->purchased_pots_count   = $potPurchased;
+        $fulfillment->purchased_boxes_count  = $boxPurchased;
+        $fulfillment->save();
 
         return redirect()->route('fulfillment.show', $project)
             ->with('status', "Procurement entry logged: +{$validated['quantity_added']} {$validated['item_name']}.");

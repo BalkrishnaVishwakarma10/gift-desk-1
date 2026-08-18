@@ -236,27 +236,38 @@ class BlueDartService
 
             // ── Strategy 2: Nested result wrapper with ServiceCenterCode ─────
             $resultKey = 'GetServicesforPincodeAndProductResult';
-            $ref = $data[$resultKey]
-                ?? $data['ServiceCenterDetailsReference']
-                ?? $data['ServiceCenter']
-                ?? [];
+            $ref = $data[$resultKey] ?? [];
 
             if (!empty($ref)) {
-                // Non-error inside wrapper
-                $innerError = $ref['IsError'] ?? null;
-                if ($innerError !== null) {
-                    $innerErrorBool = filter_var($innerError, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
-                    if ($innerErrorBool === false || ($innerErrorBool === null && in_array($innerError, [0, '0', '', null], true))) {
-                        Log::info('[BlueDart] Serviceability: inner IsError=false → serviceable', ['pincode' => $pincode]);
-                        return true;
-                    }
+                $isError = isset($ref['IsError']) ? filter_var($ref['IsError'], FILTER_VALIDATE_BOOLEAN) : false;
+                $deliveryService = trim((string) ($ref['DeliveryService'] ?? ''));
+                $pickupService = trim((string) ($ref['PickupService'] ?? ''));
+
+                if ($isError === true || (strtolower($deliveryService) === 'no' && strtolower($pickupService) === 'no')) {
+                    Log::info('[BlueDart] Serviceability: IsError is true or both services are No → not serviceable', [
+                        'pincode' => $pincode,
+                        'IsError' => $isError,
+                        'DeliveryService' => $deliveryService,
+                        'PickupService' => $pickupService
+                    ]);
+                    return false;
                 }
 
-                // Has a service center code → serviceable
-                if (!empty($ref['ServiceCenterCode']) || !empty($ref['PincodeServiceCenterCode'])) {
-                    Log::info('[BlueDart] Serviceability: ServiceCenterCode present → serviceable', [
+                if ($isError === false && strtolower($deliveryService) === 'yes' && (strtolower($pickupService) === 'yes' || strtolower($pickupService) === 'no')) {
+                    Log::info('[BlueDart] Serviceability: IsError is false, DeliveryService is Yes, PickupService is valid → serviceable', [
                         'pincode' => $pincode,
-                        'code' => $ref['ServiceCenterCode'] ?? $ref['PincodeServiceCenterCode'],
+                        'IsError' => $isError,
+                        'DeliveryService' => $deliveryService,
+                        'PickupService' => $pickupService
+                    ]);
+                    return true;
+                }
+
+                // Has a pincode service center code → serviceable
+                if (!empty($ref['PincodeServiceCenterCode'])) {
+                    Log::info('[BlueDart] Serviceability: PincodeServiceCenterCode present → serviceable', [
+                        'pincode' => $pincode,
+                        'code' => $ref['PincodeServiceCenterCode'],
                     ]);
                     return true;
                 }
@@ -336,16 +347,37 @@ class BlueDartService
             if ($response->successful()) {
                 $data = $response->json();
                 Log::info('[BlueDart] Transit Time Parsed JSON', $data);
-                $ref = $data['GetDomesticTransitTimeForPinCodeandProductResult']
-                    ?? $data['DomesticTransitTimeReference']
-                    ?? [];
+                $ref = $data['GetDomesticTransitTimeForPinCodeandProductResult'] ?? [];
 
-                if (!empty($ref) && empty($ref['IsError'])) {
+                if (!empty($ref)) {
+                    $isError = isset($ref['IsError']) ? filter_var($ref['IsError'], FILTER_VALIDATE_BOOLEAN) : false;
+                    $errorMessage = trim((string) ($ref['ErrorMessage'] ?? ''));
+                    $expectedDelivery = $ref['ExpectedDateDelivery'] ?? null;
+                    $expectedPOD = $ref['ExpectedDatePOD'] ?? null;
+                    $serviceCenter = $ref['ServiceCenter'] ?? null;
+
+                    if (
+                        $isError === true ||
+                        strcasecmp($errorMessage, 'valid') !== 0 ||
+                        $expectedDelivery === null ||
+                        $expectedPOD === null ||
+                        $serviceCenter === null
+                    ) {
+                        Log::info('[BlueDart] Transit Time: Not serviceable based on criteria', [
+                            'IsError' => $isError,
+                            'ErrorMessage' => $errorMessage,
+                            'ExpectedDateDelivery' => $expectedDelivery,
+                            'ExpectedDatePOD' => $expectedPOD,
+                            'ServiceCenter' => $serviceCenter,
+                        ]);
+                        return null;
+                    }
+
                     return [
-                        'expected_delivery' => $ref['ExpectedDateDelivery'] ?? null,
-                        'expected_pod' => $ref['ExpectedDatePOD'] ?? null,
+                        'expected_delivery' => $expectedDelivery,
+                        'expected_pod' => $expectedPOD,
                         'area' => $ref['Area'] ?? null,
-                        'service_center' => $ref['ServiceCenter'] ?? null,
+                        'service_center' => $serviceCenter,
                     ];
                 }
             }
@@ -882,29 +914,61 @@ class BlueDartService
      */
     public function trackShipment(array $partner, string $awb): array
     {
+        Log::info('[BlueDart] trackShipment: Initiating tracking request.', ['awb' => $awb]);
+
         $token = $this->getToken($partner);
         if (!$token) {
+            Log::warning('[BlueDart] trackShipment: Authentication failed (no token).', ['awb' => $awb]);
             return [
                 'success' => false,
                 'message' => 'Failed to authenticate with Blue Dart.',
             ];
         }
 
+        $loginId    = $partner['login_id'];
+        $licenceKey = $partner['tracking_licence_key'];
+
+        if (empty($loginId) || empty($licenceKey)) {
+            Log::warning('[BlueDart] trackShipment: Login ID or Tracking Licence Key missing.', ['awb' => $awb]);
+            return [
+                'success' => false,
+                'message' => 'Tracking Login ID or Licence Key not found.',
+            ];
+        }
+
         $url = $this->baseUrl($partner) . self::PATH_TRACKING;
+
+        $queryParams = [
+            'handler' => 'tnt',
+            'action'  => 'custawbquery',
+            'loginid' => $loginId,
+            'awb'     => 'awb',
+            'numbers' => $awb,
+            'format'  => 'json',
+            'lickey'  => $licenceKey,
+            'verno'   => '1',
+            'scan'    => '1',
+        ];
+
+        Log::info('[BlueDart] trackShipment: Sending GET request.', [
+            'url'    => $url,
+            'awb'    => $awb,
+            'params' => $queryParams,
+        ]);
 
         try {
             $response = Http::withoutVerifying()
                 ->withHeaders([
-                    'JWTToken' => $token,
+                    'JWTToken'     => $token,
                     'Content-Type' => 'application/json',
                 ])
                 ->timeout(15)
-                ->post($url, [
-                    'Profile' => $this->profile($partner, 'T'),
-                    'AWBNo' => $awb,
-                    'ReferenceNo' => '',
-                    'TrackingType' => 'S',
-                ]);
+                ->get($url, $queryParams);
+
+            Log::info('[BlueDart] trackShipment: Response received.', [
+                'status_code' => $response->status(),
+                'body'        => $response->body(),
+            ]);
 
             $raw = $response->json() ?? [];
 
@@ -917,7 +981,7 @@ class BlueDartService
                 'message' => 'Blue Dart tracking returned HTTP ' . $response->status(),
             ];
         } catch (\Throwable $e) {
-            Log::error('[BlueDart] Tracking exception: ' . $e->getMessage());
+            Log::error('[BlueDart] trackShipment: Exception occurred.', ['error' => $e->getMessage(), 'awb' => $awb]);
             return [
                 'success' => false,
                 'message' => 'Connection error: ' . $e->getMessage(),
@@ -932,16 +996,7 @@ class BlueDartService
      */
     public function parseTrackingResponse(array $raw, string $awb, bool $httpSuccessful = true): array
     {
-        $shipmentData = $raw['TrackShipmentByAWBResult']['ShipmentData']['Shipment']
-            ?? $raw['ShipmentData']['Shipment']
-            ?? $raw['ShipmentData']
-            ?? $raw['Shipment']
-            ?? $raw['TrackShipmentByAWBResult']
-            ?? $raw;
-
-        if (is_array($shipmentData) && isset($shipmentData['Shipment']) && is_array($shipmentData['Shipment'])) {
-            $shipmentData = $shipmentData['Shipment'];
-        }
+        $shipmentData = $raw['ShipmentData'] ?? $raw;
 
         if (is_array($shipmentData) && isset($shipmentData[0]) && is_array($shipmentData[0])) {
             $shipmentData = $shipmentData[0];
@@ -951,7 +1006,19 @@ class BlueDartService
         $scans = [];
         $seenScanKeys = [];
 
-        $rawScans = $shipmentData['Scans']['ScanDetail'] ?? [];
+        $statusStr = 'In Transit';
+        $rawStatus = $topStatus;
+
+        // 1. First check if top-level <Status> is DELIVERED before processing scans
+        $isDelivered = $topStatus && str_contains(strtoupper($topStatus), 'DELIVERED');
+        if ($isDelivered) {
+            $statusStr = 'Delivered';
+            $rawStatus = $topStatus;
+        }
+
+        // 2. Extract scans for timeline history
+        $rawScans = $shipmentData['Scans']['ScanDetail']
+            ?? ($shipmentData['Scans'] ?? ($shipmentData['ScanDetail'] ?? []));
 
         if (is_array($rawScans)) {
             // Normalise single item vs array
@@ -984,15 +1051,8 @@ class BlueDartService
             }
         }
 
-        // 1. First check if top-level <Status> is DELIVERED
-        $statusStr = 'In Transit';
-        $rawStatus = $topStatus;
-
-        if ($topStatus && str_contains(strtoupper($topStatus), 'DELIVERED')) {
-            $statusStr = 'Delivered';
-            $rawStatus = $topStatus;
-        } else {
-            // 2. If top-level <Status> is not delivered, check scans
+        // 3. If top-level <Status> is NOT delivered, determine status from scans
+        if (!$isDelivered) {
             if (!empty($scans)) {
                 $latestScanText = trim((string)($scans[0]['Scan'] ?? ''));
                 if ($latestScanText) {
@@ -1107,13 +1167,13 @@ class BlueDartService
         $env = $partner['active_environment'] ?? 'production';
         $fields = $partner[$env] ?? $partner['production'] ?? [];
 
-        $dieselPrice = floatval($fields['diesel_price'] ?? 90);
+        $fuelSurchargePercent = floatval($fields['fuel_surcharge'] ?? 20);
+        $gstPercent = floatval($fields['gst_percentage'] ?? 18);
         $docketFee = floatval($fields['docket_fee'] ?? 75);
         $minWeight = floatval($fields['min_weight'] ?? 10);
         $minBaseFreight = floatval($fields['min_base_freight'] ?? 150);
         $volumetricDivisor = floatval($fields['volumetric_divisor'] ?? 5000);
         $rasRate = floatval($fields['ras_rate'] ?? 4);
-        $rvpFee = floatval($fields['rvp_fee'] ?? 100);
 
         // Fetch Zone Rate per Kg
         $zoneRates = [
@@ -1145,20 +1205,17 @@ class BlueDartService
         }
 
         // 7. Fuel Surcharge Calculation
-        // Base 20% @ Rs 85, further every increase of Rs 0.50, 1% will increase
-        $fsPercent = 20;
-        if ($dieselPrice > 85) {
-            $increaseSteps = floor(($dieselPrice - 85) / 0.5);
-            $fsPercent += $increaseSteps;
-        }
-        $fuelSurcharge = ($baseFreight + $ras + $docketFee) * ($fsPercent / 100);
+        $subTotal = $baseFreight + $ras + $docketFee;
+        $fuelSurcharge = $subTotal * ($fuelSurchargePercent / 100);
 
-        // 8. Other surcharges
-        $rvpCharges = $isRvp ? $rvpFee : 0;
-        $codCharges = 0;
+        // 8. Subtotal after fuel surcharge
+        $subTotalWithFuel = $subTotal + $fuelSurcharge;
 
-        // 9. Total Calculation
-        $totalCost = $baseFreight + $ras + $docketFee + $fuelSurcharge + $rvpCharges + $codCharges;
+        // 9. GST Calculation
+        $gstAmount = $subTotalWithFuel * ($gstPercent / 100);
+
+        // 10. Total Calculation
+        $totalCost = $subTotalWithFuel + $gstAmount;
 
         return [
             'serviceable' => true,
@@ -1167,8 +1224,9 @@ class BlueDartService
             'fuel_surcharge' => round($fuelSurcharge, 2),
             'docket_fee' => round($docketFee, 2),
             'ras' => round($ras, 2),
-            'cod_charges' => round($codCharges, 2),
-            'rvp_charges' => round($rvpCharges, 2),
+            'cod_charges' => 0.0,
+            'rvp_charges' => 0.0,
+            'gst' => round($gstAmount, 2),
             'chargeable_weight' => round($chargeableWeight, 2),
             'volumetric_weight' => round($volumetricWeight, 2),
             'zone' => $zone,

@@ -144,6 +144,9 @@ class ProjectFulfillmentTest extends TestCase
             'category'       => 'plants',
             'item_name'      => 'Areca Palm 6 inch',
             'quantity_added' => 150,
+            'amount_per_unit'=> 12.50,
+            'other_expenses' => 250.00,
+            'total_amount'   => 2125.00,
             'notes'          => 'Batch 1 delivered to warehouse',
         ]);
 
@@ -155,6 +158,9 @@ class ProjectFulfillmentTest extends TestCase
             'category' => 'plants',
             'item_name' => 'Areca Palm 6 inch',
             'quantity_added' => 150,
+            'amount_per_unit'=> 12.50,
+            'other_expenses' => 250.00,
+            'total_amount'   => 2125.00,
         ]);
 
         $this->assertDatabaseHas('project_fulfillments', [

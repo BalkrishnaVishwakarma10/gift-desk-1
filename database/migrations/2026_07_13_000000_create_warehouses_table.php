@@ -10,14 +10,14 @@ return new class extends Migration {
         Schema::create('warehouses', function (Blueprint $table): void {
             $table->id();
             $table->string('warehouse_id', 50)->unique();
+            $table->string('address_title', 100);
             $table->string('name', 100);
-            $table->string('organization_name', 100);
-            $table->string('user_name', 100);
-            $table->string('street', 255);
-            $table->string('optional_field', 255)->nullable();
-            $table->string('city', 100);
-            $table->string('pincode', 20);
-            $table->string('state', 100);
+            $table->string('phone', 10);
+            $table->string('alternate_phone', 10)->nullable();
+            $table->string('email', 100);
+            $table->string('address_line_one', 255);
+            $table->string('address_line_two', 255)->nullable();
+            $table->string('pin_code', 6);
             $table->foreignId('user_id')->nullable()->constrained()->onDelete('cascade');
             $table->timestamps();
         });

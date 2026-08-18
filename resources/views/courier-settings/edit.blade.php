@@ -228,10 +228,19 @@
                         Create and manage your pickup warehouses and generated warehouse IDs for courier integrations.
                     </div>
                 </div>
-                <button type="button" class="btn btn-primary" onclick="openAddWarehouseModal()" style="padding: 10px 20px; font-weight: 600; border-radius: 10px; display: inline-flex; align-items: center; gap: 8px;">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                    Add Warehouse
-                </button>
+                <div style="display: flex; gap: 10px; align-items: center;">
+                    <form action="{{ route('warehouses.import-api') }}" method="POST" style="margin: 0; display: inline-block;">
+                        @csrf
+                        <button type="submit" class="btn" style="padding: 10px 20px; font-weight: 600; border-radius: 10px; display: inline-flex; align-items: center; gap: 8px; border: 1.5px solid var(--color-border); color: var(--color-text); background: var(--color-surface); cursor: pointer; transition: all 0.2s;">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
+                            Get Warehouse
+                        </button>
+                    </form>
+                    <button type="button" class="btn btn-primary" onclick="openAddWarehouseModal()" style="padding: 10px 20px; font-weight: 600; border-radius: 10px; display: inline-flex; align-items: center; gap: 8px;">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                        Add Warehouse
+                    </button>
+                </div>
             </div>
 
             @if(isset($warehouses) && count($warehouses) > 0)
@@ -240,17 +249,18 @@
                         <div style="padding: 20px; border-radius: 12px; border: 1.5px solid var(--color-border); background: var(--color-background); display: flex; justify-content: space-between; align-items: center; gap: 20px; flex-wrap: wrap;">
                             <div style="display: flex; flex-direction: column; gap: 6px; flex-grow: 1;">
                                 <div style="display: flex; align-items: center; gap: 12px;">
-                                    <strong style="font-size: 1.05rem; color: var(--color-text); font-weight: 700;">{{ $wh->name }}</strong>
+                                    <strong style="font-size: 1.05rem; color: var(--color-text); font-weight: 700;">{{ $wh->address_title }}</strong>
                                     <span style="font-family: 'IBM Plex Mono', monospace; font-size: 0.78rem; font-weight: 700; background: var(--color-brand-soft); color: var(--color-brand-strong); padding: 3px 10px; border-radius: 6px;">
                                         {{ $wh->warehouse_id }}
                                     </span>
                                 </div>
                                 <div style="font-size: 0.85rem; color: var(--color-text-muted); display: flex; gap: 16px; flex-wrap: wrap; margin-top: 2px;">
-                                    <span><strong>Org:</strong> {{ $wh->organization_name }}</span>
-                                    <span><strong>Manager:</strong> {{ $wh->user_name }}</span>
+                                    <span><strong>Manager:</strong> {{ $wh->name }}</span>
+                                    <span><strong>Phone:</strong> {{ $wh->phone }}{{ $wh->alternate_phone ? ' / ' . $wh->alternate_phone : '' }}</span>
+                                    <span><strong>Email:</strong> {{ $wh->email }}</span>
                                 </div>
                                 <div style="font-size: 0.82rem; color: var(--color-text-muted); line-height: 1.4;">
-                                    {{ $wh->street }}{{ $wh->optional_field ? ', ' . $wh->optional_field : '' }}, {{ $wh->city }}, {{ $wh->state }} - {{ $wh->pincode }}
+                                    {{ $wh->address_line_one }}{{ $wh->address_line_two ? ', ' . $wh->address_line_two : '' }} - {{ $wh->pin_code }}
                                 </div>
                             </div>
 
@@ -375,44 +385,46 @@
             @csrf
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
                 <label style="display:flex; flex-direction:column; gap:4px;">
-                    <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Warehouse Name *</span>
-                    <input type="text" name="name" placeholder="e.g. Pune Central Hub" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
+                    <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Address Title (Warehouse Name) *</span>
+                    <input type="text" name="address_title" maxlength="100" placeholder="e.g. Pune Central Hub" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
                 </label>
                 <label style="display:flex; flex-direction:column; gap:4px;">
-                    <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Organization Name *</span>
-                    <input type="text" name="organization_name" placeholder="e.g. Gift Desk Pvt Ltd" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
+                    <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Manager Name *</span>
+                    <input type="text" name="name" maxlength="100" placeholder="e.g. Rahul Sharma" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
                 </label>
             </div>
             
-            <label style="display:flex; flex-direction:column; gap:4px;">
-                <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Warehouse Manager Name *</span>
-                <input type="text" name="user_name" placeholder="e.g. Rahul Sharma" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
-            </label>
-            
-            <label style="display:flex; flex-direction:column; gap:4px;">
-                <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Street Address *</span>
-                <input type="text" name="street" placeholder="e.g. Plot 42, Industrial Area" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
-            </label>
-            
-            <label style="display:flex; flex-direction:column; gap:4px;">
-                <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Landmark / Building (Optional)</span>
-                <input type="text" name="optional_field" placeholder="e.g. Near Metro Depot" style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
-            </label>
-            
-            <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:16px;">
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
                 <label style="display:flex; flex-direction:column; gap:4px;">
-                    <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">City *</span>
-                    <input type="text" name="city" placeholder="e.g. Pune" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
+                    <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Email *</span>
+                    <input type="email" name="email" maxlength="100" placeholder="e.g. manager@domain.com" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
                 </label>
                 <label style="display:flex; flex-direction:column; gap:4px;">
                     <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Pincode *</span>
-                    <input type="text" name="pincode" placeholder="e.g. 411001" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
-                </label>
-                <label style="display:flex; flex-direction:column; gap:4px;">
-                    <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">State *</span>
-                    <input type="text" name="state" placeholder="e.g. Maharashtra" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
+                    <input type="text" name="pin_code" maxlength="20" placeholder="e.g. 411001" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
                 </label>
             </div>
+            
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
+                <label style="display:flex; flex-direction:column; gap:4px;">
+                    <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Phone *</span>
+                    <input type="text" name="phone" maxlength="20" placeholder="e.g. 9876543210" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
+                </label>
+                <label style="display:flex; flex-direction:column; gap:4px;">
+                    <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Alternate Phone (Optional)</span>
+                    <input type="text" name="alternate_phone" maxlength="20" placeholder="e.g. 9876543211" style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
+                </label>
+            </div>
+            
+            <label style="display:flex; flex-direction:column; gap:4px;">
+                <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Address Line 1 *</span>
+                <input type="text" name="address_line_one" maxlength="255" placeholder="e.g. Plot 42, Industrial Area" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
+            </label>
+            
+            <label style="display:flex; flex-direction:column; gap:4px;">
+                <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Address Line 2 (Optional)</span>
+                <input type="text" name="address_line_two" maxlength="255" placeholder="e.g. Near Metro Depot" style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
+            </label>
             
             <div style="display:flex; gap:12px; justify-content:flex-end; margin-top:8px;">
                 <button type="button" class="btn" onclick="closeAddWarehouseModal()">Cancel</button>
@@ -447,43 +459,46 @@
             @method('PUT')
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
                 <label style="display:flex; flex-direction:column; gap:4px;">
-                    <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Warehouse Name *</span>
-                    <input type="text" name="name" id="edit_wh_name" placeholder="e.g. Pune Central Hub" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
+                    <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Address Title (Warehouse Name) *</span>
+                    <input type="text" name="address_title" id="edit_wh_address_title" maxlength="100" placeholder="e.g. Pune Central Hub" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
                 </label>
                 <label style="display:flex; flex-direction:column; gap:4px;">
-                    <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Organization Name *</span>
-                    <input type="text" name="organization_name" id="edit_wh_org" placeholder="e.g. Gift Desk Pvt Ltd" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
+                    <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Manager Name *</span>
+                    <input type="text" name="name" id="edit_wh_name" maxlength="100" placeholder="e.g. Rahul Sharma" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
+                </label>
+            </div>
+            
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
+                <label style="display:flex; flex-direction:column; gap:4px;">
+                    <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Email *</span>
+                    <input type="email" name="email" id="edit_wh_email" maxlength="100" placeholder="e.g. manager@domain.com" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
+                </label>
+                <label style="display:flex; flex-direction:column; gap:4px;">
+                    <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Pincode *</span>
+                    <input type="text" name="pin_code" id="edit_wh_pin_code" maxlength="20" placeholder="e.g. 411001" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
+                </label>
+            </div>
+            
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
+                <label style="display:flex; flex-direction:column; gap:4px;">
+                    <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Phone *</span>
+                    <input type="text" name="phone" id="edit_wh_phone" maxlength="20" placeholder="e.g. 9876543210" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
+                </label>
+                <label style="display:flex; flex-direction:column; gap:4px;">
+                    <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Alternate Phone (Optional)</span>
+                    <input type="text" name="alternate_phone" id="edit_wh_alternate_phone" maxlength="20" placeholder="e.g. 9876543211" style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
                 </label>
             </div>
             
             <label style="display:flex; flex-direction:column; gap:4px;">
-                <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Warehouse Manager Name *</span>
-                <input type="text" name="user_name" id="edit_wh_user" placeholder="e.g. Rahul Sharma" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
+                <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Address Line 1 *</span>
+                <input type="text" name="address_line_one" id="edit_wh_address_line_one" maxlength="255" placeholder="e.g. Plot 42, Industrial Area" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
             </label>
             
             <label style="display:flex; flex-direction:column; gap:4px;">
-                <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Street Address *</span>
-                <input type="text" name="street" id="edit_wh_street" placeholder="e.g. Plot 42, Industrial Area" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
+                <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Address Line 2 (Optional)</span>
+                <input type="text" name="address_line_two" id="edit_wh_address_line_two" maxlength="255" placeholder="e.g. Near Metro Depot" style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
             </label>
-            
-            <label style="display:flex; flex-direction:column; gap:4px;">
-                <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Landmark / Building (Optional)</span>
-                <input type="text" name="optional_field" id="edit_wh_optional" placeholder="e.g. Near Metro Depot" style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
-            </label>
-            
-            <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:16px;">
-                <label style="display:flex; flex-direction:column; gap:4px;">
-                    <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">City *</span>
-                    <input type="text" name="city" id="edit_wh_city" placeholder="e.g. Pune" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
-                </label>
-                <label style="display:flex; flex-direction:column; gap:4px;">
-                    <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">Pincode *</span>
-                    <input type="text" name="pincode" id="edit_wh_pincode" placeholder="e.g. 411001" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
-                </label>
-                <label style="display:flex; flex-direction:column; gap:4px;">
-                    <span style="font-weight:600; font-size:0.82rem; color:var(--color-text-muted);">State *</span>
-                    <input type="text" name="state" id="edit_wh_state" placeholder="e.g. Maharashtra" required style="padding:10px; border:1.5px solid var(--color-border); border-radius:8px; font-size:0.9rem; background:var(--color-background); color:var(--color-text);">
-                </label>
             </div>
             
             <div style="display:flex; gap:12px; justify-content:flex-end; margin-top:8px;">
@@ -1012,14 +1027,14 @@
     }
 
     function openEditWarehouseModal(wh) {
+        document.getElementById('edit_wh_address_title').value = wh.address_title;
         document.getElementById('edit_wh_name').value = wh.name;
-        document.getElementById('edit_wh_org').value = wh.organization_name;
-        document.getElementById('edit_wh_user').value = wh.user_name;
-        document.getElementById('edit_wh_street').value = wh.street;
-        document.getElementById('edit_wh_optional').value = wh.optional_field || '';
-        document.getElementById('edit_wh_city').value = wh.city;
-        document.getElementById('edit_wh_pincode').value = wh.pincode;
-        document.getElementById('edit_wh_state').value = wh.state;
+        document.getElementById('edit_wh_phone').value = wh.phone;
+        document.getElementById('edit_wh_alternate_phone').value = wh.alternate_phone || '';
+        document.getElementById('edit_wh_email').value = wh.email;
+        document.getElementById('edit_wh_address_line_one').value = wh.address_line_one;
+        document.getElementById('edit_wh_address_line_two').value = wh.address_line_two || '';
+        document.getElementById('edit_wh_pin_code').value = wh.pin_code;
 
         const form = document.getElementById('edit-warehouse-form');
         form.action = "{{ url('/warehouses') }}/" + wh.warehouse_id;

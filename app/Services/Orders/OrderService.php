@@ -27,7 +27,7 @@ final class OrderService implements OrderServiceInterface
     ) {
     }
 
-    public function paginate(array $filters = [], int $perPage = 15): LengthAwarePaginator
+    public function paginate(array $filters = [], int $perPage = 50): LengthAwarePaginator
     {
         return $this->orders->search($filters, $perPage);
     }

@@ -84,7 +84,7 @@ final class DemoDataSeeder extends Seeder
         $order = Order::factory()->create([
             'project_id' => $project->id,
             'status' => $orderStatus,
-            'packaging_status' => $packagingStatus,
+            'shipment_status' => $packagingStatus,
         ]);
 
         $items = OrderItem::factory()

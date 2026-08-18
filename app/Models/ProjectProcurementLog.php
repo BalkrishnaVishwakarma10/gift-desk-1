@@ -18,11 +18,17 @@ class ProjectProcurementLog extends Model
         'category',
         'item_name',
         'quantity_added',
+        'amount_per_unit',
+        'other_expenses',
+        'total_amount',
         'notes',
     ];
 
     protected $casts = [
         'quantity_added' => 'integer',
+        'amount_per_unit' => 'float',
+        'other_expenses' => 'float',
+        'total_amount' => 'float',
     ];
 
     public function project(): BelongsTo

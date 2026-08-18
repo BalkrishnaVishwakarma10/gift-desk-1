@@ -16,7 +16,7 @@ final class OrderRepository implements OrderRepositoryInterface
         return Order::query()->with(['project', 'items'])->find($id);
     }
 
-    public function search(array $filters = [], int $perPage = 15): LengthAwarePaginator
+    public function search(array $filters = [], int $perPage = 50): LengthAwarePaginator
     {
         return Order::query()
             ->with(['project', 'labels'])

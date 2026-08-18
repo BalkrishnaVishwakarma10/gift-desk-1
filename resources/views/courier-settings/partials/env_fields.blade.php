@@ -17,15 +17,15 @@
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
             <label style="display: flex; flex-direction: column; gap: 4px;">
                 <span style="font-size: 0.8rem; font-weight: 600;">
-                    @if($slug === 'bluedart') API Key / Token (Client ID) @else API Key / Token @endif
+                    {{ $slug === 'bluedart' ? 'Client ID' : 'Public Key' }}
                 </span>
-                <input type="text" name="{{ $env }}[public_key]" value="{{ $fields['public_key'] ?? '' }}" placeholder="Enter Public Key" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
+                <input type="text" name="{{ $env }}[public_key]" value="{{ $fields['public_key'] ?? '' }}" placeholder="Enter {{ $slug === 'bluedart' ? 'Client ID' : 'Public Key' }}" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
             </label>
             <label style="display: flex; flex-direction: column; gap: 4px;">
                 <span style="font-size: 0.8rem; font-weight: 600;">
-                    @if($slug === 'bluedart') API Secret (Client Secret) @else API Secret @endif
+                    {{ $slug === 'bluedart' ? 'Client Secret' : 'Private Key' }}
                 </span>
-                <input type="password" name="{{ $env }}[private_key]" value="{{ $fields['private_key'] ?? '' }}" placeholder="Enter Private Key" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
+                <input type="password" name="{{ $env }}[private_key]" value="{{ $fields['private_key'] ?? '' }}" placeholder="Enter {{ $slug === 'bluedart' ? 'Client Secret' : 'Private Key' }}" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
             </label>
         </div>
     @endif
@@ -109,20 +109,24 @@
 
     <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 20px;">
         <label style="display: flex; flex-direction: column; gap: 4px;">
-            <span style="font-size: 0.8rem; font-weight: 600;">Diesel Price (Rs./Litre)</span>
-            <input type="number" step="0.01" name="{{ $env }}[diesel_price]" value="{{ $fields['diesel_price'] ?? '90' }}" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
+            <span style="font-size: 0.8rem; font-weight: 600;">Fuel Surcharge (%)</span>
+            <input type="number" step="0.01" min="0" max="100" name="{{ $env }}[fuel_surcharge]" value="{{ $fields['fuel_surcharge'] ?? '20' }}" placeholder="e.g. 20 for 20%" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
+        </label>
+        <label style="display: flex; flex-direction: column; gap: 4px;">
+            <span style="font-size: 0.8rem; font-weight: 600;">GST Rate (%)</span>
+            <input type="number" step="0.01" min="0" max="100" name="{{ $env }}[gst_percentage]" value="{{ $fields['gst_percentage'] ?? '18' }}" placeholder="e.g. 18 for 18%" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
         </label>
         <label style="display: flex; flex-direction: column; gap: 4px;">
             <span style="font-size: 0.8rem; font-weight: 600;">Docket Fee (Rs.)</span>
             <input type="number" step="0.01" name="{{ $env }}[docket_fee]" value="{{ $fields['docket_fee'] ?? '50' }}" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
         </label>
+    </div>
+
+    <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 20px;">
         <label style="display: flex; flex-direction: column; gap: 4px;">
             <span style="font-size: 0.8rem; font-weight: 600;">Volumetric Divisor</span>
             <input type="number" step="0.1" name="{{ $env }}[volumetric_divisor]" value="{{ $fields['volumetric_divisor'] ?? '3539.6' }}" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
         </label>
-    </div>
-
-    <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 20px;">
         <label style="display: flex; flex-direction: column; gap: 4px;">
             <span style="font-size: 0.8rem; font-weight: 600;">Min Weight (Kg)</span>
             <input type="number" step="0.01" name="{{ $env }}[min_weight]" value="{{ $fields['min_weight'] ?? '10' }}" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
@@ -131,16 +135,12 @@
             <span style="font-size: 0.8rem; font-weight: 600;">Min Base Freight (Rs.)</span>
             <input type="number" step="0.01" name="{{ $env }}[min_base_freight]" value="{{ $fields['min_base_freight'] ?? '150' }}" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
         </label>
-        <label style="display: flex; flex-direction: column; gap: 4px;">
-            <span style="font-size: 0.8rem; font-weight: 600;">RAS Rate (Rs./Kg)</span>
-            <input type="number" step="0.01" name="{{ $env }}[ras_rate]" value="{{ $fields['ras_rate'] ?? '4' }}" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
-        </label>
     </div>
 
     <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 20px;">
         <label style="display: flex; flex-direction: column; gap: 4px;">
-            <span style="font-size: 0.8rem; font-weight: 600;">RVP Fee (Rs.)</span>
-            <input type="number" step="0.01" name="{{ $env }}[rvp_fee]" value="{{ $fields['rvp_fee'] ?? '100' }}" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
+            <span style="font-size: 0.8rem; font-weight: 600;">RAS Rate (Rs./Kg)</span>
+            <input type="number" step="0.01" name="{{ $env }}[ras_rate]" value="{{ $fields['ras_rate'] ?? '4' }}" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
         </label>
     </div>
 
@@ -296,7 +296,7 @@
         <option value="">-- Choose a warehouse --</option>
         @foreach($warehouses as $wh)
             <option value="{{ $wh->warehouse_id }}" {{ ($fields['warehouse_id'] ?? '') === $wh->warehouse_id ? 'selected' : '' }}>
-                {{ $wh->name }} ({{ $wh->warehouse_id }})
+                {{ $wh->address_title }} ({{ $wh->warehouse_id }})
             </option>
         @endforeach
     </select>
