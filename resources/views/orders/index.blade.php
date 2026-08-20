@@ -680,8 +680,12 @@
                         <select id="cs-warehouse" style="width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text); font-size:0.9rem;">
                             <option value="">Select warehouse...</option>
                             @if(isset($warehouses) && count($warehouses) > 0)
+                                @php
+                                    $defaultWh = $warehouses->firstWhere('is_default', true);
+                                    $defaultWhId = $defaultWh ? $defaultWh->warehouse_id : (auth()->user()->warehouse ?? '');
+                                @endphp
                                 @foreach($warehouses as $wh)
-                                    <option value="{{ $wh->warehouse_id }}" data-pincode="{{ $wh->pin_code }}" {{ auth()->user()->warehouse === $wh->warehouse_id ? 'selected' : '' }}>
+                                    <option value="{{ $wh->warehouse_id }}" data-pincode="{{ $wh->pin_code }}" {{ $defaultWhId === $wh->warehouse_id ? 'selected' : '' }}>
                                         {{ $wh->address_title }} — {{ $wh->address_line_one }} ({{ $wh->pin_code }}) [{{ $wh->warehouse_id }}]
                                     </option>
                                 @endforeach
@@ -1333,7 +1337,7 @@
         footerInfo.textContent   = '';
         document.getElementById('cs-weight-info').textContent = '';
         ['cs-weight','cs-length','cs-width','cs-height'].forEach(id => document.getElementById(id).value = '');
-        document.getElementById('cs-warehouse').value = "{{ auth()->user()->warehouse ?? '' }}";
+        document.getElementById('cs-warehouse').value = "{{ isset($warehouses) ? ($warehouses->firstWhere('is_default', true)->warehouse_id ?? auth()->user()->warehouse ?? '') : (auth()->user()->warehouse ?? '') }}";
         document.getElementById('cs-order-badge').textContent = '#…';
 
         overlay.style.display = 'flex';

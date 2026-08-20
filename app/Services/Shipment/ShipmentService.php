@@ -52,14 +52,6 @@ final class ShipmentService implements ShipmentServiceInterface
             ]
         );
 
-        $this->activityLogger->record(
-            module: Module::SHIPMENTS,
-            action: 'update_status',
-            previousValue: $before,
-            newValue: $order->fresh()->toArray(),
-            status: 'success'
-        );
-
         return $order->fresh();
     }
 

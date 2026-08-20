@@ -534,6 +534,8 @@ function onReqCategoryChange(cat) {
                 <select id="other_type_select" onchange="toggleCustomField('other_type', this.value)" class="form-control" style="height: 42px;">
                     <option value="Care Tips">Care Tips</option>
                     <option value="Flags">Flags</option>
+                    <option value="Labels">Labels</option>
+                    <option value="Tape">Tape</option>
                     <option value="Custom">Custom...</option>
                 </select>
             </label>

@@ -272,4 +272,34 @@ final class WarehouseController extends Controller
             'warehouse'      => $warehouse,
         ]);
     }
+
+    /**
+     * Mark a warehouse as the default warehouse.
+     */
+    public function setDefault(string $warehouseId): RedirectResponse|JsonResponse
+    {
+        $userId = auth()->id();
+
+        $warehouse = Warehouse::where('warehouse_id', $warehouseId)
+            ->where('user_id', $userId)
+            ->firstOrFail();
+
+        // Set all user's warehouses to non-default
+        Warehouse::where('user_id', $userId)->update(['is_default' => false]);
+
+        // Set this warehouse to default
+        $warehouse->update(['is_default' => true]);
+
+        if (request()->wantsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Warehouse set as default successfully.',
+                'warehouse' => $warehouse,
+            ]);
+        }
+
+        return back()->with('status', 'warehouse-updated')
+                     ->with('message', "Warehouse '{$warehouse->address_title}' has been set as default.")
+                     ->with('tab', 'warehouses');
+    }
 }

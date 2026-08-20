@@ -122,14 +122,6 @@ final class ManifestService implements ManifestServiceInterface
                 ]
             );
 
-            $this->activityLogger->record(
-                module: Module::MANIFEST,
-                action: 'manifest_order',
-                previousValue: $before,
-                newValue: $order->fresh()->toArray(),
-                status: 'success',
-                metadata: ['manifest_id' => $manifest->id]
-            );
         }
 
         $manifest->forceFill([
@@ -137,12 +129,7 @@ final class ManifestService implements ManifestServiceInterface
             'manifested_at' => now(),
         ])->save();
 
-        $this->activityLogger->record(
-            module: Module::MANIFEST,
-            action: 'finalize_manifest',
-            newValue: $manifest->toArray(),
-            status: 'success'
-        );
+
 
         return $manifest->fresh()->load('items.order', 'project');
     }
@@ -180,14 +167,6 @@ final class ManifestService implements ManifestServiceInterface
                     ]
                 );
 
-                $this->activityLogger->record(
-                    module: Module::MANIFEST,
-                    action: 'revert_order',
-                    previousValue: $before,
-                    newValue: $order->fresh()->toArray(),
-                    status: 'success',
-                    metadata: ['manifest_id' => $manifest->id]
-                );
             }
         }
 
@@ -195,12 +174,7 @@ final class ManifestService implements ManifestServiceInterface
             'status' => 'cancelled',
         ])->save();
 
-        $this->activityLogger->record(
-            module: Module::MANIFEST,
-            action: 'cancel_manifest',
-            newValue: $manifest->toArray(),
-            status: 'success'
-        );
+
 
         return $manifest->fresh()->load('items.order', 'project');
     }

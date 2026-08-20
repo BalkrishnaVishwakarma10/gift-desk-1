@@ -1081,12 +1081,13 @@ final class ShipmentController extends Controller
         $results = [];
 
         // Resolve default warehouse pickup pincode for the user
-        $warehouseCode = auth()->user()->warehouse ?? null;
+        $defaultWh = \App\Models\Warehouse::where('user_id', auth()->id())->where('is_default', true)->first();
+        $warehouseCode = $defaultWh ? $defaultWh->warehouse_id : (auth()->user()->warehouse ?? null);
         $pickupPincode = 412201; // default fallback
         if ($warehouseCode) {
             $wh = \App\Models\Warehouse::where('warehouse_id', $warehouseCode)->first();
             if ($wh) {
-                $pickupPincode = (int)$wh->pincode;
+                $pickupPincode = (int)($wh->pin_code ?? $wh->pincode ?? 412201);
             }
         }
 

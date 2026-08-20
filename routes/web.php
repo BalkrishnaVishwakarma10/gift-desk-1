@@ -44,6 +44,7 @@ Route::middleware('auth')->group(static function (): void {
     Route::get('/warehouses/shipmozo-api', [WarehouseController::class, 'getWarehousesFromApi'])->name('warehouses.api-list');
     Route::post('/warehouses/import-api', [WarehouseController::class, 'syncFromApi'])->name('warehouses.import-api');
     Route::get('/warehouses/details', [WarehouseController::class, 'getDetails'])->name('warehouses.details');
+    Route::post('/warehouses/{warehouse}/set-default', [WarehouseController::class, 'setDefault'])->name('warehouses.set-default');
     Route::put('/password', [PasswordController::class, 'update'])->name('password.update');
     Route::get('/activity-logs', [ActivityLogController::class, 'index'])->name('activity-logs.index');
 

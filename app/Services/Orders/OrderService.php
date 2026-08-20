@@ -50,13 +50,6 @@ final class OrderService implements OrderServiceInterface
             return $order;
         });
 
-        $this->activityLogger->record(
-            module: Module::ORDERS,
-            action: 'create',
-            newValue: $order->load('items')->toArray(),
-            status: 'success'
-        );
-
         return $order;
     }
 
@@ -80,14 +73,6 @@ final class OrderService implements OrderServiceInterface
             return $updated;
         });
 
-        $this->activityLogger->record(
-            module: Module::ORDERS,
-            action: 'update',
-            previousValue: $before,
-            newValue: $updated->load('items')->toArray(),
-            status: 'success'
-        );
-
         return $updated;
     }
 
@@ -96,27 +81,12 @@ final class OrderService implements OrderServiceInterface
         $before = $order->toArray();
         $deleted = $this->orders->delete($order);
 
-        $this->activityLogger->record(
-            module: Module::ORDERS,
-            action: 'delete',
-            previousValue: $before,
-            status: $deleted ? 'success' : 'failed'
-        );
-
         return $deleted;
     }
 
     public function bulkDelete(array $ids): int
     {
         $deleted = $this->orders->bulkDelete($ids);
-
-        $this->activityLogger->record(
-            module: Module::ORDERS,
-            action: 'bulk_delete',
-            previousValue: ['ids' => $ids],
-            newValue: ['deleted' => $deleted],
-            status: 'success'
-        );
 
         return $deleted;
     }

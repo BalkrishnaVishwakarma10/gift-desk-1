@@ -43,65 +43,82 @@
 
         @layer components {
             .guest-shell {
-                @apply grid;
+                @apply flex items-center justify-center p-6;
                 min-height: 100vh;
-                grid-template-columns: 1.1fr 0.9fr;
+                background: #0d1527;
             }
-            .guest-hero {
-                @apply flex items-center justify-center p-10;
-                background: var(--color-ink);
-                color: #fff;
+            .guest-container {
+                @apply flex flex-col items-center w-full;
+                max-width: 410px;
             }
-            .guest-panel { @apply flex items-center justify-center p-8; }
-            .hero-card { @apply w-full p-8; max-width: 560px; }
-            .brand { @apply inline-flex items-center gap-2.5 font-semibold mb-6; }
-            .brand-mark {
-                @apply flex items-center justify-center w-10 h-10 rounded-xl;
-                background: var(--color-brand);
+            .brand-header {
+                @apply flex flex-col items-center text-center mb-4;
             }
-            .hero-title {
-                font-size: clamp(2rem, 3.4vw, 3.1rem);
-                line-height: 1.08;
-                margin: 0 0 16px;
+            .brand-mark-large {
+                @apply flex items-center justify-center w-14 h-14 rounded-2xl mb-3;
+                background: linear-gradient(135deg, var(--color-brand), #3b8761);
+                box-shadow: 0 8px 16px rgba(47, 109, 79, 0.2);
+            }
+            .brand-title {
+                @apply text-white font-bold m-0;
+                font-size: 1.85rem;
                 letter-spacing: -0.02em;
+            }
+            .brand-subtitle {
+                color: rgba(255, 255, 255, 0.5);
+                margin: 4px 0 0;
+                font-size: 0.9rem;
+                font-weight: 500;
+            }
+            
+            .hero-context {
+                @apply text-center mb-5;
+            }
+            .hero-title-centered {
+                color: #ffffff;
                 font-weight: 600;
+                font-size: 1.25rem;
+                line-height: 1.35;
+                margin: 0 0 6px;
             }
-            .hero-copy { color: rgba(255,255,255,0.68); max-width: 52ch; font-size: 1rem; line-height: 1.65; }
-            .hero-points { @apply grid gap-3 mt-7; }
-            .point {
-                @apply flex gap-3 rounded-xl;
-                padding: 14px 16px;
-                background: rgba(255,255,255,0.06);
-                border: 1px solid rgba(255,255,255,0.1);
+            .hero-copy-centered {
+                color: rgba(255, 255, 255, 0.4);
+                font-size: 0.85rem;
+                line-height: 1.4;
+                margin: 0;
             }
-            .point strong { @apply block mb-1; font-weight: 600; }
-            .point span { color: rgba(255,255,255,0.6); font-size: .9rem; }
+
             .panel-card {
-                @apply border p-7.5;
-                width: min(100%, 460px);
+                @apply w-full border p-6.5;
                 background: var(--color-surface);
-                border-color: var(--color-border);
-                border-radius: var(--radius-app);
+                border-color: rgba(255, 255, 255, 0.08);
+                border-radius: 18px;
+                box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3), 0 8px 10px -6px rgba(0, 0, 0, 0.3);
             }
-            .page-title { @apply m-0 font-semibold; font-size: 1.5rem; letter-spacing: -0.01em; }
-            .page-subtitle { color: var(--color-muted); margin: 6px 0 0; font-size: .92rem; }
-            .form-grid { @apply grid gap-3.5 mt-5.5; }
-            .grid-2 { @apply grid gap-3.5; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-            label { @apply grid gap-1.5 font-medium; font-size: .9rem; }
+            .page-title { @apply m-0 font-semibold; font-size: 1.4rem; letter-spacing: -0.01em; }
+            .page-subtitle { color: var(--color-muted); margin: 6px 0 0; font-size: .88rem; }
+            .form-grid { @apply grid gap-3.5 mt-2; }
+            .grid-2 { @apply grid gap-3; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            label { @apply grid gap-1.5 font-semibold; font-size: .85rem; color: #374151; text-align: left; }
+            
             input, select, textarea {
-                @apply w-full rounded-lg border px-3.5 py-2.5;
-                border-color: var(--color-border);
-                background: #fff;
+                @apply w-full rounded-xl border px-3.5 py-2.5;
+                border-color: #cbd5e1;
+                background: #f8fafc;
                 color: var(--color-text);
                 font: inherit;
+                transition: all 150ms ease;
             }
             input:focus, select:focus, textarea:focus {
-                outline: 2px solid var(--color-brand-soft);
+                outline: none;
+                background: #ffffff;
                 border-color: var(--color-brand);
+                box-shadow: 0 0 0 3px rgba(47, 109, 79, 0.12);
             }
+            
             .btn {
                 @apply inline-flex items-center justify-center gap-2 border font-medium cursor-pointer text-sm;
-                padding: 10px 16px;
+                padding: 8px 14px;
                 border-radius: 10px;
                 background: var(--color-surface);
                 border-color: var(--color-border);
@@ -109,17 +126,47 @@
                 transition: background-color 140ms ease;
             }
             .btn:hover { background: var(--color-canvas); }
-            .btn-primary { background: var(--color-brand); border-color: var(--color-brand); @apply text-white; }
-            .btn-primary:hover { background: var(--color-brand-strong); border-color: var(--color-brand-strong); }
-            .toolbar { @apply flex gap-2.5 flex-wrap mt-1.5; }
+            
+            .toolbar {
+                @apply flex flex-col items-center gap-3.5 mt-3;
+                width: 100%;
+            }
+            .toolbar .btn-primary {
+                @apply w-full flex items-center justify-center;
+                background: var(--color-brand);
+                border-color: var(--color-brand);
+                color: #ffffff !important;
+                padding: 10px 20px;
+                border-radius: 12px;
+                font-weight: 600;
+                font-size: 0.92rem;
+                box-shadow: 0 4px 10px rgba(47, 109, 79, 0.2);
+                transition: all 150ms ease;
+            }
+            .toolbar .btn-primary:hover {
+                background: var(--color-brand-strong);
+                border-color: var(--color-brand-strong);
+                box-shadow: 0 6px 14px rgba(47, 109, 79, 0.3);
+            }
+            .toolbar a.btn {
+                @apply border-0 bg-transparent p-0 text-sm font-medium;
+                color: var(--color-muted);
+                transition: color 150ms ease;
+            }
+            .toolbar a.btn:hover {
+                @apply bg-transparent;
+                color: var(--color-brand);
+                text-decoration: underline;
+            }
+            
             .muted { color: var(--color-muted); }
             .flash {
-                @apply mt-4.5 text-sm;
                 padding: 12px 14px;
                 border-radius: 10px;
                 background: #eff6ff;
                 color: #1d4ed8;
                 border: 1px solid #bfdbfe;
+                font-size: .9rem;
             }
             .error-list {
                 padding: 12px 14px;
@@ -133,59 +180,48 @@
             .field-invalid { border-color: var(--color-danger) !important; background: var(--color-danger-soft); }
         }
 
-        @media (max-width: 980px) {
-            .guest-shell { grid-template-columns: 1fr; }
-            .guest-hero { padding-bottom: 0; }
-        }
         @media (max-width: 640px) {
-            .guest-hero, .guest-panel { padding: 18px; }
-            .panel-card, .hero-card { padding: 22px; }
+            .guest-shell { padding: 16px; }
+            .panel-card { padding: 24px; }
             .grid-2 { grid-template-columns: 1fr; }
-            .toolbar .btn { width: 100%; }
         }
     </style>
     @stack('head')
 </head>
 <body>
 <div class="guest-shell">
-    <section class="guest-hero">
-        <div class="hero-card">
-            <div class="brand">
-                <span class="brand-mark">
-                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.5c-2.5-1.5-4.5-4-4.5-6.5 0-1.5 1-2.5 2.5-2.5 1.5 0 2 3.5 2 9z"/><path d="M12 20.5c2.5-1.5 4.5-4 4.5-6.5 0-1.5-1-2.5-2.5-2.5-1.5 0-2 3.5-2 9z"/></svg>
-                </span>
-                <div>{{ config('app.name') }}</div>
-            </div>
-            <h1 class="hero-title">Keep the order flow moving without losing track.</h1>
-            <p class="hero-copy">
-                Manage projects, create orders, update packaging, and prepare labels from one operations workspace.
-            </p>
-            <div class="hero-points">
-                <div class="point"><div>01</div><div><strong>Project control</strong><span>Track client work, timelines, and status.</span></div></div>
-                <div class="point"><div>02</div><div><strong>Order operations</strong><span>Import, edit, and ship orders with clarity.</span></div></div>
-                <div class="point"><div>03</div><div><strong>Packaging flow</strong><span>Move orders through packing, labels, and invoices.</span></div></div>
-            </div>
+    <div class="guest-container">
+        <!-- Logo and brand header -->
+        <div class="brand-header">
+            <span class="brand-mark-large">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.5c-2.5-1.5-4.5-4-4.5-6.5 0-1.5 1-2.5 2.5-2.5 1.5 0 2 3.5 2 9z"/><path d="M12 20.5c2.5-1.5 4.5-4 4.5-6.5 0-1.5-1-2.5-2.5-2.5-1.5 0-2 3.5-2 9z"/></svg>
+            </span>
+            <h1 class="brand-title">{{ config('app.name') }}</h1>
         </div>
-    </section>
-    <section class="guest-panel">
-        <div>
-            <div class="panel-card">
-                <h2 class="page-title">@yield('page_title', config('app.name'))</h2>
-                <p class="page-subtitle">@yield('page_subtitle', 'Access the workspace')</p>
-                @if ($errors->any())
-                    <div class="error-list" style="margin-top:18px;">
-                        @foreach ($errors->all() as $error)
-                            <div>{{ $error }}</div>
-                        @endforeach
-                    </div>
-                @endif
-                @if (session('status'))
-                    <div class="flash">{{ session('status') }}</div>
-                @endif
-                @yield('content')
-            </div>
+
+        <!-- Optional Hero Context -->
+        <div class="hero-context">
+            <h2 class="hero-copy-centered">Keep the order flow moving without losing track.</h2>
         </div>
-    </section>
+
+        <!-- Panel card containing login form -->
+        <div class="panel-card">
+            @if(trim($__env->yieldContent('page_title')) && trim($__env->yieldContent('page_title')) !== 'Login')
+                <h2 class="page-title" style="margin-bottom: 16px;">@yield('page_title')</h2>
+            @endif
+            @if ($errors->any())
+                <div class="error-list" style="margin-bottom: 18px;">
+                    @foreach ($errors->all() as $error)
+                        <div>{{ $error }}</div>
+                    @endforeach
+                </div>
+            @endif
+            @if (session('status'))
+                <div class="flash" style="margin-bottom: 18px;">{{ session('status') }}</div>
+            @endif
+            @yield('content')
+        </div>
+    </div>
 </div>
 @stack('scripts')
 </body>

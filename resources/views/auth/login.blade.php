@@ -18,11 +18,6 @@
                 @error('password')<small class="muted">{{ $message }}</small>@enderror
             </label>
 
-            <label style="display:flex;align-items:center;gap:8px;">
-                <input type="checkbox" name="remember" value="1" style="width:auto;">
-                <span>Remember me</span>
-            </label>
-
             <div class="toolbar">
                 <button class="btn btn-primary" type="submit">Login</button>
                 <a class="btn" href="{{ route('password.request') }}">Forgot password</a>
