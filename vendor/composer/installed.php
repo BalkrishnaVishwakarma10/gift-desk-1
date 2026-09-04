@@ -1,9 +1,9 @@
 <?php return array(
     'root' => array(
-        'name' => 'plantsguru/orders-system',
+        'name' => 'corporate/gift-management',
         'pretty_version' => 'dev-main',
         'version' => 'dev-main',
-        'reference' => '2df77d2915d38e461eeac0f56e00b9869baa4c21',
+        'reference' => '1ff08b6479d9b98889ebf93971dded738c32cdf7',
         'type' => 'project',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
@@ -33,6 +33,15 @@
             'replaced' => array(
                 0 => '*',
             ),
+        ),
+        'corporate/gift-management' => array(
+            'pretty_version' => 'dev-main',
+            'version' => 'dev-main',
+            'reference' => '1ff08b6479d9b98889ebf93971dded738c32cdf7',
+            'type' => 'project',
+            'install_path' => __DIR__ . '/../../',
+            'aliases' => array(),
+            'dev_requirement' => false,
         ),
         'davedevelopment/hamcrest-php' => array(
             'dev_requirement' => true,
@@ -672,15 +681,6 @@
             'install_path' => __DIR__ . '/../phpunit/phpunit',
             'aliases' => array(),
             'dev_requirement' => true,
-        ),
-        'plantsguru/orders-system' => array(
-            'pretty_version' => 'dev-main',
-            'version' => 'dev-main',
-            'reference' => '2df77d2915d38e461eeac0f56e00b9869baa4c21',
-            'type' => 'project',
-            'install_path' => __DIR__ . '/../../',
-            'aliases' => array(),
-            'dev_requirement' => false,
         ),
         'psr/clock' => array(
             'pretty_version' => '1.0.0',

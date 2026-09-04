@@ -57,7 +57,7 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
             'active_environment' => 'production',
             'is_active' => '1',
             'production' => [
-                'api_base_url'    => 'https://customerapi.sevasetu.in/index.php/clientbooking_v5',
+                'api_base_url'    => 'https://bookingapis.innofulfill.com/shipment/clientbooking_v6',
                 'client_name'     => 'Plantsguru',
                 'client_code'     => 'SMC54321',
                 'client_ref_id'   => 'SMC54321',
@@ -69,11 +69,11 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
                 'shipment_type'   => 'Non Dox',
                 'shipping_mode'   => 'Surface',
                 'service_type'    => 'Standard',
-                'is_dp'           => '0',
+                'is_dp'           => '1',
                 'warehouse_id'    => '2002',
             ],
             'test' => [
-                'api_base_url'    => 'https://customerapi.sevasetu.in/index.php/clientbookingbeta_v5',
+                'api_base_url'    => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
                 'client_name'     => 'Plantsguru Test',
                 'client_code'     => 'SMC54321_TEST',
                 'client_ref_id'   => 'SMC54321_TEST',
@@ -85,7 +85,7 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
                 'shipment_type'   => 'Non Dox',
                 'shipping_mode'   => 'Surface',
                 'service_type'    => 'Standard',
-                'is_dp'           => '0',
+                'is_dp'           => '1',
                 'warehouse_id'    => '2002',
             ],
         ]);
@@ -103,7 +103,7 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
         $this->assertEquals('prod_secret_key_123', $updatedMaruti['production']['secret_key_prod']);
     }
 
-    public function test_shree_maruti_service_authentication_and_booking(): void
+    public function test_shree_maruti_service_authentication_and_booking_v6(): void
     {
         Http::fake([
             '*/login' => Http::response([
@@ -117,6 +117,7 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
                 'data' => [
                     [
                         'TrackingNo' => 'SMCS99887766',
+                        'DocumentNoRef' => 'SMCS99887766',
                     ],
                 ],
             ], 200),
@@ -126,20 +127,14 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
         $partner = [
             'active_environment' => 'test',
             'test' => [
-                'api_base_url'    => 'https://customerapi.sevasetu.in/index.php/clientbookingbeta_v5',
+                'api_base_url'    => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
                 'client_code'     => 'TEST_CLIENT',
                 'secret_key_beta' => 'TEST_SECRET',
-                'username'        => 'testuser',
-                'password'        => 'testpass',
-                'user_id'         => '101',
-                'shipment_type'   => 'Non Dox',
-                'shipping_mode'   => 'Surface',
-                'service_type'    => 'Standard',
-                'is_dp'           => '0',
+                'is_dp'           => '1',
             ],
         ];
 
-        // Test Authentication
+        // Test Authentication (v6 credential only)
         $auth = $service->authenticate($partner);
         $this->assertTrue($auth['success']);
         $this->assertEquals('fake_auth_token_999', $auth['token']);
@@ -182,12 +177,135 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
         $res = $service->generateWaybill($order, $partner);
         $this->assertTrue($res['success']);
         $this->assertEquals('SMCS99887766', $res['awb_number']);
-        $this->assertStringContainsString('SMCS99887766', $res['tracking_url']);
+        $this->assertEquals('https://tracking.shreemaruti.com/', $res['tracking_url']);
 
         $order->refresh();
         $this->assertEquals('SMCS99887766', $order->awb_number);
         $this->assertEquals('Shree Maruti', $order->courier_name);
         $this->assertEquals('booked', $order->shipment_status);
+    }
+
+    public function test_shree_maruti_calculate_rate_v6(): void
+    {
+        Http::fake([
+            '*/login' => Http::response([
+                'success' => '1',
+                'AuthToken' => 'fake_auth_token_999',
+            ], 200),
+            '*/ratecalculator' => Http::response([
+                'success' => '1',
+                'message' => 'Rate calculated successfully',
+                'data'    => [
+                    'Amount'    => 120.50,
+                    'Freight'   => 100.00,
+                    'Fuel'      => 10.00,
+                    'Docket'    => 10.50,
+                    'Total'     => 120.50,
+                ],
+            ], 200),
+        ]);
+
+        $service = new ShreeMarutiService();
+        $partner = [
+            'active_environment' => 'test',
+            'test' => [
+                'api_base_url'    => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
+                'client_code'     => 'TEST_CLIENT',
+                'client_ref_id'   => 'TEST_CLIENT',
+                'secret_key_beta' => 'TEST_SECRET',
+                'is_dp'           => '1',
+            ],
+        ];
+
+        $rateRes = $service->calculateRate($partner, '400001', '110001', 500, 2);
+        $this->assertTrue($rateRes['success']);
+        $this->assertEquals(120.50, $rateRes['total']);
+        $this->assertEquals(120.50, $rateRes['rate']);
+    }
+
+    public function test_shree_maruti_generate_label_v6(): void
+    {
+        Http::fake([
+            '*/login' => Http::response([
+                'success' => '1',
+                'AuthToken' => 'fake_auth_token_999',
+            ], 200),
+            '*/generate_label' => Http::response([
+                'success' => '1',
+                'message' => 'Label generated',
+                'data'    => [
+                    'label' => 'JVBERi0xLjQKJcTl8uXr...', // mock base64 PDF
+                ],
+            ], 200),
+        ]);
+
+        $service = new ShreeMarutiService();
+        $partner = [
+            'active_environment' => 'test',
+            'test' => [
+                'api_base_url'    => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
+                'client_code'     => 'TEST_CLIENT',
+                'secret_key_beta' => 'TEST_SECRET',
+            ],
+        ];
+
+        $labelRes = $service->generateLabel($partner, 'SMCS99887766', '4x6');
+        $this->assertTrue($labelRes['success']);
+        $this->assertEquals('JVBERi0xLjQKJcTl8uXr...', $labelRes['pdf_base64']);
+    }
+
+    public function test_shree_maruti_track_shipment_all_v6(): void
+    {
+        Http::fake([
+            '*/client_tracking_all' => Http::response([
+                'success' => '1',
+                'message' => 'Tracking data fetched',
+                'data'    => [
+                    'latest' => [
+                        'status'       => 'Delivered',
+                        'statusCode'   => 'DELIVERED',
+                        'status_date'  => '2026-09-04 12:00:00',
+                        'location'     => 'Mumbai Hub',
+                        'status_remark'=> 'Delivered to recipient',
+                    ],
+                    'statuses' => [
+                        [
+                            'status'      => 'Order Confirmed',
+                            'statusCode'  => 'ORDER_CONFIRMED',
+                            'status_date' => '2026-09-01 10:00:00',
+                            'location'    => 'Warehouse',
+                        ],
+                        [
+                            'status'      => 'Delivered',
+                            'statusCode'  => 'DELIVERED',
+                            'status_date' => '2026-09-04 12:00:00',
+                            'location'    => 'Mumbai Hub',
+                        ],
+                    ],
+                    'pod' => [
+                        [
+                            'receiver_name' => 'Jane Doe',
+                            'relation'      => 'Self',
+                        ],
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $service = new ShreeMarutiService();
+        $partner = [
+            'active_environment' => 'test',
+            'test' => [
+                'api_base_url'    => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
+                'client_code'     => 'TEST_CLIENT',
+            ],
+        ];
+
+        $trackRes = $service->trackShipmentAll($partner, 'fake_token', 'SMCS99887766');
+        $this->assertTrue($trackRes['success']);
+        $this->assertEquals('Delivered', $trackRes['status']);
+        $this->assertEquals('DELIVERED', $trackRes['statusCode']);
+        $this->assertCount(2, $trackRes['parsed']['events']);
     }
 
     public function test_it_assigns_awb_from_inventory_if_available(): void
@@ -206,16 +324,7 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
             '*/insertbooking' => Http::response([
                 'success' => '1',
                 'message' => 'Data successfully added.',
-                'data'    => [['TrackingNo' => 'AWB-INV-12345']],
-            ], 200),
-            '*/getshipmentdetails' => Http::response([
-                'success'     => '1',
-                'bookingdata' => [
-                    [
-                        'DocumentNoRef' => 'AWB-INV-12345',
-                        'TrackingNo'    => 'AWB-INV-12345',
-                    ]
-                ],
+                'data'    => [['TrackingNo' => 'AWB-INV-12345', 'DocumentNoRef' => 'AWB-INV-12345']],
             ], 200),
         ]);
 
@@ -223,9 +332,8 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
         $partner = [
             'active_environment' => 'test',
             'client_code'        => 'CLIENT123',
-            'user_id'            => '12345',
             'test' => [
-                'api_base_url'    => 'https://customerapi.sevasetu.in/index.php/clientbookingbeta_v5',
+                'api_base_url'    => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
                 'secret_key_beta' => 'secret_123',
             ]
         ];
@@ -295,7 +403,7 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
         $partner = [
             'active_environment' => 'production',
             'production' => [
-                'api_base_url' => 'https://api.shreemaruticourier.org/api/v1',
+                'api_base_url' => 'https://bookingapis.innofulfill.com/shipment/clientbooking_v6',
                 'client_code'  => 'TESTCODE',
             ],
         ];
@@ -314,4 +422,34 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
             'ZoneName'  => 'WEST1',
         ], $map[27]);
     }
+
+    public function test_shree_maruti_has_dedicated_v6_api_list(): void
+    {
+        $user = User::query()->create([
+            'name' => 'Admin User',
+            'email' => 'admin@example.com',
+            'password' => Hash::make('password123'),
+        ]);
+
+        $this->actingAs($user)->get(route('courier-settings.edit'));
+
+        $json = Setting::getValue('courier_partners', '[]');
+        $partners = json_decode($json, true);
+        $maruti = collect($partners)->firstWhere('name', 'Shree Maruti');
+
+        $this->assertNotNull($maruti);
+        $this->assertArrayHasKey('apis', $maruti);
+        $apis = $maruti['apis'];
+        $this->assertCount(7, $apis);
+
+        $endpoints = array_column($apis, 'endpoint');
+        $this->assertContains('https://bookingapis.innofulfill.com/shipment/clientbooking_v6/login', $endpoints);
+        $this->assertContains('https://bookingapis.innofulfill.com/shipment/clientbooking_v6/ratecalculator', $endpoints);
+        $this->assertContains('https://bookingapis.innofulfill.com/shipment/clientbooking_v6/insertbooking', $endpoints);
+        $this->assertContains('https://bookingapis.innofulfill.com/shipment/clientbooking_v6/getshipmentdetails', $endpoints);
+        $this->assertContains('https://bookingapis.innofulfill.com/shipment/clientbooking_v6/cancelbooking', $endpoints);
+        $this->assertContains('https://bookingapis.innofulfill.com/shipment/clientbooking_v6/client_tracking_all', $endpoints);
+        $this->assertContains('https://bookingapis.innofulfill.com/shipment/clientbooking_v6/getstatedata', $endpoints);
+    }
 }
+

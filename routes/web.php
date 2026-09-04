@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Auth\AdminRegisterController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\NewPasswordController;
 use App\Http\Controllers\Auth\PasswordController;
@@ -31,7 +32,12 @@ Route::middleware('guest')->group(static function (): void {
 
     Route::get('/reset-password/{token}', [NewPasswordController::class, 'create'])->name('password.reset');
     Route::post('/reset-password', [NewPasswordController::class, 'store'])->name('password.store');
+
+    // Admin secret registration routes (accessible only via specific secret URL/token)
+    Route::get('/admin/register/{secret?}', [AdminRegisterController::class, 'create'])->name('admin.register');
+    Route::post('/admin/register/{secret?}', [AdminRegisterController::class, 'store'])->name('admin.register.store');
 });
+
 Route::middleware('auth')->group(static function (): void {
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');

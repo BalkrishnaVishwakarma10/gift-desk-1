@@ -96,7 +96,7 @@
     </div>
 
     {{-- Finalize --}}
-    <form method="POST" action="{{ route('manifest.store') }}" id="manifest-form" onsubmit="return confirm('Are you sure you want to finalize this manifest and mark all scanned orders as manifested?')">
+    <form method="POST" action="{{ route('manifest.store') }}" id="manifest-form">
         @csrf
         <input type="hidden" name="manifest_id" id="manifest-id-input" value="">
         <div style="display:flex; justify-content:flex-end; gap:10px;">
@@ -127,6 +127,7 @@
     const scanCounter     = document.getElementById('scan-counter');
     const scanTableWrap   = document.getElementById('scan-table-wrap');
     const tableHead       = document.getElementById('table-head');
+    const manifestForm    = document.getElementById('manifest-form');
     const manifestBtn     = document.getElementById('manifest-btn');
     const manifestIdInput = document.getElementById('manifest-id-input');
     const toast           = document.getElementById('scan-toast');
@@ -140,6 +141,25 @@
 
     awbInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doScan(); } });
     scanBtn.addEventListener('click', doScan);
+
+    // Finalize Handover with custom confirmation modal
+    manifestForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (!manifestIdInput.value || scanCount === 0) {
+            showToast('Please scan at least one order before finalizing.', 'error');
+            return;
+        }
+
+        const countText = scanCount === 1 ? '1 scanned order' : `${scanCount} scanned orders`;
+        window.customConfirm({
+            title: 'Finalize Manifest & Handover',
+            message: `Are you sure you want to finalize this manifest and mark ${countText} as manifested?`,
+            confirmText: 'Yes, Finalize & Handover',
+            cancelText: 'Cancel'
+        }, function () {
+            manifestForm.submit();
+        });
+    });
 
     function doScan() {
         const awb = awbInput.value.trim();

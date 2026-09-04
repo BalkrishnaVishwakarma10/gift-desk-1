@@ -203,9 +203,43 @@ final class ManifestController extends Controller
             return back()->withErrors('Order must be in booked status to be marked as manifest pending.');
         }
 
+        $before = $order->toArray();
+
         $order->forceFill([
             'shipment_status' => 'manifest_pending'
         ])->save();
+
+        ShipmentStatus::query()->updateOrCreate(
+            ['order_id' => $order->id],
+            [
+                'status'     => 'manifest_pending',
+                'updated_by' => auth()->id(),
+                'notes'      => 'Marked as manifest pending',
+            ]
+        );
+
+        ShipmentLog::create([
+            'order_id'        => $order->id,
+            'shipment_status' => 'manifest_pending',
+            'tracking_number' => $order->awb_number,
+            'courier_name'    => $order->courier_name,
+            'remarks'         => 'Order marked as manifest pending',
+            'metadata'        => [
+                'user_id' => auth()->id(),
+            ],
+        ]);
+
+        $this->activityLogger->record(
+            module: Module::SHIPMENTS,
+            action: 'manifest_pending',
+            previousValue: $before,
+            newValue: $order->fresh()->toArray(),
+            status: 'success',
+            metadata: [
+                'order_id' => $order->id,
+                'remarks'  => 'Order marked as manifest pending',
+            ]
+        );
 
         return back()->with('status', 'manifest-pending-updated');
     }

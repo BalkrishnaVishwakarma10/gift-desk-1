@@ -21,3 +21,8 @@ yarn-error.log
 # Temporary sandbox wrapper
 powershell.bat
 powershell.cmd
+
+.DS_Store
+.vscode/
+/storage/app/documents/*
+/storage/app/imports/*

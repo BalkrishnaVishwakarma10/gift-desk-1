@@ -102,87 +102,106 @@ final class OrderController extends Controller
     {
         $order->load(['project', 'items']);
 
-        // Fetch ActivityLog entries
-        $activityLogs = \App\Models\ActivityLog::query()
-            ->with(['user'])
-            ->where(function($query) use ($order) {
-                $query->where('new_value->id', $order->id)
-                      ->orWhere('previous_value->id', $order->id)
-                      ->orWhere('metadata->order_id', $order->id);
-            })
-            ->get();
-
         // Fetch ShipmentLog entries
         $shipmentLogs = \App\Models\ShipmentLog::query()
             ->where('order_id', $order->id)
             ->get();
+
+        $isShipmentBooked = $shipmentLogs->isNotEmpty() || !in_array($order->shipment_status, ['not_booked', null], true);
 
         // Load all users to look up shipment log actions user names
         $users = \App\Models\User::all()->keyBy('id');
 
         $timeline = [];
 
-        // Normalize ActivityLogs
-        foreach ($activityLogs as $log) {
-            $actionText = match($log->action) {
-                'create' => 'Order Created',
-                'update' => 'Order Details Updated',
-                'import' => 'Order Imported',
-                'manifest_order' => 'Shipment Manifested',
-                'cancel_booking' => 'Shipment Cancelled',
-                default => 'Activity: ' . ucfirst(str_replace('_', ' ', $log->action)),
-            };
+        // Before shipment booking: show order activity history (create, update, import)
+        if (!$isShipmentBooked) {
+            $activityLogs = \App\Models\ActivityLog::query()
+                ->with(['user'])
+                ->where(function($query) use ($order) {
+                    $query->where('new_value->id', $order->id)
+                          ->orWhere('previous_value->id', $order->id)
+                          ->orWhere('metadata->order_id', $order->id)
+                          ->orWhere('metadata->record_id', $order->id);
+                })
+                ->get();
 
-            $details = '';
-            if ($log->action === 'update' && is_array($log->previous_value) && is_array($log->new_value)) {
-                $changes = [];
-                foreach ($log->new_value as $key => $val) {
-                    if (in_array($key, ['updated_at', 'created_at'])) continue;
-                    $prev = $log->previous_value[$key] ?? null;
-                    if ($prev !== $val) {
-                        $keyFormatted = ucfirst(str_replace('_', ' ', $key));
-                        $prevStr = is_array($prev) ? json_encode($prev) : (string)($prev ?? 'empty');
-                        $valStr = is_array($val) ? json_encode($val) : (string)($val ?? '');
-                        $changes[] = "{$keyFormatted} changed from '{$prevStr}' to '{$valStr}'";
+            foreach ($activityLogs as $log) {
+                $actionText = match($log->action) {
+                    'create'  => 'Order Created',
+                    'update'  => 'Order Details Updated',
+                    'import'  => 'Order Imported',
+                    default   => 'Activity: ' . ucfirst(str_replace('_', ' ', $log->action)),
+                };
+
+                $details = '';
+                if ($log->action === 'update' && is_array($log->previous_value) && is_array($log->new_value)) {
+                    $changes = [];
+                    foreach ($log->new_value as $key => $val) {
+                        if (in_array($key, ['updated_at', 'created_at'])) continue;
+                        $prev = $log->previous_value[$key] ?? null;
+                        if ($prev !== $val) {
+                            $keyFormatted = ucfirst(str_replace('_', ' ', $key));
+                            $prevStr = is_array($prev) ? json_encode($prev) : (string)($prev ?? 'empty');
+                            $valStr = is_array($val) ? json_encode($val) : (string)($val ?? '');
+                            $changes[] = "{$keyFormatted} changed from '{$prevStr}' to '{$valStr}'";
+                        }
                     }
+                    $details = implode(', ', $changes);
+                } elseif (!empty($log->metadata['remarks'])) {
+                    $details = $log->metadata['remarks'];
+                } elseif (!empty($log->metadata['notes'])) {
+                    $details = $log->metadata['notes'];
                 }
-                $details = implode(', ', $changes);
+
+                $timeline[] = [
+                    'type'    => 'activity',
+                    'action'  => $actionText,
+                    'user'    => $log->user ? $log->user->name : 'System',
+                    'date'    => $log->created_at,
+                    'details' => $details,
+                    'status'  => 'info',
+                ];
             }
+        } else {
+            // After shipment booking: show only shipment-related timeline
+            foreach ($shipmentLogs as $log) {
+                $userId = $log->metadata['user_id'] ?? $log->metadata['booked_by'] ?? $log->metadata['cancelled_by'] ?? $log->metadata['updated_by'] ?? null;
+                $userName = $userId && $users->has($userId) ? $users->get($userId)->name : 'System';
 
-            $timeline[] = [
-                'type' => 'activity',
-                'action' => $actionText,
-                'user' => $log->user ? $log->user->name : 'System',
-                'date' => $log->created_at,
-                'details' => $details,
-                'status' => 'info'
-            ];
-        }
+                $actionText = match($log->shipment_status) {
+                    'booked'           => 'Shipment Booked',
+                    'manifest_pending' => 'Shipment Manifest Pending',
+                    'manifested'       => 'Shipment Manifested & Handed Over',
+                    'in_transit'       => 'Shipment In Transit',
+                    'out_for_delivery' => 'Shipment Out for Delivery',
+                    'delivered'        => 'Shipment Delivered',
+                    'RTO', 'rto'       => 'Shipment Returned (RTO)',
+                    'cancelled'        => 'Shipment Cancelled',
+                    default            => 'Shipment Status: ' . ucfirst(str_replace('_', ' ', $log->shipment_status)),
+                };
 
-        // Normalize ShipmentLogs
-        foreach ($shipmentLogs as $log) {
-            $userId = $log->metadata['booked_by'] ?? $log->metadata['cancelled_by'] ?? null;
-            $userName = $userId && $users->has($userId) ? $users->get($userId)->name : 'System';
+                $details = $log->remarks;
+                if ($log->tracking_number && !str_contains($details ?? '', $log->tracking_number)) {
+                    $details .= ($details ? ' ' : '') . "(AWB: {$log->tracking_number}" . ($log->courier_name ? " via {$log->courier_name}" : "") . ")";
+                }
 
-            $actionText = match($log->shipment_status) {
-                'booked' => 'Shipment Booked',
-                'cancelled' => 'Shipment Cancelled',
-                default => 'Shipment Status: ' . ucfirst(str_replace('_', ' ', $log->shipment_status)),
-            };
+                $statusBadge = match($log->shipment_status) {
+                    'delivered'                                                   => 'success',
+                    'manifested', 'in_transit', 'out_for_delivery', 'booked'      => 'info',
+                    'cancelled', 'RTO', 'rto'                                     => 'danger',
+                    default                                                       => 'info',
+                };
 
-            $details = $log->remarks;
-            if ($log->tracking_number) {
-                $details .= " (AWB: {$log->tracking_number} via {$log->courier_name})";
+                $timeline[] = [
+                    'type'    => 'shipment',
+                    'action'  => $actionText,
+                    'user'    => $userName,
+                    'date'    => $log->created_at,
+                    'details' => $details,
+                    'status'  => $statusBadge,
+                ];
             }
-
-            $timeline[] = [
-                'type' => 'shipment',
-                'action' => $actionText,
-                'user' => $userName,
-                'date' => $log->created_at,
-                'details' => $details,
-                'status' => $log->shipment_status === 'cancelled' ? 'danger' : 'success'
-            ];
         }
 
         // Sort by date descending (latest first)
