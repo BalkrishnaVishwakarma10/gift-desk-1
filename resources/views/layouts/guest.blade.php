@@ -33,6 +33,11 @@
             --surface: #ffffff;
         }
         * { box-sizing: border-box; }
+        html {
+            font-size: 13.5px;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
         html, body { margin: 0; min-height: 100%; }
         body {
             font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;

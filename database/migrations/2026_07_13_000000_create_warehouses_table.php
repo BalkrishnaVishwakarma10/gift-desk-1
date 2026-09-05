@@ -19,6 +19,7 @@ return new class extends Migration {
             $table->string('address_line_two', 255)->nullable();
             $table->string('pin_code', 6);
             $table->foreignId('user_id')->nullable()->constrained()->onDelete('cascade');
+            $table->boolean('is_default')->default(false);
             $table->timestamps();
         });
     }

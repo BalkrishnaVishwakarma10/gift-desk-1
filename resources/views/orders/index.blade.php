@@ -640,29 +640,44 @@
                         <div style="text-align:right;">
                             <div class="muted" style="font-size:0.75rem; text-transform:uppercase; letter-spacing:.04em;">Order Value</div>
                             <div id="cs-order-value" style="font-size:1rem; font-weight:700; color:var(--color-brand); font-family:'IBM Plex Mono',monospace;"></div>
+                            <div id="cs-box-pack-size-pill" style="margin-top:4px; display:inline-block; font-size:0.72rem; padding:2px 8px; border-radius:12px; background:var(--color-brand-soft); color:var(--color-brand); font-weight:600;"></div>
                         </div>
                     </div>
-                    <div style="display:flex; align-items:center; gap:10px; margin-bottom:12px;">
-                        <div style="width:26px; height:26px; border-radius:50%; background:var(--color-brand); color:#fff; display:flex; align-items:center; justify-content:center; font-size:0.78rem; font-weight:700; flex-shrink:0;">1</div>
-                        <div style="font-weight:700; font-size:0.95rem;">Select Items to Ship</div>
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; flex-wrap:wrap;">
+                        <div style="display:flex; align-items:center; gap:10px;">
+                            <div style="width:26px; height:26px; border-radius:50%; background:var(--color-brand); color:#fff; display:flex; align-items:center; justify-content:center; font-size:0.78rem; font-weight:700; flex-shrink:0;">1</div>
+                            <div style="font-weight:700; font-size:0.95rem;">Select Items (Plants) to Ship</div>
+                        </div>
+                        <div class="muted" style="font-size:0.78rem;">
+                            Plant quantities are based on box pack size. Check/uncheck or edit quantities as needed.
+                        </div>
                     </div>
                     <div style="border:1px solid var(--color-border); border-radius:10px; overflow:hidden;">
                         <table style="width:100%; border-collapse:collapse; font-size:0.86rem;">
                             <thead>
                                 <tr style="background:var(--color-surface-alt);">
-                                    <th style="padding:10px 12px; text-align:left; font-size:0.76rem; color:var(--color-muted); text-transform:uppercase; letter-spacing:.04em; width:40px;">SEL</th>
-                                    <th style="padding:10px 12px; text-align:left; font-size:0.76rem; color:var(--color-muted); text-transform:uppercase; letter-spacing:.04em;">PRODUCT</th>
-                                    <th style="padding:10px 12px; text-align:left; font-size:0.76rem; color:var(--color-muted); text-transform:uppercase; letter-spacing:.04em;">SKU</th>
-                                    <th style="padding:10px 12px; text-align:right; font-size:0.76rem; color:var(--color-muted); text-transform:uppercase; letter-spacing:.04em; width:80px;">MAX QTY</th>
-                                    <th style="padding:10px 12px; text-align:right; font-size:0.76rem; color:var(--color-muted); text-transform:uppercase; letter-spacing:.04em; width:90px;">SHIP QTY</th>
-                                    <th style="padding:10px 12px; text-align:right; font-size:0.76rem; color:var(--color-muted); text-transform:uppercase; letter-spacing:.04em; width:90px;">VALUE</th>
+                                    <th style="padding:10px 12px; text-align:left; font-size:0.76rem; color:var(--color-muted); text-transform:uppercase; letter-spacing:.04em; width:40px;">
+                                        <input type="checkbox" id="cs-select-all" checked title="Select / Deselect All Plants"
+                                            style="width:15px; height:15px; cursor:pointer; accent-color:var(--color-brand);"
+                                            onchange="csToggleSelectAll(this.checked)">
+                                    </th>
+                                    <th style="padding:10px 12px; text-align:left; font-size:0.76rem; color:var(--color-muted); text-transform:uppercase; letter-spacing:.04em;">PLANT / PRODUCT</th>
+                                    <th style="padding:10px 12px; text-align:left; font-size:0.76rem; color:var(--color-muted); text-transform:uppercase; letter-spacing:.04em; width:130px;">SKU</th>
+                                    <th style="padding:10px 12px; text-align:right; font-size:0.76rem; color:var(--color-muted); text-transform:uppercase; letter-spacing:.04em; width:95px;">PACK QTY</th>
+                                    <th style="padding:10px 12px; text-align:right; font-size:0.76rem; color:var(--color-muted); text-transform:uppercase; letter-spacing:.04em; width:105px;">SHIP QTY</th>
                                 </tr>
                             </thead>
                             <tbody id="cs-items-tbody"></tbody>
                             <tfoot>
-                                <tr style="border-top:1px solid var(--color-border);">
-                                    <td colspan="5" style="padding:10px 12px; font-weight:600;">Declared Value</td>
-                                    <td style="padding:10px 12px; text-align:right; font-weight:700; font-family:'IBM Plex Mono',monospace;" id="cs-declared-value">₹0</td>
+                                <tr style="border-top:1px solid var(--color-border); background:var(--color-surface-alt);">
+                                    <td colspan="4" style="padding:10px 12px; font-weight:600;">
+                                        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                                            <span>Total Ship Quantity</span>
+                                            <span id="cs-selected-count-badge" class="badge badge-success" style="font-size:0.72rem; padding:2px 7px; border-radius:6px;">0 plants selected</span>
+                                            <span id="cs-box-size-info" class="muted" style="font-size:0.75rem;"></span>
+                                        </div>
+                                    </td>
+                                    <td style="padding:10px 12px; text-align:right; font-weight:700; font-family:'IBM Plex Mono',monospace; font-size:1rem; color:var(--color-brand);" id="cs-total-ship-qty">0</td>
                                 </tr>
                             </tfoot>
                         </table>
@@ -1383,6 +1398,16 @@
         ].filter(Boolean).join(' ') + (data.shipping_address ? '<br>' + data.shipping_address : '');
         document.getElementById('cs-order-value').textContent = '₹' + parseFloat(data.amount || 0).toFixed(2);
 
+        const packSize = parseInt(data.box_pack_size || 1);
+        const packPill = document.getElementById('cs-box-pack-size-pill');
+        if (packPill) {
+            packPill.textContent = `📦 Box Pack Size: ${packSize} ${packSize === 1 ? 'unit' : 'units'}`;
+        }
+        const boxSizeInfo = document.getElementById('cs-box-size-info');
+        if (boxSizeInfo) {
+            boxSizeInfo.textContent = `(Pack Size: ${packSize})`;
+        }
+
         // Pre-fill dimensions & weight (from saved order data)
         if (data.weight > 0) document.getElementById('cs-weight').value = data.weight; // already grams from DB
         if (data.length > 0) document.getElementById('cs-length').value = data.length;
@@ -1392,29 +1417,57 @@
 
         // Items table
         itemsTbody.innerHTML = '';
+        csItemSelections = {};
+        const selectAllCb = document.getElementById('cs-select-all');
+        if (selectAllCb) selectAllCb.checked = true;
+
         if (!data.items || data.items.length === 0) {
-            itemsTbody.innerHTML = '<tr><td colspan="6" style="padding:14px; text-align:center; color:var(--color-muted);">No items found for this order.</td></tr>';
+            itemsTbody.innerHTML = '<tr><td colspan="5" style="padding:14px; text-align:center; color:var(--color-muted);">No items found for this order.</td></tr>';
         } else {
             data.items.forEach(item => {
-                csItemSelections[item.id] = item.quantity; // default: all selected
+                const itemQty = parseInt(item.quantity) || 1;
+                const unitPrice = parseFloat(item.unit_price) || 0;
+                const lineTotal = parseFloat(item.line_total) || (itemQty * unitPrice);
+
+                csItemSelections[item.id] = {
+                    id:           item.id,
+                    product_name: item.product_name,
+                    sku:          item.sku,
+                    quantity:     itemQty,
+                    max_qty:      item.max_qty || itemQty,
+                    unit_price:   unitPrice,
+                    line_total:   lineTotal,
+                    selected:     true
+                };
+
                 const tr = document.createElement('tr');
+                tr.id = `cs-item-row-${item.id}`;
                 tr.style.borderTop = '1px solid var(--color-border)';
+                tr.style.transition = 'background 0.15s ease, opacity 0.15s ease';
                 tr.innerHTML = `
-                    <td style="padding:10px 12px;">
-                        <input type="checkbox" checked data-item-id="${item.id}" class="cs-item-cb order-cb"
-                            style="width:15px; height:15px; cursor:pointer; accent-color:var(--color-brand);"
-                            onchange="csItemToggle(${item.id}, this.checked, ${item.quantity})">
+                    <td style="padding:10px 12px; vertical-align:middle;">
+                        <input type="checkbox" checked data-item-id="${item.id}" id="cs-cb-${item.id}" class="cs-item-cb"
+                            style="width:16px; height:16px; cursor:pointer; accent-color:var(--color-brand);"
+                            onchange="csItemToggle(${item.id}, this.checked)">
                     </td>
-                    <td style="padding:10px 12px; font-weight:500;">${item.product_name || '—'}</td>
-                    <td style="padding:10px 12px; font-family:'IBM Plex Mono',monospace; font-size:0.78rem; color:var(--color-muted);">${item.sku || '—'}</td>
-                    <td style="padding:10px 12px; text-align:right;">${item.quantity}</td>
-                    <td style="padding:10px 12px; text-align:right;">
-                        <input type="number" value="${item.quantity}" min="1" max="${item.quantity}"
+                    <td style="padding:10px 12px; font-weight:600; vertical-align:middle;">
+                        <div style="display:flex; align-items:center; gap:8px;">
+                            <span style="font-size:1.1rem; line-height:1;">🌿</span>
+                            <span style="color:var(--color-text);">${item.product_name || 'Plant Item'}</span>
+                        </div>
+                    </td>
+                    <td style="padding:10px 12px; font-family:'IBM Plex Mono',monospace; font-size:0.8rem; color:var(--color-muted); vertical-align:middle;">
+                        <span style="background:var(--color-surface-alt); border:1px solid var(--color-border); padding:2px 6px; border-radius:4px;">${item.sku || '—'}</span>
+                    </td>
+                    <td style="padding:10px 12px; text-align:right; font-weight:600; color:var(--color-muted); vertical-align:middle;">
+                        ${item.max_qty || itemQty}
+                    </td>
+                    <td style="padding:10px 12px; text-align:right; vertical-align:middle;">
+                        <input type="number" value="${itemQty}" min="1"
                             id="cs-ship-qty-${item.id}" data-item-id="${item.id}"
-                            onchange="csQtyChange(${item.id}, this.value, ${item.quantity}, ${item.unit_price})"
-                            style="width:60px; padding:4px 8px; border-radius:6px; border:1px solid var(--color-border); text-align:right; font-size:0.86rem;">
+                            oninput="csQtyChange(${item.id}, this.value)"
+                            style="width:70px; padding:5px 8px; border-radius:6px; border:1px solid var(--color-border); text-align:right; font-size:0.88rem; font-weight:600; background:var(--color-surface); color:var(--color-text);">
                     </td>
-                    <td style="padding:10px 12px; text-align:right; font-family:'IBM Plex Mono',monospace;" id="cs-item-val-${item.id}">₹${parseFloat(item.line_total).toFixed(2)}</td>
                 `;
                 itemsTbody.appendChild(tr);
             });
@@ -1428,35 +1481,91 @@
     }
 
     /* ── Item checkbox toggle ──────────────────────── */
-    window.csItemToggle = function (itemId, checked, maxQty) {
-        const item = csOrderData.items.find(i => i.id === itemId);
-        if (checked) {
-            csItemSelections[itemId] = parseInt(document.getElementById('cs-ship-qty-' + itemId).value) || maxQty;
-        } else {
-            delete csItemSelections[itemId];
+    window.csItemToggle = function (itemId, checked) {
+        if (!csItemSelections[itemId]) return;
+        csItemSelections[itemId].selected = checked;
+
+        const row = document.getElementById('cs-item-row-' + itemId);
+        const qtyInput = document.getElementById('cs-ship-qty-' + itemId);
+        if (qtyInput) qtyInput.disabled = !checked;
+        if (row) {
+            row.style.opacity = checked ? '1' : '0.45';
+            row.style.background = checked ? '' : 'var(--color-surface-alt)';
         }
+
+        // Update Select All checkbox state
+        const allCbs = document.querySelectorAll('.cs-item-cb');
+        const checkedCbs = document.querySelectorAll('.cs-item-cb:checked');
+        const selectAllCb = document.getElementById('cs-select-all');
+        if (selectAllCb) {
+            selectAllCb.checked = allCbs.length > 0 && allCbs.length === checkedCbs.length;
+            selectAllCb.indeterminate = checkedCbs.length > 0 && checkedCbs.length < allCbs.length;
+        }
+
+        updateDeclaredValue();
+    };
+
+    /* ── Select All toggle ─────────────────────────── */
+    window.csToggleSelectAll = function (checked) {
+        if (!csItemSelections) return;
+        Object.keys(csItemSelections).forEach(id => {
+            csItemSelections[id].selected = checked;
+            const cb = document.getElementById('cs-cb-' + id);
+            const qtyInput = document.getElementById('cs-ship-qty-' + id);
+            const row = document.getElementById('cs-item-row-' + id);
+            if (cb) cb.checked = checked;
+            if (qtyInput) qtyInput.disabled = !checked;
+            if (row) {
+                row.style.opacity = checked ? '1' : '0.45';
+                row.style.background = checked ? '' : 'var(--color-surface-alt)';
+            }
+        });
         updateDeclaredValue();
     };
 
     /* ── Qty change ────────────────────────────────── */
-    window.csQtyChange = function (itemId, newQty, maxQty, unitPrice) {
-        const val = Math.max(1, Math.min(parseInt(newQty) || 1, maxQty));
-        document.getElementById('cs-ship-qty-' + itemId).value = val;
-        csItemSelections[itemId] = val;
-        document.getElementById('cs-item-val-' + itemId).textContent = '₹' + (val * unitPrice).toFixed(2);
+    window.csQtyChange = function (itemId, newQty) {
+        if (!csItemSelections[itemId]) return;
+        const val = Math.max(1, parseInt(newQty) || 1);
+        csItemSelections[itemId].quantity = val;
+        const lineTotal = val * csItemSelections[itemId].unit_price;
+        csItemSelections[itemId].line_total = lineTotal;
+        const valEl = document.getElementById('cs-item-val-' + itemId);
+        if (valEl) valEl.textContent = '₹' + lineTotal.toFixed(2);
         updateDeclaredValue();
     };
 
-    /* ── Declared value calc ───────────────────────── */
+    /* ── Declared value & quantities calc ──────────── */
     function updateDeclaredValue() {
-        if (!csOrderData || !csOrderData.items) return;
-        let total = 0;
-        csOrderData.items.forEach(item => {
-            if (csItemSelections[item.id]) {
-                total += csItemSelections[item.id] * item.unit_price;
+        if (!csItemSelections) return;
+        let totalVal = 0;
+        let totalQty = 0;
+        let selectedCount = 0;
+
+        Object.values(csItemSelections).forEach(item => {
+            if (item.selected) {
+                selectedCount++;
+                totalQty += item.quantity;
+                totalVal += item.quantity * item.unit_price;
             }
         });
-        document.getElementById('cs-declared-value').textContent = '₹' + total.toFixed(2);
+
+        const badge = document.getElementById('cs-selected-count-badge');
+        if (badge) {
+            badge.textContent = `${selectedCount} ${selectedCount === 1 ? 'plant' : 'plants'} selected`;
+            badge.className = selectedCount > 0 ? 'badge badge-success' : 'badge badge-danger';
+        }
+
+        const qtyEl = document.getElementById('cs-total-ship-qty');
+        if (qtyEl) qtyEl.textContent = totalQty;
+
+        const valEl = document.getElementById('cs-declared-value');
+        if (valEl) valEl.textContent = '₹' + totalVal.toFixed(2);
+
+        // Update check rates sample amount if user checks rates
+        if (csOrderData) {
+            csOrderData.amount = totalVal;
+        }
     }
 
     /* ── Volumetric weight info ────────────────────── */
@@ -1610,6 +1719,27 @@
     window.submitCreateShipment = function () {
         if (!csSelectedCourier || !csOrderId) return;
 
+        const selectedItemsPayload = Object.values(csItemSelections)
+            .filter(i => i.selected)
+            .map(i => ({
+                id:           i.id,
+                product_name: i.product_name,
+                sku:          i.sku,
+                quantity:     i.quantity,
+                unit_price:   i.unit_price,
+                line_total:   i.quantity * i.unit_price
+            }));
+
+        if (selectedItemsPayload.length === 0) {
+            window.customConfirm({
+                title: 'No Plants Selected',
+                message: 'Please select at least one plant to ship.',
+                confirmText: 'OK',
+                alertOnly: true
+            });
+            return;
+        }
+
         const weight = parseFloat(document.getElementById('cs-weight').value);
         const length = parseFloat(document.getElementById('cs-length').value);
         const width  = parseFloat(document.getElementById('cs-width').value);
@@ -1629,6 +1759,7 @@
                 length:            length,
                 width:             width,
                 height:            height,
+                items:             selectedItemsPayload,
             })
         })
         .then(r => r.json())

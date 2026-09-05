@@ -290,6 +290,13 @@ final class WarehouseController extends Controller
         // Set this warehouse to default
         $warehouse->update(['is_default' => true]);
 
+        // Also update user's default warehouse attribute
+        $user = auth()->user();
+        if ($user) {
+            $user->warehouse = $warehouse->warehouse_id;
+            $user->save();
+        }
+
         if (request()->wantsJson()) {
             return response()->json([
                 'success' => true,

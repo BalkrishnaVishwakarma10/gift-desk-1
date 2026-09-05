@@ -430,7 +430,7 @@ final class OrderController extends Controller
 
         DB::transaction(function () use ($rows, $projectId): void {
             foreach ($rows as $row) {
-                Order::query()->updateOrCreate(
+                $orderRecord = Order::query()->updateOrCreate(
                     ['order_number' => $row['order_number']],
                     [
                         'project_id' => $projectId,
@@ -455,6 +455,18 @@ final class OrderController extends Controller
                         'pincode' => $row['pincode'] ?? null,
                     ]
                 );
+
+                if ($orderRecord->items()->count() === 0) {
+                    foreach ($orderRecord->resolvePlantItems() as $pItem) {
+                        $orderRecord->items()->create([
+                            'product_name' => $pItem['product_name'],
+                            'sku'          => $pItem['sku'],
+                            'quantity'     => $pItem['quantity'],
+                            'unit_price'   => $pItem['unit_price'],
+                            'line_total'   => $pItem['line_total'],
+                        ]);
+                    }
+                }
             }
         });
 
