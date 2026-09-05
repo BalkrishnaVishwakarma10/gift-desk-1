@@ -456,5 +456,127 @@ final class Order extends Model
         }
         return self::getStateFromPincode($this->extracted_pincode);
     }
+
+    /**
+     * Resolve all plant items for this order with quantities based on the project's box pack size.
+     *
+     * @return array<int, array{id: int|string, product_name: string, sku: string, quantity: int, max_qty: int, unit_price: float, line_total: float}>
+     */
+    public function resolvePlantItems(): array
+    {
+        $project = $this->project ?? ($this->project_id ? Project::find($this->project_id) : null);
+        $packSize = max(1, (int) ($project?->box_pack_size ?? 1));
+        $orderAmount = floatval(($this->amount > 0) ? $this->amount : ($project?->amount ?? 0));
+
+        // 1. Gather candidate plant names from Project
+        $plantCandidates = [];
+
+        if ($project) {
+            // Check plant_items array
+            if (is_array($project->plant_items) && count($project->plant_items) > 0) {
+                foreach ($project->plant_items as $pItem) {
+                    $name = trim((string) ($pItem['name'] ?? ''));
+                    if ($name !== '') {
+                        $plantCandidates[] = [
+                            'name'     => $name,
+                            'quantity' => max(0, (int) ($pItem['quantity'] ?? 0)),
+                        ];
+                    }
+                }
+            }
+
+            // Fallback: check project_requirements for category === 'plants_name'
+            if (empty($plantCandidates) && is_array($project->project_requirements)) {
+                foreach ($project->project_requirements as $req) {
+                    if (($req['category'] ?? '') === 'plants_name' && !empty(trim((string) ($req['name'] ?? '')))) {
+                        $plantCandidates[] = [
+                            'name'     => trim((string) $req['name']),
+                            'quantity' => max(0, (int) ($req['quantity'] ?? 0)),
+                        ];
+                    }
+                }
+            }
+
+            // Fallback: check product_name (comma separated)
+            if (empty($plantCandidates) && !empty($project->product_name)) {
+                $names = array_map('trim', explode(',', $project->product_name));
+                foreach ($names as $n) {
+                    if ($n !== '') {
+                        $plantCandidates[] = ['name' => $n, 'quantity' => 0];
+                    }
+                }
+            }
+        }
+
+        // If no project plants found, fallback to order's existing items in DB
+        if (empty($plantCandidates)) {
+            $hasItems = $this->relationLoaded('items') ? $this->items->isNotEmpty() : $this->items()->exists();
+            if ($hasItems) {
+                $items = $this->relationLoaded('items') ? $this->items : $this->items()->get();
+                $dbItems = [];
+                foreach ($items as $idx => $item) {
+                    $name = trim((string) ($item->product_name ?? ''));
+                    if ($name !== '' && $name !== '—' && $name !== '-') {
+                        $plantCandidates[] = [
+                            'id'       => $item->id,
+                            'name'     => $item->product_name,
+                            'sku'      => $item->sku,
+                            'quantity' => (int) $item->quantity,
+                        ];
+                    }
+                }
+            }
+        }
+
+        // If still empty, use fallback
+        if (empty($plantCandidates)) {
+            $plantCandidates[] = [
+                'name'     => $project?->product_name ?: 'Plant Item',
+                'quantity' => 0,
+            ];
+        }
+
+        $count = count($plantCandidates);
+        $items = [];
+        $totalAllocatedQty = 0;
+
+        // Set quantities for each item based on box_pack_size
+        foreach ($plantCandidates as $idx => $candidate) {
+            $qty = $packSize;
+
+            $sku = !empty($candidate['sku'])
+                ? $candidate['sku']
+                : (($project?->code ? $project->code : 'PLT') . '-0' . ($idx + 1));
+
+            $items[] = [
+                'id'           => $candidate['id'] ?? ($idx + 1),
+                'product_name' => $candidate['name'],
+                'sku'          => $sku,
+                'quantity'     => $qty,
+                'max_qty'      => $qty,
+                'unit_price'   => 0.0,
+                'line_total'   => 0.0,
+            ];
+            $totalAllocatedQty += $qty;
+        }
+
+        // Calculate unit prices and line totals from order amount
+        $unitPrice = $totalAllocatedQty > 0 ? round($orderAmount / $totalAllocatedQty, 2) : 0.0;
+        $runningTotal = 0.0;
+
+        foreach ($items as $idx => &$item) {
+            $item['unit_price'] = $unitPrice;
+            if ($idx === count($items) - 1) {
+                // Adjust last item line total so total precisely matches order amount
+                $item['line_total'] = round($orderAmount - $runningTotal, 2);
+            } else {
+                $item['line_total'] = round($unitPrice * $item['quantity'], 2);
+                $runningTotal += $item['line_total'];
+            }
+        }
+        unset($item);
+
+        return $items;
+    }
 }
 

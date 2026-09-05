@@ -39,23 +39,28 @@ final class OrderService implements OrderServiceInterface
 
         $order = \Illuminate\Support\Facades\DB::transaction(function () use ($data, $itemsData) {
             $order = $this->orders->create($data);
-            foreach ($itemsData as $item) {
-                $itemAmount = $order->amount > 0 ? $order->amount : ($order->project->amount ?? 0.00);
-                if ($itemAmount > 0) {
-                    $item['unit_price'] = $itemAmount;
-                    $item['line_total'] = $item['quantity'] * $itemAmount;
+            if (!empty($itemsData)) {
+                foreach ($itemsData as $item) {
+                    $itemAmount = $order->amount > 0 ? $order->amount : ($order->project->amount ?? 0.00);
+                    if ($itemAmount > 0 && empty($item['unit_price'])) {
+                        $item['unit_price'] = $itemAmount;
+                        $item['line_total'] = ($item['quantity'] ?? 1) * $itemAmount;
+                    }
+                    $order->items()->create($item);
                 }
-                $order->items()->create($item);
+            } else {
+                foreach ($order->resolvePlantItems() as $pItem) {
+                    $order->items()->create([
+                        'product_name' => $pItem['product_name'],
+                        'sku'          => $pItem['sku'],
+                        'quantity'     => $pItem['quantity'],
+                        'unit_price'   => $pItem['unit_price'],
+                        'line_total'   => $pItem['line_total'],
+                    ]);
+                }
             }
             return $order;
         });
-
-        $this->activityLogger->record(
-            module: Module::ORDERS,
-            action: 'create',
-            newValue: $order->load('items')->toArray(),
-            status: 'success'
-        );
 
         return $order;
     }
@@ -80,14 +85,6 @@ final class OrderService implements OrderServiceInterface
             return $updated;
         });
 
-        $this->activityLogger->record(
-            module: Module::ORDERS,
-            action: 'update',
-            previousValue: $before,
-            newValue: $updated->load('items')->toArray(),
-            status: 'success'
-        );
-
         return $updated;
     }
 
@@ -96,27 +93,12 @@ final class OrderService implements OrderServiceInterface
         $before = $order->toArray();
         $deleted = $this->orders->delete($order);
 
-        $this->activityLogger->record(
-            module: Module::ORDERS,
-            action: 'delete',
-            previousValue: $before,
-            status: $deleted ? 'success' : 'failed'
-        );
-
         return $deleted;
     }
 
     public function bulkDelete(array $ids): int
     {
         $deleted = $this->orders->bulkDelete($ids);
-
-        $this->activityLogger->record(
-            module: Module::ORDERS,
-            action: 'bulk_delete',
-            previousValue: ['ids' => $ids],
-            newValue: ['deleted' => $deleted],
-            status: 'success'
-        );
 
         return $deleted;
     }

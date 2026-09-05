@@ -268,4 +268,50 @@ final class WarehouseCreationTest extends TestCase
         $response->assertRedirect();
         $response->assertSessionHas('warning', 'No any othe ware house');
     }
+
+    public function test_it_allows_setting_default_warehouse(): void
+    {
+        $user = User::query()->create([
+            'name'     => 'John Doe',
+            'email'    => 'john@example.com',
+            'password' => Hash::make('password123'),
+        ]);
+
+        $wh1 = Warehouse::query()->create([
+            'warehouse_id'     => 'WH-PUNE-01',
+            'address_title'    => 'Pune Hub',
+            'name'             => 'Hub Manager',
+            'phone'            => '9876543210',
+            'email'            => 'pune@example.com',
+            'address_line_one' => 'Gat 123',
+            'pin_code'         => '411028',
+            'user_id'          => $user->id,
+            'is_default'       => true,
+        ]);
+
+        $wh2 = Warehouse::query()->create([
+            'warehouse_id'     => 'WH-MUMBAI-02',
+            'address_title'    => 'Mumbai Hub',
+            'name'             => 'Hub Manager',
+            'phone'            => '9876543211',
+            'email'            => 'mumbai@example.com',
+            'address_line_one' => 'Andheri East',
+            'pin_code'         => '400069',
+            'user_id'          => $user->id,
+            'is_default'       => false,
+        ]);
+
+        $response = $this->actingAs($user)->post(route('warehouses.set-default', $wh2->warehouse_id));
+
+        $response->assertRedirect();
+        $response->assertSessionHas('status', 'warehouse-updated');
+
+        $wh1->refresh();
+        $wh2->refresh();
+        $user->refresh();
+
+        $this->assertFalse((bool)$wh1->is_default);
+        $this->assertTrue((bool)$wh2->is_default);
+        $this->assertEquals('WH-MUMBAI-02', $user->warehouse);
+    }
 }

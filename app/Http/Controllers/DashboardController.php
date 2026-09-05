@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
-use App\Models\ActivityLog;
 use App\Services\Contracts\DashboardServiceInterface;
 use Illuminate\View\View;
 
@@ -22,7 +21,7 @@ final class DashboardController extends Controller
             'shipmentStatus' => $this->dashboard->shipmentStatus(),
             'dailyOrders' => $this->dashboard->dailyOrders(),
             'dailyShipments' => $this->dashboard->dailyShipments(),
-            'recentActivities' => ActivityLog::query()->with('user')->latest()->limit(8)->get(),
         ]);
     }
 }
+

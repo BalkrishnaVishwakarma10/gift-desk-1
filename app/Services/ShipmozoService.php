@@ -207,7 +207,7 @@ class ShipmozoService
                     $list = [];
                     foreach ($resData['data'] as $courierItem) {
                         $list[] = [
-                            'name'        => $courierItem['name'] ?? 'Unknown Courier',
+                            'name'        => $courierItem['name'] ?? 'Shipmozo',
                             'serviceable' => true,
                             'rate'        => floatval($courierItem['total_charges'] ?? 0),
                             'eta'         => $courierItem['estimated_delivery'] ?? '—',

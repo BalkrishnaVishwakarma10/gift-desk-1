@@ -21,7 +21,9 @@ final class AuthService implements AuthServiceInterface
             'password' => Hash::make($data['password']),
             'role' => $data['role'] ?? 'user',
             'phone' => $data['phone'] ?? null,
+            'warehouse' => $data['warehouse'] ?? null,
         ]);
+
     }
 
     public function authenticate(string $email, string $password): User

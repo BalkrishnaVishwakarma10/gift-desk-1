@@ -91,44 +91,8 @@
         </div>
     </section>
 
-    <section class="grid grid-2" style="margin-top: 18px;">
-        <div class="card card-pad">
-            <div class="section-head">
-                <div>
-                    <h2>Quick Actions</h2>
-                    <p>Common navigation for the operations team.</p>
-                </div>
-            </div>
-            <div class="grid grid-2">
-                <a class="btn btn-primary" href="{{ route('orders.create') }}">Create Order</a>
-                <a class="btn" href="{{ route('orders.index') }}">View Orders</a>
-                <a class="btn" href="{{ route('projects.create') }}">Create Project</a>
-                <a class="btn" href="{{ route('activity-logs.index') }}">Open Logs</a>
-            </div>
-        </div>
-        <div class="card card-pad">
-            <div class="section-head">
-                <div>
-                    <h2>Recent Activity</h2>
-                    <p>Latest tracked changes in the system.</p>
-                </div>
-            </div>
-            <div class="grid">
-                @forelse ($recentActivities as $activity)
-                    <div style="display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--border, #e1e5ea);">
-                        <div>
-                            <strong>{{ $activity->module }}</strong>
-                            <div class="muted">{{ $activity->action }} by {{ optional($activity->user)->name ?? 'System' }}</div>
-                        </div>
-                        <span class="badge {{ $activity->status === 'success' ? 'badge-success' : 'badge-warning' }}">{{ $activity->status }}</span>
-                    </div>
-                @empty
-                    <div class="empty">No activity recorded yet.</div>
-                @endforelse
-            </div>
-        </div>
-    </section>
 @endsection
+
 
 @push('scripts')
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>

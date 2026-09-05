@@ -224,7 +224,11 @@ class WarehouseService
      */
     public function getDefaultWarehouse(): ?Warehouse
     {
-        Log::info('[WarehouseService] getDefaultWarehouse: Retrieving first warehouse record.');
+        Log::info('[WarehouseService] getDefaultWarehouse: Retrieving default warehouse record.');
+        $default = Warehouse::query()->where('is_default', true)->first();
+        if ($default) {
+            return $default;
+        }
         return Warehouse::query()->orderBy('id', 'asc')->first();
     }
 }

@@ -202,14 +202,24 @@
                     <table class="w-full text-left border-collapse">
                         <thead>
                             <tr class="border-b border-gray-100 text-[10px] font-bold tracking-wider text-muted uppercase">
-                                <th class="pb-3 w-[60%]">Product</th>
+                                <th class="pb-3 w-[60%]">Product / Plant</th>
                                 <th class="pb-3 text-right">Unit Price</th>
-                                <th class="pb-3 text-center">Qty</th>
+                                <th class="pb-3 text-center">Pack Qty</th>
                                 <th class="pb-3 text-right">Total</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-gray-50">
-                            @foreach($order->items as $item)
+                            @php
+                                $displayItems = $order->items->isNotEmpty() ? $order->items : collect($order->resolvePlantItems());
+                            @endphp
+                            @foreach($displayItems as $item)
+                                @php
+                                    $pName = is_array($item) ? ($item['product_name'] ?? '') : ($item->product_name ?? '');
+                                    $pSku  = is_array($item) ? ($item['sku'] ?? '—') : ($item->sku ?? '—');
+                                    $pQty  = is_array($item) ? ($item['quantity'] ?? 1) : ($item->quantity ?? 1);
+                                    $pUnit = is_array($item) ? (float)($item['unit_price'] ?? 0) : (float)($item->unit_price ?? 0);
+                                    $pTot  = is_array($item) ? (float)($item['line_total'] ?? 0) : (float)($item->line_total ?? 0);
+                                @endphp
                                 <tr class="text-sm hover:bg-gray-50/50 transition">
                                     <td class="py-4 flex items-center gap-3">
                                         <div class="w-10 h-10 rounded-lg bg-gray-50 border border-gray-100 flex items-center justify-center text-lg shadow-3xs shrink-0 select-none">
@@ -217,21 +227,21 @@
                                         </div>
                                         <div class="min-w-0">
                                             <div class="font-semibold text-ink truncate max-w-[280px] md:max-w-[400px]">
-                                                {{ $item->product_name }}
+                                                {{ $pName }}
                                             </div>
                                             <div class="text-[11px] text-muted font-mono mt-0.5">
-                                                {{ $item->sku }}
+                                                {{ $pSku }}
                                             </div>
                                         </div>
                                     </td>
                                     <td class="py-4 text-right text-gray-600 font-mono">
-                                        ₹{{ number_format((float) $item->unit_price, 2) }}
+                                        ₹{{ number_format($pUnit, 2) }}
                                     </td>
                                     <td class="py-4 text-center font-bold text-brand">
-                                        {{ $item->quantity }}
+                                        {{ $pQty }}
                                     </td>
                                     <td class="py-4 text-right font-semibold text-ink font-mono">
-                                        ₹{{ number_format((float) $item->line_total, 2) }}
+                                        ₹{{ number_format($pTot, 2) }}
                                     </td>
                                 </tr>
                             @endforeach
