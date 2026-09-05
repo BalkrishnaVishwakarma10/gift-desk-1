@@ -37,13 +37,6 @@ final class ProjectService implements ProjectServiceInterface
 
         $project = $this->projects->create($data);
 
-        $this->activityLogger->record(
-            module: Module::PROJECTS,
-            action: 'create',
-            newValue: $project->toArray(),
-            status: 'success'
-        );
-
         return $project;
     }
 
@@ -53,14 +46,6 @@ final class ProjectService implements ProjectServiceInterface
 
         $before = $project->toArray();
         $updated = $this->projects->update($project, $data);
-
-        $this->activityLogger->record(
-            module: Module::PROJECTS,
-            action: 'update',
-            previousValue: $before,
-            newValue: $updated->toArray(),
-            status: 'success'
-        );
 
         return $updated;
     }
@@ -145,13 +130,6 @@ final class ProjectService implements ProjectServiceInterface
     {
         $before = $project->toArray();
         $deleted = $this->projects->delete($project);
-
-        $this->activityLogger->record(
-            module: Module::PROJECTS,
-            action: 'delete',
-            previousValue: $before,
-            status: $deleted ? 'success' : 'failed'
-        );
 
         return $deleted;
     }

@@ -42,6 +42,61 @@ final class CourierSettingsController extends Controller
         ];
     }
 
+    private function getShreeMarutiDefaultApis(): array
+    {
+        return [
+            [
+                'id' => '1',
+                'name' => 'Login API',
+                'method' => 'POST',
+                'endpoint' => 'https://bookingapis.innofulfill.com/shipment/clientbooking_v6/login',
+                'description' => 'Authenticate client using clientcode and secretkey headers to obtain AuthToken.',
+            ],
+            [
+                'id' => '2',
+                'name' => 'Rate Calculator API',
+                'method' => 'POST',
+                'endpoint' => 'https://bookingapis.innofulfill.com/shipment/clientbooking_v6/ratecalculator',
+                'description' => 'Calculate shipping costs based on FromPincode, ToPincode, DocType, and Weight in grams.',
+            ],
+            [
+                'id' => '3',
+                'name' => 'Booking API',
+                'method' => 'POST',
+                'endpoint' => 'https://bookingapis.innofulfill.com/shipment/clientbooking_v6/insertbooking',
+                'description' => 'Push single shipment booking using pre-assigned 14-digit docket number as DocumentNoRef (Own-AWB).',
+            ],
+            [
+                'id' => '4',
+                'name' => 'Get Shipment Details API',
+                'method' => 'POST',
+                'endpoint' => 'https://bookingapis.innofulfill.com/shipment/clientbooking_v6/getshipmentdetails',
+                'description' => 'Fetch shipment details and AWB tracking numbers against document references by booking date.',
+            ],
+            [
+                'id' => '5',
+                'name' => 'Cancel Booking API',
+                'method' => 'POST',
+                'endpoint' => 'https://bookingapis.innofulfill.com/shipment/clientbooking_v6/cancelbooking',
+                'description' => 'Cancel an existing shipment booking in Shree Maruti system by Document Reference.',
+            ],
+            [
+                'id' => '6',
+                'name' => 'Tracking API',
+                'method' => 'POST',
+                'endpoint' => 'https://bookingapis.innofulfill.com/shipment/clientbooking_v6/client_tracking_all',
+                'description' => 'Retrieve comprehensive live tracking status, milestone events timeline, and POD details.',
+            ],
+            [
+                'id' => '7',
+                'name' => 'State Master API',
+                'method' => 'POST',
+                'endpoint' => 'https://bookingapis.innofulfill.com/shipment/clientbooking_v6/getstatedata',
+                'description' => 'Fetch complete list of state names, state IDs, and zone routing masters.',
+            ],
+        ];
+    }
+
     private function getPartners(): array
     {
         $json = Setting::getValue('courier_partners', '[]');
@@ -85,7 +140,7 @@ final class CourierSettingsController extends Controller
                     'is_active' => false,
                     'active_environment' => 'test',
                     'production' => [
-                        'api_base_url' => 'https://api.sevasetu.in',
+                        'api_base_url' => 'https://bookingapis.innofulfill.com/shipment/clientbooking_v6',
                         'client_name' => '',
                         'client_code' => '',
                         'client_ref_id' => '',
@@ -103,7 +158,7 @@ final class CourierSettingsController extends Controller
                         'private_key' => ''
                     ],
                     'test' => [
-                        'api_base_url' => 'https://uat.sevasetu.in',
+                        'api_base_url' => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
                         'client_name' => '',
                         'client_code' => '',
                         'client_ref_id' => '',
@@ -120,8 +175,9 @@ final class CourierSettingsController extends Controller
                         'public_key' => '',
                         'private_key' => ''
                     ],
-                    'apis' => $this->getDefaultApis()
+                    'apis' => $this->getShreeMarutiDefaultApis()
                 ],
+
                 [
                     'id' => 'bluedart-uuid-123',
                     'name' => 'Bluedart',
@@ -190,10 +246,24 @@ final class CourierSettingsController extends Controller
                 $p['name'] = 'Shipmozo';
             }
 
-            // Ensure apis list is set
+            // Ensure apis list is set and partner-specific
+            $isMaruti = (stripos($p['name'] ?? '', 'maruti') !== false || stripos($p['name'] ?? '', 'shree') !== false);
             if (!isset($p['apis'])) {
-                $p['apis'] = $this->getDefaultApis();
+                $p['apis'] = $isMaruti ? $this->getShreeMarutiDefaultApis() : $this->getDefaultApis();
                 $migrated = true;
+            } elseif ($isMaruti) {
+                // Check if Shree Maruti's API list needs updating to v6 Innofulfill APIs
+                $hasV6Apis = false;
+                foreach ($p['apis'] as $apiItem) {
+                    if (str_contains($apiItem['endpoint'] ?? '', 'innofulfill.com') || str_contains($apiItem['endpoint'] ?? '', 'clientbooking_v6')) {
+                        $hasV6Apis = true;
+                        break;
+                    }
+                }
+                if (!$hasV6Apis) {
+                    $p['apis'] = $this->getShreeMarutiDefaultApis();
+                    $migrated = true;
+                }
             }
 
             // Migrate flat configuration to production/test environment storage
@@ -229,9 +299,10 @@ final class CourierSettingsController extends Controller
                     $prodUrl = 'https://apigateway.bluedart.com';
                     $testUrl = 'https://apigateway-uat.bluedart.com';
                 } elseif ($p['name'] === 'Shree Maruti') {
-                    $prodUrl = 'https://api.sevasetu.in';
-                    $testUrl = 'https://uat.sevasetu.in';
+                    $prodUrl = 'https://bookingapis.innofulfill.com/shipment/clientbooking_v6';
+                    $testUrl = 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6';
                 } elseif ($p['name'] === 'Shipmozo') {
+
                     $prodUrl = 'https://shipping-api.com/app/api/v1';
                     $testUrl = 'https://sandbox.shipping-api.com/app/api/v1';
                 }
@@ -285,7 +356,7 @@ final class CourierSettingsController extends Controller
                 'is_active' => false,
                 'active_environment' => 'test',
                 'production' => [
-                    'api_base_url' => 'https://api.sevasetu.in',
+                    'api_base_url' => 'https://bookingapis.innofulfill.com/shipment/clientbooking_v6',
                     'client_name' => '',
                     'client_code' => '',
                     'client_ref_id' => '',
@@ -294,16 +365,16 @@ final class CourierSettingsController extends Controller
                     'user_id' => '',
                     'username' => '',
                     'password' => '',
-                    'shipment_type' => 'Surface',
+                    'shipment_type' => 'Non Dox',
                     'shipping_mode' => 'Surface',
-                    'service_type' => 'Prepaid',
-                    'is_dp' => 'No',
+                    'service_type' => 'Standard',
+                    'is_dp' => '0',
                     'warehouse_id' => '',
                     'public_key' => '',
                     'private_key' => ''
                 ],
                 'test' => [
-                    'api_base_url' => 'https://uat.sevasetu.in',
+                    'api_base_url' => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
                     'client_name' => '',
                     'client_code' => '',
                     'client_ref_id' => '',
@@ -312,15 +383,15 @@ final class CourierSettingsController extends Controller
                     'user_id' => '',
                     'username' => '',
                     'password' => '',
-                    'shipment_type' => 'Surface',
+                    'shipment_type' => 'Non Dox',
                     'shipping_mode' => 'Surface',
-                    'service_type' => 'Prepaid',
-                    'is_dp' => 'No',
+                    'service_type' => 'Standard',
+                    'is_dp' => '0',
                     'warehouse_id' => '',
                     'public_key' => '',
                     'private_key' => ''
                 ],
-                'apis' => $this->getDefaultApis()
+                'apis' => $this->getShreeMarutiDefaultApis()
             ];
             $migrated = true;
         }
@@ -392,7 +463,9 @@ final class CourierSettingsController extends Controller
             'password'     => $validated['password'] ?? '',
             'warehouse_id' => $validated['warehouse_id'] ?? '',
             'is_active'    => isset($request->is_active),
-            'apis'         => $this->getDefaultApis(),
+            'apis'         => (stripos($validated['name'], 'maruti') !== false || stripos($validated['name'], 'shree') !== false) 
+                ? $this->getShreeMarutiDefaultApis() 
+                : $this->getDefaultApis(),
         ];
 
         $partners[] = $newPartner;
@@ -608,11 +681,12 @@ final class CourierSettingsController extends Controller
             $validated['api_base_url'] = 'https://apigateway-uat.bluedart.com';
         }
 
-        $baseUrl = rtrim($validated['api_base_url'] ?? '', '/');
+        $baseUrl = $validated['api_base_url'] ?? '';
 
         // Check if this is Shree Maruti
-        if (stripos($baseUrl, 'sevasetu.in') !== false || stripos($request->input('name', ''), 'maruti') !== false) {
+        if (stripos($baseUrl, 'innofulfill.com') !== false || stripos($baseUrl, 'sevasetu.in') !== false || stripos($request->input('name', ''), 'maruti') !== false) {
             $activeEnv = $request->input('active_environment', 'test');
+
 
             $clientCode = $request->input('client_code') 
                 ?: ($request->input("{$activeEnv}.client_code") 

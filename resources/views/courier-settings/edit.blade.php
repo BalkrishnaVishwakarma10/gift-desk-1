@@ -253,6 +253,12 @@
                                     <span style="font-family: 'IBM Plex Mono', monospace; font-size: 0.78rem; font-weight: 700; background: var(--color-brand-soft); color: var(--color-brand-strong); padding: 3px 10px; border-radius: 6px;">
                                         {{ $wh->warehouse_id }}
                                     </span>
+                                    @if($wh->is_default)
+                                        <span style="font-size: 0.72rem; font-weight: 700; background: #e0f2fe; color: #0369a1; padding: 3px 8px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px;">
+                                            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                                            Default
+                                        </span>
+                                    @endif
                                 </div>
                                 <div style="font-size: 0.85rem; color: var(--color-text-muted); display: flex; gap: 16px; flex-wrap: wrap; margin-top: 2px;">
                                     <span><strong>Manager:</strong> {{ $wh->name }}</span>
@@ -265,6 +271,19 @@
                             </div>
 
                             <div style="display: flex; align-items: center; gap: 10px;">
+                                @if($wh->is_default)
+                                    <button type="button" class="btn" disabled style="padding: 8px 16px; font-size: 0.85rem; font-weight: 600; border: 1.5px solid #86efac; border-radius: 8px; background: #f0fdf4; color: #166534; cursor: default; display: inline-flex; align-items: center; gap: 5px;">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                                        Default
+                                    </button>
+                                @else
+                                    <form action="{{ route('warehouses.set-default', $wh->warehouse_id) }}" method="POST" style="margin: 0; display: inline-block;">
+                                        @csrf
+                                        <button type="submit" class="btn" style="padding: 8px 16px; font-size: 0.85rem; font-weight: 600; border: 1.5px solid var(--color-border); border-radius: 8px; background: var(--color-surface); cursor: pointer; transition: all 0.2s;">
+                                            Set Default
+                                        </button>
+                                    </form>
+                                @endif
                                 <button type="button" class="btn" onclick="openEditWarehouseModal({{ json_encode($wh) }})" style="padding: 8px 16px; font-size: 0.85rem; font-weight: 600; border: 1.5px solid var(--color-border); border-radius: 8px; background: var(--color-surface);">
                                     Edit
                                 </button>
@@ -754,19 +773,21 @@
             const methodTextColor = api.method === 'GET' ? 'var(--color-brand-strong)' : 'rgb(30,64,175)';
 
             card.innerHTML = `
-                <div style="flex-grow: 1;">
-                    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
-                        <span style="background: ${methodColor}; color: ${methodTextColor}; font-weight: 700; padding: 2px 6px; border-radius: 4px; font-size: 0.72rem; text-transform: uppercase;">
+                <div style="flex-grow: 1; min-width: 0;">
+                    <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 6px;">
+                        <span style="background: ${methodColor}; color: ${methodTextColor}; font-weight: 700; padding: 2px 6px; border-radius: 4px; font-size: 0.72rem; text-transform: uppercase; flex-shrink: 0;">
                             ${api.method}
                         </span>
                         <strong style="font-size: 0.95rem;">${api.name}</strong>
-                        <span style="font-family: monospace; font-size: 0.82rem; color: var(--color-text-muted); margin-left: 6px;">
+                    </div>
+                    <div style="background: var(--color-background-soft); padding: 4px 8px; border-radius: 4px; border: 1px solid var(--color-border); margin-bottom: 6px; display: inline-block; max-width: 100%;">
+                        <code style="font-family: monospace; font-size: 0.8rem; color: var(--color-brand-strong); word-break: break-all;">
                             ${api.endpoint}
-                        </span>
+                        </code>
                     </div>
                     <p style="margin: 0; font-size: 0.85rem; color: var(--color-text-muted);">${api.description || 'No description provided.'}</p>
                 </div>
-                <button type="button" class="btn btn-danger" style="padding: 4px 8px; font-size: 0.75rem;" onclick="deleteApi('${partner.id}', '${api.id}')">
+                <button type="button" class="btn btn-danger" style="padding: 4px 8px; font-size: 0.75rem; flex-shrink: 0;" onclick="deleteApi('${partner.id}', '${api.id}')">
                     Delete
                 </button>
             `;

@@ -20,6 +20,11 @@ final class Warehouse extends Model
         'address_line_two',
         'pin_code',
         'user_id',
+        'is_default',
+    ];
+
+    protected $casts = [
+        'is_default' => 'boolean',
     ];
 
     public function getRouteKeyName(): string

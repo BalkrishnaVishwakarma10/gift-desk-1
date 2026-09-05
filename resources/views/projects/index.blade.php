@@ -173,7 +173,7 @@
                         </td>
                         <td>
                             <div>{{ $project->client_name }}</div>
-                            <div class="muted" style="font-size:0.8rem; margin-top:2px;">{{ $project->client_email ?: 'No email' }}</div>
+                            <div class="muted" style="font-size:0.8rem; margin-top:2px;">{{ $project->client_phone ?: 'No phone' }}</div>
                         </td>
                         <td>
                             <span class="badge badge-info">{{ str_replace('_', ' ', $project->status) }}</span>

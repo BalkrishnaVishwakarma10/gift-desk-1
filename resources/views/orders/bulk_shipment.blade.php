@@ -2,8 +2,11 @@
 
 @section('content')
 <div class="container-fluid" style="max-width: 1400px; margin: 0 auto; padding: 24px 20px;">
-    {{-- Default Warehouse Hidden Field --}}
-    <input type="hidden" id="global-warehouse" value="{{ auth()->user()->warehouse ?: optional($warehouses->first())->warehouse_id }}">
+    @php
+        $defaultWh = isset($warehouses) ? $warehouses->firstWhere('is_default', true) : null;
+        $defaultWhId = $defaultWh ? $defaultWh->warehouse_id : (auth()->user()->warehouse ?: optional($warehouses->first())->warehouse_id);
+    @endphp
+    <input type="hidden" id="global-warehouse" value="{{ $defaultWhId }}">
 
     {{-- Header Navigation Bar --}}
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; flex-wrap: wrap; gap: 16px;">

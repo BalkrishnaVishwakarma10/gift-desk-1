@@ -8,6 +8,7 @@ use App\Models\Manifest;
 use App\Models\ManifestItem;
 use App\Models\Order;
 use App\Models\ShipmentStatus;
+use App\Models\ShipmentLog;
 use App\Services\Contracts\ManifestServiceInterface;
 use App\Services\Logging\ActivityLogger;
 use App\Support\Module;
@@ -26,7 +27,7 @@ final class ManifestService implements ManifestServiceInterface
     {
         return Manifest::query()->create([
             'project_id' => $projectId,
-            'created_by' => auth()->id(),
+            'created_by' => auth()->id() ?? \App\Models\User::query()->first()?->id ?? 1,
             'status'     => 'pending',
         ]);
     }
@@ -122,13 +123,31 @@ final class ManifestService implements ManifestServiceInterface
                 ]
             );
 
+            // Record ShipmentLog for order history
+            ShipmentLog::create([
+                'order_id'        => $order->id,
+                'shipment_status' => 'manifested',
+                'tracking_number' => $order->awb_number,
+                'courier_name'    => $order->courier_name,
+                'remarks'         => "Order manifested and handed over via Manifest #{$manifest->id}",
+                'metadata'        => [
+                    'manifest_id' => $manifest->id,
+                    'user_id'     => auth()->id(),
+                ],
+            ]);
+
+            // Record ActivityLog
             $this->activityLogger->record(
-                module: Module::MANIFEST,
+                module: Module::SHIPMENTS,
                 action: 'manifest_order',
                 previousValue: $before,
                 newValue: $order->fresh()->toArray(),
                 status: 'success',
-                metadata: ['manifest_id' => $manifest->id]
+                metadata: [
+                    'order_id'    => $order->id,
+                    'manifest_id' => $manifest->id,
+                    'remarks'     => "Order manifested via Manifest #{$manifest->id}",
+                ]
             );
         }
 
@@ -136,13 +155,6 @@ final class ManifestService implements ManifestServiceInterface
             'status'        => 'manifested',
             'manifested_at' => now(),
         ])->save();
-
-        $this->activityLogger->record(
-            module: Module::MANIFEST,
-            action: 'finalize_manifest',
-            newValue: $manifest->toArray(),
-            status: 'success'
-        );
 
         return $manifest->fresh()->load('items.order', 'project');
     }
@@ -180,13 +192,29 @@ final class ManifestService implements ManifestServiceInterface
                     ]
                 );
 
+                ShipmentLog::create([
+                    'order_id'        => $order->id,
+                    'shipment_status' => 'booked',
+                    'tracking_number' => $order->awb_number,
+                    'courier_name'    => $order->courier_name,
+                    'remarks'         => "Manifest #{$manifest->id} cancelled — reverted to booked",
+                    'metadata'        => [
+                        'manifest_id' => $manifest->id,
+                        'user_id'     => auth()->id(),
+                    ],
+                ]);
+
                 $this->activityLogger->record(
-                    module: Module::MANIFEST,
-                    action: 'revert_order',
+                    module: Module::SHIPMENTS,
+                    action: 'cancel_manifest',
                     previousValue: $before,
                     newValue: $order->fresh()->toArray(),
                     status: 'success',
-                    metadata: ['manifest_id' => $manifest->id]
+                    metadata: [
+                        'order_id'    => $order->id,
+                        'manifest_id' => $manifest->id,
+                        'remarks'     => "Manifest #{$manifest->id} cancelled — reverted to booked",
+                    ]
                 );
             }
         }
@@ -194,13 +222,6 @@ final class ManifestService implements ManifestServiceInterface
         $manifest->forceFill([
             'status' => 'cancelled',
         ])->save();
-
-        $this->activityLogger->record(
-            module: Module::MANIFEST,
-            action: 'cancel_manifest',
-            newValue: $manifest->toArray(),
-            status: 'success'
-        );
 
         return $manifest->fresh()->load('items.order', 'project');
     }

@@ -38,7 +38,8 @@ final class ShipmentController extends Controller
     // ── Create Shipment Modal: Order + Items data ─────────────────────
     public function getShipmentFormData(Order $order): JsonResponse
     {
-        $order->load('items');
+        $order->load(['items', 'project']);
+        $items = $order->resolvePlantItems();
 
         return response()->json([
             'id'               => $order->id,
@@ -48,19 +49,13 @@ final class ShipmentController extends Controller
             'shipping_address' => $order->shipping_address,
             'city'             => $order->extracted_city,
             'pincode'          => $order->extracted_pincode ?? $order->pincode,
-            'amount'           => floatval($order->amount ?? 0),
+            'amount'           => floatval(($order->amount > 0) ? $order->amount : ($order->project?->amount ?? 0)),
+            'box_pack_size'    => max(1, (int) ($order->project?->box_pack_size ?? 1)),
             'length'           => floatval($order->length ?? 0),
             'width'            => floatval($order->width ?? 0),
             'height'           => floatval($order->height ?? 0),
             'weight'           => floatval($order->weight ?? 0),
-            'items'            => $order->items->map(fn($item) => [
-                'id'           => $item->id,
-                'product_name' => $item->product_name,
-                'sku'          => $item->sku,
-                'quantity'     => $item->quantity,
-                'unit_price'   => floatval($item->unit_price),
-                'line_total'   => floatval($item->line_total),
-            ])->values(),
+            'items'            => $items,
         ]);
     }
 
@@ -617,15 +612,22 @@ final class ShipmentController extends Controller
     public function createShipment(Request $request): JsonResponse
     {
         $request->validate([
-            'order_ids' => ['required', 'array', 'min:1'],
-            'order_ids.*' => ['integer', 'exists:orders,id'],
-            'courier_selection' => ['required', 'string'],
+            'order_ids'          => ['required', 'array', 'min:1'],
+            'order_ids.*'        => ['integer', 'exists:orders,id'],
+            'courier_selection'  => ['required', 'string'],
+            'items'              => ['nullable', 'array'],
+            'items.*.product_name' => ['nullable', 'string'],
+            'items.*.sku'        => ['nullable', 'string'],
+            'items.*.quantity'   => ['nullable', 'numeric', 'min:1'],
+            'items.*.unit_price' => ['nullable', 'numeric', 'min:0'],
+            'items.*.line_total' => ['nullable', 'numeric', 'min:0'],
         ]);
 
-        $orderIds = $request->input('order_ids');
+        $orderIds         = $request->input('order_ids');
         $courierSelection = $request->input('courier_selection');
-        $errors = [];
-        $ordersToBook = [];
+        $customItems      = $request->input('items', []);
+        $errors           = [];
+        $ordersToBook     = [];
 
         // Validate each order
         foreach ($orderIds as $id) {
@@ -701,13 +703,42 @@ final class ShipmentController extends Controller
         $partners = json_decode($json, true) ?: [];
 
         try {
-            DB::transaction(function () use ($ordersToBook, $partners, &$results) {
+            DB::transaction(function () use ($ordersToBook, $partners, $customItems, &$results) {
                 foreach ($ordersToBook as $booking) {
                     $order = $booking['order'];
                     $courier = $booking['courier_name'];
                     $awb = null;
                     $labelPdfContent = null;
                     $awbResponse = null;
+
+                    // Sync items for this order if provided or if empty
+                    $orderItemsToLog = [];
+                    if (!empty($customItems) && is_array($customItems)) {
+                        $order->items()->delete();
+                        foreach ($customItems as $cItem) {
+                            $createdItem = $order->items()->create([
+                                'product_name' => $cItem['product_name'] ?? 'Plant Item',
+                                'sku'          => $cItem['sku'] ?? null,
+                                'quantity'     => max(1, (int) ($cItem['quantity'] ?? 1)),
+                                'unit_price'   => floatval($cItem['unit_price'] ?? 0),
+                                'line_total'   => floatval($cItem['line_total'] ?? 0),
+                            ]);
+                            $orderItemsToLog[] = $createdItem->toArray();
+                        }
+                    } elseif ($order->items()->count() === 0) {
+                        foreach ($order->resolvePlantItems() as $pItem) {
+                            $createdItem = $order->items()->create([
+                                'product_name' => $pItem['product_name'],
+                                'sku'          => $pItem['sku'],
+                                'quantity'     => $pItem['quantity'],
+                                'unit_price'   => $pItem['unit_price'],
+                                'line_total'   => $pItem['line_total'],
+                            ]);
+                            $orderItemsToLog[] = $createdItem->toArray();
+                        }
+                    } else {
+                        $orderItemsToLog = $order->items->toArray();
+                    }
 
                     Log::info("createShipment: Starting booking for Order ID: {$order->id}, Number: {$order->order_number}, Courier: {$courier}");
 
@@ -806,6 +837,7 @@ final class ShipmentController extends Controller
                                 'height' => $booking['height'],
                             ],
                             'weight'     => $booking['weight'],
+                            'items'      => $orderItemsToLog,
                             'booked_by'  => auth()->id(),
                         ],
                     ]);
@@ -1081,12 +1113,13 @@ final class ShipmentController extends Controller
         $results = [];
 
         // Resolve default warehouse pickup pincode for the user
-        $warehouseCode = auth()->user()->warehouse ?? null;
+        $defaultWh = \App\Models\Warehouse::where('user_id', auth()->id())->where('is_default', true)->first();
+        $warehouseCode = $defaultWh ? $defaultWh->warehouse_id : (auth()->user()->warehouse ?? null);
         $pickupPincode = 412201; // default fallback
         if ($warehouseCode) {
             $wh = \App\Models\Warehouse::where('warehouse_id', $warehouseCode)->first();
             if ($wh) {
-                $pickupPincode = (int)$wh->pincode;
+                $pickupPincode = (int)($wh->pin_code ?? $wh->pincode ?? 412201);
             }
         }
 

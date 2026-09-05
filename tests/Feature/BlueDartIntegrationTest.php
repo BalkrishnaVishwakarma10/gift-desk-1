@@ -94,6 +94,15 @@ final class BlueDartIntegrationTest extends TestCase
         Http::fake([
             'https://apigateway-uat.bluedart.com/in/transportation/token/v1/login*' => Http::response(['JWTToken' => 'fake-jwt-token-123'], 200),
             'https://apigateway-uat.bluedart.com/in/transportation/finder/v1/GetServicesforPincodeAndProduct*' => Http::response(['IsError' => false], 200),
+            'https://apigateway-uat.bluedart.com/in/transportation/transit/v1/GetDomesticTransitTimeForPinCodeandProduct*' => Http::response([
+                'GetDomesticTransitTimeForPinCodeandProductResult' => [
+                    'ErrorMessage' => 'Valid',
+                    'ExpectedDateDelivery' => '2026-08-22',
+                    'ExpectedDatePOD' => '2026-08-22',
+                    'ServiceCenter' => 'MUM',
+                    'IsError' => 'false'
+                ]
+            ], 200),
         ]);
 
         $response = $this->actingAs($user)->post('/api/shipments/check-rates', [
@@ -154,6 +163,15 @@ final class BlueDartIntegrationTest extends TestCase
                 'AWBPrintContent' => base64_encode('Fake PDF Label Content'),
             ], 200),
             'https://apigateway-uat.bluedart.com/in/transportation/finder/v1/GetServicesforPincodeAndProduct*' => Http::response(['IsError' => false], 200),
+            'https://apigateway-uat.bluedart.com/in/transportation/transit/v1/GetDomesticTransitTimeForPinCodeandProduct*' => Http::response([
+                'GetDomesticTransitTimeForPinCodeandProductResult' => [
+                    'ErrorMessage' => 'Valid',
+                    'ExpectedDateDelivery' => '2026-08-22',
+                    'ExpectedDatePOD' => '2026-08-22',
+                    'ServiceCenter' => 'MUM',
+                    'IsError' => 'false'
+                ]
+            ], 200),
         ]);
 
         $response = $this->actingAs($user)->post('/api/shipments/create', [
@@ -227,6 +245,15 @@ final class BlueDartIntegrationTest extends TestCase
                 'IsError' => false,
                 'AWBNo' => '76662235091',
                 'AWBPrintContent' => base64_encode('Fake PDF Label Content'),
+            ], 200),
+            'https://apigateway-uat.bluedart.com/in/transportation/transit/v1/GetDomesticTransitTimeForPinCodeandProduct*' => Http::response([
+                'GetDomesticTransitTimeForPinCodeandProductResult' => [
+                    'ErrorMessage' => 'Valid',
+                    'ExpectedDateDelivery' => '2026-08-22',
+                    'ExpectedDatePOD' => '2026-08-22',
+                    'ServiceCenter' => 'MUM',
+                    'IsError' => 'false'
+                ]
             ], 200),
         ]);
 

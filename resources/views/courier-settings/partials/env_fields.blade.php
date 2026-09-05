@@ -8,9 +8,19 @@
 </div>
 
 <div style="display: flex; flex-direction: column; gap: 14px; margin-bottom: 20px;">
+    @php
+        $defaultUrl = '';
+        if ($slug === 'bluedart') {
+            $defaultUrl = $env === 'production' ? 'https://apigateway.bluedart.com' : 'https://apigateway-uat.bluedart.com';
+        } elseif ($slug === 'shreemaruti') {
+            $defaultUrl = $env === 'production' ? 'https://bookingapis.innofulfill.com/shipment/clientbooking_v6' : 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6';
+        } elseif ($slug === 'shipmozo') {
+            $defaultUrl = $env === 'production' ? 'https://shipping-api.com/app/api/v1' : 'https://sandbox.shipping-api.com/app/api/v1';
+        }
+    @endphp
     <label style="display: flex; flex-direction: column; gap: 4px;">
         <span style="font-size: 0.8rem; font-weight: 600;">API Base URL</span>
-        <input type="text" name="{{ $env }}[api_base_url]" value="{{ $fields['api_base_url'] ?? ($slug === 'bluedart' ? ($env === 'production' ? 'https://apigateway.bluedart.com' : 'https://apigateway-uat.bluedart.com') : '') }}" required placeholder="https://api-endpoint.com" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
+        <input type="text" name="{{ $env }}[api_base_url]" value="{{ $fields['api_base_url'] ?? $defaultUrl }}" required placeholder="https://api-endpoint.com" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
     </label>
 
     @if($slug !== 'shreemaruti')
@@ -172,43 +182,28 @@
 @endif
 
 @if($slug === 'shreemaruti')
-    <div style="font-size: 0.85rem; font-weight: 700; color: var(--color-text-muted); text-transform: uppercase; margin-bottom: 12px; border-bottom: 1px solid var(--color-border); padding-bottom: 6px; margin-top: 24px;">
-        Shree Maruti Courier Credentials & Settings
+    <div style="font-size: 0.85rem; font-weight: 700; color: var(--color-text-muted); text-transform: uppercase; margin-bottom: 8px; border-bottom: 1px solid var(--color-border); padding-bottom: 6px; margin-top: 24px;">
+        Shree Maruti Courier Credentials & Settings (API v6)
+    </div>
+    <div style="font-size: 0.8rem; color: #166534; background: #f0fdf4; border: 1px solid #bbf7d0; padding: 8px 12px; border-radius: 8px; margin-bottom: 16px;">
+        <strong>API v6 / Own-AWB Ready:</strong> Authenticates with your <strong>Client Code</strong> and <strong>Secret Key</strong>. (Username and Password are no longer required by Shree Maruti API v6).
     </div>
     
     <!-- Client Identification -->
     <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 20px;">
         <label style="display: flex; flex-direction: column; gap: 4px;">
             <span style="font-size: 0.8rem; font-weight: 600;">Client Name</span>
-            <input type="text" name="{{ $env }}[client_name]" value="{{ $fields['client_name'] ?? '' }}" placeholder="e.g. Gift Desk" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
+            <input type="text" name="{{ $env }}[client_name]" value="{{ $fields['client_name'] ?? '' }}" placeholder="e.g. Plantsguru" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
         </label>
 
         <label style="display: flex; flex-direction: column; gap: 4px;">
-            <span style="font-size: 0.8rem; font-weight: 600;">Client Code *</span>
-            <input type="text" name="{{ $env }}[client_code]" value="{{ $fields['client_code'] ?? '' }}" placeholder="Enter Client Code" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
+            <span style="font-size: 0.8rem; font-weight: 600;">Client Code (clientcode) *</span>
+            <input type="text" name="{{ $env }}[client_code]" value="{{ $fields['client_code'] ?? '' }}" placeholder="e.g. 100234" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
         </label>
 
         <label style="display: flex; flex-direction: column; gap: 4px;">
-            <span style="font-size: 0.8rem; font-weight: 600;">Client Ref ID *</span>
-            <input type="text" name="{{ $env }}[client_ref_id]" value="{{ $fields['client_ref_id'] ?? '' }}" placeholder="Enter Client Ref ID" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
-        </label>
-    </div>
-
-    <!-- User Credentials & Auth Keys -->
-    <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 20px;">
-        <label style="display: flex; flex-direction: column; gap: 4px;">
-            <span style="font-size: 0.8rem; font-weight: 600;">User ID *</span>
-            <input type="text" name="{{ $env }}[user_id]" value="{{ $fields['user_id'] ?? '' }}" placeholder="Enter User ID" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
-        </label>
-
-        <label style="display: flex; flex-direction: column; gap: 4px;">
-            <span style="font-size: 0.8rem; font-weight: 600;">Username</span>
-            <input type="text" name="{{ $env }}[username]" value="{{ $fields['username'] ?? '' }}" placeholder="Enter Username" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
-        </label>
-
-        <label style="display: flex; flex-direction: column; gap: 4px;">
-            <span style="font-size: 0.8rem; font-weight: 600;">Password</span>
-            <input type="password" name="{{ $env }}[password]" value="{{ $fields['password'] ?? '' }}" placeholder="Enter Password" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
+            <span style="font-size: 0.8rem; font-weight: 600;">Client Ref ID</span>
+            <input type="text" name="{{ $env }}[client_ref_id]" value="{{ $fields['client_ref_id'] ?? '' }}" placeholder="Same as Client Code" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
         </label>
     </div>
 
@@ -216,16 +211,35 @@
     <div style="margin-bottom: 20px;">
         @if($env === 'production')
             <label style="display: flex; flex-direction: column; gap: 4px;">
-                <span style="font-size: 0.8rem; font-weight: 600;">Courier API Secret Key – Prod *</span>
-                <input type="password" name="production[secret_key_prod]" value="{{ $fields['secret_key_prod'] ?? ($fields['private_key'] ?? '') }}" placeholder="Enter Secret Key for Production" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
+                <span style="font-size: 0.8rem; font-weight: 600;">Courier API Secret Key – Prod (secretkey) *</span>
+                <input type="password" name="production[secret_key_prod]" value="{{ $fields['secret_key_prod'] ?? ($fields['private_key'] ?? '') }}" placeholder="Enter Live Secret Key issued by Shree Maruti" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
             </label>
         @else
             <label style="display: flex; flex-direction: column; gap: 4px;">
-                <span style="font-size: 0.8rem; font-weight: 600;">Courier API Secret Key - Beta *</span>
-                <input type="password" name="test[secret_key_beta]" value="{{ $fields['secret_key_beta'] ?? '' }}" placeholder="Enter Secret Key for Beta/Test" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
+                <span style="font-size: 0.8rem; font-weight: 600;">Courier API Secret Key - Beta (secretkey) *</span>
+                <input type="password" name="test[secret_key_beta]" value="{{ $fields['secret_key_beta'] ?? '' }}" placeholder="Enter Beta Secret Key issued by Shree Maruti" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
             </label>
         @endif
     </div>
+
+    <!-- Optional Legacy Fields (Collapsible / Secondary) -->
+    <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 20px; opacity: 0.85;">
+        <label style="display: flex; flex-direction: column; gap: 4px;">
+            <span style="font-size: 0.8rem; font-weight: 600;">User ID (Optional)</span>
+            <input type="text" name="{{ $env }}[user_id]" value="{{ $fields['user_id'] ?? '' }}" placeholder="ClientRefID / UserID" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
+        </label>
+
+        <label style="display: flex; flex-direction: column; gap: 4px;">
+            <span style="font-size: 0.8rem; font-weight: 600;">Username (Legacy)</span>
+            <input type="text" name="{{ $env }}[username]" value="{{ $fields['username'] ?? '' }}" placeholder="Optional in v6" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
+        </label>
+
+        <label style="display: flex; flex-direction: column; gap: 4px;">
+            <span style="font-size: 0.8rem; font-weight: 600;">Password (Legacy)</span>
+            <input type="password" name="{{ $env }}[password]" value="{{ $fields['password'] ?? '' }}" placeholder="Optional in v6" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
+        </label>
+    </div>
+
 
     <!-- Shipping Modes & Configurations -->
     <div style="font-size: 0.85rem; font-weight: 700; color: var(--color-text-muted); text-transform: uppercase; margin-bottom: 12px; border-bottom: 1px solid var(--color-border); padding-bottom: 6px; margin-top: 16px;">

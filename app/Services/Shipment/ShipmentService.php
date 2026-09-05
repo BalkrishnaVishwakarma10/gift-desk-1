@@ -52,12 +52,27 @@ final class ShipmentService implements ShipmentServiceInterface
             ]
         );
 
+        $order->shipmentLogs()->create([
+            'shipment_status' => $status,
+            'tracking_number' => $order->awb_number,
+            'courier_name'    => $order->courier_name,
+            'remarks'         => $notes ?: "Shipment status updated to " . ucfirst(str_replace('_', ' ', $status)),
+            'metadata'        => [
+                'user_id' => auth()->id(),
+            ],
+        ]);
+
         $this->activityLogger->record(
             module: Module::SHIPMENTS,
             action: 'update_status',
             previousValue: $before,
             newValue: $order->fresh()->toArray(),
-            status: 'success'
+            status: 'success',
+            metadata: [
+                'order_id' => $order->id,
+                'notes'    => $notes,
+                'remarks'  => $notes ?: "Shipment status updated to {$status}",
+            ]
         );
 
         return $order->fresh();
@@ -124,13 +139,18 @@ final class ShipmentService implements ShipmentServiceInterface
             $authRes = $shreeMaruti->authenticate($partner);
             if ($authRes['success'] && !empty($authRes['token'])) {
                 $trackRes = $shreeMaruti->trackShipmentAll($partner, $authRes['token'], $awb);
-                if ($trackRes['success'] && !empty($trackRes['data'])) {
-                    $d = $trackRes['data'];
-                    $deliveryStatus = $d['data']['bookinginfo']['DeliveryStatus'] ?? ($d['data']['deliveryinfo'][0]['StatusName'] ?? '');
+                if ($trackRes['success']) {
+                    $d = $trackRes['data'] ?? [];
+                    $deliveryStatus = $trackRes['status']
+                        ?? ($d['data']['latest']['status'] ?? null)
+                        ?? ($d['data']['bookinginfo']['DeliveryStatus'] ?? null)
+                        ?? ($d['data']['deliveryinfo'][0]['StatusName'] ?? null)
+                        ?? 'in_transit';
+
                     $result = [
-                        'success' => true,
-                        'status'  => $deliveryStatus ?: 'in_transit',
-                        'raw_response' => $d,
+                        'success'      => true,
+                        'status'       => $deliveryStatus,
+                        'raw_response' => $d ?: $trackRes,
                     ];
                 }
             }
@@ -167,7 +187,12 @@ final class ShipmentService implements ShipmentServiceInterface
                     action: 'sync_tracking_status',
                     previousValue: $before,
                     newValue: $order->fresh()->toArray(),
-                    status: 'success'
+                    status: 'success',
+                    metadata: [
+                        'order_id'    => $order->id,
+                        'live_status' => $liveStatus,
+                        'remarks'     => 'Live tracking status updated: ' . $liveStatus,
+                    ]
                 );
 
                 return $newStatus;
