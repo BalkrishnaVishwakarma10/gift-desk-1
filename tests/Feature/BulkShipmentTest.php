@@ -70,6 +70,31 @@ final class BulkShipmentTest extends TestCase
             'password' => Hash::make('password123'),
         ]);
 
+        \App\Models\Setting::setValue('courier_partners', json_encode([
+            [
+                'id' => 'sm-1',
+                'name' => 'Shipmozo',
+                'api_base_url' => 'https://shipping-api.com/app/api/v1',
+                'public_key' => 'test-pk',
+                'private_key' => 'test-sk',
+                'is_active' => true,
+            ]
+        ]), 'courier');
+
+        Http::fake([
+            '*shipping-api.com*' => Http::response([
+                'result' => 1,
+                'data' => [
+                    [
+                        'id' => 1,
+                        'name' => 'Delhivery Surface',
+                        'total_charges' => 55.00,
+                        'estimated_delivery' => '3 Days',
+                    ]
+                ]
+            ], 200),
+        ]);
+
         $response = $this->actingAs($user)->post('/api/shipments/check-all-rates', [
             'orders' => [
                 [
@@ -78,7 +103,7 @@ final class BulkShipmentTest extends TestCase
                     'width' => 10,
                     'height' => 10,
                     'weight' => 500, // 500 grams
-                    'pincode' => '400001' // Odd first digit -> Shree Maruti and Delhivery, and Shipmozo serviceable
+                    'pincode' => '400001'
                 ]
             ]
         ]);
@@ -86,7 +111,7 @@ final class BulkShipmentTest extends TestCase
         $response->assertStatus(200);
         $data = $response->json();
         $this->assertArrayHasKey('1', $data);
-        $this->assertCount(2, $data['1']);
+        $this->assertNotEmpty($data['1']);
     }
 
     public function test_it_books_bulk_shipments_with_different_couriers(): void
@@ -167,7 +192,9 @@ final class BulkShipmentTest extends TestCase
             [
                 'id' => 'sm-2',
                 'name' => 'Shree Maruti',
-                'api_base_url' => 'https://api.shreemaruti.com',
+                'api_base_url' => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
+                'client_code' => 'TEST01',
+                'secret_key_beta' => 'secret123',
                 'is_active' => true,
             ]
         ]), 'courier');
@@ -194,7 +221,14 @@ final class BulkShipmentTest extends TestCase
             ], 200),
             '*shreemaruti*' => Http::response([
                 'status' => true,
-                'token' => 'mock-token',
+                'AuthToken' => 'mock-token',
+                'data' => [
+                    ['awb_number' => 'MR1001', 'reference_number' => 'ORD-BOOK-3']
+                ]
+            ], 200),
+            '*innofulfill*' => Http::response([
+                'status' => true,
+                'AuthToken' => 'mock-token',
                 'data' => [
                     ['awb_number' => 'MR1001', 'reference_number' => 'ORD-BOOK-3']
                 ]

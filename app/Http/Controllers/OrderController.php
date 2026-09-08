@@ -586,11 +586,6 @@ final class OrderController extends Controller
         ]);
     }
 
-    public function canPrint(Order $order): bool
-    {
-        return $this->orders->canGenerateDocuments($order);
-    }
-
     public function shipmentForm(Order $order): \Illuminate\View\View
     {
         // Try to parse pincode if order->pincode is empty
@@ -612,7 +607,7 @@ final class OrderController extends Controller
             'width' => ['required', 'numeric', 'min:0.01'],
             'height' => ['required', 'numeric', 'min:0.01'],
             'weight' => ['required', 'numeric', 'min:0.01'],
-            'courier_name' => ['required', 'string', 'in:Bluedart,Shipmozo'/*,Shree Maruti*/],
+            'courier_name' => ['required', 'string', 'in:Bluedart,Shipmozo,Shree Maruti'],
             'tracking_number' => ['required', 'string', 'max:100'],
             'pincode' => ['nullable', 'string', 'max:20'],
         ]);

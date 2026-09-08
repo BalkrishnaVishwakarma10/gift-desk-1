@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Models\Order;
-use App\Models\Project;
 use App\Models\ShipmentLog;
 use App\Services\BlueDartService;
 use App\Services\ShipmozoService;
@@ -16,8 +15,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
-use Illuminate\View\View;
 use Illuminate\Support\Facades\Log;
 
 final class ShipmentController extends Controller
@@ -1331,43 +1328,6 @@ final class ShipmentController extends Controller
                     }
                 }
 
-                // Fallback if no live rates were resolved
-                if (empty($orderCouriers)) {
-                    Log::info("checkAllRates: No serviceable options from API for Order ID {$orderId}. Using local fallback calculations.");
-                    $firstDigit = $pincode[0];
-                    $isOdd = ((int)$firstDigit % 2 !== 0);
-                    $weightKg = $weight / 1000;
-                    $volumetricWeight = ($length * $width * $height * 7) / 27000; // Blue Dart formula
-                    $chargeableWeight = max($weightKg, $volumetricWeight);
-
-                    $calcRate = function($baseCost, $additionalCost) use ($chargeableWeight) {
-                        if ($chargeableWeight <= 0.5) {
-                            return $baseCost;
-                        }
-                        $extraHalfKgs = ceil(($chargeableWeight - 0.5) / 0.5);
-                        return $baseCost + ($extraHalfKgs * $additionalCost);
-                    };
-
-                    $orderCouriers = [
-                        [
-                            'name' => 'Blue Dart',
-                            'partner' => 'Blue Dart',
-                            'serviceable' => !$isOdd,
-                            'rate' => $calcRate(20.00, 12.00),
-                            'eta' => '3 days',
-                            'eta_days' => 3
-                        ],
-                        [
-                            'name' => 'Shipmozo',
-                            'partner' => 'Shipmozo',
-                            'serviceable' => in_array($firstDigit, ['3', '4', '5'], true),
-                            'rate' => $calcRate(23.66, 12.00),
-                            'eta' => '3 days',
-                            'eta_days' => 3
-                        ]
-                    ];
-                }
-
                 return $orderCouriers;
             });
 
@@ -1561,16 +1521,10 @@ final class ShipmentController extends Controller
 
                 $authRes = $this->shreeMaruti->authenticate($activePartner);
                 if (!$authRes['success'] || empty($authRes['token'])) {
-                    $env = $activePartner['active_environment'] ?? 'test';
-                    if ($env === 'test' || app()->environment('testing')) {
-                        $token = 'mock-maruti-token-123';
-                    } else {
-                        Log::error("bulkCreateShipments: Shree Maruti auth failed.");
-                        throw new \RuntimeException('Shree Maruti Auth Error: ' . ($authRes['message'] ?? 'Failed to authenticate.'));
-                    }
-                } else {
-                    $token = $authRes['token'];
+                    Log::error("bulkCreateShipments: Shree Maruti auth failed.");
+                    throw new \RuntimeException('Shree Maruti Auth Error: ' . ($authRes['message'] ?? 'Failed to authenticate.'));
                 }
+                $token = $authRes['token'];
 
                 $bookingsData = [];
                 $assignedAwbs = [];

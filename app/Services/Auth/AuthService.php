@@ -6,7 +6,6 @@ namespace App\Services\Auth;
 
 use App\Models\User;
 use App\Services\Contracts\AuthServiceInterface;
-use Illuminate\Auth\AuthenticationException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;

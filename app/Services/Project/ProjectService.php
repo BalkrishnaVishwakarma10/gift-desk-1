@@ -7,15 +7,12 @@ namespace App\Services\Project;
 use App\Contracts\Repositories\ProjectRepositoryInterface;
 use App\Models\Project;
 use App\Services\Contracts\ProjectServiceInterface;
-use App\Services\Logging\ActivityLogger;
-use App\Support\Module;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
 final class ProjectService implements ProjectServiceInterface
 {
     public function __construct(
-        private readonly ProjectRepositoryInterface $projects,
-        private readonly ActivityLogger $activityLogger
+        private readonly ProjectRepositoryInterface $projects
     ) {
     }
 
@@ -44,7 +41,6 @@ final class ProjectService implements ProjectServiceInterface
     {
         $this->processPlantItems($data);
 
-        $before = $project->toArray();
         $updated = $this->projects->update($project, $data);
 
         return $updated;
@@ -128,7 +124,6 @@ final class ProjectService implements ProjectServiceInterface
 
     public function delete(Project $project): bool
     {
-        $before = $project->toArray();
         $deleted = $this->projects->delete($project);
 
         return $deleted;

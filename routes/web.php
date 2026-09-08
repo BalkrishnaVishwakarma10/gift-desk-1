@@ -93,7 +93,6 @@ Route::middleware('auth')->group(static function (): void {
     Route::post('/manifest/scan', [ManifestController::class, 'scan'])->name('manifest.scan');
     Route::post('/manifest', [ManifestController::class, 'store'])->name('manifest.store');
     Route::get('/manifest/{manifest}', [ManifestController::class, 'show'])->name('manifest.show');
-    Route::post('/manifest/order/{order}', [ManifestController::class, 'manifestIndividual']);
     Route::post('/manifest/order/{order}/manifest', [ManifestController::class, 'manifestIndividual'])->name('manifest.order.manifest');
     Route::post('/manifest/order/{order}/cancel-booking', [ManifestController::class, 'cancelBookingIndividual'])->name('manifest.order.cancel-booking');
     Route::post('/manifest/bulk-action', [ManifestController::class, 'bulkAction'])->name('manifest.bulk-action');

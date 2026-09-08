@@ -7,8 +7,6 @@ namespace App\Services\Orders;
 use App\Contracts\Repositories\OrderRepositoryInterface;
 use App\Models\Order;
 use App\Services\Contracts\OrderServiceInterface;
-use App\Services\Logging\ActivityLogger;
-use App\Support\Module;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -22,8 +20,7 @@ final class OrderService implements OrderServiceInterface
     public const SHIPMENT_SEQUENCE = ['not_booked', 'booked', 'manifested', 'in_transit', 'delivered', 'RTO', 'cancelled'];
 
     public function __construct(
-        private readonly OrderRepositoryInterface $orders,
-        private readonly ActivityLogger $activityLogger
+        private readonly OrderRepositoryInterface $orders
     ) {
     }
 
@@ -67,7 +64,6 @@ final class OrderService implements OrderServiceInterface
 
     public function update(Order $order, array $data): Order
     {
-        $before = $order->load('items')->toArray();
         $itemsData = $data['items'] ?? [];
         unset($data['items']);
 
@@ -90,7 +86,6 @@ final class OrderService implements OrderServiceInterface
 
     public function delete(Order $order): bool
     {
-        $before = $order->toArray();
         $deleted = $this->orders->delete($order);
 
         return $deleted;

@@ -91,21 +91,6 @@ class ShipmozoService
      */
     public function trackShipment(array $partner, string $awb): array
     {
-        $config = $this->resolvePartnerConfig($partner);
-        $isUat = $config['active_environment'] === 'test';
-
-        if ($isUat) {
-            Log::info('[Shipmozo] trackShipment: UAT fallback mock.');
-            // Cycle/randomize test statuses to allow checking transitions
-            $statuses = ['In Transit', 'Out for Delivery', 'Shipment Delivered'];
-            $randStatus = $statuses[array_rand($statuses)];
-            return [
-                'success'      => true,
-                'status'       => $randStatus,
-                'raw_response' => ['status' => $randStatus, 'source' => 'mock'],
-            ];
-        }
-
         $url = $this->baseUrl($partner) . self::PATH_TRACKING;
         Log::info("[Shipmozo] trackShipment: Querying tracking for AWB: {$awb} at URL: {$url}");
 

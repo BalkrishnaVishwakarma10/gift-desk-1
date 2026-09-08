@@ -81,7 +81,7 @@ final class WarehouseController extends Controller
 
             // Fallback generation of warehouse ID
             do {
-                $warehouseId = 'WH-' . 'PG' . '-' . \Illuminate\Support\Str::upper(\Illuminate\Support\Str::random(6));
+                $warehouseId = 'WH-' . 'PG' . '-' . Str::upper(Str::random(6));
             } while (Warehouse::query()->where('warehouse_id', $warehouseId)->exists());
 
             session()->flash('warning', 'Warehouse created locally. ' . $apiResult['message']);

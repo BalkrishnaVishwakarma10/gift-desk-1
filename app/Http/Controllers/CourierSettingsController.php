@@ -590,16 +590,6 @@ final class CourierSettingsController extends Controller
             }
         }
 
-        /*
-        if ($found && $isActive) {
-            foreach ($partners as &$p) {
-                if ($p['id'] !== $id) {
-                    $p['is_active'] = false;
-                }
-            }
-        }
-        */
-
         $this->savePartners($partners);
 
         return redirect()->route('courier-settings.edit')->with('status', 'partner-updated');
