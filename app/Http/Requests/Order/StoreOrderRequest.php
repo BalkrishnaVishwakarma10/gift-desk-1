@@ -61,7 +61,7 @@ final class StoreOrderRequest extends FormRequest
         return [
             'project_id.required' => 'Please select a project for this order.',
             'order_number.required' => 'The order number field is mandatory.',
-            'order_number.unique' => 'This order number has already been taken.',
+            'order_number.unique' => 'Order number ":input" already exists in the system. Please use a unique order number.',
             'customer_name.required' => 'The customer name field is mandatory.',
             'order_date.required' => 'The order date field is mandatory.',
             'status.required' => 'Please select an order status.',

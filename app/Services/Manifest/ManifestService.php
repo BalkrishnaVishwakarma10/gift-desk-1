@@ -43,6 +43,7 @@ final class ManifestService implements ManifestServiceInterface
             ->where('project_id', $manifest->project_id)
             ->where(function ($q) use ($awb) {
                 $q->where('order_number', $awb)
+                  ->orWhere('awb_number', $awb)
                   ->orWhereHas('shipmentLogs', function ($sl) use ($awb) {
                       $sl->where('tracking_number', $awb);
                   });
@@ -52,6 +53,18 @@ final class ManifestService implements ManifestServiceInterface
         if ($order === null) {
             throw ValidationException::withMessages([
                 'awb' => "No order found with AWB/order number \"{$awb}\" in this project.",
+            ]);
+        }
+
+        if (in_array($order->shipment_status, ['manifested', 'in_transit', 'delivered', 'rto', 'RTO'], true)) {
+            throw ValidationException::withMessages([
+                'awb' => "Order #{$order->order_number} is already manifested.",
+            ]);
+        }
+
+        if (!in_array($order->shipment_status, ['booked', 'manifest_pending'], true)) {
+            throw ValidationException::withMessages([
+                'awb' => "Order #{$order->order_number} must be booked before manifesting.",
             ]);
         }
 
@@ -73,8 +86,6 @@ final class ManifestService implements ManifestServiceInterface
             'awb_number'  => $awb,
             'scanned_at'  => now(),
         ]);
-
-        $order->forceFill(['manifest_id' => $manifest->id])->save();
 
         return $item->load('order.project');
     }

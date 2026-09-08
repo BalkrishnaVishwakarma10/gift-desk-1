@@ -74,7 +74,7 @@
                 <div class="muted" style="font-size:.88rem;">
                     Created by {{ optional($manifest->creator)->name ?? 'Unknown' }}
                     &nbsp;·&nbsp;
-                    {{ $manifest->created_at->format('d M Y, H:i') }}
+                    {{ $manifest->created_at ? $manifest->created_at->format('d M Y, H:i') : '—' }}
                 </div>
             </div>
             @if ($manifest->manifested_at)

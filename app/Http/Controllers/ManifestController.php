@@ -37,7 +37,10 @@ final class ManifestController extends Controller
     public function index(Request $request): View
     {
         $baseQuery = Order::query()
-            ->whereNotIn('shipment_status', ['not_booked', 'booked'])
+            ->where(function ($q) {
+                $q->whereIn('shipment_status', ['booked', 'manifest_pending', 'manifested', 'in_transit', 'delivered', 'RTO', 'cancelled'])
+                  ->orWhereNotNull('awb_number');
+            })
             ->when($request->filled('project_id'), fn ($q) => $q->where('project_id', $request->project_id))
             ->when($request->filled('search'), function ($q) use ($request) {
                 $term = trim($request->search);
@@ -51,16 +54,16 @@ final class ManifestController extends Controller
 
         $counts = [
             'all'        => (clone $baseQuery)->count(),
-            'pending'    => (clone $baseQuery)->where('shipment_status', 'manifest_pending')->count(),
+            'pending'    => (clone $baseQuery)->whereIn('shipment_status', ['booked', 'manifest_pending'])->count(),
             'manifested' => (clone $baseQuery)->whereIn('shipment_status', ['manifested', 'in_transit', 'delivered', 'RTO', 'cancelled'])->count(),
         ];
 
         $orders = (clone $baseQuery)
-            ->with(['project', 'manifestItem.manifest', 'shipmentLogs'])
+            ->with(['project', 'manifest', 'manifestItem.manifest', 'shipmentLogs'])
             ->when($request->filled('status'), function ($q) use ($request) {
                 $status = $request->status;
                 if ($status === 'pending') {
-                    $q->where('shipment_status', 'manifest_pending');
+                    $q->whereIn('shipment_status', ['booked', 'manifest_pending']);
                 } elseif ($status === 'manifested') {
                     $q->whereIn('shipment_status', ['manifested', 'in_transit', 'delivered', 'RTO', 'cancelled']);
                 }
@@ -103,9 +106,10 @@ final class ManifestController extends Controller
 
             // Locate order across all projects
             $order = Order::query()
-                ->with('project')
+                ->with(['project', 'manifestItem.manifest'])
                 ->where(function ($q) use ($awb) {
                     $q->where('order_number', $awb)
+                      ->orWhere('awb_number', $awb)
                       ->orWhereHas('shipmentLogs', function ($sl) use ($awb) {
                           $sl->where('tracking_number', $awb);
                       });
@@ -113,15 +117,37 @@ final class ManifestController extends Controller
                 ->first();
 
             if ($order === null) {
-                throw ValidationException::withMessages([
-                    'awb' => "No order found with AWB/order number \"{$awb}\".",
-                ]);
+                return response()->json([
+                    'success' => false,
+                    'message' => "No order found with AWB/order number \"{$awb}\".",
+                ], 422);
             }
 
-            if ($order->shipment_status !== 'manifest_pending') {
-                throw ValidationException::withMessages([
-                    'awb' => "Order #{$order->order_number} is not in manifest pending status.",
-                ]);
+            // Check if order is already manifested or completed
+            if (in_array($order->shipment_status, ['manifested', 'in_transit', 'delivered', 'rto', 'RTO'], true) || ($order->manifest_id && $order->manifestItem?->manifest?->status === 'manifested')) {
+                $manifestNo = $order->manifest_id ? " (Manifest #{$order->manifest_id})" : '';
+                return response()->json([
+                    'success'            => false,
+                    'already_manifested' => true,
+                    'order_number'       => $order->order_number,
+                    'awb_number'         => $order->awb_number,
+                    'message'            => "Order #{$order->order_number} is already manifested{$manifestNo}.",
+                ], 422);
+            }
+
+            // Ensure shipment is booked
+            if (!in_array($order->shipment_status, ['booked', 'manifest_pending'], true)) {
+                if ($order->shipment_status === 'cancelled') {
+                    return response()->json([
+                        'success' => false,
+                        'message' => "Order #{$order->order_number} shipment is cancelled.",
+                    ], 422);
+                }
+                return response()->json([
+                    'success'    => false,
+                    'not_booked' => true,
+                    'message'    => "Order #{$order->order_number} must be booked before manifesting. Current status: " . ucfirst(str_replace('_', ' ', $order->shipment_status ?? 'not booked')) . ".",
+                ], 422);
             }
 
             // Reuse or create a draft manifest for this scan session
@@ -132,15 +158,16 @@ final class ManifestController extends Controller
                 if ($order->project_id !== $manifest->project_id) {
                     $manifestProjectName = $manifest->project?->name ?? 'Unknown';
                     $orderProjectName = $order->project?->name ?? 'Unknown';
-                    throw ValidationException::withMessages([
-                        'awb' => "Order #{$order->order_number} belongs to project \"{$orderProjectName}\". This manifest is for project \"{$manifestProjectName}\".",
-                    ]);
+                    return response()->json([
+                        'success' => false,
+                        'message' => "Order #{$order->order_number} belongs to project \"{$orderProjectName}\". This manifest is for project \"{$manifestProjectName}\".",
+                    ], 422);
                 }
             } else {
                 $manifest = $this->manifestService->createDraft((int) $order->project_id);
             }
 
-            $item = $this->manifestService->scan($manifest, $order->order_number);
+            $item = $this->manifestService->scan($manifest, $awb);
 
             return response()->json([
                 'success'      => true,
@@ -149,16 +176,19 @@ final class ManifestController extends Controller
                     'id'              => $order->id,
                     'order_number'    => $order->order_number,
                     'customer_name'   => $order->customer_name,
-                    'awb_number'      => $order->awb_number,
+                    'awb_number'      => $order->awb_number ?? $awb,
                     'courier_name'    => $order->courier_name ?? '—',
-                    'shipment_status'=> $order->shipment_status,
+                    'shipment_status' => $order->shipment_status,
                     'scanned_at'      => $item->scanned_at->format('d M Y, H:i:s'),
                 ],
             ]);
         } catch (ValidationException $e) {
+            $msg = collect($e->errors())->flatten()->first();
+            $isAlready = str_contains(strtolower($msg), 'already manifested');
             return response()->json([
-                'success' => false,
-                'message' => collect($e->errors())->flatten()->first(),
+                'success'            => false,
+                'already_manifested' => $isAlready,
+                'message'            => $msg,
             ], 422);
         }
     }
@@ -328,11 +358,11 @@ final class ManifestController extends Controller
                 try {
                     $manifest = $this->manifestService->createDraft((int) $projectId);
                     foreach ($projectOrders as $order) {
-                        if ($order->shipment_status === 'manifest_pending') {
+                        if (in_array($order->shipment_status, ['booked', 'manifest_pending'], true)) {
                             $this->manifestService->scan($manifest, $order->order_number);
                             $successCount++;
                         } else {
-                            $errors[] = "Order #{$order->order_number}: Must be in manifest pending status.";
+                            $errors[] = "Order #{$order->order_number}: Must be in booked status to be manifested.";
                         }
                     }
 

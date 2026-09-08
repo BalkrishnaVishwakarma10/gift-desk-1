@@ -11,7 +11,9 @@ use Illuminate\Support\Facades\Log;
 
 class WarehouseService
 {
-    private const DEFAULT_BASE_URL     = 'https://api.shipmozo.com/v1';
+    public const DEFAULT_PROD_URL       = 'https://shipping-api.com/app/api/v1';
+    public const DEFAULT_TEST_URL       = 'https://sandbox.shipping-api.com/app/api/v1';
+    public const DEFAULT_BASE_URL       = self::DEFAULT_PROD_URL;
     private const PATH_CREATE_WAREHOUSE = '/create-warehouse';
     private const PATH_UPDATE_WAREHOUSE = '/order/update-warehouse';
     private const PATH_GET_WAREHOUSES   = '/get-warehouses';
@@ -27,9 +29,57 @@ class WarehouseService
         $partner = collect($partners)->first(fn ($p) => stripos($p['name'] ?? '', 'shipmozo') !== false);
 
         return $partner ?: [
-            'api_base_url' => self::DEFAULT_BASE_URL,
+            'name'               => 'Shipmozo',
+            'active_environment' => 'production',
+            'production' => [
+                'api_base_url' => self::DEFAULT_PROD_URL,
+                'public_key'   => config('services.shipmozo.public_key', ''),
+                'private_key'  => config('services.shipmozo.private_key', ''),
+            ],
+            'test' => [
+                'api_base_url' => self::DEFAULT_TEST_URL,
+                'public_key'   => config('services.shipmozo.public_key', ''),
+                'private_key'  => config('services.shipmozo.private_key', ''),
+            ],
+            'api_base_url' => self::DEFAULT_PROD_URL,
             'public_key'   => config('services.shipmozo.public_key', ''),
             'private_key'  => config('services.shipmozo.private_key', ''),
+        ];
+    }
+
+    /**
+     * Resolve configuration (base_url, public_key, private_key) considering environment.
+     */
+    public function resolveConfig(?array $partner = null): array
+    {
+        $partner = $partner ?: $this->getPartnerSettings();
+        $env = $partner['active_environment'] ?? 'production';
+        $envConfig = is_array($partner[$env] ?? null) ? $partner[$env] : [];
+
+        $rawUrl = $envConfig['api_base_url'] 
+            ?? $partner['api_base_url'] 
+            ?? ($env === 'test' ? self::DEFAULT_TEST_URL : self::DEFAULT_PROD_URL);
+
+        $url = trim((string)$rawUrl);
+
+        // Auto-heal broken/obsolete domain api.shipmozo.com
+        if (str_contains($url, 'api.shipmozo.com')) {
+            $url = $env === 'test' ? self::DEFAULT_TEST_URL : self::DEFAULT_PROD_URL;
+        }
+
+        $publicKey = $envConfig['public_key'] 
+            ?? $partner['public_key'] 
+            ?? config('services.shipmozo.public_key', '');
+
+        $privateKey = $envConfig['private_key'] 
+            ?? $partner['private_key'] 
+            ?? config('services.shipmozo.private_key', '');
+
+        return [
+            'base_url'    => rtrim($url ?: ($env === 'test' ? self::DEFAULT_TEST_URL : self::DEFAULT_PROD_URL), '/'),
+            'public_key'  => (string)$publicKey,
+            'private_key' => (string)$privateKey,
+            'environment' => $env,
         ];
     }
 
@@ -38,8 +88,8 @@ class WarehouseService
      */
     private function baseUrl(array $partner): string
     {
-        $url = trim((string)($partner['api_base_url'] ?? ''));
-        return rtrim($url ?: self::DEFAULT_BASE_URL, '/');
+        $config = $this->resolveConfig($partner);
+        return $config['base_url'];
     }
 
     /**
@@ -47,28 +97,36 @@ class WarehouseService
      */
     private function headers(array $partner): array
     {
+        $config = $this->resolveConfig($partner);
         return [
-            'public-key'   => $partner['public_key'] ?? '',
-            'private-key'  => $partner['private_key'] ?? '',
+            'public-key'   => $config['public_key'],
+            'private-key'  => $config['private_key'],
             'Content-Type' => 'application/json',
+            'Accept'       => 'application/json',
         ];
     }
 
     /**
      * 1. Get Warehouses from Shipmozo API (/get-warehouses).
-     * Endpoint: https://api.shipmozo.com/v1/get-warehouses
+     * Endpoint: https://shipping-api.com/app/api/v1/get-warehouses
      */
     public function getWarehousesFromApi(?array $partner = null): array
     {
         $partner = $partner ?: $this->getPartnerSettings();
-        $url = $this->baseUrl($partner) . self::PATH_GET_WAREHOUSES;
+        $config = $this->resolveConfig($partner);
+        $url = $config['base_url'] . self::PATH_GET_WAREHOUSES;
 
         Log::info('[WarehouseService] getWarehousesFromApi: Querying warehouses.', ['url' => $url]);
 
         try {
             $response = Http::withoutVerifying()
+                ->withOptions([
+                    'curl' => [
+                        CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+                    ],
+                ])
                 ->withHeaders($this->headers($partner))
-                ->timeout(15)
+                ->timeout(20)
                 ->get($url);
 
             $data = $response->json() ?? [];
@@ -84,7 +142,7 @@ class WarehouseService
             Log::warning('[WarehouseService] getWarehousesFromApi: Failed response.', ['status' => $response->status(), 'response' => $data]);
             return [
                 'success'      => false,
-                'message'      => $data['message'] ?? 'Failed to fetch warehouses from API.',
+                'message'      => $data['message'] ?? 'Failed to fetch warehouses from API (HTTP ' . $response->status() . ').',
                 'raw_response' => $data,
             ];
         } catch (\Throwable $e) {
@@ -98,19 +156,25 @@ class WarehouseService
 
     /**
      * 2. Create Warehouse via Shipmozo API (/create-warehouse).
-     * Endpoint: https://api.shipmozo.com/v1/create-warehouse
+     * Endpoint: https://shipping-api.com/app/api/v1/create-warehouse
      */
     public function createWarehouseApi(array $payload, ?array $partner = null): array
     {
         $partner = $partner ?: $this->getPartnerSettings();
-        $url = $this->baseUrl($partner) . self::PATH_CREATE_WAREHOUSE;
+        $config = $this->resolveConfig($partner);
+        $url = $config['base_url'] . self::PATH_CREATE_WAREHOUSE;
 
         Log::info('[WarehouseService] createWarehouseApi: Creating warehouse.', ['url' => $url, 'payload' => $payload]);
 
         try {
             $response = Http::withoutVerifying()
+                ->withOptions([
+                    'curl' => [
+                        CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+                    ],
+                ])
                 ->withHeaders($this->headers($partner))
-                ->timeout(15)
+                ->timeout(20)
                 ->post($url, $payload);
 
             $data = $response->json() ?? [];
@@ -143,19 +207,25 @@ class WarehouseService
 
     /**
      * 3. Update Warehouse via Shipmozo API (/order/update-warehouse).
-     * Endpoint: https://api.shipmozo.com/v1/order/update-warehouse
+     * Endpoint: https://shipping-api.com/app/api/v1/order/update-warehouse
      */
     public function updateWarehouseApi(array $payload, ?array $partner = null): array
     {
         $partner = $partner ?: $this->getPartnerSettings();
-        $url = $this->baseUrl($partner) . self::PATH_UPDATE_WAREHOUSE;
+        $config = $this->resolveConfig($partner);
+        $url = $config['base_url'] . self::PATH_UPDATE_WAREHOUSE;
 
         Log::info('[WarehouseService] updateWarehouseApi: Updating warehouse.', ['url' => $url, 'payload' => $payload]);
 
         try {
             $response = Http::withoutVerifying()
+                ->withOptions([
+                    'curl' => [
+                        CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+                    ],
+                ])
                 ->withHeaders($this->headers($partner))
-                ->timeout(15)
+                ->timeout(20)
                 ->post($url, $payload);
 
             $data = $response->json() ?? [];

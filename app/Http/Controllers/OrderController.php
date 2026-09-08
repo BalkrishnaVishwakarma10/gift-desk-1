@@ -321,7 +321,7 @@ final class OrderController extends Controller
                             $order->shipment_status,
                             $order->courier_name ?: ($order->latest_shipment_log ? $order->latest_shipment_log->courier_name : 'N/A'),
                             $order->shipment_id ?: ($order->latest_shipment_log ? $order->latest_shipment_log->id : 'N/A'),
-                            $order->manifest_id ?: ($order->manifestItem ? $order->manifestItem->manifest_id : 'N/A'),
+                            ($order->manifest_id && in_array($order->shipment_status, ['manifested', 'in_transit', 'delivered', 'rto', 'RTO'], true)) ? $order->manifest_id : 'N/A',
                             $order->awb_number ?: ($order->latest_shipment_log ? $order->latest_shipment_log->tracking_number : 'N/A'),
                             $order->amount,
                             $order->shipping_cost,
@@ -422,39 +422,105 @@ final class OrderController extends Controller
         ]);
     }
 
+    public function checkDuplicate(Request $request): JsonResponse
+    {
+        $orderNumber = trim((string) $request->query('order_number', ''));
+        $ignoreId = $request->query('ignore_id');
+
+        if ($orderNumber === '') {
+            return response()->json(['exists' => false]);
+        }
+
+        $query = Order::query()
+            ->with('project')
+            ->where('order_number', $orderNumber);
+
+        if (! empty($ignoreId)) {
+            $query->where('id', '!=', (int) $ignoreId);
+        }
+
+        $existing = $query->first();
+
+        if ($existing) {
+            return response()->json([
+                'exists' => true,
+                'order'  => [
+                    'id'            => $existing->id,
+                    'order_number'  => $existing->order_number,
+                    'customer_name' => $existing->customer_name,
+                    'project_name'  => $existing->project ? $existing->project->name : 'N/A',
+                    'order_date'    => $existing->order_date ? $existing->order_date->format('Y-m-d') : null,
+                    'status'        => $existing->status,
+                ],
+            ]);
+        }
+
+        return response()->json(['exists' => false]);
+    }
+
     public function import(ImportOrdersRequest $request): RedirectResponse
     {
         $filePath = $request->file('csv_file')->store('imports', 'local');
         $rows = $this->orders->importCsv($filePath);
         $projectId = (int) $request->validated()['project_id'];
 
+        $orderNumbers = $rows->pluck('order_number')
+            ->filter()
+            ->map(fn ($v) => trim((string) $v))
+            ->values();
+
+        // 1. Check for duplicates within the CSV file itself
+        $fileDuplicates = $orderNumbers->duplicates()->unique()->values()->all();
+
+        // 2. Check for duplicate order numbers that already exist in the database
+        $dbDuplicates = Order::query()
+            ->whereIn('order_number', $orderNumbers->unique())
+            ->pluck('order_number')
+            ->all();
+
+        if (! empty($fileDuplicates) || ! empty($dbDuplicates)) {
+            Storage::disk('local')->delete($filePath);
+
+            $allDuplicates = array_values(array_unique(array_merge($dbDuplicates, $fileDuplicates)));
+            $count = count($allDuplicates);
+            $msg = "Import cancelled: {$count} duplicate order number(s) detected.";
+
+            return back()
+                ->withInput()
+                ->with('duplicate_import_error', [
+                    'db_duplicates'   => $dbDuplicates,
+                    'file_duplicates' => $fileDuplicates,
+                    'count'           => $count,
+                    'message'         => $msg,
+                ])
+                ->with('error', $msg);
+        }
+
         DB::transaction(function () use ($rows, $projectId): void {
             foreach ($rows as $row) {
-                $orderRecord = Order::query()->updateOrCreate(
-                    ['order_number' => $row['order_number']],
-                    [
-                        'project_id' => $projectId,
-                        'customer_name' => $row['customer_name'],
-                        'customer_email' => $row['customer_email'] ?? null,
-                        'customer_phone' => $row['customer_phone'] ?? null,
-                        'order_date' => $row['order_date'],
-                        'status' => $row['status'],
-                        'shipment_status' => $row['shipment_status'], // CSV column is still 'packaging_status' or we will map it
-                        'courier_name' => $row['courier_name'] ?? null,
-                        'shipping_address' => $row['shipping_address'] ?? null,
-                        'billing_address' => $row['billing_address'] ?? null,
-                        'notes' => $row['notes'] ?? null,
-                        'shipping_cost' => $row['shipping_cost'] ?? 0,
-                        'amount' => $row['amount'] ?? ($row['grand_total'] ?? ($row['subtotal'] ?? 0)),
-                        'imported_from' => 'csv',
-                        'length' => $row['length'],
-                        'width' => $row['width'],
-                        'height' => $row['height'],
-                        'weight' => $row['weight'],
-                        'city' => $row['city'] ?? null,
-                        'pincode' => $row['pincode'] ?? null,
-                    ]
-                );
+                $orderRecord = Order::query()->create([
+                    'project_id'       => $projectId,
+                    'order_number'     => $row['order_number'],
+                    'customer_name'    => $row['customer_name'],
+                    'customer_email'   => $row['customer_email'] ?? null,
+                    'customer_phone'   => $row['customer_phone'] ?? null,
+                    'order_date'       => $row['order_date'],
+                    'status'           => $row['status'],
+                    'shipment_status'  => $row['shipment_status'],
+                    'courier_name'     => $row['courier_name'] ?? null,
+                    'shipping_address' => $row['shipping_address'] ?? null,
+                    'billing_address'  => $row['billing_address'] ?? null,
+                    'notes'            => $row['notes'] ?? null,
+                    'shipping_cost'    => $row['shipping_cost'] ?? 0,
+                    'amount'           => $row['amount'] ?? ($row['grand_total'] ?? ($row['subtotal'] ?? 0)),
+                    'imported_from'    => 'csv',
+                    'length'           => $row['length'],
+                    'width'            => $row['width'],
+                    'height'           => $row['height'],
+                    'weight'           => $row['weight'],
+                    'city'             => $row['city'] ?? null,
+                    'pincode'          => $row['pincode'] ?? null,
+                ]);
 
                 if ($orderRecord->items()->count() === 0) {
                     foreach ($orderRecord->resolvePlantItems() as $pItem) {
@@ -654,7 +720,7 @@ final class OrderController extends Controller
                     $order->shipment_status,
                     $order->courier_name ?: ($order->latest_shipment_log ? $order->latest_shipment_log->courier_name : 'N/A'),
                     $order->shipment_id ?: ($order->latest_shipment_log ? $order->latest_shipment_log->id : 'N/A'),
-                    $order->manifest_id ?: ($order->manifestItem ? $order->manifestItem->manifest_id : 'N/A'),
+                    ($order->manifest_id && in_array($order->shipment_status, ['manifested', 'in_transit', 'delivered', 'rto', 'RTO'], true)) ? $order->manifest_id : 'N/A',
                     $order->awb_number ?: ($order->latest_shipment_log ? $order->latest_shipment_log->tracking_number : 'N/A'),
                     $order->amount,
                     $order->shipping_cost,

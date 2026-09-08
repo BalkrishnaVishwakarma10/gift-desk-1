@@ -99,22 +99,22 @@
 
 
     {{-- ── Filter card ─────────────────────────────────── --}}
-    <div class="card card-pad" style="margin-bottom:18px;">
-        <form method="GET" action="{{ route('orders.index') }}" id="filter-form">
-            <div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px; width: 100%;">
+    <div class="card" style="padding: 10px 16px; margin-bottom: 16px; border: 1.5px solid var(--color-border); background: var(--color-surface); border-radius: 10px;">
+        <form method="GET" action="{{ route('orders.index') }}" id="filter-form" style="margin: 0;">
+            <div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; width: 100%;">
                 {{-- Search --}}
-                <label style="flex: 1.5; min-width: 180px; max-width: 240px; display: flex; flex-direction: column; gap: 6px; font-size: 0.85rem; font-weight: 600; color: var(--color-muted);">
+                <label style="flex: 1.5; min-width: 170px; max-width: 220px; display: flex; flex-direction: column; gap: 3px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
                     <span>Search</span>
                     <div style="position: relative;">
-                        <svg style="position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--color-muted);pointer-events:none;" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-                        <input type="text" name="search" value="{{ request('search') }}" placeholder="Search orders..." style="width: 100%; height: 40px; padding: 0 12px 0 36px; border-radius: 8px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.88rem;">
+                        <svg style="position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--color-muted);pointer-events:none;" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+                        <input type="text" name="search" value="{{ request('search') }}" placeholder="Search orders..." style="width: 100%; height: 34px; padding: 0 10px 0 32px; border-radius: 6px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.84rem;">
                     </div>
                 </label>
 
                 {{-- Project Name (replaces Project ID) --}}
-                <label style="flex: 1; min-width: 125px; max-width: 200px; display: flex; flex-direction: column; gap: 6px; font-size: 0.85rem; font-weight: 600; color: var(--color-muted);">
+                <label style="flex: 1; min-width: 120px; max-width: 180px; display: flex; flex-direction: column; gap: 3px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
                     <span>Project</span>
-                    <select name="project_name" style="width: 100%; height: 40px; padding: 0 24px 0 12px; border-radius: 8px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.88rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 10px center; background-size: 14px;">
+                    <select name="project_name" style="width: 100%; height: 34px; padding: 0 22px 0 10px; border-radius: 6px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.84rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 8px center; background-size: 13px;">
                         <option value="">All Projects</option>
                         @foreach ($projects as $project)
                             <option value="{{ $project->name }}"
@@ -126,21 +126,20 @@
                 </label>
 
                 {{-- Printing Status --}}
-                <label style="flex: 1; min-width: 125px; max-width: 155px; display: flex; flex-direction: column; gap: 6px; font-size: 0.85rem; font-weight: 600; color: var(--color-muted);">
+                <label style="flex: 1; min-width: 115px; max-width: 145px; display: flex; flex-direction: column; gap: 3px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
                     <span>Printing Status</span>
-                    <select name="printing_status" style="width: 100%; height: 40px; padding: 0 24px 0 12px; border-radius: 8px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.88rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 10px center; background-size: 14px;">
+                    <select name="printing_status" style="width: 100%; height: 34px; padding: 0 22px 0 10px; border-radius: 6px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.84rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 8px center; background-size: 13px;">
                         <option value="">All Printing</option>
                         <option value="not_printed" {{ request('printing_status') === 'not_printed' ? 'selected' : '' }}>Not Printed</option>
                         <option value="generated"   {{ request('printing_status') === 'generated'   ? 'selected' : '' }}>Generated</option>
                         <option value="printed"     {{ request('printing_status') === 'printed'     ? 'selected' : '' }}>Printed</option>
-                        <option value="cancelled"   {{ request('printing_status') === 'cancelled'   ? 'selected' : '' }}>Cancelled</option>
                     </select>
                 </label>
 
                 {{-- Shipment Status --}}
-                <label style="flex: 1; min-width: 125px; max-width: 155px; display: flex; flex-direction: column; gap: 6px; font-size: 0.85rem; font-weight: 600; color: var(--color-muted);">
+                <label style="flex: 1; min-width: 115px; max-width: 145px; display: flex; flex-direction: column; gap: 3px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
                     <span>Shipment Status</span>
-                    <select name="shipment_status" style="width: 100%; height: 40px; padding: 0 24px 0 12px; border-radius: 8px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.88rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 10px center; background-size: 14px;">
+                    <select name="shipment_status" style="width: 100%; height: 34px; padding: 0 22px 0 10px; border-radius: 6px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.84rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 8px center; background-size: 13px;">
                         <option value="">All Shipments</option>
                         <option value="not_booked"       {{ request('shipment_status') === 'not_booked'       ? 'selected' : '' }}>Pending</option>
                         <option value="booked"           {{ request('shipment_status') === 'booked'           ? 'selected' : '' }}>Booked</option>
@@ -153,12 +152,12 @@
                 </label>
 
                 {{-- Action Buttons --}}
-                <div style="display: flex; gap: 8px; flex-shrink: 0; align-items: center; margin-bottom: 2px;">
-                    <button class="btn btn-primary justify-center" type="submit" style="white-space: nowrap; height: 40px; padding: 0 18px; display: inline-flex; align-items: center; border-radius: 8px; font-size: 0.88rem; font-weight: 600;">
+                <div style="display: flex; gap: 6px; flex-shrink: 0; align-items: center;">
+                    <button class="btn btn-primary justify-center" type="submit" style="white-space: nowrap; height: 34px; padding: 0 14px; display: inline-flex; align-items: center; border-radius: 6px; font-size: 0.84rem; font-weight: 600;">
                         Apply
                     </button>
-                    <a class="btn justify-center" href="{{ route('orders.index') }}" style="min-width: 72px; white-space: nowrap; height: 40px; padding: 0 18px; display: inline-flex; align-items: center; border-radius: 8px; border: 1px solid var(--color-border); color: var(--color-text); text-decoration: none; font-size: 0.88rem; font-weight: 500; background: var(--color-surface);">Reset</a>
-                    <button type="button" class="btn btn-secondary justify-center" onclick="getAllSuggestions()" style="white-space: nowrap; height: 40px; padding: 0 18px; display: inline-flex; align-items: center; border-radius: 8px; font-size: 0.88rem; font-weight: 500;">Get Suggestions</button>
+                    <a class="btn justify-center" href="{{ route('orders.index') }}" style="min-width: 60px; white-space: nowrap; height: 34px; padding: 0 12px; display: inline-flex; align-items: center; border-radius: 6px; border: 1px solid var(--color-border); color: var(--color-text); text-decoration: none; font-size: 0.84rem; font-weight: 500; background: var(--color-surface);">Reset</a>
+                    <button type="button" class="btn btn-secondary justify-center" onclick="getAllSuggestions()" style="white-space: nowrap; height: 34px; padding: 0 14px; display: inline-flex; align-items: center; border-radius: 6px; font-size: 0.84rem; font-weight: 500;">Get Suggestions</button>
                 </div>
             </div>
 
@@ -329,6 +328,100 @@
                     <button class="btn btn-primary" type="submit">Import Orders</button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    {{-- ── Duplicate Orders Alert Modal ──────────────────────── --}}
+    @php
+        $dupData = session('duplicate_import_error');
+    @endphp
+    <div id="duplicate-import-modal" style="
+        display: none;
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(15, 23, 42, 0.55);
+        backdrop-filter: blur(6px);
+        -webkit-backdrop-filter: blur(6px);
+        z-index: 999999;
+        align-items: center;
+        justify-content: center;
+        opacity: 0;
+        transition: opacity 200ms ease;
+    ">
+        <div class="duplicate-card" style="
+            background: var(--color-surface);
+            border: 1px solid var(--color-border);
+            border-radius: 20px;
+            box-shadow: 0 25px 60px rgba(15, 23, 42, 0.25);
+            width: 100%;
+            max-width: 520px;
+            padding: 28px;
+            transform: scale(0.95);
+            transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+            max-height: 90vh;
+            display: flex;
+            flex-direction: column;
+        ">
+            <div style="display:flex; align-items:flex-start; gap:16px; margin-bottom:16px;">
+                <div style="
+                    width: 44px; height: 44px; border-radius: 12px;
+                    background: var(--color-danger-soft); color: var(--color-danger);
+                    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+                ">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                </div>
+                <div style="flex:1;">
+                    <h2 style="font-size:1.25rem; font-weight:800; color:var(--color-danger); margin:0 0 4px 0;">Duplicate Orders Detected</h2>
+                    <p style="font-size:0.88rem; color:var(--color-muted); margin:0; line-height:1.4;">
+                        Import was stopped to prevent duplicate data in the system. Please resolve the following duplicates before importing.
+                    </p>
+                </div>
+                <button type="button" onclick="closeDuplicateImportModal()" style="background:none; border:none; color:var(--color-muted); cursor:pointer; padding:4px;">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+
+            <div style="overflow-y:auto; max-height:400px; padding-right:4px; margin-bottom:20px; display:flex; flex-direction:column; gap:14px;">
+                @if ($dupData && !empty($dupData['db_duplicates']))
+                    <div style="background:var(--color-surface-alt); border:1px solid var(--color-border); border-radius:12px; padding:14px;">
+                        <div style="font-size:0.85rem; font-weight:700; color:var(--color-text); margin-bottom:8px; display:flex; align-items:center; justify-content:space-between;">
+                            <span>Already Exists in Database</span>
+                            <span class="badge badge-danger">{{ count($dupData['db_duplicates']) }} order(s)</span>
+                        </div>
+                        <div style="display:flex; flex-wrap:wrap; gap:6px; max-height:120px; overflow-y:auto;">
+                            @foreach ($dupData['db_duplicates'] as $dup)
+                                <span style="display:inline-block; font-family:monospace; font-size:0.82rem; font-weight:600; padding:3px 8px; border-radius:6px; background:#fee2e2; color:#991b1b; border:1px solid #fecaca;">
+                                    {{ $dup }}
+                                </span>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
+
+                @if ($dupData && !empty($dupData['file_duplicates']))
+                    <div style="background:var(--color-surface-alt); border:1px solid var(--color-border); border-radius:12px; padding:14px;">
+                        <div style="font-size:0.85rem; font-weight:700; color:var(--color-text); margin-bottom:8px; display:flex; align-items:center; justify-content:space-between;">
+                            <span>Duplicated Inside CSV File</span>
+                            <span class="badge badge-warning">{{ count($dupData['file_duplicates']) }} order(s)</span>
+                        </div>
+                        <div style="display:flex; flex-wrap:wrap; gap:6px; max-height:120px; overflow-y:auto;">
+                            @foreach ($dupData['file_duplicates'] as $dup)
+                                <span style="display:inline-block; font-family:monospace; font-size:0.82rem; font-weight:600; padding:3px 8px; border-radius:6px; background:#fef3c7; color:#92400e; border:1px solid #fde68a;">
+                                    {{ $dup }}
+                                </span>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
+            </div>
+
+            <div style="display:flex; gap:10px; justify-content:flex-end;">
+                <button type="button" class="btn" onclick="closeDuplicateImportModal()">Close</button>
+                <button type="button" class="btn btn-primary" onclick="closeDuplicateImportModal(); openImportModal();">Upload Corrected CSV</button>
+            </div>
         </div>
     </div>
 
@@ -656,15 +749,15 @@
                         <table style="width:100%; border-collapse:collapse; font-size:0.86rem;">
                             <thead>
                                 <tr style="background:var(--color-surface-alt);">
-                                    <th style="padding:10px 12px; text-align:left; font-size:0.76rem; color:var(--color-muted); text-transform:uppercase; letter-spacing:.04em; width:40px;">
+                                    <th style="padding:10px 12px; text-align:center; font-size:0.76rem; color:var(--color-muted); text-transform:uppercase; letter-spacing:.04em; width:40px;">
                                         <input type="checkbox" id="cs-select-all" checked title="Select / Deselect All Plants"
                                             style="width:15px; height:15px; cursor:pointer; accent-color:var(--color-brand);"
                                             onchange="csToggleSelectAll(this.checked)">
                                     </th>
                                     <th style="padding:10px 12px; text-align:left; font-size:0.76rem; color:var(--color-muted); text-transform:uppercase; letter-spacing:.04em;">PLANT / PRODUCT</th>
-                                    <th style="padding:10px 12px; text-align:left; font-size:0.76rem; color:var(--color-muted); text-transform:uppercase; letter-spacing:.04em; width:130px;">SKU</th>
-                                    <th style="padding:10px 12px; text-align:right; font-size:0.76rem; color:var(--color-muted); text-transform:uppercase; letter-spacing:.04em; width:95px;">PACK QTY</th>
-                                    <th style="padding:10px 12px; text-align:right; font-size:0.76rem; color:var(--color-muted); text-transform:uppercase; letter-spacing:.04em; width:105px;">SHIP QTY</th>
+                                    <th style="padding:10px 12px; text-align:left; font-size:0.76rem; color:var(--color-muted); text-transform:uppercase; letter-spacing:.04em; width:180px; min-width:175px; white-space:nowrap;">SKU</th>
+                                    <th style="padding:10px 12px; text-align:right; font-size:0.76rem; color:var(--color-muted); text-transform:uppercase; letter-spacing:.04em; width:100px; white-space:nowrap;">PACK QTY</th>
+                                    <th style="padding:10px 12px; text-align:right; font-size:0.76rem; color:var(--color-muted); text-transform:uppercase; letter-spacing:.04em; width:110px; white-space:nowrap;">SHIP QTY</th>
                                 </tr>
                             </thead>
                             <tbody id="cs-items-tbody"></tbody>
@@ -1075,6 +1168,7 @@
     // ── Bulk Import CSV Modal Visibility ──────────────────────────────
     window.openImportModal = function() {
         const modal = document.getElementById('import-orders-modal');
+        if (!modal) return;
         const card = modal.querySelector('.import-card');
         modal.style.display = 'flex';
         requestAnimationFrame(() => {
@@ -1085,6 +1179,7 @@
 
     window.closeImportModal = function() {
         const modal = document.getElementById('import-orders-modal');
+        if (!modal) return;
         const card = modal.querySelector('.import-card');
         modal.style.opacity = '0';
         card.style.transform = 'scale(0.95)';
@@ -1092,6 +1187,35 @@
             modal.style.display = 'none';
         }, 200);
     };
+
+    // ── Duplicate Orders Alert Modal Visibility ────────────────────────
+    window.openDuplicateImportModal = function() {
+        const modal = document.getElementById('duplicate-import-modal');
+        if (!modal) return;
+        const card = modal.querySelector('.duplicate-card');
+        modal.style.display = 'flex';
+        requestAnimationFrame(() => {
+            modal.style.opacity = '1';
+            card.style.transform = 'scale(1)';
+        });
+    };
+
+    window.closeDuplicateImportModal = function() {
+        const modal = document.getElementById('duplicate-import-modal');
+        if (!modal) return;
+        const card = modal.querySelector('.duplicate-card');
+        modal.style.opacity = '0';
+        card.style.transform = 'scale(0.95)';
+        setTimeout(() => {
+            modal.style.display = 'none';
+        }, 200);
+    };
+
+    @if (session('duplicate_import_error'))
+        document.addEventListener('DOMContentLoaded', function() {
+            setTimeout(openDuplicateImportModal, 150);
+        });
+    @endif
 
     // ── Toggle Options Dropdown ──────────────────────────────────────
     window.toggleOptionsDropdown = function(event, id) {
@@ -1445,7 +1569,7 @@
                 tr.style.borderTop = '1px solid var(--color-border)';
                 tr.style.transition = 'background 0.15s ease, opacity 0.15s ease';
                 tr.innerHTML = `
-                    <td style="padding:10px 12px; vertical-align:middle;">
+                    <td style="padding:10px 12px; text-align:center; vertical-align:middle;">
                         <input type="checkbox" checked data-item-id="${item.id}" id="cs-cb-${item.id}" class="cs-item-cb"
                             style="width:16px; height:16px; cursor:pointer; accent-color:var(--color-brand);"
                             onchange="csItemToggle(${item.id}, this.checked)">
@@ -1456,17 +1580,17 @@
                             <span style="color:var(--color-text);">${item.product_name || 'Plant Item'}</span>
                         </div>
                     </td>
-                    <td style="padding:10px 12px; font-family:'IBM Plex Mono',monospace; font-size:0.8rem; color:var(--color-muted); vertical-align:middle;">
-                        <span style="background:var(--color-surface-alt); border:1px solid var(--color-border); padding:2px 6px; border-radius:4px;">${item.sku || '—'}</span>
+                    <td style="padding:10px 12px; vertical-align:middle; white-space:nowrap;">
+                        <span style="display:inline-block; white-space:nowrap; background:var(--color-surface-alt); border:1px solid var(--color-border); padding:3px 8px; border-radius:6px; font-family:'IBM Plex Mono',monospace; font-size:0.78rem; font-weight:600; color:var(--color-text); letter-spacing:0.02em;">${item.sku || '—'}</span>
                     </td>
-                    <td style="padding:10px 12px; text-align:right; font-weight:600; color:var(--color-muted); vertical-align:middle;">
+                    <td style="padding:10px 12px; text-align:right; font-weight:700; font-family:'IBM Plex Mono',monospace; font-size:0.88rem; color:var(--color-muted); vertical-align:middle; white-space:nowrap;">
                         ${item.max_qty || itemQty}
                     </td>
-                    <td style="padding:10px 12px; text-align:right; vertical-align:middle;">
+                    <td style="padding:10px 12px; text-align:right; vertical-align:middle; white-space:nowrap;">
                         <input type="number" value="${itemQty}" min="1"
                             id="cs-ship-qty-${item.id}" data-item-id="${item.id}"
                             oninput="csQtyChange(${item.id}, this.value)"
-                            style="width:70px; padding:5px 8px; border-radius:6px; border:1px solid var(--color-border); text-align:right; font-size:0.88rem; font-weight:600; background:var(--color-surface); color:var(--color-text);">
+                            style="width:75px; padding:6px 10px; border-radius:6px; border:1px solid var(--color-border); text-align:right; font-size:0.9rem; font-weight:700; font-family:'IBM Plex Mono',monospace; background:var(--color-surface); color:var(--color-text); box-sizing:border-box;">
                     </td>
                 `;
                 itemsTbody.appendChild(tr);
@@ -1915,7 +2039,7 @@
                 // 3. Update actions dropdown menu options (replace "Create Shipment" with "Cancel Shipment" and "Manifest")
                 const menu = document.getElementById(`options-menu-${orderId}`);
                 if (menu) {
-                    const manifestUrl = `/manifest/order/${orderId}`;
+                    const manifestUrl = `/manifest/order/${orderId}/manifest`;
                     const cancelUrl = `/manifest/order/${orderId}/cancel-booking`;
                     
                     // Rebuild inner dropdown HTML completely to represent a Booked/Manifestable order

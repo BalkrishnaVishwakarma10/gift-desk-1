@@ -19,7 +19,7 @@ class WarehouseManagementServiceTest extends TestCase
     public function test_warehouse_service_interacts_with_shipmozo_apis(): void
     {
         Http::fake([
-            'https://api.shipmozo.com/v1/get-warehouses' => Http::response([
+            '*/get-warehouses*' => Http::response([
                 'result'  => '1',
                 'message' => 'Success',
                 'data'    => [
@@ -31,14 +31,14 @@ class WarehouseManagementServiceTest extends TestCase
                     ],
                 ],
             ], 200),
-            'https://api.shipmozo.com/v1/create-warehouse' => Http::response([
+            '*/create-warehouse*' => Http::response([
                 'result'  => '1',
                 'message' => 'Warehouse Created Successfully',
                 'data'    => [
                     'warehouse_id' => 'WH-NEW-999',
                 ],
             ], 200),
-            'https://api.shipmozo.com/v1/order/update-warehouse' => Http::response([
+            '*/order/update-warehouse*' => Http::response([
                 'result'  => '1',
                 'message' => 'Warehouse Updated Successfully',
                 'data'    => [
@@ -82,7 +82,7 @@ class WarehouseManagementServiceTest extends TestCase
     public function test_warehouse_controller_handles_warehouse_endpoints(): void
     {
         Http::fake([
-            'https://api.shipmozo.com/v1/create-warehouse' => Http::response([
+            '*/create-warehouse*' => Http::response([
                 'result'  => '1',
                 'message' => 'Created',
                 'data'    => ['warehouse_id' => 'WH-API-777'],

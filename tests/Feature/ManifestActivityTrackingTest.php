@@ -64,6 +64,10 @@ final class ManifestActivityTrackingTest extends TestCase
         $manifest = $manifestService->createDraft($this->project->id);
         $manifestService->scan($manifest, $order->order_number);
 
+        // Before handover/finalize, manifest_id should not be set on order
+        $order->refresh();
+        $this->assertNull($order->manifest_id);
+
         // Finalize manifest as logged-in user
         $this->actingAs($this->user);
         $manifestService->finalize($manifest);
@@ -213,5 +217,88 @@ final class ManifestActivityTrackingTest extends TestCase
         $response->assertStatus(200);
         $response->assertSee('Shipment In Transit');
         $response->assertSee('Dispatched from sorting facility');
+    }
+
+    public function test_can_scan_booked_order_for_manifest(): void
+    {
+        $order = Order::query()->create([
+            'project_id'       => $this->project->id,
+            'order_number'     => 'ORD-SCAN-001',
+            'customer_name'    => 'Ramesh Gupta',
+            'customer_phone'   => '9876543210',
+            'shipping_address' => 'Pune',
+            'pincode'          => '411001',
+            'order_date'       => '2026-09-01',
+            'status'           => 'confirmed',
+            'shipment_status'  => 'booked',
+            'courier_name'     => 'Shree Maruti',
+            'awb_number'       => 'MRTI123456',
+        ]);
+
+        $response = $this->actingAs($this->user)->postJson(route('manifest.scan'), [
+            'awb' => 'MRTI123456',
+        ]);
+
+        $response->assertStatus(200);
+        $response->assertJson([
+            'success' => true,
+            'item'    => [
+                'order_number'    => 'ORD-SCAN-001',
+                'awb_number'      => 'MRTI123456',
+                'shipment_status' => 'booked',
+            ],
+        ]);
+    }
+
+    public function test_scan_unbooked_order_returns_error(): void
+    {
+        $order = Order::query()->create([
+            'project_id'       => $this->project->id,
+            'order_number'     => 'ORD-SCAN-002',
+            'customer_name'    => 'Vikas Sharma',
+            'customer_phone'   => '9876543210',
+            'shipping_address' => 'Pune',
+            'pincode'          => '411001',
+            'order_date'       => '2026-09-01',
+            'status'           => 'confirmed',
+            'shipment_status'  => 'not_booked',
+        ]);
+
+        $response = $this->actingAs($this->user)->postJson(route('manifest.scan'), [
+            'awb' => 'ORD-SCAN-002',
+        ]);
+
+        $response->assertStatus(422);
+        $response->assertJson([
+            'success'    => false,
+            'not_booked' => true,
+        ]);
+    }
+
+    public function test_scan_already_manifested_order_returns_already_manifested_flag(): void
+    {
+        $order = Order::query()->create([
+            'project_id'       => $this->project->id,
+            'order_number'     => 'ORD-SCAN-003',
+            'customer_name'    => 'Deepak Singh',
+            'customer_phone'   => '9876543210',
+            'shipping_address' => 'Pune',
+            'pincode'          => '411001',
+            'order_date'       => '2026-09-01',
+            'status'           => 'confirmed',
+            'shipment_status'  => 'manifested',
+            'courier_name'     => 'Blue Dart',
+            'awb_number'       => 'BD987654321',
+        ]);
+
+        $response = $this->actingAs($this->user)->postJson(route('manifest.scan'), [
+            'awb' => 'BD987654321',
+        ]);
+
+        $response->assertStatus(422);
+        $response->assertJson([
+            'success'            => false,
+            'already_manifested' => true,
+        ]);
     }
 }
