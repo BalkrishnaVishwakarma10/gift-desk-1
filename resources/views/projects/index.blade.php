@@ -103,15 +103,15 @@
 
 @section('content')
 
-    <div class="card card-pad" style="margin-bottom: 18px;">
-        <form method="GET" action="{{ route('projects.index') }}" style="display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap;">
-            <label style="width: 130px;">
+    <div class="card" style="padding: 10px 16px; margin-bottom: 16px; border: 1.5px solid var(--color-border); background: var(--color-surface); border-radius: 10px;">
+        <form method="GET" action="{{ route('projects.index') }}" style="display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin: 0;">
+            <label style="width: 200px; display: flex; flex-direction: column; gap: 3px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
                 <span>Search Projects</span>
-                <input type="text" name="search" value="{{ request('search') }}" placeholder="Search…">
+                <input type="text" name="search" value="{{ request('search') }}" placeholder="Search…" style="width: 100%; height: 34px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.84rem;">
             </label>
-            <label style="width: 130px;">
+            <label style="width: 150px; display: flex; flex-direction: column; gap: 3px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
                 <span>Status</span>
-                <select name="status" style="appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 12px center; background-size: 14px; padding-right: 28px;">
+                <select name="status" style="width: 100%; height: 34px; padding: 0 22px 0 10px; border-radius: 6px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.84rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 8px center; background-size: 13px;">
                     <option value="">All Statuses</option>
                     <option value="active" {{ request('status') === 'active' ? 'selected' : '' }}>Active</option>
                     <option value="on_hold" {{ request('status') === 'on_hold' ? 'selected' : '' }}>On Hold</option>
@@ -119,9 +119,9 @@
                     <option value="archived" {{ request('status') === 'archived' ? 'selected' : '' }}>Archived</option>
                 </select>
             </label>
-            <div class="toolbar">
-                <button class="btn btn-primary" type="submit">Filter</button>
-                <a class="btn" href="{{ route('projects.index') }}">Reset</a>
+            <div style="display: flex; gap: 6px; align-items: center;">
+                <button class="btn btn-primary" type="submit" style="height: 34px; padding: 0 14px; font-size: 0.84rem; font-weight: 600; border-radius: 6px;">Filter</button>
+                <a class="btn" href="{{ route('projects.index') }}" style="height: 34px; padding: 0 12px; font-size: 0.84rem; border-radius: 6px; border: 1px solid var(--color-border); color: var(--color-text); background: var(--color-surface);">Reset</a>
             </div>
         </form>
     </div>

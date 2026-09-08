@@ -106,21 +106,21 @@
 @section('content')
 
     {{-- Filters --}}
-    <div class="card card-pad" style="margin-bottom: 18px;">
-        <form method="GET" action="{{ route('manifest.index') }}" class="grid grid-4" style="align-items:end; gap:14px;">
+    <div class="card" style="padding: 10px 16px; margin-bottom: 16px; border: 1.5px solid var(--color-border); background: var(--color-surface); border-radius: 10px;">
+        <form method="GET" action="{{ route('manifest.index') }}" style="display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin: 0;">
             {{-- Search by order/AWB no. --}}
-            <label>
+            <label style="flex: 1; min-width: 180px; max-width: 240px; display: flex; flex-direction: column; gap: 3px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
                 <span>Search</span>
                 <div style="position:relative;">
-                    <svg style="position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--color-muted);pointer-events:none;" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-                    <input type="text" name="search" value="{{ request('search') }}" placeholder="Order or AWB no.…" style="padding-left:36px;">
+                    <svg style="position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--color-muted);pointer-events:none;" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+                    <input type="text" name="search" value="{{ request('search') }}" placeholder="Order or AWB no.…" style="width: 100%; height: 34px; padding: 0 10px 0 32px; border-radius: 6px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.84rem;">
                 </div>
             </label>
 
             {{-- Project --}}
-            <label>
+            <label style="flex: 1; min-width: 140px; max-width: 200px; display: flex; flex-direction: column; gap: 3px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
                 <span>Project</span>
-                <select name="project_id">
+                <select name="project_id" style="width: 100%; height: 34px; padding: 0 22px 0 10px; border-radius: 6px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.84rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 8px center; background-size: 13px;">
                     <option value="">All projects</option>
                     @foreach ($projects as $project)
                         <option value="{{ $project->id }}" {{ request('project_id') == $project->id ? 'selected' : '' }}>
@@ -130,12 +130,22 @@
                 </select>
             </label>
 
-            <div class="toolbar">
-                <button class="btn btn-primary" type="submit">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+            {{-- Status --}}
+            <label style="flex: 1; min-width: 140px; max-width: 180px; display: flex; flex-direction: column; gap: 3px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
+                <span>Status</span>
+                <select name="status" style="width: 100%; height: 34px; padding: 0 22px 0 10px; border-radius: 6px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.84rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 8px center; background-size: 13px;">
+                    <option value="">All Statuses ({{ $counts['all'] }})</option>
+                    <option value="pending" {{ request('status') === 'pending' ? 'selected' : '' }}>Pending ({{ $counts['pending'] }})</option>
+                    <option value="manifested" {{ request('status') === 'manifested' ? 'selected' : '' }}>Manifested ({{ $counts['manifested'] }})</option>
+                </select>
+            </label>
+
+            <div style="display: flex; gap: 6px; align-items: center;">
+                <button class="btn btn-primary" type="submit" style="height: 34px; padding: 0 14px; font-size: 0.84rem; font-weight: 600; border-radius: 6px; display: inline-flex; align-items: center; gap: 6px;">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
                     Filter
                 </button>
-                <a class="btn" href="{{ route('manifest.index') }}">Reset</a>
+                <a class="btn" href="{{ route('manifest.index') }}" style="height: 34px; padding: 0 12px; font-size: 0.84rem; border-radius: 6px; border: 1px solid var(--color-border); color: var(--color-text); background: var(--color-surface);">Reset</a>
             </div>
         </form>
     </div>
@@ -145,25 +155,6 @@
             <h2>Booked & Manifested Shipments</h2>
             <p>{{ $orders->total() }} orders found</p>
         </div>
-    </div>
-
-    {{-- Status separation tabs --}}
-    @php
-        $currentStatus = request('status');
-    @endphp
-    <div style="display:flex; gap:10px; align-items:center; margin-bottom:18px; flex-wrap:wrap; background: var(--color-surface); padding: 12px; border-radius: 14px; border: 1px solid var(--color-border);">
-        <a href="{{ request()->fullUrlWithQuery(['status' => '']) }}" 
-           class="badge" style="padding:8px 16px; border-radius:100px; font-weight:600; text-decoration:none; transition: all 120ms ease; {{ empty($currentStatus) ? 'background:var(--color-ink); color:#fff;' : 'background:var(--color-surface-alt); border:1px solid var(--color-border); color:var(--color-muted);' }}">
-            All {{ $counts['all'] }}
-        </a>
-        <a href="{{ request()->fullUrlWithQuery(['status' => 'pending']) }}" 
-           class="badge" style="padding:8px 16px; border-radius:100px; font-weight:600; text-decoration:none; transition: all 120ms ease; {{ $currentStatus === 'pending' ? 'background:var(--color-ink); color:#fff;' : 'background:var(--color-surface-alt); border:1px solid var(--color-border); color:var(--color-muted);' }}">
-            Pending {{ $counts['pending'] }}
-        </a>
-        <a href="{{ request()->fullUrlWithQuery(['status' => 'manifested']) }}" 
-           class="badge" style="padding:8px 16px; border-radius:100px; font-weight:600; text-decoration:none; transition: all 120ms ease; {{ $currentStatus === 'manifested' ? 'background:var(--color-ink); color:#fff;' : 'background:var(--color-surface-alt); border:1px solid var(--color-border); color:var(--color-muted);' }}">
-            Manifested {{ $counts['manifested'] }}
-        </a>
     </div>
 
     <form id="bulk-action-form" method="POST" action="{{ route('manifest.bulk-action') }}">
@@ -214,9 +205,16 @@
                             @endif
                         </td>
                         <td>
-                            @if ($order->manifestItem && $order->manifestItem->manifest)
-                                <a href="{{ route('manifest.show', $order->manifestItem->manifest) }}" style="font-family:'IBM Plex Mono',monospace; font-weight:600; color:var(--color-brand); text-decoration:none;">
-                                    MFT-{{ str_pad((string)$order->manifestItem->manifest->id, 4, '0', STR_PAD_LEFT) }}
+                            @php
+                                $finalizedManifest = ($order->manifest && $order->manifest->status === 'manifested')
+                                    ? $order->manifest
+                                    : (($order->manifestItem && $order->manifestItem->manifest && $order->manifestItem->manifest->status === 'manifested')
+                                        ? $order->manifestItem->manifest
+                                        : null);
+                            @endphp
+                            @if ($finalizedManifest)
+                                <a href="{{ route('manifest.show', $finalizedManifest) }}" style="font-family:'IBM Plex Mono',monospace; font-weight:600; color:var(--color-brand); text-decoration:none;">
+                                    MFT-{{ str_pad((string)$finalizedManifest->id, 4, '0', STR_PAD_LEFT) }}
                                 </a>
                             @else
                                 <span class="muted">—</span>
@@ -225,14 +223,14 @@
                         <td>
                             @php
                                 $statusCls = match($order->shipment_status) {
-                                    'booked'     => 'badge-warning',
-                                    'manifested' => 'badge-success',
-                                    'in_transit' => 'badge-info',
-                                    'delivered'  => 'badge-success',
-                                    'cancelled'  => 'badge-danger',
-                                    default      => 'badge-warning',
+                                    'booked', 'manifest_pending' => 'badge-warning',
+                                    'manifested'                 => 'badge-success',
+                                    'in_transit'                 => 'badge-info',
+                                    'delivered'                  => 'badge-success',
+                                    'cancelled'                  => 'badge-danger',
+                                    default                      => 'badge-warning',
                                 };
-                                $statusText = $order->shipment_status === 'booked' ? 'Pending' : ucfirst($order->shipment_status);
+                                $statusText = in_array($order->shipment_status, ['booked', 'manifest_pending']) ? 'Pending' : ucfirst($order->shipment_status);
                             @endphp
                             <span class="badge {{ $statusCls }}">{{ str_replace('_', ' ', $statusText) }}</span>
                         </td>
@@ -249,7 +247,7 @@
                                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                                         View Order
                                     </a>
-                                    @if($order->shipment_status === 'booked')
+                                    @if(in_array($order->shipment_status, ['booked', 'manifest_pending']))
                                         <button type="button" class="dropdown-item" onclick="confirmAction(event, 'manifest', {{ $order->id }}, '{{ $order->order_number }}')">
                                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
                                             Manifest Handover
@@ -259,8 +257,8 @@
                                             Cancel Booking
                                         </button>
                                     @endif
-                                    @if($order->manifestItem && $order->manifestItem->manifest)
-                                        <a class="dropdown-item" href="{{ route('manifest.show', $order->manifestItem->manifest) }}">
+                                    @if($finalizedManifest)
+                                        <a class="dropdown-item" href="{{ route('manifest.show', $finalizedManifest) }}">
                                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z"/></svg>
                                             Print Handover
                                         </a>

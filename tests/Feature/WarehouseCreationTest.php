@@ -49,7 +49,7 @@ final class WarehouseCreationTest extends TestCase
     public function test_it_allows_creating_new_warehouse_and_generates_id(): void
     {
         Http::fake([
-            'https://api.shipmozo.com/v1/create-warehouse' => Http::response([
+            '*/create-warehouse*' => Http::response([
                 'result'  => '1',
                 'message' => 'Created',
                 'data'    => ['warehouse_id' => 'WH-MA-123456'],
@@ -90,7 +90,7 @@ final class WarehouseCreationTest extends TestCase
     public function test_it_allows_updating_warehouse(): void
     {
         Http::fake([
-            'https://api.shipmozo.com/v1/order/update-warehouse' => Http::response([
+            '*/order/update-warehouse*' => Http::response([
                 'result'  => '1',
                 'message' => 'Updated',
                 'data'    => ['warehouse_id' => 'WH-MH-X1Y2Z3'],
@@ -151,22 +151,45 @@ final class WarehouseCreationTest extends TestCase
             'phone' => '9876543210',
             'email' => 'operator@gmail.com',
             'address_line_one' => 'Street 10',
-            'address_line_two' => 'Pune',
             'pin_code' => '411048',
-            'user_id' => $user->id
+            'user_id' => $user->id,
         ]);
 
-        $user->warehouse = 'WH-MH-X1Y2Z3';
-        $user->save();
-
-        $response = $this->actingAs($user)->delete(route('warehouses.destroy', 'WH-MH-X1Y2Z3'));
+        $response = $this->actingAs($user)->delete(route('warehouses.destroy', $warehouse));
 
         $response->assertRedirect();
         $response->assertSessionHas('status', 'warehouse-deleted');
 
         $this->assertDatabaseMissing('warehouses', [
-            'warehouse_id' => 'WH-MH-X1Y2Z3',
+            'id' => $warehouse->id,
         ]);
+    }
+
+    public function test_it_unlinks_user_active_warehouse_on_delete(): void
+    {
+        $user = User::query()->create([
+            'name' => 'John Doe',
+            'email' => 'john@example.com',
+            'password' => Hash::make('password123'),
+            'role' => 'admin',
+            'warehouse' => 'WH-MH-ACT123',
+        ]);
+
+        $warehouse = Warehouse::query()->create([
+            'warehouse_id' => 'WH-MH-ACT123',
+            'name' => 'Active Hub',
+            'address_title' => 'Active Hub',
+            'phone' => '9876543210',
+            'email' => 'active@example.com',
+            'address_line_one' => '123 Active Street',
+            'pin_code' => '400001',
+            'user_id' => $user->id,
+        ]);
+
+        $response = $this->actingAs($user)->delete(route('warehouses.destroy', $warehouse));
+
+        $response->assertRedirect();
+        $response->assertSessionHas('status', 'warehouse-deleted');
 
         $user->refresh();
         $this->assertNull($user->warehouse);
@@ -175,7 +198,7 @@ final class WarehouseCreationTest extends TestCase
     public function test_it_allows_syncing_warehouses_from_api(): void
     {
         Http::fake([
-            'https://api.shipmozo.com/v1/get-warehouses' => Http::response([
+            '*/get-warehouses*' => Http::response([
                 'result'  => '1',
                 'message' => 'Success',
                 'data'    => [
@@ -221,7 +244,7 @@ final class WarehouseCreationTest extends TestCase
     public function test_it_handles_no_new_warehouses_message(): void
     {
         Http::fake([
-            'https://api.shipmozo.com/v1/get-warehouses' => Http::response([
+            '*/get-warehouses*' => Http::response([
                 'result'  => '1',
                 'message' => 'Success',
                 'data'    => [

@@ -53,12 +53,12 @@ final class OrderRepository implements OrderRepositoryInterface
 
     public function delete(Order $order): bool
     {
-        return (bool) $order->delete();
+        return (bool) $order->forceDelete();
     }
 
     public function bulkDelete(array $ids): int
     {
-        return Order::query()->whereIn('id', $ids)->delete();
+        return Order::withTrashed()->whereIn('id', $ids)->forceDelete();
     }
 
     public function all(): Collection

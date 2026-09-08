@@ -61,6 +61,7 @@ Route::middleware('auth')->group(static function (): void {
     Route::post('/orders/bulk-label-sheet', [OrderController::class, 'bulkLabelSheet'])->name('orders.bulk-label-sheet');
     Route::get('/orders/bulk-shipment', [ShipmentController::class, 'bulkShipmentForm'])->name('orders.bulk-shipment');
     Route::get('/orders/download-sample', [OrderController::class, 'downloadSample'])->name('orders.download-sample');
+    Route::get('/api/orders/check-duplicate', [OrderController::class, 'checkDuplicate'])->name('orders.check-duplicate');
     Route::resource('orders', OrderController::class);
     Route::post('/orders/import', [OrderController::class, 'import'])->name('orders.import');
     Route::post('/orders/export-report', [OrderController::class, 'exportReport'])->name('orders.export-report');
@@ -92,6 +93,7 @@ Route::middleware('auth')->group(static function (): void {
     Route::post('/manifest/scan', [ManifestController::class, 'scan'])->name('manifest.scan');
     Route::post('/manifest', [ManifestController::class, 'store'])->name('manifest.store');
     Route::get('/manifest/{manifest}', [ManifestController::class, 'show'])->name('manifest.show');
+    Route::post('/manifest/order/{order}', [ManifestController::class, 'manifestIndividual']);
     Route::post('/manifest/order/{order}/manifest', [ManifestController::class, 'manifestIndividual'])->name('manifest.order.manifest');
     Route::post('/manifest/order/{order}/cancel-booking', [ManifestController::class, 'cancelBookingIndividual'])->name('manifest.order.cancel-booking');
     Route::post('/manifest/bulk-action', [ManifestController::class, 'bulkAction'])->name('manifest.bulk-action');

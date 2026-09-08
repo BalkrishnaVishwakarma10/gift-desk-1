@@ -83,7 +83,7 @@
             </div>
             
             <p class="text-xs text-muted mt-2">
-                {{ optional($order->order_date)->format('F d, Y') }} &nbsp;|&nbsp; Updated {{ $order->updated_at->format('d M Y H:i') }}
+                {{ optional($order->order_date)->format('F d, Y') }} &nbsp;|&nbsp; Updated {{ $order->updated_at ? $order->updated_at->format('d M Y H:i') : '—' }}
             </p>
         </div>
 
@@ -374,7 +374,7 @@
                     <div class="flex justify-between items-center">
                         <span class="text-muted font-medium">Payment Status</span>
                         <span class="font-semibold text-ink">
-                            {{ in_array($order->status, ['confirmed', 'completed']) ? 'Paid' : 'Unpaid' }}
+                            Prepaid
                         </span>
                     </div>
                     

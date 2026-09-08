@@ -312,6 +312,17 @@ final class CourierSettingsController extends Controller
                 $p['test'] = array_merge($flatData, ['api_base_url' => $testUrl]);
             }
 
+            if (stripos($p['name'] ?? '', 'shipmozo') !== false) {
+                if (isset($p['production']['api_base_url']) && str_contains($p['production']['api_base_url'], 'api.shipmozo.com')) {
+                    $p['production']['api_base_url'] = 'https://shipping-api.com/app/api/v1';
+                    $migrated = true;
+                }
+                if (isset($p['test']['api_base_url']) && str_contains($p['test']['api_base_url'], 'api.shipmozo.com')) {
+                    $p['test']['api_base_url'] = 'https://sandbox.shipping-api.com/app/api/v1';
+                    $migrated = true;
+                }
+            }
+
             if (stripos($p['name'] ?? '', 'maruti') !== false || stripos($p['name'] ?? '', 'shree') !== false) {
                 if (!isset($p['production']['fuel_surcharge'])) {
                     $p['production']['fuel_surcharge'] = '0';
@@ -783,14 +794,19 @@ final class CourierSettingsController extends Controller
             ]);
         }
 
-        // Default Info API check
-        $url = $baseUrl . '/info';
+        // Default Info API check (Shipmozo / generic)
+        if (str_contains($baseUrl, 'api.shipmozo.com')) {
+            $baseUrl = 'https://shipping-api.com/app/api/v1';
+        }
+        $url = rtrim($baseUrl, '/') . '/info';
 
         try {
-            $response = Http::withoutVerifying()->withHeaders([
-                'public-key'  => $validated['public_key'] ?? '',
-                'private-key' => $validated['private_key'] ?? '',
-            ])->timeout(10)->get($url);
+            $response = Http::withoutVerifying()
+                ->withOptions(['curl' => [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4]])
+                ->withHeaders([
+                    'public-key'  => $validated['public_key'] ?? '',
+                    'private-key' => $validated['private_key'] ?? '',
+                ])->timeout(15)->get($url);
 
             if ($response->successful()) {
                 $data = $response->json();

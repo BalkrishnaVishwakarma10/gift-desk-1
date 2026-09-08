@@ -68,7 +68,7 @@ class ShipmozoDraftShipmentTest extends TestCase
 
         // Mock Shipmozo API responses using Http::sequence() for assign-courier
         Http::fake([
-            'https://api.shipmozo.com/v1/push-order' => Http::response([
+            '*/push-order*' => Http::response([
                 'result'  => '1',
                 'message' => 'Success',
                 'data'    => [
@@ -77,16 +77,16 @@ class ShipmozoDraftShipmentTest extends TestCase
                     'reference_id' => 'REF-SM-12345',
                 ],
             ], 200),
-            'https://api.shipmozo.com/v1/rate-calculator' => Http::response([
+            '*/rate-calculator*' => Http::response([
                 'result' => '1',
                 'data'   => [
                     ['id' => 42, 'name' => 'Xpressbees', 'total_charges' => 120]
                 ],
             ], 200),
-            'https://api.shipmozo.com/v1/assign-courier' => Http::sequence()
+            '*/assign-courier*' => Http::sequence()
                 ->push(['result' => '0', 'message' => 'Courier Service Unavailable'], 400)
                 ->push(['result' => '1', 'message' => 'Courier Assigned Successfully'], 200),
-            'https://api.shipmozo.com/v1/schedule-pickup' => Http::response([
+            '*/schedule-pickup*' => Http::response([
                 'result' => '1',
                 'data'   => [
                     'awb_number' => 'AWB-SM-998877',
@@ -142,7 +142,7 @@ class ShipmozoDraftShipmentTest extends TestCase
 
         // Verify assign-courier payload sent ship_id (SHIP-SM-888)
         Http::assertSent(function (\Illuminate\Http\Client\Request $request) {
-            if ($request->url() === 'https://api.shipmozo.com/v1/assign-courier') {
+            if (str_contains($request->url(), 'assign-courier')) {
                 return $request['order_id'] === 'SHIP-SM-888' && $request['courier_id'] == 42;
             }
             return true;
@@ -150,7 +150,7 @@ class ShipmozoDraftShipmentTest extends TestCase
 
         // Verify schedule-pickup payload sent ship_id (SHIP-SM-888)
         Http::assertSent(function (\Illuminate\Http\Client\Request $request) {
-            if ($request->url() === 'https://api.shipmozo.com/v1/schedule-pickup') {
+            if (str_contains($request->url(), 'schedule-pickup')) {
                 return $request['order_id'] === 'SHIP-SM-888';
             }
             return true;
