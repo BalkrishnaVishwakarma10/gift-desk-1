@@ -13,24 +13,27 @@
 @section('content')
 
     {{-- Filters --}}
-    <div class="card card-pad" style="margin-bottom:18px;">
-        <form method="GET" action="{{ route('users.index') }}" class="grid grid-4" style="align-items:end;">
-            <label>
+    <div class="card" style="padding: 10px 16px; margin-bottom: 16px; border: 1.5px solid var(--color-border); background: var(--color-surface); border-radius: 10px;">
+        <form method="GET" action="{{ route('users.index') }}" style="display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin: 0;">
+            <label style="flex: 1; min-width: 180px; max-width: 240px; display: flex; flex-direction: column; gap: 3px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
                 <span>Search</span>
-                <input type="text" name="search" value="{{ request('search') }}" placeholder="Name or email…">
+                <div style="position:relative;">
+                    <svg style="position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--color-muted);pointer-events:none;" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+                    <input type="text" name="search" value="{{ request('search') }}" placeholder="Name or email…" style="width: 100%; height: 34px; padding: 0 10px 0 32px; border-radius: 6px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.84rem;">
+                </div>
             </label>
-            <label>
+            <label style="flex: 1; min-width: 140px; max-width: 180px; display: flex; flex-direction: column; gap: 3px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
                 <span>Role</span>
-                <select name="role">
+                <select name="role" style="width: 100%; height: 34px; padding: 0 22px 0 10px; border-radius: 6px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.84rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 8px center; background-size: 13px;">
                     <option value="">All roles</option>
                     <option value="admin"   {{ request('role') === 'admin'   ? 'selected' : '' }}>Admin</option>
                     <option value="manager" {{ request('role') === 'manager' ? 'selected' : '' }}>Manager</option>
                     <option value="user"    {{ request('role') === 'user'    ? 'selected' : '' }}>User</option>
                 </select>
             </label>
-            <div class="toolbar">
-                <button class="btn btn-primary" type="submit">Filter</button>
-                <a class="btn" href="{{ route('users.index') }}">Reset</a>
+            <div style="display: flex; gap: 6px; align-items: center;">
+                <button class="btn btn-primary" type="submit" style="height: 34px; padding: 0 14px; font-size: 0.84rem; font-weight: 600; border-radius: 6px;">Filter</button>
+                <a class="btn" href="{{ route('users.index') }}" style="height: 34px; padding: 0 12px; font-size: 0.84rem; border-radius: 6px; border: 1px solid var(--color-border); color: var(--color-text); background: var(--color-surface);">Reset</a>
             </div>
         </form>
     </div>
@@ -92,7 +95,7 @@
                     <td class="muted" style="font-size:.85rem;">
                         {{ $user->last_login_at ? $user->last_login_at->diffForHumans() : '—' }}
                     </td>
-                    <td class="muted" style="font-size:.85rem;">{{ $user->created_at->format('d M Y') }}</td>
+                    <td class="muted" style="font-size:.85rem;">{{ $user->created_at ? $user->created_at->format('d M Y') : '—' }}</td>
                     <td>
                         <div class="toolbar">
                             <a class="btn" href="{{ route('users.edit', $user) }}">

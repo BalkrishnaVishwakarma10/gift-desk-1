@@ -10,7 +10,9 @@ use Illuminate\Support\Facades\Log;
 class ShipmozoService
 {
     // ─── Endpoint constants ──────────────────────────────────────────────────
-    private const DEFAULT_BASE_URL     = 'https://api.shipmozo.com/v1';
+    public const DEFAULT_PROD_URL       = 'https://shipping-api.com/app/api/v1';
+    public const DEFAULT_TEST_URL       = 'https://sandbox.shipping-api.com/app/api/v1';
+    public const DEFAULT_BASE_URL       = self::DEFAULT_PROD_URL;
     private const PATH_TRACKING         = '/track';
     private const PATH_RATE_CALCULATOR  = '/rate-calculator';
     private const PATH_GET_WAREHOUSES   = '/get-warehouses';
@@ -20,12 +22,64 @@ class ShipmozoService
     private const PATH_CANCEL_ORDER     = '/cancel-order';
 
     /**
+     * Resolve configuration (base_url, public_key, private_key, warehouse_id) considering environment.
+     */
+    public function resolvePartnerConfig(array $partner): array
+    {
+        $env = $partner['active_environment'] ?? 'production';
+        $envConfig = is_array($partner[$env] ?? null) ? $partner[$env] : [];
+
+        $rawUrl = $envConfig['api_base_url'] 
+            ?? $partner['api_base_url'] 
+            ?? ($env === 'test' ? self::DEFAULT_TEST_URL : self::DEFAULT_PROD_URL);
+
+        $url = trim((string)$rawUrl);
+        if (str_contains($url, 'api.shipmozo.com')) {
+            $url = $env === 'test' ? self::DEFAULT_TEST_URL : self::DEFAULT_PROD_URL;
+        }
+
+        $publicKey = $envConfig['public_key'] 
+            ?? $partner['public_key'] 
+            ?? config('services.shipmozo.public_key', '');
+
+        $privateKey = $envConfig['private_key'] 
+            ?? $partner['private_key'] 
+            ?? config('services.shipmozo.private_key', '');
+
+        $warehouseId = $envConfig['warehouse_id'] 
+            ?? $partner['warehouse_id'] 
+            ?? '';
+
+        return [
+            'base_url'           => rtrim($url ?: ($env === 'test' ? self::DEFAULT_TEST_URL : self::DEFAULT_PROD_URL), '/'),
+            'public_key'         => (string)$publicKey,
+            'private_key'        => (string)$privateKey,
+            'warehouse_id'       => (string)$warehouseId,
+            'active_environment' => $env,
+        ];
+    }
+
+    /**
      * Resolve API Base URL from partner settings or default fallback.
      */
     private function baseUrl(array $partner): string
     {
-        $url = trim((string)($partner['api_base_url'] ?? ''));
-        return rtrim($url ?: self::DEFAULT_BASE_URL, '/');
+        $config = $this->resolvePartnerConfig($partner);
+        return $config['base_url'];
+    }
+
+    /**
+     * Build HTTP headers for Shipmozo API calls.
+     */
+    private function headers(array $partner): array
+    {
+        $config = $this->resolvePartnerConfig($partner);
+        return [
+            'public-key'   => $config['public_key'],
+            'private-key'  => $config['private_key'],
+            'Content-Type' => 'application/json',
+            'Accept'       => 'application/json',
+        ];
     }
 
     /**
@@ -37,7 +91,8 @@ class ShipmozoService
      */
     public function trackShipment(array $partner, string $awb): array
     {
-        $isUat = ($partner['active_environment'] ?? 'production') === 'test';
+        $config = $this->resolvePartnerConfig($partner);
+        $isUat = $config['active_environment'] === 'test';
 
         if ($isUat) {
             Log::info('[Shipmozo] trackShipment: UAT fallback mock.');
@@ -56,11 +111,12 @@ class ShipmozoService
 
         try {
             $response = Http::withoutVerifying()
-                ->withHeaders([
-                    'public-key'  => $partner['public_key']  ?? '',
-                    'private-key' => $partner['private_key'] ?? '',
-                    'Content-Type' => 'application/json',
+                ->withOptions([
+                    'curl' => [
+                        CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+                    ],
                 ])
+                ->withHeaders($this->headers($partner))
                 ->timeout(15)
                 ->post($url, [
                     'awb' => $awb,
@@ -190,14 +246,14 @@ class ShipmozoService
                 ] 
             ];
 
-            Log::debug("[Shipmozo] fetchRates Payload: " . json_encode($payload));
-
             $response = Http::withoutVerifying()
-                ->withHeaders([
-                    'public-key'  => $partner['public_key'] ?? '',
-                    'private-key' => $partner['private_key'] ?? '',
+                ->withOptions([
+                    'curl' => [
+                        CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+                    ],
                 ])
-                ->timeout(10)
+                ->withHeaders($this->headers($partner))
+                ->timeout(15)
                 ->post($url, $payload);
 
             if ($response->successful()) {
@@ -318,10 +374,11 @@ class ShipmozoService
 
                 Log::info("[Shipmozo] generateWaybill: Warehouse ID is empty. Querying warehouses from URL: {$whUrl}");
 
-                $whRes = Http::withoutVerifying()->withHeaders([
-                    'public-key'  => $partner['public_key'] ?? '',
-                    'private-key' => $partner['private_key'] ?? '',
-                ])->get($whUrl);
+                $whRes = Http::withoutVerifying()
+                    ->withOptions(['curl' => [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4]])
+                    ->withHeaders($this->headers($partner))
+                    ->timeout(15)
+                    ->get($whUrl);
 
                 if ($whRes->successful()) {
 
@@ -409,10 +466,11 @@ class ShipmozoService
                 ];
 
                 Log::info("[Shipmozo] generateWaybill: Pushing order to URL: {$pushUrl}");
-                $pushResponse = Http::withoutVerifying()->withHeaders([
-                    'public-key'  => $partner['public_key'] ?? '',
-                    'private-key' => $partner['private_key'] ?? '',
-                ])->post($pushUrl, $pushPayload);
+                $pushResponse = Http::withoutVerifying()
+                    ->withOptions(['curl' => [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4]])
+                    ->withHeaders($this->headers($partner))
+                    ->timeout(20)
+                    ->post($pushUrl, $pushPayload);
 
                 Log::info("[Shipmozo] generateWaybill: Push order Response: " . $pushResponse->status() . " Body: " . $pushResponse->body());
 
@@ -430,10 +488,11 @@ class ShipmozoService
                     if ($isWarehouseInvalid) {
                         Log::warning("[Shipmozo] generateWaybill: Warehouse ID is invalid. Initiating self-healing retry.");
                         $whUrl = $this->baseUrl($partner) . self::PATH_GET_WAREHOUSES;
-                        $whRes = Http::withoutVerifying()->withHeaders([
-                            'public-key'  => $partner['public_key'] ?? '',
-                            'private-key' => $partner['private_key'] ?? '',
-                        ])->get($whUrl);
+                        $whRes = Http::withoutVerifying()
+                            ->withOptions(['curl' => [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4]])
+                            ->withHeaders($this->headers($partner))
+                            ->timeout(15)
+                            ->get($whUrl);
                         if ($whRes->successful()) {
                             $whData = $whRes->json();
                             if (isset($whData['result']) && $whData['result'] == '1' && !empty($whData['data'])) {
@@ -443,10 +502,11 @@ class ShipmozoService
                                     $warehouseId = $newWarehouseId;
                                     $pushPayload['warehouse_id'] = (string)$warehouseId;
                                     Log::info("[Shipmozo] generateWaybill: Retrying push order with Warehouse ID: {$warehouseId}");
-                                    $pushResponse = Http::withoutVerifying()->withHeaders([
-                                        'public-key'  => $partner['public_key'] ?? '',
-                                        'private-key' => $partner['private_key'] ?? '',
-                                    ])->post($pushUrl, $pushPayload);
+                                    $pushResponse = Http::withoutVerifying()
+                                        ->withOptions(['curl' => [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4]])
+                                        ->withHeaders($this->headers($partner))
+                                        ->timeout(20)
+                                        ->post($pushUrl, $pushPayload);
                                     Log::info("[Shipmozo] generateWaybill: Retry push order Response: " . $pushResponse->status() . " Body: " . $pushResponse->body());
                                 }
                             }
@@ -501,10 +561,11 @@ class ShipmozoService
             ];
 
             Log::info("[Shipmozo] generateWaybill: Fetching couriers from rate-calculator to resolve ID for '{$courier}'");
-            $rateResponse = Http::withoutVerifying()->withHeaders([
-                'public-key'  => $partner['public_key'] ?? '',
-                'private-key' => $partner['private_key'] ?? '',
-            ])->post($rateUrl, $ratePayload);
+            $rateResponse = Http::withoutVerifying()
+                ->withOptions(['curl' => [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4]])
+                ->withHeaders($this->headers($partner))
+                ->timeout(15)
+                ->post($rateUrl, $ratePayload);
 
             $courierId = null;
             $rateData = [];
@@ -541,13 +602,14 @@ class ShipmozoService
             // 6. Assign Courier to the pushed order using ship_id ($shipId)
             $assignUrl = $this->baseUrl($partner) . self::PATH_ASSIGN_COURIER;
             Log::info("[Shipmozo] generateWaybill: Assigning Courier ID {$courierId} to Order: {$order->order_number} (ship_id: {$shipId}, Ref: {$referenceId}) at URL: {$assignUrl}");
-            $assignResponse = Http::withoutVerifying()->withHeaders([
-                'public-key'  => $partner['public_key'] ?? '',
-                'private-key' => $partner['private_key'] ?? '',
-            ])->post($assignUrl, [
-                'order_id'   => $shipId,
-                'courier_id' => $courierId
-            ]);
+            $assignResponse = Http::withoutVerifying()
+                ->withOptions(['curl' => [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4]])
+                ->withHeaders($this->headers($partner))
+                ->timeout(20)
+                ->post($assignUrl, [
+                    'order_id'   => $shipId,
+                    'courier_id' => $courierId
+                ]);
 
             Log::info("[Shipmozo] generateWaybill: Assign courier response status: " . $assignResponse->status() . " Body: " . $assignResponse->body());
 
@@ -564,12 +626,13 @@ class ShipmozoService
             // 7. Schedule Pickup using ship_id ($shipId) and get AWB
             $scheduleUrl = $this->baseUrl($partner) . self::PATH_SCHEDULE_PICKUP;
             Log::info("[Shipmozo] generateWaybill: Scheduling pickup for Order: {$order->order_number} (ship_id: {$shipId}) at URL: {$scheduleUrl}");
-            $scheduleResponse = Http::withoutVerifying()->withHeaders([
-                'public-key'  => $partner['public_key'] ?? '',
-                'private-key' => $partner['private_key'] ?? '',
-            ])->post($scheduleUrl, [
-                'order_id' => $shipId
-            ]);
+            $scheduleResponse = Http::withoutVerifying()
+                ->withOptions(['curl' => [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4]])
+                ->withHeaders($this->headers($partner))
+                ->timeout(20)
+                ->post($scheduleUrl, [
+                    'order_id' => $shipId
+                ]);
 
             Log::info("[Shipmozo] generateWaybill: Schedule pickup response status: " . $scheduleResponse->status() . " Body: " . $scheduleResponse->body());
 
@@ -628,11 +691,8 @@ class ShipmozoService
 
         try {
             $response = Http::withoutVerifying()
-                ->withHeaders([
-                    'public-key'  => $partner['public_key']  ?? '',
-                    'private-key' => $partner['private_key'] ?? '',
-                    'Content-Type' => 'application/json',
-                ])
+                ->withOptions(['curl' => [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4]])
+                ->withHeaders($this->headers($partner))
                 ->timeout(15)
                 ->post($url, [
                     'order_id' => $orderNumberOrAwb,

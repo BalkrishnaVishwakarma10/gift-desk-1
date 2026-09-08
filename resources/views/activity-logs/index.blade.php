@@ -4,11 +4,11 @@
 @section('page_subtitle', 'Audit trail for every logged system action')
 
 @section('content')
-    <div class="card card-pad">
-        <form method="GET" action="{{ route('activity-logs.index') }}" class="grid grid-4" style="align-items:end;">
-            <label>
+    <div class="card" style="padding: 10px 16px; margin-bottom: 16px; border: 1.5px solid var(--color-border); background: var(--color-surface); border-radius: 10px;">
+        <form method="GET" action="{{ route('activity-logs.index') }}" style="display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin: 0;">
+            <label style="flex: 1; min-width: 140px; max-width: 180px; display: flex; flex-direction: column; gap: 3px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
                 <span>Module</span>
-                <select name="module" style="width: 100%; height: 40px; border-radius: 8px; border: 1.5px solid var(--color-border); padding: 0 12px; background: var(--color-surface); color: var(--color-text); box-sizing: border-box;">
+                <select name="module" style="width: 100%; height: 34px; border-radius: 6px; border: 1px solid var(--color-border); padding: 0 10px; background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.84rem;">
                     <option value="">All Modules</option>
                     <option value="auth" {{ request('module') === 'auth' ? 'selected' : '' }}>Auth</option>
                     <option value="users" {{ request('module') === 'users' ? 'selected' : '' }}>Users</option>
@@ -21,9 +21,9 @@
                     <option value="documents" {{ request('module') === 'documents' ? 'selected' : '' }}>Documents</option>
                 </select>
             </label>
-            <label>
+            <label style="flex: 1; min-width: 140px; max-width: 180px; display: flex; flex-direction: column; gap: 3px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
                 <span>Action</span>
-                <select name="action" style="width: 100%; height: 40px; border-radius: 8px; border: 1.5px solid var(--color-border); padding: 0 12px; background: var(--color-surface); color: var(--color-text); box-sizing: border-box;">
+                <select name="action" style="width: 100%; height: 34px; border-radius: 6px; border: 1px solid var(--color-border); padding: 0 10px; background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.84rem;">
                     <option value="">All Actions</option>
                     <option value="login" {{ request('action') === 'login' ? 'selected' : '' }}>Login</option>
                     <option value="login_failed" {{ request('action') === 'login_failed' ? 'selected' : '' }}>Login Failed</option>
@@ -36,17 +36,17 @@
                     <option value="manifest" {{ request('action') === 'manifest' ? 'selected' : '' }}>Manifest</option>
                 </select>
             </label>
-            <label>
+            <label style="flex: 1; min-width: 140px; max-width: 180px; display: flex; flex-direction: column; gap: 3px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
                 <span>Status</span>
-                <select name="status" style="width: 100%; height: 40px; border-radius: 8px; border: 1.5px solid var(--color-border); padding: 0 12px; background: var(--color-surface); color: var(--color-text); box-sizing: border-box;">
+                <select name="status" style="width: 100%; height: 34px; border-radius: 6px; border: 1px solid var(--color-border); padding: 0 10px; background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.84rem;">
                     <option value="">All Statuses</option>
                     <option value="success" {{ request('status') === 'success' ? 'selected' : '' }}>Success</option>
                     <option value="failed" {{ request('status') === 'failed' ? 'selected' : '' }}>Failed</option>
                 </select>
             </label>
-            <div class="toolbar" style="margin-bottom: 2px;">
-                <button class="btn btn-primary" type="submit">Filter</button>
-                <a class="btn" href="{{ route('activity-logs.index') }}">Reset</a>
+            <div style="display: flex; gap: 6px; align-items: center;">
+                <button class="btn btn-primary" type="submit" style="height: 34px; padding: 0 14px; font-size: 0.84rem; font-weight: 600; border-radius: 6px;">Filter</button>
+                <a class="btn" href="{{ route('activity-logs.index') }}" style="height: 34px; padding: 0 12px; font-size: 0.84rem; border-radius: 6px; border: 1px solid var(--color-border); color: var(--color-text); background: var(--color-surface);">Reset</a>
             </div>
         </form>
     </div>
@@ -73,7 +73,7 @@
             <tbody>
             @forelse ($logs as $log)
                 <tr>
-                    <td>{{ $log->created_at->format('d M Y, h:i A') }}</td>
+                    <td>{{ $log->created_at ? $log->created_at->format('d M Y, h:i A') : '—' }}</td>
                     <td>{{ optional($log->user)->name ?? 'System' }}</td>
                     <td style="text-transform: capitalize;">{{ $log->module }}</td>
                     <td style="text-transform: capitalize;">{{ str_replace('_', ' ', $log->action) }}</td>
@@ -82,7 +82,7 @@
                         <button class="btn btn-view-log" 
                                 data-log="{{ json_encode($log) }}" 
                                 data-username="{{ optional($log->user)->name ?? 'System' }}" 
-                                data-date="{{ $log->created_at->format('d M Y, h:i A') }}"
+                                data-date="{{ $log->created_at ? $log->created_at->format('d M Y, h:i A') : '' }}"
                                 style="padding: 4px 10px; font-size: 0.82rem; border-radius: 6px; height: auto; min-height: 0; margin: 0; border: 1.5px solid var(--color-border); font-weight: 500;">
                             View
                         </button>

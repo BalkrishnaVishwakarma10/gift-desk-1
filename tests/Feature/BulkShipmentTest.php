@@ -180,7 +180,13 @@ final class BulkShipmentTest extends TestCase
                 ],
                 'JWTToken' => 'test-jwt-token-123',
             ], 200),
-            'https://api.shipmozo.com/*' => Http::response([
+            '*shipmozo*' => Http::response([
+                'result' => 1,
+                'data' => [
+                    ['id' => 1, 'name' => 'Shipmozo', 'awb_number' => 'SMZ123456']
+                ]
+            ], 200),
+            '*shipping-api.com*' => Http::response([
                 'result' => 1,
                 'data' => [
                     ['id' => 1, 'name' => 'Shipmozo', 'awb_number' => 'SMZ123456']

@@ -451,7 +451,7 @@
 
                     <div style="font-size: 0.78rem; color: var(--color-text-muted); text-align: right;">
                         Logged by <strong>{{ $log->user->name ?? 'User' }}</strong><br>
-                        {{ $log->created_at->format('d M Y, h:i A') }}
+                        {{ $log->created_at ? $log->created_at->format('d M Y, h:i A') : '—' }}
                     </div>
                 </div>
             @empty

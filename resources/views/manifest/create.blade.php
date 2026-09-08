@@ -164,7 +164,20 @@
     function doScan() {
         const awb = awbInput.value.trim();
         if (!awb) { showToast('Please enter an AWB / order number.', 'error'); return; }
-        if (scannedAwbs.has(awb)) { showToast(`Order "${awb}" has already been scanned.`, 'error'); awbInput.select(); return; }
+        if (scannedAwbs.has(awb)) {
+            if (typeof window.customAlert === 'function') {
+                window.customAlert({
+                    title: 'Already Scanned',
+                    message: `AWB / Order "${awb}" has already been scanned in this manifest session.`,
+                    confirmText: 'OK',
+                    isDanger: false
+                });
+            } else {
+                showToast(`Order "${awb}" has already been scanned.`, 'error');
+            }
+            awbInput.select();
+            return;
+        }
 
         scanBtn.disabled = true;
         scanBtn.textContent = 'Scanning…';
@@ -174,8 +187,8 @@
             headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken },
             body: JSON.stringify({ awb, manifest_id: manifestId }),
         })
-        .then(r => r.json())
-        .then(data => {
+        .then(r => r.json().then(data => ({ ok: r.ok, data })))
+        .then(({ ok, data }) => {
             if (data.success) {
                 manifestId = data.manifest_id;
                 manifestIdInput.value = manifestId;
@@ -183,8 +196,36 @@
                 scannedAwbs.add(awb);
                 showToast(`✓ Order #${data.item.order_number} added.`, 'success');
                 awbInput.value = '';
+            } else if (data.already_manifested || (data.message && data.message.toLowerCase().includes('already manifested'))) {
+                // Show Alert Popup for already manifested shipment
+                if (typeof window.customAlert === 'function') {
+                    window.customAlert({
+                        title: 'Already Manifested',
+                        message: data.message || `Shipment "${awb}" is already manifested.`,
+                        confirmText: 'OK',
+                        isDanger: true
+                    }, function() {
+                        awbInput.focus();
+                        awbInput.select();
+                    });
+                } else if (typeof window.customConfirm === 'function') {
+                    window.customConfirm({
+                        title: 'Already Manifested',
+                        message: data.message || `Shipment "${awb}" is already manifested.`,
+                        confirmText: 'OK',
+                        alertOnly: true,
+                        isDanger: true
+                    }, function() {
+                        awbInput.focus();
+                        awbInput.select();
+                    });
+                } else {
+                    alert(data.message || `Shipment "${awb}" is already manifested.`);
+                }
+                awbInput.select();
             } else {
                 showToast(data.message || 'Unknown error.', 'error');
+                awbInput.select();
             }
         })
         .catch(() => showToast('Network error — please try again.', 'error'))
@@ -196,8 +237,9 @@
     }
 
     const statusBadge = {
-        booked:     'badge-warning',
-        manifested: 'badge-success',
+        booked:           'badge-warning',
+        manifest_pending: 'badge-warning',
+        manifested:       'badge-success',
     };
 
     function appendRow(item) {
@@ -207,9 +249,11 @@
         tableHead.style.display = '';
         manifestBtn.disabled = false;
 
-        let displayStatus = item.shipment_status.replace(/_/g, ' ');
-        if (item.shipment_status === 'booked') {
+        let displayStatus = (item.shipment_status || '').replace(/_/g, ' ');
+        if (item.shipment_status === 'booked' || item.shipment_status === 'manifest_pending') {
             displayStatus = 'Pending';
+        } else {
+            displayStatus = displayStatus.charAt(0).toUpperCase() + displayStatus.slice(1);
         }
 
         const cls = statusBadge[item.shipment_status] ?? 'badge-warning';

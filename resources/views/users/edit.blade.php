@@ -105,7 +105,7 @@
                 <div style="display:flex;justify-content:space-between;"><span class="muted">User ID</span><strong>#{{ $user->id }}</strong></div>
                 <div style="display:flex;justify-content:space-between;"><span class="muted">Last Login</span><span>{{ $user->last_login_at ? $user->last_login_at->format('d M Y, H:i') : 'Never' }}</span></div>
                 <div style="display:flex;justify-content:space-between;"><span class="muted">Last IP</span><span>{{ $user->last_login_ip ?? '—' }}</span></div>
-                <div style="display:flex;justify-content:space-between;"><span class="muted">Created</span><span>{{ $user->created_at->format('d M Y') }}</span></div>
+                <div style="display:flex;justify-content:space-between;"><span class="muted">Created</span><span>{{ $user->created_at ? $user->created_at->format('d M Y') : '—' }}</span></div>
             </div>
         </div>
     </div>

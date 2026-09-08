@@ -112,10 +112,11 @@ select.form-control:not([multiple]) {
                 @error('project_id')<small class="input-error">{{ $message }}</small>@enderror
             </label>
 
-            <label class="form-label">
+            <label class="form-label" style="position: relative;">
                 <span>Order Number<span class="req">*</span></span>
-                <input class="form-control @error('order_number') field-invalid @enderror" type="text" name="order_number" value="{{ old('order_number', $order->order_number ?? '') }}" placeholder="e.g. ORD-2026-1001" required>
-                @error('order_number')<small class="input-error">{{ $message }}</small>@enderror
+                <input class="form-control @error('order_number') field-invalid @enderror" type="text" name="order_number" id="order_number_input" value="{{ old('order_number', $order->order_number ?? '') }}" placeholder="e.g. ORD-2026-1001" required autocomplete="off">
+                <div id="order_number_feedback" style="display:none; font-size:0.8rem; margin-top:4px; font-weight:600;"></div>
+                @error('order_number')<small class="input-error" id="order_number_server_error">{{ $message }}</small>@enderror
             </label>
 
             <label class="form-label">
@@ -312,5 +313,119 @@ select.form-control:not([multiple]) {
             updateProducts();
             isInitialLoad = false;
         }
+
+        // ── Order Number Duplicate Check & Popup Alert ────────────────────
+        const orderNumberInput    = document.getElementById('order_number_input');
+        const orderNumberFeedback = document.getElementById('order_number_feedback');
+        const orderId             = "{{ $order->id ?? '' }}";
+        let isDuplicateOrder      = false;
+        let lastCheckedValue      = '';
+
+        async function verifyOrderNumber(showAlert = false) {
+            if (!orderNumberInput) return true;
+            const val = orderNumberInput.value.trim();
+            if (!val) {
+                isDuplicateOrder = false;
+                if (orderNumberFeedback) orderNumberFeedback.style.display = 'none';
+                orderNumberInput.classList.remove('field-invalid');
+                return true;
+            }
+
+            if (val === lastCheckedValue && !showAlert) {
+                return !isDuplicateOrder;
+            }
+            lastCheckedValue = val;
+
+            try {
+                let url = '{{ route("orders.check-duplicate") }}?order_number=' + encodeURIComponent(val);
+                if (orderId) {
+                    url += '&ignore_id=' + encodeURIComponent(orderId);
+                }
+                const res = await fetch(url);
+                const data = await res.json();
+
+                if (data.exists) {
+                    isDuplicateOrder = true;
+                    orderNumberInput.classList.add('field-invalid');
+                    if (orderNumberFeedback) {
+                        orderNumberFeedback.style.display = 'block';
+                        orderNumberFeedback.style.color = 'var(--color-danger)';
+                        orderNumberFeedback.textContent = '⚠️ Duplicate order number! Already exists in system.';
+                    }
+                    if (showAlert) {
+                        const custName = data.order && data.order.customer_name ? data.order.customer_name : 'N/A';
+                        const projName = data.order && data.order.project_name ? data.order.project_name : 'N/A';
+                        const ordDate  = data.order && data.order.order_date ? ' (Date: ' + data.order.order_date + ')' : '';
+                        
+                        if (typeof window.customAlert === 'function') {
+                            window.customAlert({
+                                title: 'Duplicate Order Detected',
+                                message: 'Order number "' + val + '" already exists for customer "' + custName + '" in project "' + projName + '"' + ordDate + '. Please enter a unique order number.',
+                                isDanger: true
+                            });
+                        }
+                    }
+                    return false;
+                } else {
+                    isDuplicateOrder = false;
+                    orderNumberInput.classList.remove('field-invalid');
+                    if (orderNumberFeedback) {
+                        orderNumberFeedback.style.display = 'block';
+                        orderNumberFeedback.style.color = '#16a34a';
+                        orderNumberFeedback.textContent = '✓ Order number is available';
+                        setTimeout(() => {
+                            if (!isDuplicateOrder && orderNumberFeedback) {
+                                orderNumberFeedback.style.display = 'none';
+                            }
+                        }, 2500);
+                    }
+                    return true;
+                }
+            } catch (err) {
+                console.error('Error verifying order number:', err);
+                return true;
+            }
+        }
+
+        if (orderNumberInput) {
+            orderNumberInput.addEventListener('blur', function() {
+                verifyOrderNumber(true);
+            });
+            orderNumberInput.addEventListener('input', function() {
+                if (orderNumberFeedback) orderNumberFeedback.style.display = 'none';
+            });
+        }
+
+        const orderForm = orderNumberInput ? orderNumberInput.closest('form') : null;
+        if (orderForm) {
+            orderForm.addEventListener('submit', async function(e) {
+                if (isDuplicateOrder) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const val = orderNumberInput.value.trim();
+                    if (typeof window.customAlert === 'function') {
+                        window.customAlert({
+                            title: 'Duplicate Order Detected',
+                            message: 'Cannot save order: Order number "' + val + '" already exists in the database. Please change the order number to a unique value.',
+                            isDanger: true
+                        });
+                    }
+                    orderNumberInput.focus();
+                    return false;
+                }
+            });
+        }
+
+        @if ($errors->has('order_number'))
+            setTimeout(function() {
+                if (typeof window.customAlert === 'function') {
+                    window.customAlert({
+                        title: 'Duplicate Order Detected',
+                        message: @json($errors->first('order_number')),
+                        isDanger: true
+                    });
+                }
+            }, 250);
+        @endif
     });
 </script>
