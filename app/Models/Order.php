@@ -21,6 +21,7 @@ final class Order extends Model
         'customer_name',
         'customer_email',
         'customer_phone',
+        'alternate_phone',
         'order_date',
         'status',
         'printing_status',
@@ -203,7 +204,7 @@ final class Order extends Model
         }
 
         $latestLog = $this->latest_shipment_log;
-        if ($latestLog && in_array($latestLog->shipment_status, ['booked', 'manifested'], true)) {
+        if ($latestLog && in_array($latestLog->shipment_status, ['booked', 'manifested', 'in_transit'], true)) {
             return $latestLog->tracking_number;
         }
         return null;

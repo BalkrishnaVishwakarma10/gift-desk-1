@@ -212,4 +212,184 @@ final class ShipmentTrackingSyncTest extends TestCase
         $order->refresh();
         $this->assertSame('delivered', $order->shipment_status);
     }
+
+    public function test_it_refreshes_tracking_for_manifested_and_in_transit_orders_only_via_orders_refresh_tracking_endpoint(): void
+    {
+        // 1. Manifested order (should be refreshed)
+        $manifestedOrder = Order::query()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-MANIFESTED-1',
+            'customer_name' => 'Manifested Customer',
+            'order_date' => '2026-07-22',
+            'status' => 'confirmed',
+            'shipment_status' => 'manifested',
+            'courier_name' => 'Blue Dart',
+        ]);
+        $manifestedOrder->shipmentLogs()->create([
+            'shipment_status' => 'manifested',
+            'tracking_number' => 'BLUE-MANIFESTED-1',
+            'courier_name' => 'Blue Dart',
+        ]);
+
+        // 2. In-transit order (should be refreshed)
+        $inTransitOrder = Order::query()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-INTRANSIT-2',
+            'customer_name' => 'InTransit Customer',
+            'order_date' => '2026-07-22',
+            'status' => 'confirmed',
+            'shipment_status' => 'in_transit',
+            'courier_name' => 'Shipmozo',
+        ]);
+        $inTransitOrder->shipmentLogs()->create([
+            'shipment_status' => 'in_transit',
+            'tracking_number' => 'MOZO-INTRANSIT-2',
+            'courier_name' => 'Shipmozo',
+        ]);
+
+        // 3. Booked order (should NOT be refreshed)
+        $bookedOrder = Order::query()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-BOOKED-3',
+            'customer_name' => 'Booked Customer',
+            'order_date' => '2026-07-22',
+            'status' => 'confirmed',
+            'shipment_status' => 'booked',
+            'courier_name' => 'Blue Dart',
+        ]);
+        $bookedOrder->shipmentLogs()->create([
+            'shipment_status' => 'booked',
+            'tracking_number' => 'BLUE-BOOKED-3',
+            'courier_name' => 'Blue Dart',
+        ]);
+
+        // 4. Delivered order (should NOT be refreshed)
+        $deliveredOrder = Order::query()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-DELIVERED-4',
+            'customer_name' => 'Delivered Customer',
+            'order_date' => '2026-07-22',
+            'status' => 'confirmed',
+            'shipment_status' => 'delivered',
+            'courier_name' => 'Blue Dart',
+        ]);
+        $deliveredOrder->shipmentLogs()->create([
+            'shipment_status' => 'delivered',
+            'tracking_number' => 'BLUE-DELIVERED-4',
+            'courier_name' => 'Blue Dart',
+        ]);
+
+        // 5. Not booked order (should NOT be refreshed)
+        $notBookedOrder = Order::query()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-PENDING-5',
+            'customer_name' => 'Pending Customer',
+            'order_date' => '2026-07-22',
+            'status' => 'pending',
+            'shipment_status' => 'not_booked',
+        ]);
+
+        $this->mock(BlueDartService::class, function (MockInterface $mock) {
+            $mock->shouldReceive('trackShipment')
+                ->once()
+                ->withArgs(function ($partner, $awb) {
+                    return $awb === 'BLUE-MANIFESTED-1';
+                })
+                ->andReturn([
+                    'success' => true,
+                    'status' => 'In Transit to Destination',
+                    'raw_response' => ['status' => 'IN_TRANSIT'],
+                ]);
+        });
+
+        $this->mock(\App\Services\ShipmozoService::class, function (MockInterface $mock) {
+            $mock->shouldReceive('trackShipment')
+                ->once()
+                ->withArgs(function ($partner, $awb) {
+                    return $awb === 'MOZO-INTRANSIT-2';
+                })
+                ->andReturn([
+                    'success' => true,
+                    'status' => 'Shipment Delivered',
+                    'raw_response' => ['status' => 'DELIVERED'],
+                ]);
+        });
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/orders/refresh-tracking');
+
+        $response->assertStatus(200)
+            ->assertJson([
+                'success' => true,
+                'total' => 2,
+                'updated' => 2,
+            ]);
+
+        $manifestedOrder->refresh();
+        $inTransitOrder->refresh();
+        $bookedOrder->refresh();
+        $deliveredOrder->refresh();
+        $notBookedOrder->refresh();
+
+        $this->assertSame('in_transit', $manifestedOrder->shipment_status);
+        $this->assertSame('delivered', $inTransitOrder->shipment_status);
+        $this->assertSame('booked', $bookedOrder->shipment_status);
+        $this->assertSame('delivered', $deliveredOrder->shipment_status);
+        $this->assertSame('not_booked', $notBookedOrder->shipment_status);
+    }
+
+    public function test_it_handles_no_manifested_or_in_transit_orders(): void
+    {
+        $response = $this->actingAs($this->user)
+            ->postJson('/orders/refresh-tracking');
+
+        $response->assertStatus(200)
+            ->assertJson([
+                'success' => true,
+                'total' => 0,
+                'updated' => 0,
+                'message' => 'No manifested or in-transit orders found to refresh.'
+            ]);
+    }
+
+    public function test_it_handles_unchanged_status_when_refreshing_tracking(): void
+    {
+        $inTransitOrder = Order::query()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-INTRANSIT-SAME',
+            'customer_name' => 'Same Status Customer',
+            'order_date' => '2026-07-22',
+            'status' => 'confirmed',
+            'shipment_status' => 'in_transit',
+            'courier_name' => 'Blue Dart',
+        ]);
+        $inTransitOrder->shipmentLogs()->create([
+            'shipment_status' => 'in_transit',
+            'tracking_number' => 'BLUE-SAME-1',
+            'courier_name' => 'Blue Dart',
+        ]);
+
+        $this->mock(BlueDartService::class, function (MockInterface $mock) {
+            $mock->shouldReceive('trackShipment')
+                ->once()
+                ->andReturn([
+                    'success' => true,
+                    'status' => 'In Transit',
+                    'raw_response' => ['status' => 'IN_TRANSIT'],
+                ]);
+        });
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/orders/refresh-tracking');
+
+        $response->assertStatus(200)
+            ->assertJson([
+                'success' => true,
+                'total' => 1,
+                'updated' => 0,
+            ]);
+
+        $inTransitOrder->refresh();
+        $this->assertSame('in_transit', $inTransitOrder->shipment_status);
+    }
 }

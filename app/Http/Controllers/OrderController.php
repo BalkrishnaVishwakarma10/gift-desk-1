@@ -4,18 +4,22 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\OrderImportValidationException;
 use App\Http\Requests\Order\StoreOrderRequest;
 use App\Http\Requests\Order\ImportOrdersRequest;
 use App\Http\Requests\Order\UpdateOrderRequest;
 use App\Models\Order;
 use App\Services\Contracts\DocumentServiceInterface;
 use App\Services\Contracts\OrderServiceInterface;
+use App\Services\Contracts\ShipmentServiceInterface;
 use App\Models\Project;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 final class OrderController extends Controller
@@ -39,17 +43,18 @@ final class OrderController extends Controller
         $columns = [
             'order_number',
             'customer_name',
-            'customer_email',
             'customer_phone',
-            'order_date',
-            'status',
+            'alternate_phone',
+            'shipping_address',
             'city',
             'pincode',
+            'order_date',
+            'customer_email',
+            'amount',
             'length',
             'width',
             'height',
             'weight',
-            'shipping_address',
             'billing_address',
             'notes',
         ];
@@ -57,17 +62,18 @@ final class OrderController extends Controller
         $sampleRow = [
             'ORD-00001',
             'John Doe',
-            'johndoe@example.com',
             '9876543210',
-            date('Y-m-d'),
-            'pending',
+            '9876543211',
+            '123, Sample Street, Sector 5',
             'Mumbai',
             '400001',
+            date('Y-m-d'),
+            'johndoe@example.com',
+            '250.00',
             '10.00',
             '10.00',
             '10.00',
             '1.50',
-            '123, Sample Street, Sector 5',
             '123, Sample Street, Sector 5',
             'Handle with care',
         ];
@@ -315,6 +321,7 @@ final class OrderController extends Controller
                             $order->customer_name,
                             $order->customer_email,
                             $order->customer_phone,
+                            $order->alternate_phone ?: '',
                             $order->order_date ? $order->order_date->format('Y-m-d') : '',
                             $order->status,
                             $order->printing_status,
@@ -461,8 +468,40 @@ final class OrderController extends Controller
     public function import(ImportOrdersRequest $request): RedirectResponse
     {
         $filePath = $request->file('csv_file')->store('imports', 'local');
-        $rows = $this->orders->importCsv($filePath);
         $projectId = (int) $request->validated()['project_id'];
+
+        try {
+            $rows = $this->orders->importCsv($filePath);
+        } catch (OrderImportValidationException $e) {
+            $baseToken = date('Ymd_His') . '_' . Str::random(8);
+            $csvFileName = 'validation_errors_' . $baseToken . '.csv';
+            $xlsxFileName = 'validation_errors_' . $baseToken . '.xlsx';
+
+            $this->orders->generateErrorCsv($filePath, $e->getRowErrors(), $csvFileName);
+            $this->orders->generateErrorSpreadsheet($filePath, $e->getRowErrors(), $xlsxFileName);
+            Storage::disk('local')->delete($filePath);
+
+            return back()
+                ->withInput()
+                ->with('validation_import_error', [
+                    'errors'           => $e->getRowErrors(),
+                    'count'            => $e->getErrorCount(),
+                    'message'          => $e->getMessage(),
+                    'error_file_token' => $xlsxFileName,
+                    'xlsx_token'       => $xlsxFileName,
+                    'csv_token'        => $csvFileName,
+                ])
+                ->with('error', $e->getMessage());
+        } catch (ValidationException $e) {
+            Storage::disk('local')->delete($filePath);
+            throw $e;
+        } catch (\Throwable $e) {
+            Storage::disk('local')->delete($filePath);
+
+            return back()
+                ->withInput()
+                ->with('error', 'Failed to import CSV file: ' . $e->getMessage());
+        }
 
         $orderNumbers = $rows->pluck('order_number')
             ->filter()
@@ -479,6 +518,32 @@ final class OrderController extends Controller
             ->all();
 
         if (! empty($fileDuplicates) || ! empty($dbDuplicates)) {
+            $dupErrors = [];
+            foreach ($rows as $index => $row) {
+                $rowNum = $index + 2; // line in CSV (index 0 is line 2)
+                $ordNo = trim((string) ($row['order_number'] ?? ''));
+                $reasons = [];
+                if (in_array($ordNo, $dbDuplicates, true)) {
+                    $reasons[] = "Order number '{$ordNo}' already exists in database.";
+                }
+                if (in_array($ordNo, $fileDuplicates, true)) {
+                    $reasons[] = "Duplicate order number '{$ordNo}' found within CSV file.";
+                }
+                if (! empty($reasons)) {
+                    $dupErrors[] = [
+                        'row'          => $rowNum,
+                        'order_number' => $ordNo,
+                        'errors'       => $reasons,
+                    ];
+                }
+            }
+
+            $baseToken = date('Ymd_His') . '_' . Str::random(8);
+            $csvFileName = 'duplicate_errors_' . $baseToken . '.csv';
+            $xlsxFileName = 'duplicate_errors_' . $baseToken . '.xlsx';
+
+            $this->orders->generateErrorCsv($filePath, $dupErrors, $csvFileName);
+            $this->orders->generateErrorSpreadsheet($filePath, $dupErrors, $xlsxFileName);
             Storage::disk('local')->delete($filePath);
 
             $allDuplicates = array_values(array_unique(array_merge($dbDuplicates, $fileDuplicates)));
@@ -488,10 +553,13 @@ final class OrderController extends Controller
             return back()
                 ->withInput()
                 ->with('duplicate_import_error', [
-                    'db_duplicates'   => $dbDuplicates,
-                    'file_duplicates' => $fileDuplicates,
-                    'count'           => $count,
-                    'message'         => $msg,
+                    'db_duplicates'    => $dbDuplicates,
+                    'file_duplicates'  => $fileDuplicates,
+                    'count'            => $count,
+                    'message'          => $msg,
+                    'error_file_token' => $xlsxFileName,
+                    'xlsx_token'       => $xlsxFileName,
+                    'csv_token'        => $csvFileName,
                 ])
                 ->with('error', $msg);
         }
@@ -504,6 +572,7 @@ final class OrderController extends Controller
                     'customer_name'    => $row['customer_name'],
                     'customer_email'   => $row['customer_email'] ?? null,
                     'customer_phone'   => $row['customer_phone'] ?? null,
+                    'alternate_phone'  => $row['alternate_phone'] ?? null,
                     'order_date'       => $row['order_date'],
                     'status'           => $row['status'],
                     'shipment_status'  => $row['shipment_status'],
@@ -512,12 +581,12 @@ final class OrderController extends Controller
                     'billing_address'  => $row['billing_address'] ?? null,
                     'notes'            => $row['notes'] ?? null,
                     'shipping_cost'    => $row['shipping_cost'] ?? 0,
-                    'amount'           => $row['amount'] ?? ($row['grand_total'] ?? ($row['subtotal'] ?? 0)),
+                    'amount'           => $row['amount'] ?? 0,
                     'imported_from'    => 'csv',
-                    'length'           => $row['length'],
-                    'width'            => $row['width'],
-                    'height'           => $row['height'],
-                    'weight'           => $row['weight'],
+                    'length'           => $row['length'] ?? 0,
+                    'width'            => $row['width'] ?? 0,
+                    'height'           => $row['height'] ?? 0,
+                    'weight'           => $row['weight'] ?? 0,
                     'city'             => $row['city'] ?? null,
                     'pincode'          => $row['pincode'] ?? null,
                 ]);
@@ -689,6 +758,7 @@ final class OrderController extends Controller
                 'Customer Name',
                 'Customer Email',
                 'Customer Phone',
+                'Alternate Phone',
                 'Order Date',
                 'Status',
                 'Printing Status',
@@ -714,6 +784,7 @@ final class OrderController extends Controller
                     $order->customer_name,
                     $order->customer_email,
                     $order->customer_phone,
+                    $order->alternate_phone ?: '',
                     $order->order_date ? $order->order_date->format('Y-m-d') : '',
                     $order->status,
                     $order->printing_status,
@@ -737,5 +808,74 @@ final class OrderController extends Controller
         };
 
         return response()->stream($callback, 200, $headers);
+    }
+
+    public function downloadImportErrors(string $token): \Symfony\Component\HttpFoundation\StreamedResponse|\Symfony\Component\HttpFoundation\BinaryFileResponse|\Illuminate\Http\RedirectResponse
+    {
+        if (! preg_match('/^[a-zA-Z0-9_\-]+\.(csv|xlsx)$/', $token)) {
+            abort(404, 'Invalid error file token.');
+        }
+
+        $relativePath = 'error_imports/' . $token;
+
+        if (! Storage::disk('local')->exists($relativePath)) {
+            return back()->with('error', 'The requested error file has expired or does not exist. Please re-upload your file.');
+        }
+
+        $extension = pathinfo($token, PATHINFO_EXTENSION);
+        $mimeType = $extension === 'xlsx'
+            ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+            : 'text/csv; charset=UTF-8';
+
+        return Storage::disk('local')->download(
+            $relativePath,
+            'orders_with_errors_' . date('Ymd_His') . '.' . $extension,
+            ['Content-Type' => $mimeType]
+        );
+    }
+
+    public function refreshTracking(
+        Request $request,
+        ShipmentServiceInterface $shipmentService
+    ): JsonResponse {
+        $orders = Order::query()
+            ->whereIn('shipment_status', ['manifested', 'in_transit'])
+            ->get();
+
+        $totalCount = $orders->count();
+
+        if ($totalCount === 0) {
+            return response()->json([
+                'success' => true,
+                'total'   => 0,
+                'updated' => 0,
+                'message' => 'No manifested or in-transit orders found to refresh.'
+            ]);
+        }
+
+        $updated = 0;
+        $errors = 0;
+
+        foreach ($orders as $order) {
+            try {
+                $oldStatus = $order->shipment_status;
+                $newStatus = $shipmentService->syncTrackingStatus($order);
+
+                if ($newStatus && $newStatus !== $oldStatus) {
+                    $updated++;
+                }
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::error("Failed to refresh tracking for order #{$order->id}: {$e->getMessage()}");
+                $errors++;
+            }
+        }
+
+        return response()->json([
+            'success' => true,
+            'total'   => $totalCount,
+            'updated' => $updated,
+            'errors'  => $errors,
+            'message' => "Refreshed {$totalCount} manifested/in-transit order(s). {$updated} status(es) updated."
+        ]);
     }
 }

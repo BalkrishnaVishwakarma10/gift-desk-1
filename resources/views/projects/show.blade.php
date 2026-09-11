@@ -69,6 +69,12 @@
                 <span class="muted">Client Phone</span>
                 <span>{{ $project->client_phone ?: '—' }}</span>
             </div>
+            @if($project->client_alternate_phone)
+            <div style="display:flex; justify-content:space-between; border-bottom:1px dashed var(--color-border); padding-bottom:6px;">
+                <span class="muted">Alternate Phone</span>
+                <span>{{ $project->client_alternate_phone }}</span>
+            </div>
+            @endif
             <div style="display:flex; justify-content:space-between;">
                 <span class="muted">Client GST</span>
                 <span>{{ $project->client_gst ?: '—' }}</span>

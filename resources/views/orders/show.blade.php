@@ -333,6 +333,13 @@
                         <span class="text-[10px] font-bold text-muted tracking-wider uppercase block mb-1">Phone</span>
                         <span class="text-sm text-ink font-mono">{{ $order->customer_phone ?: '—' }}</span>
                     </div>
+
+                    @if($order->alternate_phone)
+                    <div>
+                        <span class="text-[10px] font-bold text-muted tracking-wider uppercase block mb-1">Alternate Phone</span>
+                        <span class="text-sm text-ink font-mono">{{ $order->alternate_phone }}</span>
+                    </div>
+                    @endif
                     
                     <div class="border-t border-gray-100 pt-3">
                         <span class="text-[10px] font-bold text-muted tracking-wider uppercase block mb-1">Shipping Address</span>

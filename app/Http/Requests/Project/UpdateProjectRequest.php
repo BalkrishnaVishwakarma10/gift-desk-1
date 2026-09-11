@@ -28,6 +28,7 @@ final class UpdateProjectRequest extends FormRequest
             'client_name' => ['required', 'string', 'max:255'],
             'client_email' => ['nullable', 'email', 'max:255'],
             'client_phone' => ['nullable', 'string', 'max:20'],
+            'client_alternate_phone' => ['nullable', 'string', 'max:20'],
             'client_gst' => ['nullable', 'string', 'max:50'],
             'po_number' => ['nullable', 'string', 'max:100'],
             'po_date' => ['nullable', 'date'],

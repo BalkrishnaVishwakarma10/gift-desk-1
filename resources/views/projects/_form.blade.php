@@ -204,7 +204,7 @@ select.form-control:not([multiple]) {
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
             Client Information
         </div>
-        <div class="form-grid-4">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px;">
             <label class="form-label">
                 <span>Client Name<span class="req">*</span></span>
                 <input class="form-control @error('client_name') field-invalid @enderror" type="text" name="client_name" value="{{ old('client_name', $project->client_name ?? '') }}" placeholder="e.g. Acme Corp" required>
@@ -221,6 +221,12 @@ select.form-control:not([multiple]) {
                 <span>Phone</span>
                 <input class="form-control @error('client_phone') field-invalid @enderror" type="text" name="client_phone" value="{{ old('client_phone', $project->client_phone ?? '') }}" placeholder="+91 9876543210">
                 @error('client_phone')<small class="input-error">{{ $message }}</small>@enderror
+            </label>
+
+            <label class="form-label">
+                <span>Alternate Phone</span>
+                <input class="form-control @error('client_alternate_phone') field-invalid @enderror" type="text" name="client_alternate_phone" value="{{ old('client_alternate_phone', $project->client_alternate_phone ?? '') }}" placeholder="+91 9876543211">
+                @error('client_alternate_phone')<small class="input-error">{{ $message }}</small>@enderror
             </label>
 
             <label class="form-label">

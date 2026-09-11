@@ -26,3 +26,5 @@ powershell.cmd
 .vscode/
 /storage/app/documents/*
 /storage/app/imports/*
+/storage/app/error_imports/*
+!/storage/app/error_imports/.gitkeep

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Orders;
 
 use App\Contracts\Repositories\OrderRepositoryInterface;
+use App\Exceptions\OrderImportValidationException;
 use App\Models\Order;
 use App\Services\Contracts\OrderServiceInterface;
 use App\Services\Logging\ActivityLogger;
@@ -14,12 +15,50 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Style\Alignment;
+use PhpOffice\PhpSpreadsheet\Style\Border;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use SplFileObject;
 use RuntimeException;
 
 final class OrderService implements OrderServiceInterface
 {
     public const SHIPMENT_SEQUENCE = ['not_booked', 'booked', 'manifested', 'in_transit', 'delivered', 'RTO', 'cancelled'];
+
+    private const HEADER_ALIASES = [
+        'order_number'     => ['order_number', 'order_no', 'order_id', 'ordernumber', 'orderno', 'order id', 'order #'],
+        'customer_name'    => ['customer_name', 'name', 'client_name', 'customername', 'customer', 'buyer_name'],
+        'customer_phone'   => ['customer_phone', 'phone', 'contact', 'mobile', 'phone_number', 'customerphone', 'contact_number', 'mobile_number', 'mobile_no', 'phone_no', 'customer_mobile', 'primary_phone', 'primary_contact'],
+        'alternate_phone'  => ['alternate_phone', 'alternate_contact', 'alternate_mobile', 'alt_phone', 'alt_contact', 'alt_mobile', 'secondary_phone', 'secondary_contact', 'alternate_number', 'alt_phone_no', 'alt_phone_number', 'customer_alternate_phone', 'customer_alt_phone', 'emergency_contact', 'alternate_no', 'alt_no', 'alternate_contact_no', 'alternate_contact_number'],
+        'customer_email'   => ['customer_email', 'email', 'customeremail', 'buyer_email'],
+        'shipping_address' => ['shipping_address', 'address', 'delivery_address', 'shippingaddress', 'address_line_1', 'address_line1', 'street_address'],
+        'billing_address'  => ['billing_address', 'billingaddress'],
+        'city'             => ['city', 'destination_city', 'shipping_city'],
+        'pincode'          => ['pincode', 'pin', 'postal_code', 'postalcode', 'zip', 'zipcode', 'zip_code', 'pin_code'],
+        'order_date'       => ['order_date', 'date', 'orderdate', 'creation_date'],
+        'length'           => ['length', 'len'],
+        'width'            => ['width', 'wid', 'breadth'],
+        'height'           => ['height', 'ht'],
+        'weight'           => ['weight', 'wt', 'weight_in_grams', 'weight_grams'],
+        'amount'           => ['amount', 'grand_total', 'subtotal', 'total', 'order_amount', 'price'],
+        'status'           => ['status', 'order_status'],
+        'notes'            => ['notes', 'note', 'remarks', 'comment'],
+        'courier_name'     => ['courier_name', 'courier'],
+    ];
+
+    private const REQUIRED_CANONICAL_HEADERS = [
+        'order_number'     => 'Order Number',
+        'customer_name'    => 'Customer Name',
+        'customer_phone'   => 'Contact / Phone',
+        'shipping_address' => 'Shipping Address',
+        'city'             => 'City',
+        'pincode'          => 'Pincode',
+        'order_date'       => 'Order Date',
+    ];
 
     public function __construct(
         private readonly OrderRepositoryInterface $orders,
@@ -114,27 +153,37 @@ final class OrderService implements OrderServiceInterface
 
         $headers = [];
         $rows = collect();
+        $allRowErrors = [];
 
         foreach ($file as $index => $row) {
-            if ($row === [null] || $row === false) {
+            if ($row === [null] || $row === false || $row === [''] || $row === []) {
                 continue;
             }
 
             if ($index === 0) {
-                $headers = array_map(static function ($header): string {
+                $rawHeaders = array_map(static function ($header): string {
                     $normalized = strtolower(trim((string) $header));
-
                     return ltrim($normalized, "\xEF\xBB\xBF");
                 }, $row);
 
-                $requiredHeaders = ['order_number', 'customer_name', 'length', 'width', 'height', 'weight'];
+                // Map raw headers to canonical keys
+                $headers = [];
+                foreach ($rawHeaders as $rawHeader) {
+                    $canonical = $this->resolveCanonicalHeader($rawHeader);
+                    $headers[] = $canonical ?? $rawHeader;
+                }
 
-                foreach ($requiredHeaders as $requiredHeader) {
-                    if (! in_array($requiredHeader, $headers, true)) {
-                        throw ValidationException::withMessages([
-                            'csv_file' => 'The CSV file must contain the "' . $requiredHeader . '" column.',
-                        ]);
+                $missingHeaders = [];
+                foreach (self::REQUIRED_CANONICAL_HEADERS as $canonKey => $humanLabel) {
+                    if (! in_array($canonKey, $headers, true)) {
+                        $missingHeaders[] = $canonKey;
                     }
+                }
+
+                if (! empty($missingHeaders)) {
+                    throw ValidationException::withMessages([
+                        'csv_file' => 'The CSV file must contain the following required column(s): ' . implode(', ', $missingHeaders) . '.',
+                    ]);
                 }
 
                 continue;
@@ -143,57 +192,280 @@ final class OrderService implements OrderServiceInterface
             $mapped = [];
             foreach ($headers as $headerIndex => $header) {
                 $value = isset($row[$headerIndex]) ? trim((string) $row[$headerIndex]) : null;
-                $mapped[$header] = $value === '' ? null : $value;
+                $mapped[$header] = ($value === '' || $value === null) ? null : $value;
             }
 
+            // Skip entirely blank rows
             if (collect($mapped)->filter(static fn ($value) => $value !== null)->isEmpty()) {
                 continue;
             }
 
-            $mapped['order_number'] = $mapped['order_number'] ?? null;
-            $mapped['customer_name'] = $mapped['customer_name'] ?? null;
-            $mapped['length'] = isset($mapped['length']) ? trim((string) $mapped['length']) : null;
-            $mapped['width'] = isset($mapped['width']) ? trim((string) $mapped['width']) : null;
-            $mapped['height'] = isset($mapped['height']) ? trim((string) $mapped['height']) : null;
-            $mapped['weight'] = isset($mapped['weight']) ? trim((string) $mapped['weight']) : null;
+            $csvLineNumber = $index + 1;
+            $rowErrors = [];
 
-            if ($mapped['order_number'] === null || $mapped['customer_name'] === null ||
-                $mapped['length'] === null || $mapped['length'] === '' ||
-                $mapped['width'] === null || $mapped['width'] === '' ||
-                $mapped['height'] === null || $mapped['height'] === '' ||
-                $mapped['weight'] === null || $mapped['weight'] === '') {
-                throw ValidationException::withMessages([
-                    'csv_file' => 'Each CSV row must include order number, customer name, length, width, height, and weight.',
-                ]);
+            // 1. Order Number (Required)
+            $orderNumber = $mapped['order_number'] ?? null;
+            if ($orderNumber === null || trim((string) $orderNumber) === '') {
+                $rowErrors[] = 'Order number is required.';
+            } elseif (strlen(trim((string) $orderNumber)) > 100) {
+                $rowErrors[] = 'Order number must not exceed 100 characters.';
+            } else {
+                $mapped['order_number'] = trim((string) $orderNumber);
             }
 
-            $mapped['order_date'] = $this->normalizeDate($mapped['order_date'] ?? null);
+            // 2. Customer Name (Required)
+            $customerName = $mapped['customer_name'] ?? null;
+            if ($customerName === null || trim((string) $customerName) === '') {
+                $rowErrors[] = 'Customer name is required.';
+            } elseif (strlen(trim((string) $customerName)) > 255) {
+                $rowErrors[] = 'Customer name must not exceed 255 characters.';
+            } else {
+                $mapped['customer_name'] = trim((string) $customerName);
+            }
+
+            // 3. Contact / Phone (Required, 10-digit format)
+            $rawPhone = $mapped['customer_phone'] ?? null;
+            if ($rawPhone === null || trim((string) $rawPhone) === '') {
+                $rowErrors[] = 'Contact phone number is required.';
+            } else {
+                $sanitizedPhone = $this->sanitizePhone((string) $rawPhone);
+                if ($sanitizedPhone === null || ! $this->isValidPhone($sanitizedPhone)) {
+                    $rowErrors[] = "Contact phone '{$rawPhone}' is invalid (must be a 10-digit mobile number).";
+                } else {
+                    $mapped['customer_phone'] = $sanitizedPhone;
+                }
+            }
+
+            // 3b. Alternate Contact / Phone (Optional, 10-digit format if provided)
+            $rawAltPhone = $mapped['alternate_phone'] ?? null;
+            if ($rawAltPhone !== null && trim((string) $rawAltPhone) !== '') {
+                $sanitizedAltPhone = $this->sanitizePhone((string) $rawAltPhone);
+                if ($sanitizedAltPhone === null || ! $this->isValidPhone($sanitizedAltPhone)) {
+                    $rowErrors[] = "Alternate phone '{$rawAltPhone}' is invalid (must be a 10-digit mobile number).";
+                } else {
+                    $mapped['alternate_phone'] = $sanitizedAltPhone;
+                }
+            } else {
+                $mapped['alternate_phone'] = null;
+            }
+
+            // 4. Shipping Address (Required)
+            $shippingAddress = $mapped['shipping_address'] ?? null;
+            if ($shippingAddress === null || trim((string) $shippingAddress) === '') {
+                $rowErrors[] = 'Shipping address is required.';
+            } else {
+                $mapped['shipping_address'] = trim((string) $shippingAddress);
+            }
+
+            // 5. City (Required)
+            $city = $mapped['city'] ?? null;
+            if ($city === null || trim((string) $city) === '') {
+                $rowErrors[] = 'City is required.';
+            } else {
+                $mapped['city'] = trim((string) $city);
+            }
+
+            // 6. Pincode (Required, 6-digit numeric)
+            $rawPincode = $mapped['pincode'] ?? null;
+            if ($rawPincode === null || trim((string) $rawPincode) === '') {
+                $rowErrors[] = 'Pincode is required.';
+            } else {
+                $sanitizedPincode = $this->sanitizePincode((string) $rawPincode);
+                if ($sanitizedPincode === null || ! $this->isValidPincode($sanitizedPincode)) {
+                    $rowErrors[] = "Pincode '{$rawPincode}' is invalid (must be a 6-digit postal code).";
+                } else {
+                    $mapped['pincode'] = $sanitizedPincode;
+                }
+            }
+
+            // 7. Order Date (Required, valid date format)
+            $rawDate = $mapped['order_date'] ?? null;
+            if ($rawDate === null || trim((string) $rawDate) === '') {
+                $rowErrors[] = 'Order date is required.';
+            } else {
+                $parsedDate = $this->parseAndValidateDate((string) $rawDate);
+                if ($parsedDate === null) {
+                    $rowErrors[] = "Order date '{$rawDate}' is invalid (expected format: YYYY-MM-DD, DD-MM-YYYY, or DD/MM/YYYY).";
+                } else {
+                    $mapped['order_date'] = $parsedDate;
+                }
+            }
+
+            // 8. Dimensions & Weight (Optional, numeric >= 0 if provided)
+            $mapped['length'] = $this->parseOptionalDecimal($mapped['length'] ?? null, 'length', $rowErrors);
+            $mapped['width']  = $this->parseOptionalDecimal($mapped['width'] ?? null, 'width', $rowErrors);
+            $mapped['height'] = $this->parseOptionalDecimal($mapped['height'] ?? null, 'height', $rowErrors);
+            $mapped['weight'] = $this->parseOptionalDecimal($mapped['weight'] ?? null, 'weight', $rowErrors);
+
+            // 9. Email (Optional, valid format if present)
+            if (! empty($mapped['customer_email']) && ! filter_var($mapped['customer_email'], FILTER_VALIDATE_EMAIL)) {
+                $rowErrors[] = "Customer email '{$mapped['customer_email']}' is invalid.";
+            }
+
+            // 10. Amount (Optional)
+            if (isset($mapped['amount']) && $mapped['amount'] !== null && $mapped['amount'] !== '') {
+                $cleanedAmount = str_replace(',', '', (string) $mapped['amount']);
+                if (! is_numeric($cleanedAmount) || (float) $cleanedAmount < 0) {
+                    $rowErrors[] = 'Amount must be a valid non-negative number.';
+                } else {
+                    $mapped['amount'] = (float) $cleanedAmount;
+                }
+            } else {
+                $mapped['amount'] = 0.00;
+            }
+
+            // Standard Defaults
             $mapped['status'] = $this->normalizeOption($mapped['status'] ?? null, ['pending', 'confirmed', 'cancelled', 'completed'], 'pending');
             $mapped['shipment_status'] = 'not_booked';
             $mapped['shipping_cost'] = 0.00;
-            $mapped['courier_name'] = null;
-            $mapped['length'] = $this->normalizeDecimal($mapped['length']);
-            $mapped['width'] = $this->normalizeDecimal($mapped['width']);
-            $mapped['height'] = $this->normalizeDecimal($mapped['height']);
-            $mapped['weight'] = $this->normalizeDecimal($mapped['weight']);
+            $mapped['courier_name'] = $mapped['courier_name'] ?? null;
+            $mapped['billing_address'] = $mapped['billing_address'] ?? $mapped['shipping_address'];
+            $mapped['notes'] = $mapped['notes'] ?? null;
 
-            $rows->push($mapped);
+            if (! empty($rowErrors)) {
+                $allRowErrors[] = [
+                    'row'          => $csvLineNumber,
+                    'order_number' => $mapped['order_number'] ?? "Row #{$csvLineNumber}",
+                    'errors'       => $rowErrors,
+                ];
+            } else {
+                $rows->push($mapped);
+            }
+        }
+
+        if (! empty($allRowErrors)) {
+            throw new OrderImportValidationException($allRowErrors);
+        }
+
+        if ($rows->isEmpty()) {
+            throw ValidationException::withMessages([
+                'csv_file' => 'The uploaded CSV file contains no order rows.',
+            ]);
         }
 
         return $rows;
     }
 
-    private function normalizeDate(?string $value): string
+    private function resolveCanonicalHeader(string $rawHeader): ?string
     {
-        if ($value === null) {
-            return now()->toDateString();
+        $normalized = strtolower(trim($rawHeader));
+        $normalized = str_replace([' ', '-', '.'], '_', $normalized);
+
+        foreach (self::HEADER_ALIASES as $canonical => $aliases) {
+            foreach ($aliases as $alias) {
+                $normalizedAlias = strtolower(str_replace([' ', '-', '.'], '_', $alias));
+                if ($normalized === $normalizedAlias) {
+                    return $canonical;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private function sanitizePhone(?string $value): ?string
+    {
+        if ($value === null || trim($value) === '') {
+            return null;
+        }
+
+        $cleaned = preg_replace('/[\s\-\.\(\)]+/', '', trim($value));
+        if ($cleaned === null || $cleaned === '') {
+            return null;
+        }
+
+        if (str_starts_with($cleaned, '+91') && strlen($cleaned) === 13) {
+            $cleaned = substr($cleaned, 3);
+        } elseif (str_starts_with($cleaned, '91') && strlen($cleaned) === 12) {
+            $cleaned = substr($cleaned, 2);
+        } elseif (str_starts_with($cleaned, '0') && strlen($cleaned) === 11) {
+            $cleaned = substr($cleaned, 1);
+        }
+
+        return $cleaned;
+    }
+
+    private function isValidPhone(string $phone): bool
+    {
+        return (bool) preg_match('/^[6-9]\d{9}$/', $phone) || (bool) preg_match('/^\d{10}$/', $phone);
+    }
+
+    private function sanitizePincode(?string $value): ?string
+    {
+        if ($value === null || trim($value) === '') {
+            return null;
+        }
+
+        return preg_replace('/[\s\-]+/', '', trim($value));
+    }
+
+    private function isValidPincode(string $pincode): bool
+    {
+        return (bool) preg_match('/^\d{6}$/', $pincode);
+    }
+
+    private function parseAndValidateDate(?string $value): ?string
+    {
+        if ($value === null || trim($value) === '') {
+            return null;
+        }
+
+        $trimmed = trim($value);
+
+        $formats = [
+            'Y-m-d',
+            'd-m-Y',
+            'd/m/Y',
+            'm/d/Y',
+            'Y/m/d',
+            'd.m.Y',
+            'Y.m.d',
+            'd-M-Y',
+            'd M Y',
+            'Y-m-d H:i:s',
+            'd-m-Y H:i:s',
+            'd/m/Y H:i:s',
+        ];
+
+        foreach ($formats as $format) {
+            try {
+                $d = Carbon::createFromFormat($format, $trimmed);
+                if ($d !== false) {
+                    $year = $d->year;
+                    if ($year >= 1990 && $year <= 2100) {
+                        return $d->toDateString();
+                    }
+                }
+            } catch (\Throwable) {
+                // Try next format
+            }
         }
 
         try {
-            return Carbon::parse($value)->toDateString();
+            $parsed = Carbon::parse($trimmed);
+            if ($parsed->year >= 1990 && $parsed->year <= 2100) {
+                return $parsed->toDateString();
+            }
         } catch (\Throwable) {
-            return now()->toDateString();
+            return null;
         }
+
+        return null;
+    }
+
+    private function parseOptionalDecimal(?string $value, string $fieldName, array &$rowErrors): float
+    {
+        if ($value === null || trim((string) $value) === '') {
+            return 0.0;
+        }
+
+        $cleaned = str_replace(',', '', trim((string) $value));
+        if (! is_numeric($cleaned) || (float) $cleaned < 0) {
+            $rowErrors[] = ucfirst($fieldName) . " must be a valid non-negative number.";
+            return 0.0;
+        }
+
+        return (float) $cleaned;
     }
 
     private function normalizeOption(?string $value, array $allowed, string $default): string
@@ -203,13 +475,197 @@ final class OrderService implements OrderServiceInterface
         return in_array($normalized, $allowed, true) ? $normalized : $default;
     }
 
-    private function normalizeDecimal(?string $value): float
+    public function generateErrorCsv(string $originalPath, array $rowErrors, string $errorFileName): string
     {
-        if ($value === null || $value === '') {
-            return 0.0;
+        if (! Storage::disk('local')->exists($originalPath)) {
+            throw new RuntimeException('Original CSV file not found.');
         }
 
-        return (float) str_replace(',', '', $value);
+        $errorsByRow = [];
+        foreach ($rowErrors as $item) {
+            $rowNum = (int) ($item['row'] ?? 0);
+            if ($rowNum > 0) {
+                $errorsByRow[$rowNum] = implode(' | ', $item['errors'] ?? []);
+            }
+        }
+
+        $sourceFile = new SplFileObject(Storage::disk('local')->path($originalPath));
+        $sourceFile->setFlags(SplFileObject::READ_CSV | SplFileObject::SKIP_EMPTY | SplFileObject::DROP_NEW_LINE);
+
+        if (! Storage::disk('local')->exists('error_imports')) {
+            Storage::disk('local')->makeDirectory('error_imports');
+        }
+
+        $destRelativePath = 'error_imports/' . $errorFileName;
+        $destFullPath = Storage::disk('local')->path($destRelativePath);
+        $destFile = fopen($destFullPath, 'w');
+
+        // Add UTF-8 BOM so Excel opens with proper encoding
+        fputs($destFile, "\xEF\xBB\xBF");
+
+        foreach ($sourceFile as $index => $row) {
+            if ($row === [null] || $row === false || $row === [''] || $row === []) {
+                continue;
+            }
+
+            if ($index === 0) {
+                $headers = $row;
+                $headers[] = 'import_error_status';
+                $headers[] = 'import_error_details';
+                fputcsv($destFile, $headers);
+                continue;
+            }
+
+            $csvLineNumber = $index + 1;
+            $rowData = $row;
+
+            if (isset($errorsByRow[$csvLineNumber])) {
+                $rowData[] = 'ERROR - CORRECTION NEEDED';
+                $rowData[] = $errorsByRow[$csvLineNumber];
+            } else {
+                $rowData[] = 'VALID';
+                $rowData[] = '';
+            }
+
+            fputcsv($destFile, $rowData);
+        }
+
+        fclose($destFile);
+
+        return $destRelativePath;
+    }
+
+    public function generateErrorSpreadsheet(string $originalPath, array $rowErrors, string $errorFileName): string
+    {
+        if (! Storage::disk('local')->exists($originalPath)) {
+            throw new RuntimeException('Original CSV file not found.');
+        }
+
+        $errorsByRow = [];
+        foreach ($rowErrors as $item) {
+            $rowNum = (int) ($item['row'] ?? 0);
+            if ($rowNum > 0) {
+                $errorsByRow[$rowNum] = implode(' | ', $item['errors'] ?? []);
+            }
+        }
+
+        $sourceFile = new SplFileObject(Storage::disk('local')->path($originalPath));
+        $sourceFile->setFlags(SplFileObject::READ_CSV | SplFileObject::SKIP_EMPTY | SplFileObject::DROP_NEW_LINE);
+
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Order Import Errors');
+
+        $excelRow = 1;
+        $maxColIndex = 1;
+
+        foreach ($sourceFile as $index => $row) {
+            if ($row === [null] || $row === false || $row === [''] || $row === []) {
+                continue;
+            }
+
+            if ($index === 0) {
+                $headers = $row;
+                $headers[] = 'import_error_status';
+                $headers[] = 'import_error_details';
+                $maxColIndex = count($headers);
+
+                foreach ($headers as $colIdx => $headerVal) {
+                    $sheet->setCellValue([$colIdx + 1, $excelRow], $headerVal);
+                }
+
+                $lastColLetter = Coordinate::stringFromColumnIndex($maxColIndex);
+                $sheet->getStyle("A{$excelRow}:{$lastColLetter}{$excelRow}")->applyFromArray([
+                    'font' => [
+                        'bold' => true,
+                        'color' => ['rgb' => '0F172A'],
+                    ],
+                    'fill' => [
+                        'fillType' => Fill::FILL_SOLID,
+                        'startColor' => ['rgb' => 'E2E8F0'],
+                    ],
+                    'alignment' => [
+                        'vertical' => Alignment::VERTICAL_CENTER,
+                    ],
+                ]);
+
+                $sheet->getRowDimension($excelRow)->setRowHeight(24);
+                $excelRow++;
+                continue;
+            }
+
+            $csvLineNumber = $index + 1;
+            $rowData = $row;
+            $hasError = isset($errorsByRow[$csvLineNumber]);
+
+            if ($hasError) {
+                $rowData[] = 'ERROR - CORRECTION NEEDED';
+                $rowData[] = $errorsByRow[$csvLineNumber];
+            } else {
+                $rowData[] = 'VALID';
+                $rowData[] = '';
+            }
+
+            foreach ($rowData as $colIdx => $cellVal) {
+                $sheet->setCellValueExplicit(
+                    [$colIdx + 1, $excelRow],
+                    (string) ($cellVal ?? ''),
+                    DataType::TYPE_STRING
+                );
+            }
+
+            $lastColLetter = Coordinate::stringFromColumnIndex(count($rowData));
+
+            if ($hasError) {
+                // Highlight entire invalid row with distinct red background fill and dark red bold text
+                $sheet->getStyle("A{$excelRow}:{$lastColLetter}{$excelRow}")->applyFromArray([
+                    'fill' => [
+                        'fillType' => Fill::FILL_SOLID,
+                        'startColor' => ['rgb' => 'FEE2E2'], // Soft red / rose background
+                    ],
+                    'font' => [
+                        'color' => ['rgb' => '991B1B'], // Dark red text
+                        'bold'  => true,
+                    ],
+                    'borders' => [
+                        'bottom' => [
+                            'borderStyle' => Border::BORDER_THIN,
+                            'color' => ['rgb' => 'FCA5A5'],
+                        ],
+                        'top' => [
+                            'borderStyle' => Border::BORDER_THIN,
+                            'color' => ['rgb' => 'FCA5A5'],
+                        ],
+                    ],
+                ]);
+            } else {
+                $sheet->getStyle("A{$excelRow}:{$lastColLetter}{$excelRow}")->applyFromArray([
+                    'font' => [
+                        'color' => ['rgb' => '1E293B'],
+                    ],
+                ]);
+            }
+
+            $sheet->getRowDimension($excelRow)->setRowHeight(20);
+            $excelRow++;
+        }
+
+        // Auto-fit column widths for clear readability
+        for ($c = 1; $c <= $maxColIndex; $c++) {
+            $sheet->getColumnDimensionByColumn($c)->setAutoSize(true);
+        }
+
+        if (! Storage::disk('local')->exists('error_imports')) {
+            Storage::disk('local')->makeDirectory('error_imports');
+        }
+
+        $destRelativePath = 'error_imports/' . $errorFileName;
+        $destFullPath = Storage::disk('local')->path($destRelativePath);
+
+        $writer = new Xlsx($spreadsheet);
+        $writer->save($destFullPath);
+
+        return $destRelativePath;
     }
 
     public function canGenerateDocuments(Order $order): bool

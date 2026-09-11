@@ -61,7 +61,9 @@ Route::middleware('auth')->group(static function (): void {
     Route::post('/orders/bulk-label-sheet', [OrderController::class, 'bulkLabelSheet'])->name('orders.bulk-label-sheet');
     Route::get('/orders/bulk-shipment', [ShipmentController::class, 'bulkShipmentForm'])->name('orders.bulk-shipment');
     Route::get('/orders/download-sample', [OrderController::class, 'downloadSample'])->name('orders.download-sample');
+    Route::get('/orders/download-import-errors/{token}', [OrderController::class, 'downloadImportErrors'])->name('orders.download-import-errors');
     Route::get('/api/orders/check-duplicate', [OrderController::class, 'checkDuplicate'])->name('orders.check-duplicate');
+    Route::post('/orders/refresh-tracking', [OrderController::class, 'refreshTracking'])->name('orders.refresh-tracking');
     Route::resource('orders', OrderController::class);
     Route::post('/orders/import', [OrderController::class, 'import'])->name('orders.import');
     Route::post('/orders/export-report', [OrderController::class, 'exportReport'])->name('orders.export-report');
