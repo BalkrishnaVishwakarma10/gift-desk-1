@@ -166,9 +166,20 @@ final class Order extends Model
         return ($city ?: '') . ($pincode ? ' - ' . $pincode : '') ?: '—';
     }
 
+    public function latestShipmentLog(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(ShipmentLog::class)->latestOfMany();
+    }
+
     public function getLatestShipmentLogAttribute(): ?\App\Models\ShipmentLog
     {
-        return $this->shipmentLogs()->orderByDesc('id')->first();
+        if ($this->relationLoaded('latestShipmentLog')) {
+            return $this->getRelation('latestShipmentLog');
+        }
+        if ($this->relationLoaded('shipmentLogs')) {
+            return $this->shipmentLogs->sortByDesc('id')->first();
+        }
+        return $this->latestShipmentLog()->first();
     }
 
     public function getTrackingUrlAttribute(?string $value): string
