@@ -65,4 +65,50 @@ final class UserManagementTest extends TestCase
         $response->assertOk();
         $response->assertSee('Legacy Staff');
     }
+
+    public function test_user_create_page_loads_successfully(): void
+    {
+        $admin = User::query()->create([
+            'name' => 'Admin User',
+            'email' => 'admin@example.com',
+            'password' => Hash::make('password123'),
+            'role' => 'admin',
+        ]);
+
+        $response = $this->actingAs($admin)->get(route('users.create'));
+
+        $response->assertOk();
+        $response->assertSee('Account Details');
+        $response->assertSee('Full Name');
+        $response->assertSee('Email Address');
+        $response->assertSee('Role / Permission');
+        $response->assertDontSee('Role Permissions Guide');
+    }
+
+    public function test_user_can_be_created_successfully(): void
+    {
+        $admin = User::query()->create([
+            'name' => 'Admin User',
+            'email' => 'admin@example.com',
+            'password' => Hash::make('password123'),
+            'role' => 'admin',
+        ]);
+
+        $response = $this->actingAs($admin)->post(route('users.store'), [
+            'name' => 'New Staff User',
+            'email' => 'newstaff@example.com',
+            'phone' => '+91 98765 43210',
+            'role' => 'manager',
+            'password' => 'password123',
+            'password_confirmation' => 'password123',
+        ]);
+
+        $response->assertRedirect(route('users.index'));
+        $this->assertDatabaseHas('users', [
+            'name' => 'New Staff User',
+            'email' => 'newstaff@example.com',
+            'phone' => '+91 98765 43210',
+            'role' => 'manager',
+        ]);
+    }
 }

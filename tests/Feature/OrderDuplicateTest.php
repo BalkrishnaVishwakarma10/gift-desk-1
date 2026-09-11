@@ -115,9 +115,9 @@ final class OrderDuplicateTest extends TestCase
     public function test_csv_import_fails_and_alerts_when_csv_contains_in_file_duplicate_order_numbers(): void
     {
         $csv = implode("\n", [
-            'order_number,customer_name,length,width,height,weight',
-            'ORD-CSV-DUP,Customer One,10,10,10,500',
-            'ORD-CSV-DUP,Customer Two,10,10,10,500',
+            'order_number,customer_name,customer_phone,shipping_address,city,pincode,order_date,length,width,height,weight',
+            'ORD-CSV-DUP,Customer One,9876543210,123 Main St,Mumbai,400001,2026-09-01,10,10,10,500',
+            'ORD-CSV-DUP,Customer Two,9876543211,124 Main St,Mumbai,400001,2026-09-01,10,10,10,500',
         ]);
 
         $response = $this->actingAs($this->user)->post(route('orders.import'), [
@@ -140,6 +140,10 @@ final class OrderDuplicateTest extends TestCase
             'project_id' => $this->project->id,
             'order_number' => 'ORD-ALREADY-IN-DB',
             'customer_name' => 'Existing User',
+            'customer_phone' => '9876543210',
+            'shipping_address' => '123 Main St',
+            'city' => 'Mumbai',
+            'pincode' => '400001',
             'order_date' => '2026-09-01',
             'status' => 'pending',
             'shipment_status' => 'not_booked',
@@ -148,9 +152,9 @@ final class OrderDuplicateTest extends TestCase
         ]);
 
         $csv = implode("\n", [
-            'order_number,customer_name,length,width,height,weight',
-            'ORD-ALREADY-IN-DB,New User,10,10,10,500',
-            'ORD-NEW-UNIQUE,Another User,10,10,10,500',
+            'order_number,customer_name,customer_phone,shipping_address,city,pincode,order_date,length,width,height,weight',
+            'ORD-ALREADY-IN-DB,New User,9876543210,123 Main St,Mumbai,400001,2026-09-01,10,10,10,500',
+            'ORD-NEW-UNIQUE,Another User,9876543212,125 Main St,Mumbai,400001,2026-09-01,10,10,10,500',
         ]);
 
         $response = $this->actingAs($this->user)->post(route('orders.import'), [

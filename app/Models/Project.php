@@ -21,6 +21,7 @@ final class Project extends Model
         'client_name',
         'client_email',
         'client_phone',
+        'client_alternate_phone',
         'client_gst',
         'po_number',
         'po_date',

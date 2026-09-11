@@ -27,6 +27,7 @@ final class OrderFactory extends Factory
             'customer_name' => $this->faker->name(),
             'customer_email' => $this->faker->safeEmail(),
             'customer_phone' => $this->faker->numerify('98########'),
+            'alternate_phone' => $this->faker->boolean(40) ? $this->faker->numerify('97########') : null,
             'order_date' => $this->faker->dateTimeBetween('-2 months', 'now'),
             'status' => 'pending',
             'shipment_status' => 'not_booked',

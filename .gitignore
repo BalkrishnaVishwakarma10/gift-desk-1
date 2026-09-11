@@ -11,6 +11,7 @@
 .env
 .env.backup
 .env.production
+.env.local
 .phpunit.result.cache
 Homestead.json
 Homestead.yaml
@@ -26,3 +27,5 @@ powershell.cmd
 .vscode/
 /storage/app/documents/*
 /storage/app/imports/*
+/storage/app/error_imports/*
+!/storage/app/error_imports/.gitkeep

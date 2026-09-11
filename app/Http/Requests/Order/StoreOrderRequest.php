@@ -31,6 +31,7 @@ final class StoreOrderRequest extends FormRequest
             'customer_name' => ['required', 'string', 'max:255'],
             'customer_email' => ['nullable', 'email', 'max:255'],
             'customer_phone' => ['nullable', 'string', 'max:20'],
+            'alternate_phone' => ['nullable', 'string', 'max:20'],
             'order_date' => ['required', 'date'],
             'status' => ['required', 'in:pending,confirmed,cancelled,completed'],
             'shipment_status' => ['required', 'in:not_booked,booked,manifested,in_transit,delivered,RTO,cancelled'],

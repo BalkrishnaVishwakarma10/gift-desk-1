@@ -91,6 +91,10 @@
         .dim-input[type=number] {
             -moz-appearance: textfield;
         }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
     }
 </style>
 @endpush
@@ -158,6 +162,12 @@
                     </button>
                     <a class="btn justify-center" href="{{ route('orders.index') }}" style="min-width: 60px; white-space: nowrap; height: 34px; padding: 0 12px; display: inline-flex; align-items: center; border-radius: 6px; border: 1px solid var(--color-border); color: var(--color-text); text-decoration: none; font-size: 0.84rem; font-weight: 500; background: var(--color-surface);">Reset</a>
                     <button type="button" class="btn btn-secondary justify-center" onclick="getAllSuggestions()" style="white-space: nowrap; height: 34px; padding: 0 14px; display: inline-flex; align-items: center; border-radius: 6px; font-size: 0.84rem; font-weight: 500;">Get Suggestions</button>
+                    <button type="button" id="btn-refresh-tracking" class="btn btn-secondary justify-center" onclick="refreshTrackingStatuses()" style="white-space: nowrap; height: 34px; padding: 0 14px; display: inline-flex; align-items: center; gap: 6px; border-radius: 6px; font-size: 0.84rem; font-weight: 500;" title="Refresh tracking status for Manifested and In Transit orders">
+                        <svg class="refresh-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
+                        </svg>
+                        <span>Refresh Tracking</span>
+                    </button>
                 </div>
             </div>
 
@@ -300,7 +310,7 @@
                 </button>
             </div>
             <p style="font-size:0.9rem; color:var(--color-muted); margin-bottom:20px; line-height:1.5;">
-                Select a project and upload a CSV file with the required order columns (order_number, customer_name, length, width, height, weight).
+                Select a project and upload a CSV file. Required columns: <strong>order_number</strong>, <strong>customer_name</strong>, <strong>customer_phone</strong>, <strong>shipping_address</strong>, <strong>city</strong>, <strong>pincode</strong>, <strong>order_date</strong>. (Optional: <strong>alternate_phone</strong>, Dimensions &amp; Weight).
             </p>
             <form method="POST" action="{{ route('orders.import') }}" enctype="multipart/form-data" class="form-grid">
                 @csrf
@@ -328,6 +338,103 @@
                     <button class="btn btn-primary" type="submit">Import Orders</button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    {{-- ── Validation Errors Alert Modal ──────────────────────── --}}
+    @php
+        $valErrorData = session('validation_import_error');
+    @endphp
+    <div id="validation-import-modal" style="
+        display: none;
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(15, 23, 42, 0.55);
+        backdrop-filter: blur(6px);
+        -webkit-backdrop-filter: blur(6px);
+        z-index: 999999;
+        align-items: center;
+        justify-content: center;
+        opacity: 0;
+        transition: opacity 200ms ease;
+    ">
+        <div class="validation-card" style="
+            background: var(--color-surface);
+            border: 1px solid var(--color-border);
+            border-radius: 20px;
+            box-shadow: 0 25px 60px rgba(15, 23, 42, 0.25);
+            width: 100%;
+            max-width: 600px;
+            padding: 28px;
+            transform: scale(0.95);
+            transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+            max-height: 90vh;
+            display: flex;
+            flex-direction: column;
+        ">
+            <div style="display:flex; align-items:flex-start; gap:16px; margin-bottom:16px;">
+                <div style="
+                    width: 44px; height: 44px; border-radius: 12px;
+                    background: var(--color-danger-soft); color: var(--color-danger);
+                    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+                ">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                </div>
+                <div style="flex:1;">
+                    <h2 style="font-size:1.25rem; font-weight:800; color:var(--color-danger); margin:0 0 4px 0;">CSV Validation Errors Detected</h2>
+                    <p style="font-size:0.88rem; color:var(--color-muted); margin:0; line-height:1.4;">
+                        Import was stopped because some rows in your CSV have missing or invalid data. Please correct the errors below before importing.
+                    </p>
+                </div>
+                <button type="button" onclick="closeValidationImportModal()" style="background:none; border:none; color:var(--color-muted); cursor:pointer; padding:4px;">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+
+            <div style="overflow-y:auto; max-height:400px; padding-right:4px; margin-bottom:20px; display:flex; flex-direction:column; gap:12px;">
+                @if ($valErrorData && !empty($valErrorData['errors']))
+                    @foreach ($valErrorData['errors'] as $item)
+                        <div style="background:var(--color-surface-alt); border:1px solid var(--color-border); border-radius:12px; padding:12px 14px;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                                <span style="font-size:0.85rem; font-weight:700; color:var(--color-text);">
+                                    CSV Row #{{ $item['row'] }}
+                                </span>
+                                @if(!empty($item['order_number']) && $item['order_number'] !== ('Row #' . ($item['row'] ?? '')))
+                                    <span style="font-family:monospace; font-size:0.82rem; font-weight:600; padding:2px 8px; border-radius:6px; background:#fee2e2; color:#991b1b; border:1px solid #fecaca;">
+                                        {{ $item['order_number'] }}
+                                    </span>
+                                @endif
+                            </div>
+                            <ul style="margin:0; padding-left:18px; font-size:0.84rem; color:var(--color-danger); line-height:1.5;">
+                                @foreach ($item['errors'] as $err)
+                                    <li>{{ $err }}</li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    @endforeach
+                @endif
+            </div>
+
+            <div style="display:flex; gap:8px; justify-content:flex-end; align-items:center; flex-wrap:wrap;">
+                @if ($valErrorData)
+                    @if (!empty($valErrorData['xlsx_token']) || !empty($valErrorData['error_file_token']))
+                        <a href="{{ route('orders.download-import-errors', ['token' => $valErrorData['xlsx_token'] ?? $valErrorData['error_file_token']]) }}" class="btn" style="margin-right:auto; text-decoration:none; display:inline-flex; align-items:center; gap:6px; background:#fee2e2; color:#991b1b; border:1px solid #fca5a5; font-weight:600; font-size:0.86rem;" title="Download Excel spreadsheet with red-highlighted invalid rows">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                            Download Error Excel
+                        </a>
+                    @endif
+                    @if (!empty($valErrorData['csv_token']))
+                        <a href="{{ route('orders.download-import-errors', ['token' => $valErrorData['csv_token']]) }}" class="btn" style="text-decoration:none; display:inline-flex; align-items:center; gap:6px; background:var(--color-surface); color:var(--color-text); border:1px solid var(--color-border); font-weight:500; font-size:0.86rem;" title="Download plain CSV file">
+                            Download CSV
+                        </a>
+                    @endif
+                @endif
+                <button type="button" class="btn" onclick="closeValidationImportModal()">Close</button>
+                <button type="button" class="btn btn-primary" onclick="closeValidationImportModal(); openImportModal();">Upload Corrected CSV</button>
+            </div>
         </div>
     </div>
 
@@ -418,7 +525,20 @@
                 @endif
             </div>
 
-            <div style="display:flex; gap:10px; justify-content:flex-end;">
+            <div style="display:flex; gap:8px; justify-content:flex-end; align-items:center; flex-wrap:wrap;">
+                @if ($dupData)
+                    @if (!empty($dupData['xlsx_token']) || !empty($dupData['error_file_token']))
+                        <a href="{{ route('orders.download-import-errors', ['token' => $dupData['xlsx_token'] ?? $dupData['error_file_token']]) }}" class="btn" style="margin-right:auto; text-decoration:none; display:inline-flex; align-items:center; gap:6px; background:#fee2e2; color:#991b1b; border:1px solid #fca5a5; font-weight:600; font-size:0.86rem;" title="Download Excel spreadsheet with red-highlighted duplicate rows">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                            Download Error Excel
+                        </a>
+                    @endif
+                    @if (!empty($dupData['csv_token']))
+                        <a href="{{ route('orders.download-import-errors', ['token' => $dupData['csv_token']]) }}" class="btn" style="text-decoration:none; display:inline-flex; align-items:center; gap:6px; background:var(--color-surface); color:var(--color-text); border:1px solid var(--color-border); font-weight:500; font-size:0.86rem;" title="Download plain CSV file">
+                            Download CSV
+                        </a>
+                    @endif
+                @endif
                 <button type="button" class="btn" onclick="closeDuplicateImportModal()">Close</button>
                 <button type="button" class="btn btn-primary" onclick="closeDuplicateImportModal(); openImportModal();">Upload Corrected CSV</button>
             </div>
@@ -486,6 +606,9 @@
                         <td>
                             <div>{{ $order->customer_name }}</div>
                             <div class="muted" style="font-size:.82rem;">{{ $order->customer_phone ?: 'No phone' }}</div>
+                            @if($order->alternate_phone)
+                                <div class="muted" style="font-size:.74rem; color:var(--color-muted);">Alt: {{ $order->alternate_phone }}</div>
+                            @endif
                         </td>
                         <td>
                             <div title="{{ $order->shipping_address }}">
@@ -1188,6 +1311,35 @@
         }, 200);
     };
 
+    // ── Validation Errors Alert Modal Visibility ────────────────────────
+    window.openValidationImportModal = function() {
+        const modal = document.getElementById('validation-import-modal');
+        if (!modal) return;
+        const card = modal.querySelector('.validation-card');
+        modal.style.display = 'flex';
+        requestAnimationFrame(() => {
+            modal.style.opacity = '1';
+            card.style.transform = 'scale(1)';
+        });
+    };
+
+    window.closeValidationImportModal = function() {
+        const modal = document.getElementById('validation-import-modal');
+        if (!modal) return;
+        const card = modal.querySelector('.validation-card');
+        modal.style.opacity = '0';
+        card.style.transform = 'scale(0.95)';
+        setTimeout(() => {
+            modal.style.display = 'none';
+        }, 200);
+    };
+
+    @if (session('validation_import_error'))
+        document.addEventListener('DOMContentLoaded', function() {
+            setTimeout(openValidationImportModal, 150);
+        });
+    @endif
+
     // ── Duplicate Orders Alert Modal Visibility ────────────────────────
     window.openDuplicateImportModal = function() {
         const modal = document.getElementById('duplicate-import-modal');
@@ -1343,6 +1495,78 @@
                 .catch(() => {
                     el.innerHTML = '<span style="color: var(--color-danger); font-size: 0.8rem;">Error</span>';
                 });
+        });
+    };
+
+    window.refreshTrackingStatuses = function() {
+        const btn = document.getElementById('btn-refresh-tracking');
+        if (!btn) return;
+
+        const originalContent = btn.innerHTML;
+        btn.disabled = true;
+        btn.style.opacity = '0.7';
+        btn.style.cursor = 'not-allowed';
+        btn.innerHTML = `
+            <svg style="animation: spin 1s linear infinite;" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="12" y1="2" x2="12" y2="6"></line>
+                <line x1="12" y1="18" x2="12" y2="22"></line>
+                <line x1="4.93" y1="4.93" x2="7.76" y2="7.76"></line>
+                <line x1="16.24" y1="16.24" x2="19.07" y2="19.07"></line>
+                <line x1="2" y1="12" x2="6" y2="12"></line>
+                <line x1="18" y1="12" x2="22" y2="12"></line>
+                <line x1="4.93" y1="19.07" x2="7.76" y2="16.24"></line>
+                <line x1="16.24" y1="7.76" x2="19.07" y2="4.93"></line>
+            </svg>
+            <span>Refreshing...</span>
+        `;
+
+        fetch('{{ route("orders.refresh-tracking") }}', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                'Accept': 'application/json'
+            }
+        })
+        .then(response => {
+            if (!response.ok) {
+                return response.json().then(err => { throw new Error(err.message || 'Server error occurred'); });
+            }
+            return response.json();
+        })
+        .then(data => {
+            const msg = data.message || 'Tracking statuses refreshed successfully.';
+            if (typeof window.customAlert === 'function') {
+                window.customAlert({
+                    title: 'Tracking Refresh',
+                    message: msg,
+                    isDanger: false
+                }, function() {
+                    window.location.reload();
+                });
+            } else {
+                alert(msg);
+                window.location.reload();
+            }
+        })
+        .catch(err => {
+            console.error('Refresh tracking error:', err);
+            const errMsg = err.message || 'Failed to refresh tracking statuses.';
+            if (typeof window.customAlert === 'function') {
+                window.customAlert({
+                    title: 'Refresh Failed',
+                    message: errMsg,
+                    isDanger: true
+                });
+            } else {
+                alert(errMsg);
+            }
+        })
+        .finally(() => {
+            btn.disabled = false;
+            btn.style.opacity = '1';
+            btn.style.cursor = 'pointer';
+            btn.innerHTML = originalContent;
         });
     };
 
