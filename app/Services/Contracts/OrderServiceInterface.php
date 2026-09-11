@@ -22,6 +22,10 @@ interface OrderServiceInterface
 
     public function importCsv(string $path): Collection;
 
+    public function generateErrorCsv(string $originalPath, array $rowErrors, string $errorFileName): string;
+
+    public function generateErrorSpreadsheet(string $originalPath, array $rowErrors, string $errorFileName): string;
+
     public function canGenerateDocuments(Order $order): bool;
 }
 

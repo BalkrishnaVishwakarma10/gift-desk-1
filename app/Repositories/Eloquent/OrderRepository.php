@@ -19,7 +19,7 @@ final class OrderRepository implements OrderRepositoryInterface
     public function search(array $filters = [], int $perPage = 50): LengthAwarePaginator
     {
         return Order::query()
-            ->with(['project', 'labels'])
+            ->with(['project', 'labels', 'latestShipmentLog'])
             ->when($filters['project_name'] ?? null, fn ($query, $name) => $query->whereHas(
                 'project', fn ($q) => $q->where('name', 'like', '%' . $name . '%')
             ))
@@ -63,7 +63,7 @@ final class OrderRepository implements OrderRepositoryInterface
 
     public function all(): Collection
     {
-        return Order::query()->with(['project', 'labels'])->latest()->get();
+        return Order::query()->with(['project', 'labels', 'latestShipmentLog'])->latest()->get();
     }
 }
 

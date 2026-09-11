@@ -32,6 +32,9 @@
                         <div>
                             <span class="muted" style="display: block; font-size: 0.8rem; margin-bottom: 2px;">Phone Number</span>
                             <strong>{{ $order->customer_phone ?: '—' }}</strong>
+                            @if($order->alternate_phone)
+                                <div class="muted" style="font-size: 0.78rem; margin-top: 2px;">Alt: {{ $order->alternate_phone }}</div>
+                            @endif
                         </div>
                         <div style="grid-column: span 2;">
                             <span class="muted" style="display: block; font-size: 0.8rem; margin-bottom: 2px;">Shipping Address</span>

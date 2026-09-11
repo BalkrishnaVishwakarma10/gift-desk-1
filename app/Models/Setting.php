@@ -20,12 +20,16 @@ final class Setting extends Model
 
     public static function getValue(string $key, $default = null)
     {
-        $setting = self::query()->where('key', $key)->first();
-        return $setting ? $setting->value : $default;
+        return \Illuminate\Support\Facades\Cache::remember("app_setting_{$key}", 3600, function () use ($key, $default) {
+            $setting = self::query()->where('key', $key)->first();
+            return $setting ? $setting->value : $default;
+        });
     }
 
     public static function setValue(string $key, ?string $value, ?string $group = null): self
     {
+        \Illuminate\Support\Facades\Cache::forget("app_setting_{$key}");
+
         return self::query()->updateOrCreate(
             ['key' => $key],
             [

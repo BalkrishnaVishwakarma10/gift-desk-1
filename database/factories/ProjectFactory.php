@@ -24,6 +24,7 @@ final class ProjectFactory extends Factory
             'client_name' => $this->faker->company(),
             'client_email' => $this->faker->companyEmail(),
             'client_phone' => $this->faker->numerify('98########'),
+            'client_alternate_phone' => $this->faker->boolean(40) ? $this->faker->numerify('97########') : null,
             'description' => $this->faker->sentence(12),
             'status' => $this->faker->randomElement(['active', 'active', 'active', 'on_hold', 'completed']),
             'start_date' => $start,
