@@ -70,6 +70,10 @@ final class AppServiceProvider extends ServiceProvider
             foreach ($models as $modelClass => $module) {
                 // Created event listener
                 $modelClass::created(static function ($model) use ($logger, $module): void {
+                    if (! \App\Services\Logging\ActivityLogger::isAuditingEnabled()) {
+                        return;
+                    }
+
                     $attributes = $model->getAttributes();
                     foreach (['password', 'remember_token'] as $hide) {
                         if (array_key_exists($hide, $attributes)) {
@@ -97,6 +101,10 @@ final class AppServiceProvider extends ServiceProvider
 
                 // Updated event listener
                 $modelClass::updated(static function ($model) use ($logger, $module): void {
+                    if (! \App\Services\Logging\ActivityLogger::isAuditingEnabled()) {
+                        return;
+                    }
+
                     $dirty = $model->getDirty();
                     if (empty($dirty)) {
                         return;
@@ -177,6 +185,10 @@ final class AppServiceProvider extends ServiceProvider
 
                 // Deleted event listener
                 $modelClass::deleted(static function ($model) use ($logger, $module): void {
+                    if (! \App\Services\Logging\ActivityLogger::isAuditingEnabled()) {
+                        return;
+                    }
+
                     $attributes = $model->getAttributes();
                     foreach (['password', 'remember_token'] as $hide) {
                         if (array_key_exists($hide, $attributes)) {

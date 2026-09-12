@@ -137,7 +137,26 @@ final class OrderService implements OrderServiceInterface
 
     public function bulkDelete(array $ids): int
     {
+        $orders = Order::withTrashed()->whereIn('id', $ids)->get(['id', 'order_number', 'project_id']);
+        $count = $orders->count();
+        $orderNumbers = $orders->pluck('order_number')->filter()->values()->all();
+
         $deleted = $this->orders->bulkDelete($ids);
+
+        if ($deleted > 0) {
+            $this->activityLogger->record(
+                module: Module::ORDERS,
+                action: 'delete',
+                previousValue: [],
+                newValue: [],
+                status: 'success',
+                metadata: [
+                    'deleted_count' => $deleted,
+                    'order_numbers' => array_slice($orderNumbers, 0, 10),
+                    'summary'       => "Deleted {$deleted} orders" . (!empty($orderNumbers) ? " (" . implode(', ', array_slice($orderNumbers, 0, 5)) . (count($orderNumbers) > 5 ? '...' : '') . ")" : ""),
+                ]
+            );
+        }
 
         return $deleted;
     }
@@ -291,11 +310,23 @@ final class OrderService implements OrderServiceInterface
                 }
             }
 
-            // 8. Dimensions & Weight (Optional, numeric >= 0 if provided)
+            // 8. Dimensions & Weight (Length/Width/Height optional >= 0; Weight optional but must be > 100 if provided)
             $mapped['length'] = $this->parseOptionalDecimal($mapped['length'] ?? null, 'length', $rowErrors);
             $mapped['width']  = $this->parseOptionalDecimal($mapped['width'] ?? null, 'width', $rowErrors);
             $mapped['height'] = $this->parseOptionalDecimal($mapped['height'] ?? null, 'height', $rowErrors);
-            $mapped['weight'] = $this->parseOptionalDecimal($mapped['weight'] ?? null, 'weight', $rowErrors);
+
+            $rawWeight = $mapped['weight'] ?? null;
+            if ($rawWeight !== null && trim((string) $rawWeight) !== '') {
+                $cleanedWeight = str_replace(',', '', trim((string) $rawWeight));
+                if (! is_numeric($cleanedWeight) || (float) $cleanedWeight <= 100) {
+                    $rowErrors[] = "Weight must be greater than 100 grams (found '{$rawWeight}').";
+                    $mapped['weight'] = 0.0;
+                } else {
+                    $mapped['weight'] = (float) $cleanedWeight;
+                }
+            } else {
+                $mapped['weight'] = 0.0;
+            }
 
             // 9. Email (Optional, valid format if present)
             if (! empty($mapped['customer_email']) && ! filter_var($mapped['customer_email'], FILTER_VALIDATE_EMAIL)) {

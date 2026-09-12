@@ -1,0 +1,281 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature;
+
+use App\Models\ActivityLog;
+use App\Models\Order;
+use App\Models\Project;
+use App\Models\User;
+use App\Services\Logging\ActivityLogger;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Hash;
+use Tests\TestCase;
+
+final class ActivityLogEnhancementTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $user;
+    private Project $project;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->user = User::query()->create([
+            'name'     => 'Log Admin',
+            'email'    => 'logadmin@example.com',
+            'password' => Hash::make('password123'),
+        ]);
+
+        $this->project = Project::query()->create([
+            'name'        => 'Corporate Diwali Gifting',
+            'code'        => 'CD-2026',
+            'client_name' => 'TechCorp',
+            'status'      => 'active',
+            'amount'      => 500.00,
+        ]);
+    }
+
+    public function test_csv_import_creates_single_consolidated_batch_activity_log(): void
+    {
+        // Clear any setup activity logs
+        ActivityLog::query()->truncate();
+
+        $csv = implode("\n", [
+            'order_number,customer_name,customer_phone,shipping_address,city,pincode,order_date',
+            'ORD-BATCH-1,Alice Green,9876543210,123 Main St,Mumbai,400001,2026-09-12',
+            'ORD-BATCH-2,Bob White,9876543211,124 Main St,Mumbai,400001,2026-09-12',
+            'ORD-BATCH-3,Charlie Brown,9876543212,125 Main St,Mumbai,400001,2026-09-12',
+        ]);
+
+        $response = $this->actingAs($this->user)->post(route('orders.import'), [
+            'project_id' => $this->project->id,
+            'csv_file'   => UploadedFile::fake()->createWithContent('diwali_orders.csv', $csv),
+        ]);
+
+        $response->assertRedirect();
+        $response->assertSessionHas('status', 'orders-imported');
+
+        // Verify 3 orders were created in database
+        $this->assertSame(3, Order::query()->where('project_id', $this->project->id)->count());
+
+        // Verify that individual model create logs were suppressed and exactly 1 import activity log was created
+        $importLogs = ActivityLog::query()->where('module', 'orders')->get();
+        $this->assertCount(1, $importLogs);
+
+        $log = $importLogs->first();
+        $this->assertSame('import', $log->action);
+        $this->assertSame('success', $log->status);
+        $this->assertSame(3, $log->metadata['imported_count']);
+        $this->assertSame('diwali_orders.csv', $log->metadata['file_name']);
+        $this->assertSame('Corporate Diwali Gifting', $log->metadata['project_name']);
+        $this->assertStringContainsString('Imported 3 orders for project', $log->summary);
+    }
+
+    public function test_without_auditing_suppresses_model_listeners(): void
+    {
+        ActivityLog::query()->truncate();
+
+        ActivityLogger::withoutAuditing(function () {
+            Order::query()->create([
+                'project_id'       => $this->project->id,
+                'order_number'     => 'ORD-SILENT-1',
+                'customer_name'    => 'Silent Order',
+                'customer_phone'   => '9876543210',
+                'shipping_address' => 'Silent Address',
+                'city'             => 'Mumbai',
+                'pincode'          => '400001',
+                'order_date'       => '2026-09-12',
+                'status'           => 'pending',
+                'shipment_status'  => 'not_booked',
+            ]);
+        });
+
+        // No activity log should have been created
+        $this->assertSame(0, ActivityLog::query()->count());
+
+        // Auditing should be re-enabled after callback
+        $this->assertTrue(ActivityLogger::isAuditingEnabled());
+
+        // Creating outside withoutAuditing records log
+        Order::query()->create([
+            'project_id'       => $this->project->id,
+            'order_number'     => 'ORD-AUDITED-1',
+            'customer_name'    => 'Audited Order',
+            'customer_phone'   => '9876543210',
+            'shipping_address' => 'Audited Address',
+            'city'             => 'Mumbai',
+            'pincode'          => '400001',
+            'order_date'       => '2026-09-12',
+            'status'           => 'pending',
+            'shipment_status'  => 'not_booked',
+        ]);
+
+        $this->assertSame(1, ActivityLog::query()->where('action', 'create')->count());
+    }
+
+    public function test_order_update_distills_diff_and_generates_human_summary(): void
+    {
+        ActivityLog::query()->truncate();
+
+        $order = Order::query()->create([
+            'project_id'       => $this->project->id,
+            'order_number'     => 'ORD-DIFF-10',
+            'customer_name'    => 'Diff Customer',
+            'customer_phone'   => '9876543210',
+            'shipping_address' => 'Old Address',
+            'city'             => 'Mumbai',
+            'pincode'          => '400001',
+            'order_date'       => '2026-09-12',
+            'status'           => 'pending',
+            'shipment_status'  => 'not_booked',
+            'weight'           => 1.0,
+        ]);
+
+        ActivityLog::query()->truncate();
+
+        // Update status and weight
+        $order->update([
+            'status' => 'confirmed',
+            'weight' => 2.5,
+        ]);
+
+        $updateLog = ActivityLog::query()->where('module', 'orders')->where('action', 'update')->first();
+        $this->assertNotNull($updateLog);
+
+        // Previous and New values should only contain the changed fields (status and weight), not the 20 other untouched fields
+        $this->assertArrayHasKey('status', $updateLog->previous_value);
+        $this->assertArrayHasKey('weight', $updateLog->previous_value);
+        $this->assertArrayNotHasKey('customer_name', $updateLog->previous_value);
+        $this->assertArrayNotHasKey('created_at', $updateLog->previous_value);
+
+        $this->assertSame('pending', $updateLog->previous_value['status']);
+        $this->assertSame('confirmed', $updateLog->new_value['status']);
+
+        // Check summary accessor
+        $this->assertStringContainsString('Updated Order', $updateLog->summary);
+        $this->assertStringContainsString('ORD-DIFF-10', $updateLog->record_identifier);
+
+        // Check formatted changes accessor
+        $changes = $updateLog->formatted_changes;
+        $this->assertCount(2, $changes);
+        $fields = array_column($changes, 'field');
+        $this->assertContains('status', $fields);
+        $this->assertContains('weight', $fields);
+    }
+
+    public function test_activity_logs_index_page_renders_with_filters_and_summaries(): void
+    {
+        $order = Order::query()->create([
+            'project_id'       => $this->project->id,
+            'order_number'     => 'ORD-VIEW-99',
+            'customer_name'    => 'View Customer',
+            'customer_phone'   => '9876543210',
+            'shipping_address' => 'View Address',
+            'city'             => 'Mumbai',
+            'pincode'          => '400001',
+            'order_date'       => '2026-09-12',
+            'status'           => 'pending',
+            'shipment_status'  => 'not_booked',
+        ]);
+
+        $response = $this->actingAs($this->user)->get(route('activity-logs.index'));
+
+        $response->assertStatus(200);
+        $response->assertViewIs('activity-logs.index');
+        $response->assertSee('Audit Records');
+        $response->assertSee('Log Admin');
+        $response->assertSee('ORD-VIEW-99');
+
+        // Test filtering by module
+        $filterResponse = $this->actingAs($this->user)->get(route('activity-logs.index', [
+            'module' => 'orders',
+            'action' => 'create',
+        ]));
+        $filterResponse->assertStatus(200);
+        $filterResponse->assertSee('ORD-VIEW-99');
+
+        // Test searching for order number
+        $searchResponse = $this->actingAs($this->user)->get(route('activity-logs.index', [
+            'search' => 'ORD-VIEW-99',
+        ]));
+        $searchResponse->assertStatus(200);
+        $searchResponse->assertSee('ORD-VIEW-99');
+    }
+
+    public function test_bulk_order_delete_creates_single_consolidated_activity_log(): void
+    {
+        $order1 = Order::query()->create([
+            'project_id'       => $this->project->id,
+            'order_number'     => 'ORD-DEL-01',
+            'customer_name'    => 'Delete Test 1',
+            'customer_phone'   => '9876543210',
+            'shipping_address' => 'Del Address 1',
+            'city'             => 'Mumbai',
+            'pincode'          => '400001',
+            'order_date'       => '2026-09-12',
+            'status'           => 'pending',
+            'shipment_status'  => 'not_booked',
+        ]);
+
+        $order2 = Order::query()->create([
+            'project_id'       => $this->project->id,
+            'order_number'     => 'ORD-DEL-02',
+            'customer_name'    => 'Delete Test 2',
+            'customer_phone'   => '9876543211',
+            'shipping_address' => 'Del Address 2',
+            'city'             => 'Mumbai',
+            'pincode'          => '400001',
+            'order_date'       => '2026-09-12',
+            'status'           => 'pending',
+            'shipment_status'  => 'not_booked',
+        ]);
+
+        $order3 = Order::query()->create([
+            'project_id'       => $this->project->id,
+            'order_number'     => 'ORD-DEL-03',
+            'customer_name'    => 'Delete Test 3',
+            'customer_phone'   => '9876543212',
+            'shipping_address' => 'Del Address 3',
+            'city'             => 'Mumbai',
+            'pincode'          => '400001',
+            'order_date'       => '2026-09-12',
+            'status'           => 'pending',
+            'shipment_status'  => 'not_booked',
+        ]);
+
+        ActivityLog::query()->truncate();
+
+        // Perform bulk deletion via bulkAction route
+        $response = $this->actingAs($this->user)->post(route('orders.bulk-action'), [
+            'ids'         => [$order1->id, $order2->id, $order3->id],
+            'bulk_action' => 'delete',
+        ]);
+
+        $response->assertRedirect();
+        $response->assertSessionHas('status', 'bulk-orders-deleted');
+        $response->assertSessionHas('bulk_count', 3);
+
+        // Assert all 3 orders deleted
+        $this->assertSame(0, Order::query()->whereIn('id', [$order1->id, $order2->id, $order3->id])->count());
+
+        // Assert exactly 1 consolidated log was created
+        $deleteLogs = ActivityLog::query()->where('module', 'orders')->where('action', 'delete')->get();
+        $this->assertCount(1, $deleteLogs);
+
+        $log = $deleteLogs->first();
+        $this->assertSame($this->user->id, $log->user_id);
+        $this->assertSame('success', $log->status);
+        $this->assertSame(3, $log->metadata['deleted_count']);
+        $this->assertContains('ORD-DEL-01', $log->metadata['order_numbers']);
+        $this->assertContains('ORD-DEL-02', $log->metadata['order_numbers']);
+        $this->assertContains('ORD-DEL-03', $log->metadata['order_numbers']);
+        $this->assertStringContainsString('Deleted 3 orders', $log->summary);
+        $this->assertSame('3 Orders', $log->record_identifier);
+    }
+}
+

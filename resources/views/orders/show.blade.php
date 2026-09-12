@@ -1,15 +1,5 @@
 @extends('layouts.app')
 
-@section('page_title', '')
-@section('page_subtitle', '')
-@section('page_actions', '')
-
-@section('content')
-<style>
-    /* Suppress the default topbar */
-    .topbar { display: none !important; }
-</style>
-
 @php
     $backUrl = route('orders.index');
     $backText = 'Back to Orders';
@@ -37,394 +27,324 @@
     }
 @endphp
 
-<div class="max-w-[1400px] mx-auto py-2">
-    <!-- Breadcrumb back link -->
-    <div class="mb-4">
-        <a href="{{ $backUrl }}" class="inline-flex items-center text-sm font-medium text-muted hover:text-brand transition">
-            <svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <polyline points="15 18 9 12 15 6"/>
-            </svg>
-            {{ $backText }}
+@section('page_title', 'Order #' . $order->order_number)
+@section('page_subtitle', 'Review order specifications, shipping destination, fulfillment status, and activity history')
+
+@section('page_actions')
+    <a class="btn" href="{{ $backUrl }}">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;"><polyline points="15 18 9 12 15 6"/></svg>
+        {{ $backText }}
+    </a>
+
+    {{-- Print Label Button --}}
+    @if(in_array($order->shipment_status, ['booked', 'manifested']))
+        <form action="/orders/bulk-label-sheet" method="POST" target="_blank" style="margin:0; display:inline-flex;">
+            @csrf
+            <input type="hidden" name="mode" value="print_labels">
+            <input type="hidden" name="ids[]" value="{{ $order->id }}">
+            <button type="submit" class="btn" style="cursor:pointer;">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+                Print Label
+            </button>
+        </form>
+    @endif
+
+    {{-- Create/Download Invoice Button --}}
+    <form action="{{ route('orders.invoice', $order) }}" method="POST" style="margin:0; display:inline-flex;">
+        @csrf
+        <button type="submit" class="btn" style="cursor:pointer;">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+            Invoice
+        </button>
+    </form>
+
+    {{-- Refresh Shipment Status Button --}}
+    @if(in_array($order->shipment_status, ['booked', 'manifest_pending', 'manifested', 'in_transit', 'delivered', 'rto', 'RTO']))
+        <button type="button" onclick="syncOrderTrackingStatus({{ $order->id }})" class="btn" style="cursor:pointer;">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+            Refresh Status
+        </button>
+    @endif
+
+    {{-- Edit Order Button --}}
+    @if ($order->shipment_status === 'not_booked' || $order->shipment_status === 'ready_for_packing' || $order->shipment_status === 'cancelled')
+        <a class="btn btn-primary" href="{{ route('orders.edit', $order) }}">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5Z"/></svg>
+            Edit Order
         </a>
+    @endif
+@endsection
+
+@section('content')
+{{-- Quick Status & Meta Banner --}}
+<div class="card card-pad" style="margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 12px;">
+    <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
+        <div>
+            <span class="muted" style="display: block; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;">Project</span>
+            <strong style="font-size: 0.95rem; color: var(--color-text);">{{ optional($order->project)->name ?? 'Unassigned Project' }}</strong>
+            @if(optional($order->project)->code)
+                <span style="font-family:'IBM Plex Mono',monospace; font-size: 0.78rem; color: var(--color-muted); margin-left: 4px;">({{ $order->project->code }})</span>
+            @endif
+        </div>
+        <div style="width: 1px; height: 28px; background: var(--color-border);" class="hidden md:block"></div>
+        <div>
+            <span class="muted" style="display: block; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;">Order Date</span>
+            <span style="font-size: 0.9rem; font-weight: 600; color: var(--color-text);">{{ optional($order->order_date)->format('d M Y') ?: 'Not specified' }}</span>
+        </div>
+        <div style="width: 1px; height: 28px; background: var(--color-border);" class="hidden md:block"></div>
+        <div>
+            <span class="muted" style="display: block; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;">Total Amount</span>
+            <strong style="font-size: 1rem; color: var(--color-brand); font-family: 'IBM Plex Mono', monospace;">₹{{ number_format((float) $order->amount, 2) }}</strong>
+        </div>
     </div>
 
-    <!-- Header Block -->
-    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-gray-200 pb-5 mb-6">
-        <div>
-            <div class="flex flex-wrap items-center gap-3">
-                <h1 class="text-3xl font-bold tracking-tight text-ink font-mono">
-                    #{{ $order->order_number }}
-                </h1>
-                
-                <!-- Status Badges -->
-                @php
-                    $statusCls = match($order->status) {
-                        'confirmed', 'completed' => 'bg-emerald-50 text-emerald-700 border-emerald-200',
-                        'cancelled' => 'bg-rose-50 text-rose-700 border-rose-200',
-                        default => 'bg-amber-50 text-amber-700 border-amber-200',
-                    };
-                    $shipCls = match($order->shipment_status) {
-                        'packed', 'booked', 'manifested' => 'bg-blue-50 text-blue-700 border-blue-200',
-                        'shipped' => 'bg-indigo-50 text-indigo-700 border-indigo-200',
-                        'ready_for_packing' => 'bg-purple-50 text-purple-700 border-purple-200',
-                        default => 'bg-gray-50 text-gray-700 border-gray-200',
-                    };
-                    $printCls = match($order->printing_status) {
-                        'printed' => 'bg-teal-50 text-teal-700 border-teal-200',
-                        'generated' => 'bg-cyan-50 text-cyan-700 border-cyan-200',
-                        'not_printed' => 'bg-orange-50 text-orange-700 border-orange-200',
-                        default => 'bg-gray-50 text-gray-700 border-gray-200',
-                    };
-                @endphp
-                
-                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border {{ $shipCls }}">
-                    {{ ucfirst(str_replace('_', ' ', $order->shipment_status)) }}
+    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+        @php
+            $shipmentStatusBadge = match($order->shipment_status) {
+                'packed', 'manifested', 'delivered' => 'badge-success',
+                'shipped', 'booked', 'in_transit'   => 'badge-info',
+                'cancelled', 'RTO', 'rto'           => 'badge-danger',
+                default                             => 'badge-warning',
+            };
+        @endphp
+
+        <span style="display: inline-flex; align-items: center; border: 1px solid var(--color-border); background: var(--color-surface-alt, #f8fafc); color: var(--color-text); border-radius: 999px; padding: 4px 12px; font-size: 0.76rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em;">
+            Order: {{ $order->status }}
+        </span>
+        <span style="display: inline-flex; align-items: center; border: 1px solid var(--color-border); background: var(--color-surface-alt, #f8fafc); color: var(--color-text); border-radius: 999px; padding: 4px 12px; font-size: 0.76rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em;">
+            Shipment: {{ str_replace('_', ' ', $order->shipment_status) }}
+        </span>
+        <span style="display: inline-flex; align-items: center; border: 1px solid var(--color-border); background: var(--color-surface-alt, #f8fafc); color: var(--color-text); border-radius: 999px; padding: 4px 12px; font-size: 0.76rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em;">
+            Label: {{ str_replace('_', ' ', $order->printing_status) }}
+        </span>
+    </div>
+</div>
+
+<div class="grid grid-2" style="gap: 20px;">
+    {{-- Card 1: Customer Information --}}
+    <div class="card card-pad">
+        <h3 style="margin-top:0; margin-bottom:16px; border-bottom:1px solid var(--color-border); padding-bottom:8px; display:flex; align-items:center; gap:8px;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            Customer & Delivery Details
+        </h3>
+        <div style="display:flex; flex-direction:column; gap:12px;">
+            <div style="display:flex; justify-content:space-between; border-bottom:1px dashed var(--color-border); padding-bottom:6px;">
+                <span class="muted">Customer Name</span>
+                <strong>{{ $order->customer_name }}</strong>
+            </div>
+            <div style="display:flex; justify-content:space-between; border-bottom:1px dashed var(--color-border); padding-bottom:6px;">
+                <span class="muted">Phone Number</span>
+                <span style="font-family:'IBM Plex Mono',monospace; font-weight:600;">{{ $order->customer_phone ?: '—' }}</span>
+            </div>
+            @if($order->alternate_phone)
+            <div style="display:flex; justify-content:space-between; border-bottom:1px dashed var(--color-border); padding-bottom:6px;">
+                <span class="muted">Alternate Phone</span>
+                <span style="font-family:'IBM Plex Mono',monospace;">{{ $order->alternate_phone }}</span>
+            </div>
+            @endif
+            <div style="display:flex; justify-content:space-between; border-bottom:1px dashed var(--color-border); padding-bottom:6px;">
+                <span class="muted">Customer Email</span>
+                <span>{{ $order->customer_email ?: '—' }}</span>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:4px; border-bottom:1px dashed var(--color-border); padding-bottom:8px;">
+                <span class="muted">Shipping Address</span>
+                <div style="font-size:0.88rem; line-height:1.45; background:var(--color-surface-alt, #f8fafc); padding:10px 12px; border-radius:8px; border:1px solid var(--color-border);">
+                    {{ $order->shipping_address ?: '—' }}
+                </div>
+            </div>
+            @if($order->billing_address)
+            <div style="display:flex; flex-direction:column; gap:4px; border-bottom:1px dashed var(--color-border); padding-bottom:8px;">
+                <span class="muted">Billing Address</span>
+                <div style="font-size:0.88rem; line-height:1.45; background:var(--color-surface-alt, #f8fafc); padding:10px 12px; border-radius:8px; border:1px solid var(--color-border);">
+                    {{ $order->billing_address }}
+                </div>
+            </div>
+            @endif
+            @if($order->notes)
+            <div style="display:flex; flex-direction:column; gap:4px;">
+                <span class="muted">Special Instructions / Notes</span>
+                <div style="font-size:0.85rem; color:#854d0e; background:#fef9c3; padding:8px 12px; border-radius:8px; border:1px solid #fef08a;">
+                    {{ $order->notes }}
+                </div>
+            </div>
+            @endif
+        </div>
+    </div>
+
+    {{-- Card 2: Fulfillment & Courier Information --}}
+    <div class="card card-pad">
+        <h3 style="margin-top:0; margin-bottom:16px; border-bottom:1px solid var(--color-border); padding-bottom:8px; display:flex; align-items:center; gap:8px;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13" rx="1"/><path d="M16 8h4l3 3v5h-7V8Z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+            Shipment & Package Logistics
+        </h3>
+        <div style="display:flex; flex-direction:column; gap:12px;">
+            <div style="display:flex; justify-content:space-between; border-bottom:1px dashed var(--color-border); padding-bottom:6px; align-items:center;">
+                <span class="muted">Fulfillment Status</span>
+                <span class="badge {{ $shipmentStatusBadge }}" style="text-transform:uppercase; font-size:0.75rem; font-weight:700;">
+                    {{ str_replace('_', ' ', $order->shipment_status) }}
                 </span>
             </div>
-            
-            <p class="text-xs text-muted mt-2">
-                {{ optional($order->order_date)->format('F d, Y') }} &nbsp;|&nbsp; Updated {{ $order->updated_at ? $order->updated_at->format('d M Y H:i') : '—' }}
-            </p>
-        </div>
-
-        <!-- Action Buttons -->
-        <div class="flex flex-wrap items-center gap-2.5">
-            <!-- Print Label Button -->
-            @if(in_array($order->shipment_status, ['booked', 'manifested']))
-                <form action="/orders/bulk-label-sheet" method="POST" target="_blank" class="inline">
-                    @csrf
-                    <input type="hidden" name="mode" value="print_labels">
-                    <input type="hidden" name="ids[]" value="{{ $order->id }}">
-                    <button type="submit" class="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold rounded-lg border border-gray-200 bg-white hover:bg-gray-50 text-ink shadow-2xs transition cursor-pointer">
-                        <svg class="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <polyline points="6 9 6 2 18 2 18 9"></polyline>
-                            <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
-                            <rect x="6" y="14" width="12" height="8"></rect>
-                        </svg>
-                        Print Label
-                    </button>
-                </form>
-            @endif
-
-            <!-- Create/Download Invoice Button -->
-            <form action="{{ route('orders.invoice', $order) }}" method="POST" class="inline">
-                @csrf
-                <button type="submit" class="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold rounded-lg border border-gray-200 bg-white hover:bg-gray-50 text-ink shadow-2xs transition cursor-pointer">
-                    <svg class="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                        <polyline points="14 2 14 8 20 8"></polyline>
-                        <line x1="16" y1="13" x2="8" y2="13"></line>
-                        <line x1="16" y1="17" x2="8" y2="17"></line>
-                        <polyline points="10 9 9 9 8 9"></polyline>
-                    </svg>
-                    Create Invoice
-                </button>
-            </form>
-
-            <!-- Refresh Shipment Status Button -->
-            @if(in_array($order->shipment_status, ['booked', 'manifest_pending', 'manifested', 'in_transit', 'delivered', 'rto', 'RTO']))
-                <button type="button" onclick="syncOrderTrackingStatus({{ $order->id }})" class="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold rounded-lg border border-gray-200 bg-white hover:bg-gray-50 text-ink shadow-2xs transition cursor-pointer">
-                    <svg class="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
-                    </svg>
-                    Refresh Status
-                </button>
-            @endif
-
-            <!-- Edit Order Button -->
-            @if ($order->shipment_status === 'not_booked' || $order->shipment_status === 'ready_for_packing' || $order->shipment_status === 'cancelled')
-                <a href="{{ route('orders.edit', $order) }}" class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-lg bg-brand hover:bg-brand-strong text-white shadow-2xs transition cursor-pointer">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
-                        <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5Z"></path>
-                    </svg>
-                    Edit Order
-                </a>
-            @endif
+            <div style="display:flex; justify-content:space-between; border-bottom:1px dashed var(--color-border); padding-bottom:6px;">
+                <span class="muted">Courier Partner</span>
+                <strong>{{ $order->courier_name ?: ($order->latest_shipment_log ? $order->latest_shipment_log->courier_name : '—') }}</strong>
+            </div>
+            <div style="display:flex; justify-content:space-between; border-bottom:1px dashed var(--color-border); padding-bottom:6px; align-items:center;">
+                <span class="muted">AWB / Tracking Number</span>
+                @if($order->awb_number)
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <strong style="font-family:'IBM Plex Mono',monospace; font-size:0.92rem; color:var(--color-brand);">{{ $order->awb_number }}</strong>
+                        @if($order->tracking_url && $order->tracking_url !== '#')
+                            <a href="{{ $order->tracking_url }}" target="_blank" class="btn" style="padding:2px 8px; font-size:0.75rem; height:auto; text-decoration:none;">Track ↗</a>
+                        @endif
+                    </div>
+                @else
+                    <span class="muted">Not assigned</span>
+                @endif
+            </div>
+            <div style="display:flex; justify-content:space-between; border-bottom:1px dashed var(--color-border); padding-bottom:6px;">
+                <span class="muted">Package Weight</span>
+                <span style="font-family:'IBM Plex Mono',monospace; font-weight:600;">{{ floatval($order->weight) }} g</span>
+            </div>
+            <div style="display:flex; justify-content:space-between; border-bottom:1px dashed var(--color-border); padding-bottom:6px;">
+                <span class="muted">Package Dimensions (L × W × H)</span>
+                <span style="font-family:'IBM Plex Mono',monospace;">{{ floatval($order->length) }} × {{ floatval($order->width) }} × {{ floatval($order->height) }} cm</span>
+            </div>
+            <div style="display:flex; justify-content:space-between;">
+                <span class="muted">Last Updated</span>
+                <span>{{ $order->updated_at ? $order->updated_at->format('d M Y, h:i A') : '—' }}</span>
+            </div>
         </div>
     </div>
 
-    <!-- Main Grid Layout -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-        
-        <!-- Left Side: Fulfillment & Timeline -->
-        <div class="lg:col-span-2 flex flex-col gap-6">
-            
-            <!-- Fulfillment History Card -->
-            <div class="bg-white rounded-[14px] p-6 border border-gray-200 shadow-2xs">
-                <div class="flex justify-between items-center mb-5">
-                    <h3 class="text-base font-bold text-ink tracking-tight">Fulfillment History</h3>
-                    <span class="text-xs font-medium text-muted bg-gray-50 px-2 py-0.5 rounded border border-gray-100">
-                        {{ count($order->items) }} shipment
-                    </span>
-                </div>
-                
-                <!-- Shipment Banner (Only if created/booked) -->
-                @if($order->shipment_status !== 'not_booked')
-                    <div class="flex flex-wrap items-center justify-between gap-3 p-4 mb-6 border border-blue-100 rounded-xl bg-blue-50/40">
-                        <div class="flex flex-wrap items-center gap-2">
-                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">F1</span>
-                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-800">
-                                {{ ucfirst(str_replace('_', ' ', $order->shipment_status)) }}
-                            </span>
-                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
-                                {{ $order->items->sum('quantity') }} qty
-                            </span>
-                            @if($order->awb_number)
-                                <span class="text-xs font-mono text-gray-700 bg-white border px-2 py-0.5 rounded ml-2">
-                                    AWB: {{ $order->awb_number }} ({{ $order->courier_name }})
-                                </span>
-                            @endif
-                        </div>
-                        
-                        <div class="flex items-center gap-3 text-xs text-muted">
-                            <span>{{ $order->latest_shipment_log ? $order->latest_shipment_log->created_at->format('d M Y') : '' }}</span>
-                            @if($order->tracking_url !== '#')
-                                <a href="{{ $order->tracking_url }}" target="_blank" class="text-xs font-semibold text-brand hover:underline">
-                                    Open shipment
-                                </a>
-                            @endif
-                        </div>
-                    </div>
-                @else
-                    <div class="p-4 mb-6 border border-amber-100 rounded-xl bg-amber-50/40 text-xs text-amber-800 flex items-center gap-2">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <circle cx="12" cy="12" r="10"></circle>
-                            <line x1="12" y1="8" x2="12" y2="12"></line>
-                            <line x1="12" y1="16" x2="12.01" y2="16"></line>
-                        </svg>
-                        No shipment has been booked for this order yet.
-                    </div>
-                @endif
-                
-                <!-- Products Table -->
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left border-collapse">
-                        <thead>
-                            <tr class="border-b border-gray-100 text-[10px] font-bold tracking-wider text-muted uppercase">
-                                <th class="pb-3 w-[60%]">Product / Plant</th>
-                                <th class="pb-3 text-right">Unit Price</th>
-                                <th class="pb-3 text-center">Pack Qty</th>
-                                <th class="pb-3 text-right">Total</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-gray-50">
-                            @php
-                                $displayItems = $order->items->isNotEmpty() ? $order->items : collect($order->resolvePlantItems());
-                            @endphp
-                            @foreach($displayItems as $item)
-                                @php
-                                    $pName = is_array($item) ? ($item['product_name'] ?? '') : ($item->product_name ?? '');
-                                    $pSku  = is_array($item) ? ($item['sku'] ?? '—') : ($item->sku ?? '—');
-                                    $pQty  = is_array($item) ? ($item['quantity'] ?? 1) : ($item->quantity ?? 1);
-                                    $pUnit = is_array($item) ? (float)($item['unit_price'] ?? 0) : (float)($item->unit_price ?? 0);
-                                    $pTot  = is_array($item) ? (float)($item['line_total'] ?? 0) : (float)($item->line_total ?? 0);
-                                @endphp
-                                <tr class="text-sm hover:bg-gray-50/50 transition">
-                                    <td class="py-4 flex items-center gap-3">
-                                        <div class="w-10 h-10 rounded-lg bg-gray-50 border border-gray-100 flex items-center justify-center text-lg shadow-3xs shrink-0 select-none">
-                                            🌿
-                                        </div>
-                                        <div class="min-w-0">
-                                            <div class="font-semibold text-ink truncate max-w-[280px] md:max-w-[400px]">
-                                                {{ $pName }}
-                                            </div>
-                                            <div class="text-[11px] text-muted font-mono mt-0.5">
-                                                {{ $pSku }}
-                                            </div>
-                                        </div>
-                                    </td>
-                                    <td class="py-4 text-right text-gray-600 font-mono">
-                                        ₹{{ number_format($pUnit, 2) }}
-                                    </td>
-                                    <td class="py-4 text-center font-bold text-brand">
-                                        {{ $pQty }}
-                                    </td>
-                                    <td class="py-4 text-right font-semibold text-ink font-mono">
-                                        ₹{{ number_format($pTot, 2) }}
-                                    </td>
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
+    {{-- Card 3: Products & Plant Requirements --}}
+    <div class="card card-pad" style="grid-column: 1 / -1;">
+        <h3 style="margin-top:0; margin-bottom:16px; border-bottom:1px solid var(--color-border); padding-bottom:8px; display:flex; align-items:center; justify-content:space-between;">
+            <div style="display:flex; align-items:center; gap:8px;">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                <span>Ordered Products & Pack Items</span>
             </div>
-            
-            <!-- Timeline Card -->
-            <div class="bg-white rounded-[14px] p-6 border border-gray-200 shadow-2xs">
-                <div class="flex justify-between items-center mb-5">
-                    <h3 class="text-base font-bold text-ink tracking-tight">Timeline (Order Activity History)</h3>
-                    <span class="text-xs font-medium text-muted bg-gray-50 px-2 py-0.5 rounded border border-gray-100">
-                        {{ count($timeline) }} events
-                    </span>
-                </div>
-                
-                @if(count($timeline) > 0)
-                    <div class="relative pl-6 flex flex-col gap-6 mt-4">
-                        <!-- Vertical line -->
-                        <div class="absolute left-2 top-2 bottom-2 w-0.5 bg-gray-100"></div>
-                        
-                        @foreach($timeline as $event)
-                            @php
-                                $bulletBorderColor = match($event['status']) {
-                                    'success' => 'border-emerald-500',
-                                    'danger'  => 'border-rose-500',
-                                    'info'    => 'border-blue-500',
-                                    default   => 'border-gray-300',
-                                };
-                                $bulletBgColor = match($event['status']) {
-                                    'success' => 'bg-emerald-500',
-                                    'danger'  => 'bg-rose-500',
-                                    'info'    => 'bg-blue-500',
-                                    default   => 'bg-gray-400',
-                                };
-                            @endphp
-                            <div class="relative flex flex-col gap-1 text-sm">
-                                <!-- Timeline Bullet -->
-                                <div class="absolute -left-[22px] top-1.5 w-2.5 h-2.5 rounded-full bg-white border-2 {{ $bulletBorderColor }} z-10 flex items-center justify-center">
-                                    <div class="w-1 h-1 rounded-full {{ $bulletBgColor }}"></div>
+            <span style="font-size:0.78rem; font-weight:600; color:var(--color-muted);">
+                {{ $order->items->count() }} item(s)
+            </span>
+        </h3>
+
+        <div class="table-wrap">
+            <table style="min-width: 100%;">
+                <thead>
+                    <tr>
+                        <th style="width: 50%;">Product / Plant Name</th>
+                        <th>SKU</th>
+                        <th style="text-align: center;">Pack Quantity</th>
+                        <th style="text-align: right;">Unit Price</th>
+                        <th style="text-align: right;">Line Total</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @php
+                        $displayItems = $order->items->isNotEmpty() ? $order->items : collect($order->resolvePlantItems());
+                    @endphp
+                    @forelse($displayItems as $item)
+                        @php
+                            $pName = is_array($item) ? ($item['product_name'] ?? '') : ($item->product_name ?? '');
+                            $pSku  = is_array($item) ? ($item['sku'] ?? '—') : ($item->sku ?? '—');
+                            $pQty  = is_array($item) ? ($item['quantity'] ?? 1) : ($item->quantity ?? 1);
+                            $pUnit = is_array($item) ? (float)($item['unit_price'] ?? 0) : (float)($item->unit_price ?? 0);
+                            $pTot  = is_array($item) ? (float)($item['line_total'] ?? 0) : (float)($item->line_total ?? 0);
+                        @endphp
+                        <tr>
+                            <td style="display: flex; align-items: center; gap: 10px;">
+                                <div style="width: 32px; height: 32px; border-radius: 8px; background: var(--color-surface-alt, #f8fafc); border: 1px solid var(--color-border); display: flex; align-items: center; justify-content: center; font-size: 1.05rem;">
+                                    🌿
                                 </div>
-                                
-                                <div class="flex items-center justify-between flex-wrap gap-2">
-                                    <strong class="font-bold text-ink">{{ $event['action'] }}</strong>
-                                    <span class="text-xs text-muted">{{ $event['date'] ? $event['date']->format('d M Y, h:i A') : '—' }}</span>
+                                <div>
+                                    <strong style="color: var(--color-text);">{{ $pName ?: 'Plant Item' }}</strong>
                                 </div>
-                                
-                                <div class="text-[11px] text-muted">
-                                    <span>by</span>
-                                    <span class="font-semibold text-gray-700">{{ $event['user'] }}</span>
-                                </div>
-                                
-                                @if($event['details'])
-                                    <div class="mt-1.5 p-3 rounded-lg border border-gray-100 bg-gray-50/50 text-xs text-gray-600 leading-relaxed font-mono">
-                                        {{ $event['details'] }}
-                                    </div>
-                                @endif
-                            </div>
-                        @endforeach
-                    </div>
-                @else
-                    <div class="text-center py-6 text-sm text-muted">
-                        No logged activities found for this order.
-                    </div>
-                @endif
-            </div>
-        </div>
-
-        <!-- Right Side: Customer & Financial Summary -->
-        <div class="flex flex-col gap-6">
-            
-            <!-- Customer Card -->
-            <div class="bg-white rounded-[14px] p-6 border border-gray-200 shadow-2xs">
-                <h3 class="text-base font-bold text-ink tracking-tight mb-5">Customer</h3>
-                
-                <div class="flex flex-col gap-4 text-xs">
-                    <div>
-                        <span class="text-[10px] font-bold text-muted tracking-wider uppercase block mb-1">Name</span>
-                        <strong class="text-sm font-semibold text-ink">{{ $order->customer_name }}</strong>
-                    </div>
-                    
-                    <div>
-                        <span class="text-[10px] font-bold text-muted tracking-wider uppercase block mb-1">Email ID</span>
-                        <span class="text-sm text-ink break-all">{{ $order->customer_email ?: '—' }}</span>
-                    </div>
-                    
-                    <div>
-                        <span class="text-[10px] font-bold text-muted tracking-wider uppercase block mb-1">Phone</span>
-                        <span class="text-sm text-ink font-mono">{{ $order->customer_phone ?: '—' }}</span>
-                    </div>
-
-                    @if($order->alternate_phone)
-                    <div>
-                        <span class="text-[10px] font-bold text-muted tracking-wider uppercase block mb-1">Alternate Phone</span>
-                        <span class="text-sm text-ink font-mono">{{ $order->alternate_phone }}</span>
-                    </div>
-                    @endif
-                    
-                    <div class="border-t border-gray-100 pt-3">
-                        <span class="text-[10px] font-bold text-muted tracking-wider uppercase block mb-1">Shipping Address</span>
-                        <div class="text-sm text-ink leading-relaxed whitespace-pre-line bg-gray-50 p-3 rounded-lg border border-gray-100">
-                            {{ $order->shipping_address ?: '—' }}
-                        </div>
-                    </div>
-                    
-                    @if($order->billing_address)
-                        <div class="border-t border-gray-100 pt-3">
-                            <span class="text-[10px] font-bold text-muted tracking-wider uppercase block mb-1">Billing Address</span>
-                            <div class="text-sm text-ink leading-relaxed whitespace-pre-line bg-gray-50 p-3 rounded-lg border border-gray-100">
-                                {{ $order->billing_address }}
-                            </div>
-                        </div>
-                    @endif
-
-                    @if($order->notes)
-                        <div class="border-t border-gray-100 pt-3">
-                            <span class="text-[10px] font-bold text-muted tracking-wider uppercase block mb-1">Notes / Instructions</span>
-                            <div class="text-xs text-gray-600 bg-amber-50/50 p-3 rounded-lg border border-amber-100 leading-relaxed">
-                                {{ $order->notes }}
-                            </div>
-                        </div>
-                    @endif
-                </div>
-            </div>
-            
-            <!-- Payment & Summary Card -->
-            <div class="bg-white rounded-[14px] p-6 border border-gray-200 shadow-2xs">
-                <h3 class="text-base font-bold text-ink tracking-tight mb-5">Payment & Summary</h3>
-                
-                <div class="flex flex-col gap-3.5 text-xs">
-                    <div class="flex justify-between items-center">
-                        <span class="text-muted font-medium">Order Status</span>
-                        <span class="font-semibold text-ink">{{ ucfirst($order->status) }}</span>
-                    </div>
-                    
-                    <div class="flex justify-between items-center">
-                        <span class="text-muted font-medium">Payment Status</span>
-                        <span class="font-semibold text-ink">
-                            Prepaid
-                        </span>
-                    </div>
-                    
-                    <div class="flex justify-between items-center">
-                        <span class="text-muted font-medium">Fulfillment Status</span>
-                        <span class="font-semibold text-ink">
-                            {{ ucfirst(str_replace('_', ' ', $order->shipment_status)) }}
-                        </span>
-                    </div>
-
-                    <div class="flex justify-between items-center border-t border-gray-50 pt-2.5">
-                        <span class="text-muted font-medium">Order Amount</span>
-                        <span class="font-semibold text-ink font-mono">
-                            ₹{{ number_format((float) ($order->amount ?? 0), 2) }}
-                        </span>
-                    </div>
-
-                    <div class="flex justify-between items-center">
-                        <span class="text-muted font-medium">Dimensions (cm)</span>
-                        <span class="font-semibold text-ink font-mono">
-                            {{ floatval($order->length) }} × {{ floatval($order->width) }} × {{ floatval($order->height) }}
-                        </span>
-                    </div>
-                    
-                    <div class="flex justify-between items-center">
-                        <span class="text-muted font-medium">Weight</span>
-                        <span class="font-semibold text-ink font-mono">
-                            {{ floatval($order->weight) }} g
-                        </span>
-                    </div>
-
-                    <div class="border-t border-dashed border-gray-200 my-2"></div>
-                    
-                    <div class="border-t border-gray-200 pt-3 flex justify-between items-center font-mono">
-                        <span class="font-bold text-ink">Amount</span>
-                        <strong class="text-lg font-bold text-brand">
+                            </td>
+                            <td style="font-family: 'IBM Plex Mono', monospace; font-size: 0.84rem; color: var(--color-muted);">
+                                {{ $pSku }}
+                            </td>
+                            <td style="text-align: center; font-weight: 700; color: var(--color-brand);">
+                                {{ $pQty }}
+                            </td>
+                            <td style="text-align: right; font-family: 'IBM Plex Mono', monospace; color: var(--color-muted);">
+                                ₹{{ number_format($pUnit, 2) }}
+                            </td>
+                            <td style="text-align: right; font-family: 'IBM Plex Mono', monospace; font-weight: 700; color: var(--color-text);">
+                                ₹{{ number_format($pTot, 2) }}
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="5" class="empty">No specific item breakdown found for this order.</td>
+                        </tr>
+                    @endforelse
+                </tbody>
+                <tfoot>
+                    <tr style="background: var(--color-surface-alt, #f8fafc); font-weight: 700;">
+                        <td colspan="4" style="text-align: right; padding: 12px 16px; text-transform: uppercase; font-size: 0.8rem; letter-spacing: 0.03em; color: var(--color-muted);">
+                            Total Order Value:
+                        </td>
+                        <td style="text-align: right; padding: 12px 16px; font-family: 'IBM Plex Mono', monospace; font-size: 1.05rem; color: var(--color-brand);">
                             ₹{{ number_format((float) $order->amount, 2) }}
-                        </strong>
-                    </div>
-                </div>
-            </div>
-            
+                        </td>
+                    </tr>
+                </tfoot>
+            </table>
         </div>
+    </div>
+
+    {{-- Card 4: Order Activity & Shipment Timeline --}}
+    <div class="card card-pad" style="grid-column: 1 / -1;">
+        <h3 style="margin-top:0; margin-bottom:16px; border-bottom:1px solid var(--color-border); padding-bottom:8px; display:flex; align-items:center; justify-content:space-between;">
+            <div style="display:flex; align-items:center; gap:8px;">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                <span>Timeline (Order Activity History)</span>
+            </div>
+            <span style="font-size:0.78rem; font-weight:600; color:var(--color-muted);">
+                {{ count($timeline) }} recorded event(s)
+            </span>
+        </h3>
+
+        @if(count($timeline) > 0)
+            <div style="position: relative; padding-left: 24px; display: flex; flex-direction: column; gap: 18px; margin-top: 12px;">
+                {{-- Vertical Line --}}
+                <div style="position: absolute; left: 8px; top: 6px; bottom: 6px; width: 2px; background: var(--color-border);"></div>
+
+                @foreach($timeline as $event)
+                    @php
+                        $bulletBg = match($event['status']) {
+                            'success' => '#10b981',
+                            'danger'  => '#ef4444',
+                            'info'    => '#3b82f6',
+                            default   => '#6b7280',
+                        };
+                    @endphp
+                    <div style="position: relative; display: flex; flex-direction: column; gap: 4px;">
+                        {{-- Bullet Dot --}}
+                        <div style="position: absolute; left: -24px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: #ffffff; border: 2px solid {{ $bulletBg }}; z-index: 2;"></div>
+
+                        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px;">
+                            <strong style="font-size: 0.92rem; color: var(--color-text);">{{ $event['action'] }}</strong>
+                            <span style="font-size: 0.78rem; color: var(--color-muted);">{{ $event['date'] ? $event['date']->format('d M Y, h:i A') : '—' }}</span>
+                        </div>
+
+                        <div style="font-size: 0.78rem; color: var(--color-muted);">
+                            <span>By: </span><strong style="color: var(--color-text);">{{ $event['user'] }}</strong>
+                        </div>
+
+                        @if($event['details'])
+                            <div style="margin-top: 4px; padding: 8px 12px; border-radius: 6px; background: var(--color-surface-alt, #f8fafc); border: 1px solid var(--color-border); font-size: 0.82rem; color: var(--color-text); line-height: 1.4;">
+                                {{ $event['details'] }}
+                            </div>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
+        @else
+            <div class="empty">
+                No activity or tracking logs found for this order yet.
+            </div>
+        @endif
     </div>
 </div>
 @endsection
@@ -434,15 +354,15 @@
     function syncOrderTrackingStatus(orderId) {
         const btn = document.querySelector('[onclick^="syncOrderTrackingStatus"]');
         if (!btn) return;
-        
+
         const origContent = btn.innerHTML;
         btn.disabled = true;
         btn.innerHTML = `
-            <svg class="animate-spin w-4 h-4 text-gray-500" fill="none" viewBox="0 0 24 24" style="animation: spin 1s linear infinite;">
+            <svg class="animate-spin w-4 h-4 text-gray-500" fill="none" viewBox="0 0 24 24" style="animation: spin 1s linear infinite; display:inline-block; vertical-align:middle; margin-right:4px;">
                 <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                 <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
             </svg>
-            &nbsp;Refreshing...
+            Refreshing...
         `;
 
         fetch('/api/shipments/track', {
@@ -460,35 +380,48 @@
         .then(data => {
             const statusText = data.status || data.tracking_status || data.message || 'Updated';
             if (data.success || data.status || data.tracking_status) {
-                window.customConfirm({
-                    title: 'Status Refreshed',
-                    message: `Status successfully refreshed! Current Status: ${statusText}`,
-                    alertOnly: true,
-                    confirmText: 'OK'
-                }, function() {
+                if (typeof window.customConfirm === 'function') {
+                    window.customConfirm({
+                        title: 'Status Refreshed',
+                        message: `Status successfully refreshed! Current Status: ${statusText}`,
+                        alertOnly: true,
+                        confirmText: 'OK'
+                    }, function() {
+                        window.location.reload();
+                    });
+                } else {
+                    alert(`Status refreshed: ${statusText}`);
                     window.location.reload();
-                });
+                }
             } else {
-                window.customConfirm({
-                    title: 'Sync Failed',
-                    message: 'Failed to refresh status: ' + (data.message || 'Unknown error'),
-                    alertOnly: true,
-                    confirmText: 'OK',
-                    isDanger: true
-                });
+                if (typeof window.customConfirm === 'function') {
+                    window.customConfirm({
+                        title: 'Sync Failed',
+                        message: 'Failed to refresh status: ' + (data.message || 'Unknown error'),
+                        alertOnly: true,
+                        confirmText: 'OK',
+                        isDanger: true
+                    });
+                } else {
+                    alert('Failed to refresh status: ' + (data.message || 'Unknown error'));
+                }
                 btn.disabled = false;
                 btn.innerHTML = origContent;
             }
         })
         .catch(err => {
             console.error(err);
-            window.customConfirm({
-                title: 'Error',
-                message: 'Failed to refresh status. Please try again.',
-                alertOnly: true,
-                confirmText: 'OK',
-                isDanger: true
-            });
+            if (typeof window.customConfirm === 'function') {
+                window.customConfirm({
+                    title: 'Error',
+                    message: 'Failed to refresh status. Please try again.',
+                    alertOnly: true,
+                    confirmText: 'OK',
+                    isDanger: true
+                });
+            } else {
+                alert('Failed to refresh status. Please try again.');
+            }
             btn.disabled = false;
             btn.innerHTML = origContent;
         });
