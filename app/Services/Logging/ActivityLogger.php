@@ -9,6 +9,30 @@ use App\Models\ActivityLog;
 final class ActivityLogger
 {
     private static array $recorded = [];
+    public static bool $auditingEnabled = true;
+
+    public static function isAuditingEnabled(): bool
+    {
+        return self::$auditingEnabled;
+    }
+
+    public static function reset(): void
+    {
+        self::$recorded = [];
+        self::$auditingEnabled = true;
+    }
+
+    public static function withoutAuditing(callable $callback): mixed
+    {
+        $previous = self::$auditingEnabled;
+        self::$auditingEnabled = false;
+
+        try {
+            return $callback();
+        } finally {
+            self::$auditingEnabled = $previous;
+        }
+    }
 
     public function record(
         string $module,
@@ -25,6 +49,27 @@ final class ActivityLogger
             }
             if (array_key_exists($hide, $newValue)) {
                 $newValue[$hide] = '[HIDDEN]';
+            }
+        }
+
+        // For updates, prune unchanged attributes and noisy timestamps
+        if ($action === 'update' || str_contains($action, 'update')) {
+            $changedKeys = [];
+            $allKeys = array_unique(array_merge(array_keys($previousValue), array_keys($newValue)));
+            foreach ($allKeys as $k) {
+                if (in_array($k, ['updated_at', 'created_at', 'deleted_at', 'remember_token', 'password'], true)) {
+                    continue;
+                }
+                $prev = $previousValue[$k] ?? null;
+                $next = $newValue[$k] ?? null;
+                if (json_encode($prev) !== json_encode($next)) {
+                    $changedKeys[] = $k;
+                }
+            }
+
+            if (! empty($changedKeys)) {
+                $previousValue = array_intersect_key($previousValue, array_flip($changedKeys));
+                $newValue = array_intersect_key($newValue, array_flip($changedKeys));
             }
         }
 
@@ -47,15 +92,98 @@ final class ActivityLogger
             unset($metadata['id']);
         }
 
+        if (empty($metadata['summary'])) {
+            $metadata['summary'] = self::generateSummary($module, $action, $previousValue, $newValue, $metadata);
+        }
+
+        $ipAddress = null;
+        try {
+            $ipAddress = request()?->ip();
+        } catch (\Throwable) {
+            $ipAddress = null;
+        }
+
         return ActivityLog::query()->create([
             'user_id' => $userId,
             'module' => $module,
             'action' => $action,
             'previous_value' => $previousValue ?: null,
             'new_value' => $newValue ?: null,
+            'ip_address' => $ipAddress,
             'status' => $status,
             'metadata' => $metadata ?: null,
         ]);
+    }
+
+    public static function generateSummary(
+        string $module,
+        string $action,
+        array $previousValue,
+        array $newValue,
+        array $metadata
+    ): string {
+        $recordName = $metadata['record_name'] ?? null;
+        if (! $recordName) {
+            $recordName = match ($module) {
+                'orders' => $newValue['order_number'] ?? $previousValue['order_number'] ?? ($metadata['record_id'] ? 'Order #' . $metadata['record_id'] : null),
+                'projects' => $newValue['name'] ?? $previousValue['name'] ?? null,
+                'users' => $newValue['name'] ?? $previousValue['name'] ?? null,
+                'manifests' => $metadata['record_id'] ? 'Manifest #' . $metadata['record_id'] : null,
+                'warehouses' => $newValue['name'] ?? $previousValue['name'] ?? null,
+                'settings' => $newValue['key'] ?? $previousValue['key'] ?? null,
+                default => null,
+            };
+        }
+
+        $singularModule = rtrim(ucfirst($module), 's');
+        if ($module === 'manifests') {
+            $singularModule = 'Manifest';
+        }
+
+        return match ($action) {
+            'import' => isset($metadata['imported_count'])
+                ? "Imported {$metadata['imported_count']} orders" . (isset($metadata['project_name']) ? " for project '{$metadata['project_name']}'" : '')
+                : "Imported records for {$singularModule}",
+            'login' => 'User signed in successfully',
+            'logout' => 'User signed out',
+            'login_failed' => 'Failed sign-in attempt' . (isset($metadata['email']) ? " for {$metadata['email']}" : ''),
+            'create' => "Created new {$singularModule}" . ($recordName ? " '{$recordName}'" : ''),
+            'delete' => isset($metadata['deleted_count']) && (int) $metadata['deleted_count'] > 1
+                ? "Deleted {$metadata['deleted_count']} {$module}" . (!empty($metadata['order_numbers']) ? " (" . implode(', ', array_slice($metadata['order_numbers'], 0, 3)) . (count($metadata['order_numbers']) > 3 ? '...' : '') . ")" : '')
+                : "Deleted {$singularModule}" . ($recordName ? " '{$recordName}'" : ''),
+            'update' => self::buildUpdateSummary($singularModule, $recordName, $previousValue, $newValue),
+            'booking' => "Booked shipment" . ($recordName ? " for {$recordName}" : ''),
+            'cancel' => "Cancelled " . ($recordName ? "{$singularModule} '{$recordName}'" : $singularModule),
+            'manifest' => "Manifested " . ($recordName ?: "orders"),
+            'generate_label' => "Generated shipping label" . ($recordName ? " for {$recordName}" : ''),
+            'generate_invoice' => "Generated invoice" . ($recordName ? " for {$recordName}" : ''),
+            'print_manifest' => "Printed manifest" . ($recordName ? " {$recordName}" : ''),
+            default => ucfirst(str_replace('_', ' ', $action)) . " in {$singularModule}" . ($recordName ? " ({$recordName})" : ''),
+        };
+    }
+
+    private static function buildUpdateSummary(string $singularModule, ?string $recordName, array $prev, array $next): string
+    {
+        $prefix = "Updated {$singularModule}" . ($recordName ? " '{$recordName}'" : "");
+        $keys = array_keys($next);
+
+        if (count($keys) === 1) {
+            $k = $keys[0];
+            $friendlyKey = ucwords(str_replace('_', ' ', $k));
+            $oldVal = is_scalar($prev[$k] ?? null) ? (string) ($prev[$k] ?? 'empty') : 'previous value';
+            $newVal = is_scalar($next[$k] ?? null) ? (string) ($next[$k] ?? '') : 'new value';
+
+            return "{$prefix}: changed {$friendlyKey} from '{$oldVal}' to '{$newVal}'";
+        }
+
+        if (count($keys) > 1) {
+            $fieldNames = array_map(fn ($k) => ucwords(str_replace('_', ' ', $k)), array_slice($keys, 0, 3));
+            $more = count($keys) > 3 ? '...' : '';
+
+            return "{$prefix} (" . implode(', ', $fieldNames) . "{$more})";
+        }
+
+        return $prefix;
     }
 }
 

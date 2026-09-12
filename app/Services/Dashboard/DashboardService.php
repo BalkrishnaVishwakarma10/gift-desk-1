@@ -50,7 +50,28 @@ final class DashboardService implements DashboardServiceInterface
             ->groupBy('shipment_status')
             ->orderBy('shipment_status')
             ->get()
-            ->map(fn ($row) => ['label' => $row->shipment_status, 'value' => (int) $row->total])
+            ->map(function ($row) {
+                $status = (string) $row->shipment_status;
+                $formattedLabel = match (strtolower($status)) {
+                    'not_booked'        => 'Not Booked',
+                    'ready_for_packing' => 'Ready for Packing',
+                    'booked'            => 'Booked',
+                    'packed'            => 'Packed',
+                    'manifest_pending'  => 'Manifest Pending',
+                    'manifested'        => 'Manifested',
+                    'in_transit'        => 'In Transit',
+                    'shipped'           => 'Shipped',
+                    'delivered'         => 'Delivered',
+                    'rto'               => 'RTO',
+                    'cancelled'         => 'Cancelled',
+                    default             => ucwords(str_replace('_', ' ', $status)),
+                };
+
+                return [
+                    'label' => $formattedLabel,
+                    'value' => (int) $row->total,
+                ];
+            })
             ->all();
     }
 
