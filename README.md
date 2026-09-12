@@ -1,5 +1,5 @@
 <<<<<<< HEAD
-# Plantsguru Orders System
+# Plantsguru Gift Desk
 
 Production-ready order automation platform for Plantsguru, built with Laravel 12, SQLite by default, and a modular architecture that can grow into MySQL without structural changes.
 
