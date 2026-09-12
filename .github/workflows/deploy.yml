@@ -41,7 +41,7 @@ jobs:
             git reset --hard origin/main
             
             # 5. Install production composer dependencies
-            composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction
+            composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction --ignore-platform-req=ext-gd
             
             # 6. Run database migrations safely
             php artisan migrate --force
