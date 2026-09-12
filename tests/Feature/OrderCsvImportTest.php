@@ -365,6 +365,48 @@ final class OrderCsvImportTest extends TestCase
         $this->assertDatabaseCount('orders', 0);
     }
 
+    public function test_it_rejects_csv_orders_with_weight_less_than_or_equal_to_100(): void
+    {
+        $csv = implode("\n", [
+            'order_number,customer_name,customer_phone,shipping_address,city,pincode,order_date,weight',
+            'ORD-LOW-WT,Alice Doe,9876543210,123 Green Avenue,Mumbai,400001,2026-07-01,100',
+        ]);
+
+        $response = $this->actingAs($this->user)->post(route('orders.import'), [
+            'project_id' => $this->project->id,
+            'csv_file' => UploadedFile::fake()->createWithContent('low_weight_orders.csv', $csv),
+        ]);
+
+        $response->assertRedirect();
+        $response->assertSessionHas('validation_import_error');
+
+        $valData = session('validation_import_error');
+        $this->assertEquals(1, $valData['count']);
+        $this->assertStringContainsString('Weight must be greater than 100 grams', $valData['errors'][0]['errors'][0]);
+        $this->assertDatabaseCount('orders', 0);
+    }
+
+    public function test_it_accepts_csv_orders_with_weight_greater_than_100(): void
+    {
+        $csv = implode("\n", [
+            'order_number,customer_name,customer_phone,shipping_address,city,pincode,order_date,weight',
+            'ORD-VALID-WT,Bob Doe,9876543210,123 Green Avenue,Mumbai,400001,2026-07-01,150',
+        ]);
+
+        $response = $this->actingAs($this->user)->post(route('orders.import'), [
+            'project_id' => $this->project->id,
+            'csv_file' => UploadedFile::fake()->createWithContent('valid_weight_orders.csv', $csv),
+        ]);
+
+        $response->assertRedirect();
+        $response->assertSessionHas('status', 'orders-imported');
+
+        $this->assertDatabaseHas('orders', [
+            'order_number' => 'ORD-VALID-WT',
+            'weight'       => 150,
+        ]);
+    }
+
     public function test_it_rejects_malicious_error_token_for_download(): void
     {
         $response = $this->actingAs($this->user)->get(route('orders.download-import-errors', ['token' => '../secret.csv']));

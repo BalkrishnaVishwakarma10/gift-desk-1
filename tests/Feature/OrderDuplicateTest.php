@@ -171,4 +171,62 @@ final class OrderDuplicateTest extends TestCase
         $this->assertDatabaseCount('orders', 1);
         $this->assertDatabaseMissing('orders', ['order_number' => 'ORD-NEW-UNIQUE']);
     }
+
+    public function test_single_order_creation_fails_when_weight_is_less_than_or_equal_to_100(): void
+    {
+        $response = $this->actingAs($this->user)
+            ->post(route('orders.store'), [
+                'project_id' => $this->project->id,
+                'order_number' => 'ORD-LOW-WT-001',
+                'customer_name' => 'Low Weight Test',
+                'order_date' => '2026-09-07',
+                'status' => 'pending',
+                'shipment_status' => 'not_booked',
+                'amount' => 250,
+                'length' => 10,
+                'width' => 10,
+                'height' => 10,
+                'weight' => 100, // Not > 100
+                'items' => [
+                    [
+                        'product_name' => 'Rose Plant',
+                        'quantity' => 1,
+                        'unit_price' => 250,
+                        'line_total' => 250,
+                    ],
+                ],
+            ]);
+
+        $response->assertSessionHasErrors(['weight']);
+        $this->assertDatabaseMissing('orders', ['order_number' => 'ORD-LOW-WT-001']);
+    }
+
+    public function test_single_order_creation_succeeds_when_weight_is_greater_than_100(): void
+    {
+        $response = $this->actingAs($this->user)
+            ->post(route('orders.store'), [
+                'project_id' => $this->project->id,
+                'order_number' => 'ORD-GOOD-WT-001',
+                'customer_name' => 'Good Weight Test',
+                'order_date' => '2026-09-07',
+                'status' => 'pending',
+                'shipment_status' => 'not_booked',
+                'amount' => 250,
+                'length' => 10,
+                'width' => 10,
+                'height' => 10,
+                'weight' => 250, // > 100
+                'items' => [
+                    [
+                        'product_name' => 'Rose Plant',
+                        'quantity' => 1,
+                        'unit_price' => 250,
+                        'line_total' => 250,
+                    ],
+                ],
+            ]);
+
+        $response->assertRedirect(route('orders.index'));
+        $this->assertDatabaseHas('orders', ['order_number' => 'ORD-GOOD-WT-001', 'weight' => 250]);
+    }
 }

@@ -8,6 +8,12 @@ use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 
 abstract class TestCase extends BaseTestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        \App\Services\Logging\ActivityLogger::reset();
+    }
+
     public function createApplication(): \Illuminate\Foundation\Application
     {
         $app = require __DIR__ . '/../bootstrap/app.php';

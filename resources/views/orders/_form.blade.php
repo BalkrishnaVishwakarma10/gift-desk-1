@@ -82,14 +82,21 @@ select.form-control:not([multiple]) {
     padding-right: 32px;
 }
 
-.form-actions-card {
+.form-actions-sticky {
+    position: sticky;
+    bottom: 12px;
+    z-index: 40;
     display: flex;
     align-items: center;
+    justify-content: space-between;
     gap: 14px;
-    padding: 18px 24px;
-    background: #ffffff;
+    padding: 14px 20px;
+    background: rgba(255, 255, 255, 0.95);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
     border: 1px solid var(--color-border);
     border-radius: 12px;
+    box-shadow: 0 -4px 16px rgba(16, 24, 38, 0.08), 0 4px 12px rgba(16, 24, 38, 0.04);
 }
 </style>
 
@@ -207,7 +214,7 @@ select.form-control:not([multiple]) {
 
             <label class="form-label">
                 <span>Weight (grams)<span class="req">*</span></span>
-                <input class="form-control @error('weight') field-invalid @enderror" type="number" step="1" name="weight" value="{{ old('weight', $order->weight ?? '') }}" placeholder="e.g. 500" required min="1">
+                <input class="form-control @error('weight') field-invalid @enderror" type="number" step="1" name="weight" value="{{ old('weight', $order->weight ?? '') }}" placeholder="e.g. 500 (min > 100g)" required min="101">
                 @error('weight')<small class="input-error">{{ $message }}</small>@enderror
             </label>
         </div>
@@ -260,12 +267,23 @@ select.form-control:not([multiple]) {
         </label>
     </div>
 
-    {{-- Bottom Action Buttons --}}
-    <div class="form-actions-card">
-        <button class="btn btn-primary" type="submit" style="padding: 10px 24px; font-weight: 600;">
-            {{ isset($order) ? 'Update Order' : 'Save Order' }}
-        </button>
-        <a class="btn" href="{{ route('orders.index') }}" style="padding: 10px 20px;">Cancel</a>
+    {{-- Fixed / Sticky Bottom Action Bar --}}
+    <div class="form-actions-sticky">
+        <div style="display: flex; align-items: center; gap: 10px;">
+            <button class="btn btn-primary" type="submit" style="padding: 10px 24px; font-weight: 600; display: inline-flex; align-items: center; gap: 8px;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                {{ isset($order) ? 'Update Order' : 'Save Order' }}
+            </button>
+            <a class="btn" href="{{ isset($order) ? route('orders.show', [$order, 'from' => 'orders']) : route('orders.index') }}" style="padding: 10px 20px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px;">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                Close
+            </a>
+        </div>
+        @if(isset($order))
+            <span style="font-size: 0.82rem; color: var(--color-muted); font-weight: 500;">
+                Editing Order #<strong style="font-family:'IBM Plex Mono',monospace; color:var(--color-text);">{{ $order->order_number }}</strong>
+            </span>
+        @endif
     </div>
 
 </div>

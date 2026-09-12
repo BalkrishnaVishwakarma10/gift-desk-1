@@ -1,179 +1,374 @@
 @extends('layouts.app')
 
 @section('page_title', 'Activity Logs')
-@section('page_subtitle', 'Audit trail for every logged system action')
+@section('page_subtitle', 'Comprehensive audit trail for every system event, update, and batch import')
 
 @section('content')
-    <div class="card" style="padding: 10px 16px; margin-bottom: 16px; border: 1.5px solid var(--color-border); background: var(--color-surface); border-radius: 10px;">
-        <form method="GET" action="{{ route('activity-logs.index') }}" style="display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin: 0;">
-            <label style="flex: 1; min-width: 140px; max-width: 180px; display: flex; flex-direction: column; gap: 3px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
+    <!-- Filter & Search Toolbar -->
+    <div class="card" style="padding: 14px 18px; margin-bottom: 20px; border: 1px solid var(--color-border); background: var(--color-surface); border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.03);">
+        <form method="GET" action="{{ route('activity-logs.index') }}" style="display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; margin: 0;">
+            <!-- Search Keyword -->
+            <label style="flex: 2; min-width: 200px; display: flex; flex-direction: column; gap: 4px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted);">
+                <span>Search Logs</span>
+                <div style="position: relative; display: flex; align-items: center;">
+                    <svg style="position: absolute; left: 10px; width: 15px; height: 15px; color: var(--color-muted); pointer-events: none;" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+                    <input type="text" name="search" value="{{ request('search') }}" placeholder="Order #, Project, User, Summary, IP..." style="width: 100%; height: 36px; border-radius: 8px; border: 1px solid var(--color-border); padding: 0 10px 0 32px; background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.85rem;">
+                </div>
+            </label>
+
+            <!-- Module Filter -->
+            <label style="flex: 1; min-width: 130px; max-width: 160px; display: flex; flex-direction: column; gap: 4px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted);">
                 <span>Module</span>
-                <select name="module" style="width: 100%; height: 34px; border-radius: 6px; border: 1px solid var(--color-border); padding: 0 10px; background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.84rem;">
+                <select name="module" style="width: 100%; height: 36px; border-radius: 8px; border: 1px solid var(--color-border); padding: 0 10px; background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.85rem;">
                     <option value="">All Modules</option>
-                    <option value="auth" {{ request('module') === 'auth' ? 'selected' : '' }}>Auth</option>
-                    <option value="users" {{ request('module') === 'users' ? 'selected' : '' }}>Users</option>
-                    <option value="projects" {{ request('module') === 'projects' ? 'selected' : '' }}>Projects</option>
                     <option value="orders" {{ request('module') === 'orders' ? 'selected' : '' }}>Orders</option>
-                    <option value="warehouses" {{ request('module') === 'warehouses' ? 'selected' : '' }}>Warehouses</option>
-                    <option value="manifests" {{ request('module') === 'manifests' ? 'selected' : '' }}>Manifests</option>
+                    <option value="projects" {{ request('module') === 'projects' ? 'selected' : '' }}>Projects</option>
                     <option value="shipments" {{ request('module') === 'shipments' ? 'selected' : '' }}>Shipments</option>
-                    <option value="settings" {{ request('module') === 'settings' ? 'selected' : '' }}>Settings</option>
+                    <option value="manifests" {{ request('module') === 'manifests' ? 'selected' : '' }}>Manifests</option>
+                    <option value="users" {{ request('module') === 'users' ? 'selected' : '' }}>Users</option>
+                    <option value="warehouses" {{ request('module') === 'warehouses' ? 'selected' : '' }}>Warehouses</option>
                     <option value="documents" {{ request('module') === 'documents' ? 'selected' : '' }}>Documents</option>
+                    <option value="settings" {{ request('module') === 'settings' ? 'selected' : '' }}>Settings</option>
+                    <option value="auth" {{ request('module') === 'auth' ? 'selected' : '' }}>Auth</option>
                 </select>
             </label>
-            <label style="flex: 1; min-width: 140px; max-width: 180px; display: flex; flex-direction: column; gap: 3px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
+
+            <!-- Action Filter -->
+            <label style="flex: 1; min-width: 130px; max-width: 160px; display: flex; flex-direction: column; gap: 4px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted);">
                 <span>Action</span>
-                <select name="action" style="width: 100%; height: 34px; border-radius: 6px; border: 1px solid var(--color-border); padding: 0 10px; background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.84rem;">
+                <select name="action" style="width: 100%; height: 36px; border-radius: 8px; border: 1px solid var(--color-border); padding: 0 10px; background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.85rem;">
                     <option value="">All Actions</option>
-                    <option value="login" {{ request('action') === 'login' ? 'selected' : '' }}>Login</option>
-                    <option value="login_failed" {{ request('action') === 'login_failed' ? 'selected' : '' }}>Login Failed</option>
-                    <option value="logout" {{ request('action') === 'logout' ? 'selected' : '' }}>Logout</option>
-                    <option value="create" {{ request('action') === 'create' ? 'selected' : '' }}>Create</option>
+                    <option value="import" {{ request('action') === 'import' ? 'selected' : '' }}>CSV Import</option>
                     <option value="update" {{ request('action') === 'update' ? 'selected' : '' }}>Update</option>
+                    <option value="create" {{ request('action') === 'create' ? 'selected' : '' }}>Create</option>
                     <option value="delete" {{ request('action') === 'delete' ? 'selected' : '' }}>Delete</option>
                     <option value="booking" {{ request('action') === 'booking' ? 'selected' : '' }}>Booking</option>
-                    <option value="cancel" {{ request('action') === 'cancel' ? 'selected' : '' }}>Cancel</option>
                     <option value="manifest" {{ request('action') === 'manifest' ? 'selected' : '' }}>Manifest</option>
+                    <option value="cancel" {{ request('action') === 'cancel' ? 'selected' : '' }}>Cancel</option>
+                    <option value="login" {{ request('action') === 'login' ? 'selected' : '' }}>Login</option>
+                    <option value="logout" {{ request('action') === 'logout' ? 'selected' : '' }}>Logout</option>
+                    <option value="login_failed" {{ request('action') === 'login_failed' ? 'selected' : '' }}>Login Failed</option>
                 </select>
             </label>
-            <label style="flex: 1; min-width: 140px; max-width: 180px; display: flex; flex-direction: column; gap: 3px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
+
+            <!-- Status Filter -->
+            <label style="flex: 1; min-width: 110px; max-width: 130px; display: flex; flex-direction: column; gap: 4px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted);">
                 <span>Status</span>
-                <select name="status" style="width: 100%; height: 34px; border-radius: 6px; border: 1px solid var(--color-border); padding: 0 10px; background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.84rem;">
-                    <option value="">All Statuses</option>
+                <select name="status" style="width: 100%; height: 36px; border-radius: 8px; border: 1px solid var(--color-border); padding: 0 10px; background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.85rem;">
+                    <option value="">All</option>
                     <option value="success" {{ request('status') === 'success' ? 'selected' : '' }}>Success</option>
                     <option value="failed" {{ request('status') === 'failed' ? 'selected' : '' }}>Failed</option>
                 </select>
             </label>
-            <div style="display: flex; gap: 6px; align-items: center;">
-                <button class="btn btn-primary" type="submit" style="height: 34px; padding: 0 14px; font-size: 0.84rem; font-weight: 600; border-radius: 6px;">Filter</button>
-                <a class="btn" href="{{ route('activity-logs.index') }}" style="height: 34px; padding: 0 12px; font-size: 0.84rem; border-radius: 6px; border: 1px solid var(--color-border); color: var(--color-text); background: var(--color-surface);">Reset</a>
+
+            <!-- Date From -->
+            <label style="flex: 1; min-width: 120px; max-width: 140px; display: flex; flex-direction: column; gap: 4px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted);">
+                <span>Date From</span>
+                <input type="date" name="date_from" value="{{ request('date_from') }}" style="width: 100%; height: 36px; border-radius: 8px; border: 1px solid var(--color-border); padding: 0 8px; background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.82rem;">
+            </label>
+
+            <!-- Date To -->
+            <label style="flex: 1; min-width: 120px; max-width: 140px; display: flex; flex-direction: column; gap: 4px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted);">
+                <span>Date To</span>
+                <input type="date" name="date_to" value="{{ request('date_to') }}" style="width: 100%; height: 36px; border-radius: 8px; border: 1px solid var(--color-border); padding: 0 8px; background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.82rem;">
+            </label>
+
+            <!-- Submit & Reset -->
+            <div style="display: flex; gap: 8px; align-items: center;">
+                <button class="btn btn-primary" type="submit" style="height: 36px; padding: 0 16px; font-size: 0.85rem; font-weight: 600; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px;">
+                    <svg style="width: 14px; height: 14px;" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/></svg>
+                    Filter
+                </button>
+                <a class="btn" href="{{ route('activity-logs.index') }}" style="height: 36px; padding: 0 12px; font-size: 0.85rem; border-radius: 8px; border: 1px solid var(--color-border); color: var(--color-text); background: var(--color-surface); text-decoration: none; display: inline-flex; align-items: center;">
+                    Reset
+                </a>
             </div>
         </form>
     </div>
 
-    <div class="section-head">
+    <!-- Section Header & Total Count -->
+    <div class="section-head" style="margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center;">
         <div>
-            <h2>Audit Records</h2>
-            <p>{{ $logs->total() }} records found</p>
+            <h2 style="font-size: 1.15rem; font-weight: 700; color: var(--color-text); margin: 0;">Audit Records</h2>
+            <p style="font-size: 0.82rem; color: var(--color-muted); margin: 2px 0 0 0;">{{ number_format($logs->total()) }} activity event(s) recorded</p>
         </div>
     </div>
 
-    <div class="card table-wrap">
-        <table>
+    <!-- Activity Log Table -->
+    <div class="card table-wrap" style="border: 1px solid var(--color-border); border-radius: 12px; overflow: hidden; background: var(--color-surface); box-shadow: 0 1px 3px rgba(0,0,0,0.02);">
+        <table style="width: 100%; border-collapse: collapse; font-size: 0.86rem;">
             <thead>
-            <tr>
-                <th>Date & Time</th>
-                <th>User</th>
-                <th>Module</th>
-                <th>Action</th>
-                <th>Status</th>
-                <th>Details</th>
+            <tr style="background: var(--color-surface-subtle, #f8fafc); border-bottom: 1px solid var(--color-border); text-align: left;">
+                <th style="padding: 12px 14px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted); white-space: nowrap; width: 170px;">Date & Time</th>
+                <th style="padding: 12px 14px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted); white-space: nowrap; width: 150px;">User</th>
+                <th style="padding: 12px 14px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted); white-space: nowrap; width: 120px;">Module</th>
+                <th style="padding: 12px 14px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted); white-space: nowrap; width: 110px;">Action</th>
+                <th style="padding: 12px 14px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted);">Activity Description</th>
+                <th style="padding: 12px 14px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted); white-space: nowrap; width: 90px; text-align: center;">Status</th>
+                <th style="padding: 12px 14px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted); white-space: nowrap; width: 80px; text-align: center;">Details</th>
             </tr>
             </thead>
             <tbody>
             @forelse ($logs as $log)
-                <tr>
-                    <td>{{ $log->created_at ? $log->created_at->format('d M Y, h:i A') : '—' }}</td>
-                    <td>{{ optional($log->user)->name ?? 'System' }}</td>
-                    <td style="text-transform: capitalize;">{{ $log->module }}</td>
-                    <td style="text-transform: capitalize;">{{ str_replace('_', ' ', $log->action) }}</td>
-                    <td><span class="badge {{ $log->status === 'success' ? 'badge-success' : 'badge-warning' }}" style="text-transform: capitalize;">{{ $log->status }}</span></td>
-                    <td>
+                @php
+                    $moduleColors = [
+                        'orders'     => ['bg' => '#eef2ff', 'text' => '#4338ca', 'border' => '#c7d2fe'],
+                        'projects'   => ['bg' => '#faf5ff', 'text' => '#7e22ce', 'border' => '#e9d5ff'],
+                        'shipments'  => ['bg' => '#f0fdfa', 'text' => '#0f766e', 'border' => '#99f6e4'],
+                        'manifests'  => ['bg' => '#fffbeb', 'text' => '#b45309', 'border' => '#fde68a'],
+                        'users'      => ['bg' => '#f0f9ff', 'text' => '#0369a1', 'border' => '#bae6fd'],
+                        'warehouses' => ['bg' => '#ecfdf5', 'text' => '#047857', 'border' => '#a7f3d0'],
+                        'documents'  => ['bg' => '#fdf2f8', 'text' => '#be185d', 'border' => '#fbcfe8'],
+                        'settings'   => ['bg' => '#f1f5f9', 'text' => '#475569', 'border' => '#cbd5e1'],
+                        'auth'       => ['bg' => '#f8fafc', 'text' => '#334155', 'border' => '#e2e8f0'],
+                    ];
+                    $mColor = $moduleColors[strtolower($log->module)] ?? ['bg' => '#f1f5f9', 'text' => '#475569', 'border' => '#cbd5e1'];
+
+                    $actionColors = [
+                        'import'       => ['bg' => '#e0e7ff', 'text' => '#3730a3'],
+                        'create'       => ['bg' => '#dcfce7', 'text' => '#15803d'],
+                        'update'       => ['bg' => '#e0f2fe', 'text' => '#0369a1'],
+                        'delete'       => ['bg' => '#fee2e2', 'text' => '#b91c1c'],
+                        'booking'      => ['bg' => '#ccfbf1', 'text' => '#115e59'],
+                        'cancel'       => ['bg' => '#fef2f2', 'text' => '#991b1b'],
+                        'manifest'     => ['bg' => '#fef3c7', 'text' => '#92400e'],
+                        'login'        => ['bg' => '#f0fdf4', 'text' => '#166534'],
+                        'logout'       => ['bg' => '#f3f4f6', 'text' => '#4b5563'],
+                        'login_failed' => ['bg' => '#ffe4e6', 'text' => '#9f1239'],
+                    ];
+                    $aColor = $actionColors[strtolower($log->action)] ?? ['bg' => '#f3f4f6', 'text' => '#374151'];
+
+                    $userName = optional($log->user)->name ?? 'System';
+                    $userInitials = strtoupper(substr($userName, 0, 2));
+                @endphp
+                <tr style="border-bottom: 1px solid var(--color-border); transition: background 0.15s ease;" onmouseover="this.style.background='var(--color-surface-hover, #f8fafc)'" onmouseout="this.style.background='transparent'">
+                    <!-- Timestamp -->
+                    <td style="padding: 12px 14px; white-space: nowrap;">
+                        <div style="font-weight: 600; color: var(--color-text);">
+                            {{ $log->created_at ? $log->created_at->format('d M Y') : '—' }}
+                        </div>
+                        <div style="font-size: 0.74rem; color: var(--color-muted); margin-top: 1px;">
+                            {{ $log->created_at ? $log->created_at->format('h:i:s A') : '' }}
+                            @if($log->created_at)
+                                <span style="font-size: 0.7rem; opacity: 0.8;">({{ $log->created_at->diffForHumans(null, true) }})</span>
+                            @endif
+                        </div>
+                    </td>
+
+                    <!-- User -->
+                    <td style="padding: 12px 14px;">
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <div style="min-width: 0;">
+                                <div style="font-weight: 600; color: var(--color-text); font-size: 0.84rem; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">
+                                    {{ $userName }}
+                                </div>
+                            </div>
+                            @if($log->ip_address)
+                                <div style="font-size: 0.7rem; color: var(--color-muted); font-family: monospace;">
+                                    {{ $log->ip_address }}
+                                </div>
+                            @endif
+                        </div>
+                    </td>
+
+                    <!-- Module -->
+                    <td style="padding: 12px 14px;">
+                        <span style="display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; background: {{ $mColor['bg'] }}; color: {{ $mColor['text'] }}; border: 1px solid {{ $mColor['border'] }};">
+                            {{ $log->module }}
+                        </span>
+                    </td>
+
+                    <!-- Action -->
+                    <td style="padding: 12px 14px;">
+                        <span style="display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 0.75rem; font-weight: 600; text-transform: capitalize; background: {{ $aColor['bg'] }}; color: {{ $aColor['text'] }};">
+                            {{ str_replace('_', ' ', $log->action) }}
+                        </span>
+                    </td>
+
+                    <!-- Activity Summary -->
+                    <td style="padding: 12px 14px;">
+                        <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                            <span style="font-weight: 500; color: var(--color-text); line-height: 1.4;">
+                                {{ $log->summary }}
+                            </span>
+                            @if($log->action === 'import' && isset($log->metadata['imported_count']))
+                                <span style="display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 12px; background: #e0e7ff; color: #3730a3; font-size: 0.72rem; font-weight: 700;">
+                                    {{ $log->metadata['imported_count'] }} Orders
+                                </span>
+                            @elseif($log->action === 'delete' && isset($log->metadata['deleted_count']) && (int)$log->metadata['deleted_count'] > 1)
+                                <span style="display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 12px; background: #fee2e2; color: #991b1b; font-size: 0.72rem; font-weight: 700;">
+                                    {{ $log->metadata['deleted_count'] }} Orders
+                                </span>
+                            @endif
+                        </div>
+                    </td>
+
+                    <!-- Status -->
+                    <td style="padding: 12px 14px; text-align: center;">
+                        @if($log->status === 'success')
+                            <span class="badge badge-success" style="padding: 3px 8px; font-size: 0.72rem; font-weight: 600; text-transform: uppercase;">Success</span>
+                        @else
+                            <span class="badge badge-warning" style="padding: 3px 8px; font-size: 0.72rem; font-weight: 600; text-transform: uppercase; background: #fee2e2; color: #991b1b;">{{ $log->status }}</span>
+                        @endif
+                    </td>
+
+                    <!-- Details Button -->
+                    <td style="padding: 12px 14px; text-align: center;">
                         <button class="btn btn-view-log" 
                                 data-log="{{ json_encode($log) }}" 
-                                data-username="{{ optional($log->user)->name ?? 'System' }}" 
-                                data-date="{{ $log->created_at ? $log->created_at->format('d M Y, h:i A') : '' }}"
-                                style="padding: 4px 10px; font-size: 0.82rem; border-radius: 6px; height: auto; min-height: 0; margin: 0; border: 1.5px solid var(--color-border); font-weight: 500;">
+                                data-username="{{ $userName }}" 
+                                data-date="{{ $log->created_at ? $log->created_at->format('d M Y, h:i:s A') : '' }}"
+                                style="padding: 5px 12px; font-size: 0.8rem; border-radius: 6px; height: auto; min-height: 0; margin: 0; border: 1px solid var(--color-border); font-weight: 600; background: var(--color-surface); color: var(--color-text); cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
+                            <svg style="width: 13px; height: 13px;" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
                             View
                         </button>
                     </td>
                 </tr>
             @empty
                 <tr>
-                    <td colspan="6"><div class="empty">No activity logs yet.</div></td>
+                    <td colspan="7" style="text-align: center; padding: 48px 16px;">
+                        <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;">
+                            <svg style="width: 40px; height: 40px; color: var(--color-muted); opacity: 0.6;" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"/></svg>
+                            <span style="font-size: 0.95rem; font-weight: 600; color: var(--color-text);">No activity logs found</span>
+                            <span style="font-size: 0.8rem; color: var(--color-muted);">Try adjusting your filter criteria or search query.</span>
+                        </div>
+                    </td>
                 </tr>
             @endforelse
             </tbody>
         </table>
     </div>
 
-    <div style="margin-top: 16px;">
-        {{ $logs->links() }}
+    <div style="margin-top: 18px; display: flex; justify-content: space-between; align-items: center;">
+        <div style="font-size: 0.82rem; color: var(--color-muted);">
+            Showing {{ $logs->firstItem() ?? 0 }} to {{ $logs->lastItem() ?? 0 }} of {{ number_format($logs->total()) }} records
+        </div>
+        <div>
+            {{ $logs->links() }}
+        </div>
     </div>
 
-    <!-- Activity Log Details Modal -->
-    <div id="log-details-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/40 backdrop-blur-xs transition-opacity duration-200">
-        <div class="bg-white rounded-2xl max-w-2xl w-full border border-gray-200 shadow-2xl overflow-hidden flex flex-col max-h-[85vh] animate-in fade-in zoom-in-95 duration-200">
-            <!-- Header -->
-            <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
-                <div>
-                    <h3 class="font-semibold text-base text-gray-900" id="modal-title" style="margin: 0; font-size: 1.1rem;">Activity Log Details</h3>
-                    <p class="text-xs text-gray-500 mt-0.5" id="modal-subtitle" style="margin: 0;">Detailed view of the logged event audit trial</p>
+    <!-- Enhanced Activity Log Details Modal -->
+    <div id="log-details-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/50 backdrop-blur-xs transition-opacity duration-200" style="display: none;">
+        <div class="bg-white rounded-2xl max-w-3xl w-full border border-gray-200 shadow-2xl overflow-hidden flex flex-col max-h-[88vh] animate-in fade-in zoom-in-95 duration-200" style="background: var(--color-surface, #ffffff); border: 1px solid var(--color-border); border-radius: 16px; max-width: 760px; width: 100%; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);">
+            <!-- Modal Header -->
+            <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between" style="padding: 16px 20px; border-bottom: 1px solid var(--color-border); background: var(--color-surface-subtle, #f8fafc); display: flex; align-items: center; justify-content: space-between;">
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <div style="width: 38px; height: 38px; border-radius: 10px; background: var(--color-primary, #2563eb); color: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; font-weight: 700;">
+                        📋
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-gray-900" id="modal-title" style="margin: 0; font-size: 1.05rem; font-weight: 700; color: var(--color-text);">Activity Audit Details</h3>
+                        <p class="text-xs text-gray-500" id="modal-subtitle" style="margin: 2px 0 0 0; font-size: 0.78rem; color: var(--color-muted);">Detailed audit trial and state change breakdown</p>
+                    </div>
                 </div>
-                <button onclick="closeLogModal()" class="text-gray-400 hover:text-gray-600 p-1.5 rounded-lg hover:bg-gray-100 transition cursor-pointer border-0 bg-transparent flex items-center justify-center">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                <button onclick="closeLogModal()" class="text-gray-400 hover:text-gray-600 p-1.5 rounded-lg hover:bg-gray-100 transition cursor-pointer border-0 bg-transparent flex items-center justify-center" style="cursor: pointer; background: transparent; border: none; padding: 6px; border-radius: 6px; color: var(--color-muted);">
+                    <svg style="width: 20px; height: 20px;" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
                 </button>
             </div>
 
-            <!-- Body -->
-            <div class="px-6 py-5 overflow-y-auto space-y-5" style="max-height: 60vh;">
-                <!-- Basic info grid -->
-                <div class="grid grid-cols-2 gap-4 bg-gray-50/60 p-4 rounded-xl border border-gray-100" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem;">
+            <!-- Modal Body -->
+            <div class="px-6 py-5 overflow-y-auto" style="padding: 20px; overflow-y: auto; max-height: calc(88vh - 130px); display: flex; flex-direction: column; gap: 16px;">
+                <!-- Summary Headline Banner -->
+                <div style="padding: 14px 16px; background: var(--color-surface-subtle, #f8fafc); border-left: 4px solid var(--color-primary, #2563eb); border-radius: 8px;">
+                    <span style="display: block; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; color: var(--color-muted); letter-spacing: 0.04em;">Activity Summary</span>
+                    <span id="detail-summary-text" style="font-size: 0.95rem; font-weight: 600; color: var(--color-text); margin-top: 2px; display: block; line-height: 1.4;"></span>
+                </div>
+
+                <!-- Basic Details Grid -->
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; padding: 14px 16px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 10px;">
                     <div>
-                        <span class="block text-xs font-semibold uppercase tracking-wider text-gray-400" style="font-size: 0.7rem; font-weight: 700; color: #8892a0; text-transform: uppercase;">Date & Time</span>
-                        <span class="text-sm font-medium text-gray-800" id="detail-date" style="font-size: 0.9rem; color: #2d3748; font-weight: 500;">-</span>
+                        <span style="display: block; font-size: 0.7rem; font-weight: 700; color: var(--color-muted); text-transform: uppercase; letter-spacing: 0.03em;">Date & Time</span>
+                        <span id="detail-date" style="display: block; font-size: 0.85rem; font-weight: 600; color: var(--color-text); margin-top: 2px;">-</span>
                     </div>
                     <div>
-                        <span class="block text-xs font-semibold uppercase tracking-wider text-gray-400" style="font-size: 0.7rem; font-weight: 700; color: #8892a0; text-transform: uppercase;">User</span>
-                        <span class="text-sm font-medium text-gray-800" id="detail-user" style="font-size: 0.9rem; color: #2d3748; font-weight: 500;">-</span>
+                        <span style="display: block; font-size: 0.7rem; font-weight: 700; color: var(--color-muted); text-transform: uppercase; letter-spacing: 0.03em;">User / Performed By</span>
+                        <span id="detail-user" style="display: block; font-size: 0.85rem; font-weight: 600; color: var(--color-text); margin-top: 2px;">-</span>
                     </div>
                     <div>
-                        <span class="block text-xs font-semibold uppercase tracking-wider text-gray-400" style="font-size: 0.7rem; font-weight: 700; color: #8892a0; text-transform: uppercase;">Module</span>
-                        <span class="text-sm font-medium text-gray-800" id="detail-module" style="font-size: 0.9rem; color: #2d3748; font-weight: 500; text-transform: capitalize;">-</span>
+                        <span style="display: block; font-size: 0.7rem; font-weight: 700; color: var(--color-muted); text-transform: uppercase; letter-spacing: 0.03em;">IP Address</span>
+                        <span id="detail-ip" style="display: block; font-size: 0.85rem; font-weight: 600; color: var(--color-text); margin-top: 2px;">-</span>
                     </div>
                     <div>
-                        <span class="block text-xs font-semibold uppercase tracking-wider text-gray-400" id="detail-identifier-label" style="font-size: 0.7rem; font-weight: 700; color: #8892a0; text-transform: uppercase;">Identifier</span>
-                        <span class="text-sm font-semibold text-gray-800" id="detail-identifier" style="font-size: 0.9rem; color: #2d3748; font-weight: 600;">-</span>
+                        <span style="display: block; font-size: 0.7rem; font-weight: 700; color: var(--color-muted); text-transform: uppercase; letter-spacing: 0.03em;">Module / Area</span>
+                        <span id="detail-module" style="display: block; font-size: 0.85rem; font-weight: 700; color: var(--color-primary); margin-top: 2px;">-</span>
                     </div>
                     <div>
-                        <span class="block text-xs font-semibold uppercase tracking-wider text-gray-400" style="font-size: 0.7rem; font-weight: 700; color: #8892a0; text-transform: uppercase;">Action</span>
-                        <span class="text-sm font-medium text-gray-800" id="detail-action" style="font-size: 0.9rem; color: #2d3748; font-weight: 500; text-transform: capitalize;">-</span>
+                        <span style="display: block; font-size: 0.7rem; font-weight: 700; color: var(--color-muted); text-transform: uppercase; letter-spacing: 0.03em;">Action</span>
+                        <span id="detail-action" style="display: block; font-size: 0.85rem; font-weight: 600; text-transform: capitalize; color: var(--color-text); margin-top: 2px;">-</span>
                     </div>
                     <div>
-                        <span class="block text-xs font-semibold uppercase tracking-wider text-gray-400" style="font-size: 0.7rem; font-weight: 700; color: #8892a0; text-transform: uppercase;">Status</span>
-                        <span id="detail-status" style="margin-top: 2px; text-transform: capitalize;">-</span>
+                        <span style="display: block; font-size: 0.7rem; font-weight: 700; color: var(--color-muted); text-transform: uppercase; letter-spacing: 0.03em;">Status</span>
+                        <span id="detail-status" style="display: inline-block; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; margin-top: 2px;">-</span>
                     </div>
                 </div>
 
-                <!-- Changes Diff block -->
-                <div id="detail-changes-section" class="hidden space-y-3" style="display: flex; flex-direction: column; gap: 8px;">
-                    <h4 class="text-xs font-bold uppercase tracking-wider text-gray-400" style="font-size: 0.75rem; font-weight: 700; color: #8892a0; text-transform: uppercase; margin: 0;">Changes / Audit Trail</h4>
-                    
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem;">
-                        <!-- Previous Values -->
-                        <div class="bg-red-50/50 border border-red-100 p-4 rounded-xl flex flex-col gap-2" style="background-color: #fffafb; border: 1px solid #fed7d7; padding: 16px; border-radius: 12px;">
-                            <span class="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-red-700 bg-red-100 px-2 py-0.5 rounded" style="font-size: 0.65rem; font-weight: 700; color: #c53030; background: #fed7d7; padding: 2px 6px; border-radius: 4px; width: fit-content; text-transform: uppercase;">
-                                Previous Value
-                            </span>
-                            <div class="text-xs text-gray-700 font-mono space-y-1.5 overflow-y-auto" id="detail-prev-values" style="font-family: monospace; font-size: 0.78rem; max-height: 250px; display: flex; flex-direction: column; gap: 6px;">
-                            </div>
+                <!-- CSV Batch Import Specific Card (Hidden by default) -->
+                <div id="detail-import-section" style="display: none; flex-direction: column; gap: 10px; padding: 16px; background: #eef2ff; border: 1px solid #c7d2fe; border-radius: 12px;">
+                    <div style="display: flex; align-items: center; justify-content: space-between;">
+                        <span style="font-size: 0.78rem; font-weight: 700; text-transform: uppercase; color: #3730a3; letter-spacing: 0.04em;">CSV Import Details</span>
+                        <span id="detail-import-count-badge" style="padding: 2px 8px; border-radius: 10px; background: #4338ca; color: #ffffff; font-size: 0.74rem; font-weight: 700;">0 Orders</span>
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                        <div>
+                            <span style="font-size: 0.7rem; color: #6366f1; font-weight: 600; text-transform: uppercase;">File Name:</span>
+                            <div id="detail-import-file" style="font-size: 0.86rem; font-weight: 600; color: #1e1b4b; font-family: monospace;">-</div>
                         </div>
-
-                        <!-- New Values -->
-                        <div class="bg-green-50/50 border border-green-100 p-4 rounded-xl flex flex-col gap-2" style="background-color: #f7fafc; border: 1px solid #c6f6d5; padding: 16px; border-radius: 12px;">
-                            <span class="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-green-700 bg-green-100 px-2 py-0.5 rounded" style="font-size: 0.65rem; font-weight: 700; color: #22543d; background: #c6f6d5; padding: 2px 6px; border-radius: 4px; width: fit-content; text-transform: uppercase;">
-                                New Value
-                            </span>
-                            <div class="text-xs text-gray-700 font-mono space-y-1.5 overflow-y-auto" id="detail-new-values" style="font-family: monospace; font-size: 0.78rem; max-height: 250px; display: flex; flex-direction: column; gap: 6px;">
-                            </div>
+                        <div>
+                            <span style="font-size: 0.7rem; color: #6366f1; font-weight: 600; text-transform: uppercase;">Target Project:</span>
+                            <div id="detail-import-project" style="font-size: 0.86rem; font-weight: 600; color: #1e1b4b;">-</div>
                         </div>
                     </div>
+                    <div id="detail-import-samples-wrap" style="display: none; flex-direction: column; gap: 4px; margin-top: 4px;">
+                        <span style="font-size: 0.7rem; color: #6366f1; font-weight: 600; text-transform: uppercase;">Sample Imported Order Numbers:</span>
+                        <div id="detail-import-samples" style="display: flex; gap: 6px; flex-wrap: wrap;"></div>
+                    </div>
+                </div>
+
+                <!-- Bulk Delete Specific Card (Hidden by default) -->
+                <div id="detail-delete-section" style="display: none; flex-direction: column; gap: 10px; padding: 16px; background: #fff1f2; border: 1px solid #fecdd3; border-radius: 12px;">
+                    <div style="display: flex; align-items: center; justify-content: space-between;">
+                        <span style="font-size: 0.78rem; font-weight: 700; text-transform: uppercase; color: #9f1239; letter-spacing: 0.04em;">Bulk Deletion Details</span>
+                        <span id="detail-delete-count-badge" style="padding: 2px 8px; border-radius: 10px; background: #e11d48; color: #ffffff; font-size: 0.74rem; font-weight: 700;">0 Orders Deleted</span>
+                    </div>
+                    <div id="detail-delete-samples-wrap" style="display: none; flex-direction: column; gap: 4px; margin-top: 4px;">
+                        <span style="font-size: 0.7rem; color: #be123c; font-weight: 600; text-transform: uppercase;">Deleted Order Numbers:</span>
+                        <div id="detail-delete-samples" style="display: flex; gap: 6px; flex-wrap: wrap;"></div>
+                    </div>
+                </div>
+
+                <!-- Target Entity Card -->
+                <div id="detail-target-section" style="display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 10px;">
+                    <div>
+                        <span style="display: block; font-size: 0.7rem; font-weight: 700; color: var(--color-muted); text-transform: uppercase; letter-spacing: 0.03em;" id="detail-identifier-label">Target Record</span>
+                        <span id="detail-identifier" style="font-size: 0.92rem; font-weight: 700; color: var(--color-text);">-</span>
+                    </div>
+                </div>
+
+                <!-- Field-by-Field Diff Section (Updations & Changes) -->
+                <div id="detail-changes-section" style="display: none; flex-direction: column; gap: 10px;">
+                    <div style="display: flex; align-items: center; justify-content: space-between;">
+                        <span style="font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted);">
+                            Field Changes (Before ➔ After)
+                        </span>
+                        <span id="detail-changes-count" style="font-size: 0.72rem; color: var(--color-muted); font-weight: 600;"></span>
+                    </div>
+
+                    <div id="detail-diff-table" style="display: flex; flex-direction: column; gap: 8px;">
+                        <!-- Dynamically populated field comparison cards -->
+                    </div>
+                </div>
+
+                <!-- Raw Metadata / Remarks Section -->
+                <div id="detail-metadata-section" style="display: none; flex-direction: column; gap: 6px; padding: 12px 14px; background: var(--color-surface-subtle, #f8fafc); border: 1px solid var(--color-border); border-radius: 10px;">
+                    <span style="font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">Additional Metadata / Remarks</span>
+                    <div id="detail-metadata-content" style="font-size: 0.82rem; color: var(--color-text); line-height: 1.4; word-break: break-all;"></div>
                 </div>
             </div>
 
-            <!-- Footer -->
-            <div class="px-6 py-4 border-t border-gray-100 flex justify-end bg-gray-50">
-                <button onclick="closeLogModal()" class="btn btn-primary" style="height: auto; padding: 8px 20px; font-size: 0.9rem; cursor: pointer; border-radius: 8px;">Close</button>
+            <!-- Modal Footer -->
+            <div class="px-6 py-4 border-t border-gray-100 flex justify-end" style="padding: 14px 20px; border-top: 1px solid var(--color-border); background: var(--color-surface-subtle, #f8fafc); display: flex; justify-content: flex-end;">
+                <button onclick="closeLogModal()" class="btn btn-primary" style="padding: 7px 20px; font-size: 0.88rem; font-weight: 600; cursor: pointer; border-radius: 8px;">Close</button>
             </div>
         </div>
     </div>
@@ -199,93 +394,145 @@
 
             // Close on ESC
             document.addEventListener('keydown', function (e) {
-                if (e.key === 'Escape' && !modal.classList.contains('hidden')) {
+                if (e.key === 'Escape' && modal.style.display !== 'none') {
                     closeLogModal();
                 }
             });
         });
 
         function openLogModal(log, userName, formattedDate) {
-            document.getElementById('detail-date').textContent = formattedDate;
-            document.getElementById('detail-user').textContent = userName;
-            document.getElementById('detail-module').textContent = log.module || '-';
+            document.getElementById('detail-date').textContent = formattedDate || '—';
+            document.getElementById('detail-user').textContent = userName || 'System';
+            document.getElementById('detail-ip').textContent = log.ip_address || '—';
+            document.getElementById('detail-module').textContent = (log.module || '-').toUpperCase();
             document.getElementById('detail-action').textContent = (log.action || '-').replace(/_/g, ' ');
+            document.getElementById('detail-summary-text').textContent = log.summary || 'No summary available.';
 
-            // Resolve dynamic identifier label & value based on module
-            let identifierLabel = 'Record ID';
-            let identifierValue = '-';
-
-            const module = log.module || '';
-            if (module === 'orders') {
-                identifierLabel = 'Order ID';
-            } else if (module === 'projects') {
-                identifierLabel = 'Project Name';
-            } else if (module === 'users') {
-                identifierLabel = 'User Name';
-            } else if (module === 'manifests') {
-                identifierLabel = 'Manifest ID';
-            } else if (module === 'warehouses') {
-                identifierLabel = 'Warehouse';
-            } else if (module === 'settings') {
-                identifierLabel = 'Setting';
-            }
-
-            // Attempt to resolve record_name from metadata or values fallback
-            if (log.metadata && log.metadata.record_name !== undefined) {
-                identifierValue = log.metadata.record_name;
-            } else if (module === 'orders') {
-                identifierValue = (log.new_value && log.new_value.order_number) || (log.previous_value && log.previous_value.order_number) || '-';
-            } else if (module === 'projects' || module === 'users' || module === 'warehouses') {
-                identifierValue = (log.new_value && log.new_value.name) || (log.previous_value && log.previous_value.name) || '-';
-            } else if (module === 'settings') {
-                identifierValue = (log.new_value && log.new_value.key) || (log.previous_value && log.previous_value.key) || '-';
-            }
-
-            // Fallback to record_id/id
-            if (identifierValue === '-') {
-                let rId = (log.metadata && log.metadata.record_id) || (log.new_value && log.new_value.id) || (log.previous_value && log.previous_value.id);
-                if (rId !== undefined && rId !== null) {
-                    if (module === 'manifests') {
-                        identifierValue = 'Manifest #' + rId;
-                    } else {
-                        identifierValue = String(rId);
-                    }
-                }
-            }
-
-            document.getElementById('detail-identifier-label').textContent = identifierLabel;
-            document.getElementById('detail-identifier').textContent = identifierValue;
-
+            // Status Badge
             const statusBadge = document.getElementById('detail-status');
             statusBadge.className = 'badge';
             if (log.status === 'success') {
-                statusBadge.textContent = 'success';
-                statusBadge.classList.add('badge-success');
+                statusBadge.textContent = 'SUCCESS';
+                statusBadge.style.background = '#dcfce7';
+                statusBadge.style.color = '#15803d';
             } else {
-                statusBadge.textContent = log.status || 'failed';
-                statusBadge.classList.add('badge-warning');
+                statusBadge.textContent = (log.status || 'FAILED').toUpperCase();
+                statusBadge.style.background = '#fee2e2';
+                statusBadge.style.color = '#991b1b';
             }
 
-            // Changes Diff
+            // Target Entity Resolution
+            const targetSection = document.getElementById('detail-target-section');
+            const identifierLabel = document.getElementById('detail-identifier-label');
+            const identifierValue = document.getElementById('detail-identifier');
+
+            let label = 'Target Record';
+            const mod = (log.module || '').toLowerCase();
+            if (mod === 'orders') label = 'Order';
+            else if (mod === 'projects') label = 'Project';
+            else if (mod === 'users') label = 'User';
+            else if (mod === 'manifests') label = 'Manifest';
+            else if (mod === 'warehouses') label = 'Warehouse';
+            else if (mod === 'settings') label = 'Setting Key';
+
+            identifierLabel.textContent = label;
+            identifierValue.textContent = log.record_identifier || '—';
+
+            // CSV Batch Import Section
+            const importSection = document.getElementById('detail-import-section');
+            if (log.action === 'import' && log.metadata && log.metadata.imported_count) {
+                importSection.style.display = 'flex';
+                document.getElementById('detail-import-count-badge').textContent = log.metadata.imported_count + ' Orders Imported';
+                document.getElementById('detail-import-file').textContent = log.metadata.file_name || 'CSV File';
+                document.getElementById('detail-import-project').textContent = log.metadata.project_name || 'Project #' + (log.metadata.project_id || '-');
+
+                const sampleWrap = document.getElementById('detail-import-samples-wrap');
+                const sampleContainer = document.getElementById('detail-import-samples');
+                sampleContainer.innerHTML = '';
+                if (log.metadata.order_numbers && Array.isArray(log.metadata.order_numbers) && log.metadata.order_numbers.length > 0) {
+                    sampleWrap.style.display = 'flex';
+                    log.metadata.order_numbers.forEach(num => {
+                        const pill = document.createElement('span');
+                        pill.style.padding = '2px 8px';
+                        pill.style.borderRadius = '6px';
+                        pill.style.background = '#ffffff';
+                        pill.style.border = '1px solid #c7d2fe';
+                        pill.style.color = '#3730a3';
+                        pill.style.fontSize = '0.75rem';
+                        pill.style.fontWeight = '600';
+                        pill.textContent = num;
+                        sampleContainer.appendChild(pill);
+                    });
+                    if (log.metadata.imported_count > log.metadata.order_numbers.length) {
+                        const morePill = document.createElement('span');
+                        morePill.style.fontSize = '0.75rem';
+                        morePill.style.color = '#6366f1';
+                        morePill.style.fontWeight = '600';
+                        morePill.style.alignSelf = 'center';
+                        morePill.textContent = `+ ${log.metadata.imported_count - log.metadata.order_numbers.length} more`;
+                        sampleContainer.appendChild(morePill);
+                    }
+                } else {
+                    sampleWrap.style.display = 'none';
+                }
+            } else {
+                importSection.style.display = 'none';
+            }
+
+            // Bulk Delete Section
+            const deleteSection = document.getElementById('detail-delete-section');
+            if (log.action === 'delete' && log.metadata && log.metadata.deleted_count && Number(log.metadata.deleted_count) > 1) {
+                deleteSection.style.display = 'flex';
+                document.getElementById('detail-delete-count-badge').textContent = log.metadata.deleted_count + ' Orders Deleted';
+
+                const deleteSamplesWrap = document.getElementById('detail-delete-samples-wrap');
+                const deleteSamplesContainer = document.getElementById('detail-delete-samples');
+                deleteSamplesContainer.innerHTML = '';
+                if (log.metadata.order_numbers && Array.isArray(log.metadata.order_numbers) && log.metadata.order_numbers.length > 0) {
+                    deleteSamplesWrap.style.display = 'flex';
+                    log.metadata.order_numbers.forEach(num => {
+                        const pill = document.createElement('span');
+                        pill.style.padding = '2px 8px';
+                        pill.style.borderRadius = '6px';
+                        pill.style.background = '#ffffff';
+                        pill.style.border = '1px solid #fecdd3';
+                        pill.style.color = '#9f1239';
+                        pill.style.fontSize = '0.75rem';
+                        pill.style.fontWeight = '600';
+                        pill.textContent = num;
+                        deleteSamplesContainer.appendChild(pill);
+                    });
+                    if (log.metadata.deleted_count > log.metadata.order_numbers.length) {
+                        const morePill = document.createElement('span');
+                        morePill.style.fontSize = '0.75rem';
+                        morePill.style.color = '#e11d48';
+                        morePill.style.fontWeight = '600';
+                        morePill.style.alignSelf = 'center';
+                        morePill.textContent = `+ ${log.metadata.deleted_count - log.metadata.order_numbers.length} more`;
+                        deleteSamplesContainer.appendChild(morePill);
+                    }
+                } else {
+                    deleteSamplesWrap.style.display = 'none';
+                }
+            } else {
+                deleteSection.style.display = 'none';
+            }
+
+            // Updations & Changes Section
             const prev = log.previous_value || {};
             const next = log.new_value || {};
-            const prevContainer = document.getElementById('detail-prev-values');
-            const nextContainer = document.getElementById('detail-new-values');
             const changesSection = document.getElementById('detail-changes-section');
+            const diffTable = document.getElementById('detail-diff-table');
+            const changesCount = document.getElementById('detail-changes-count');
 
-            prevContainer.innerHTML = '';
-            nextContainer.innerHTML = '';
+            diffTable.innerHTML = '';
 
             function normalizeValue(obj) {
                 if (obj === null || obj === undefined) return null;
-                if (Array.isArray(obj)) {
-                    return obj.map(normalizeValue);
-                }
+                if (Array.isArray(obj)) return obj.map(normalizeValue);
                 if (typeof obj === 'object') {
                     const sorted = {};
-                    Object.keys(obj).sort().forEach(key => {
-                        sorted[key] = normalizeValue(obj[key]);
-                    });
+                    Object.keys(obj).sort().forEach(k => { sorted[k] = normalizeValue(obj[k]); });
                     return sorted;
                 }
                 return obj;
@@ -294,118 +541,134 @@
             function isDifferent(v1, v2) {
                 if (v1 === undefined && v2 === undefined) return false;
                 if (v1 === undefined || v2 === undefined) return true;
-                const norm1 = normalizeValue(v1);
-                const norm2 = normalizeValue(v2);
-                return JSON.stringify(norm1) !== JSON.stringify(norm2);
+                return JSON.stringify(normalizeValue(v1)) !== JSON.stringify(normalizeValue(v2));
             }
 
-            function formatValue(val, key) {
-                if (val === null || val === undefined) {
-                    return '';
+            function formatFieldLabel(key) {
+                return key.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
+            }
+
+            function formatFieldValue(val, key) {
+                if (val === null || val === undefined || val === '') {
+                    return '<span style="color: #94a3b8; font-style: italic;">(empty)</span>';
                 }
                 if (typeof val === 'boolean') {
-                    return val ? 'Yes' : 'No';
+                    return val ? '<span style="font-weight: 700; color: #16a34a;">Yes</span>' : '<span style="font-weight: 700; color: #dc2626;">No</span>';
                 }
                 if (Array.isArray(val)) {
-                    if (val.length === 0) return 'None';
-                    if (key === 'project_requirements') {
-                        return val.map(item => {
-                            const name = item.name || '';
-                            const qty = item.quantity !== undefined ? ` (${item.quantity} Qty)` : '';
-                            const categoryLabels = {
-                                'plants_name': 'Plant',
-                                'master_box_type': 'Master Box',
-                                'sub_box_type': 'Sub Box',
-                                'pot_size': 'Pot Size',
-                                'pot_type': 'Pot Type',
-                                'brandings': 'Branding',
-                                'box_pack_size': 'Pack Size',
-                                'other': 'Other'
-                            };
-                            const cat = item.category ? ` [${categoryLabels[item.category] || item.category}]` : '';
-                            return `• ${name}${qty}${cat}`;
-                        }).join('\n');
+                    if (val.length === 0) return '<span style="color: #94a3b8; font-style: italic;">(empty list)</span>';
+                    if (key === 'project_requirements' || key === 'plant_items') {
+                        return '<div style="display: flex; flex-direction: column; gap: 3px;">' + val.map(item => {
+                            if (typeof item === 'object' && item !== null) {
+                                const name = item.name || '';
+                                const qty = item.quantity !== undefined ? ` <strong style="color: #475569;">(${item.quantity} Qty)</strong>` : '';
+                                const cat = item.category ? ` <span style="font-size: 0.7rem; background: #e2e8f0; padding: 1px 4px; border-radius: 4px; color: #475569;">${item.category}</span>` : '';
+                                return `<div style="font-size: 0.78rem;">• ${escapeHtml(name)}${qty}${cat}</div>`;
+                            }
+                            return `<div style="font-size: 0.78rem;">• ${escapeHtml(String(item))}</div>`;
+                        }).join('') + '</div>';
                     }
-                    if (key === 'plant_items') {
-                        return val.map(item => `• ${item.name} (${item.quantity} Qty)`).join('\n');
-                    }
-                    if (typeof val[0] === 'object' && val[0] !== null) {
-                        return val.map(item => {
-                            return '• ' + Object.entries(item).map(([ik, iv]) => `${ik}: ${iv}`).join(', ');
-                        }).join('\n');
-                    }
-                    return val.map(item => `• ${item}`).join('\n');
+                    return '<div style="display: flex; flex-direction: column; gap: 2px;">' + val.map(v => `<div style="font-size: 0.78rem;">• ${escapeHtml(typeof v === 'object' ? JSON.stringify(v) : String(v))}</div>`).join('') + '</div>';
                 }
-                if (typeof val === 'object' && val !== null) {
-                    return Object.entries(val).map(([k, v]) => `${k}: ${v}`).join('\n');
+                if (typeof val === 'object') {
+                    return '<div style="font-size: 0.78rem; font-family: monospace;">' + Object.entries(val).map(([k, v]) => `<div><strong>${escapeHtml(k)}:</strong> ${escapeHtml(String(v))}</div>`).join('') + '</div>';
                 }
-                return String(val);
+
+                // Check for status badges
+                const str = String(val);
+                if (key.includes('status')) {
+                    const statusColors = {
+                        'booked': '#0ea5e9', 'confirmed': '#10b981', 'pending': '#f59e0b',
+                        'cancelled': '#ef4444', 'manifested': '#8b5cf6', 'delivered': '#10b981',
+                        'in_transit': '#06b6d4'
+                    };
+                    const color = statusColors[str.toLowerCase()] || '#64748b';
+                    return `<span style="display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 0.76rem; font-weight: 700; text-transform: uppercase; background: ${color}20; color: ${color}; border: 1px solid ${color}40;">${escapeHtml(str.replace(/_/g, ' '))}</span>`;
+                }
+
+                return `<span style="word-break: break-word;">${escapeHtml(str)}</span>`;
             }
 
-            // Show only changed values
             const allKeys = [...new Set([...Object.keys(prev), ...Object.keys(next)])]
-                .filter(k => k !== 'updated_at' && k !== 'created_at')
+                .filter(k => !['updated_at', 'created_at', 'deleted_at', 'remember_token', 'password'].includes(k))
                 .filter(k => isDifferent(prev[k], next[k]));
 
             if (allKeys.length > 0) {
-                changesSection.classList.remove('hidden');
                 changesSection.style.display = 'flex';
-                allKeys.forEach(k => {
-                    const prevVal = prev[k];
-                    const nextVal = next[k];
-                    
-                    const prevStr = formatValue(prevVal, k);
-                    const nextStr = formatValue(nextVal, k);
+                changesCount.textContent = `${allKeys.length} field(s) modified`;
 
-                    if (prevVal !== undefined) {
-                        const item = document.createElement('div');
-                        item.style.padding = '4px 6px';
-                        item.style.borderRadius = '4px';
-                        item.style.background = '#fff5f5';
-                        item.style.color = '#9b2c2c';
-                        item.innerHTML = `<strong style="font-size: 0.68rem; color: #718096; text-transform: uppercase; display: block; margin-bottom: 2px;">${escapeHtml(k)}:</strong> <span style="word-break: break-all; white-space: pre-line;">${escapeHtml(prevStr)}</span>`;
-                        prevContainer.appendChild(item);
-                    } else {
-                        const item = document.createElement('div');
-                        item.style.padding = '4px 6px';
-                        item.style.color = '#a0aec0';
-                        item.style.fontStyle = 'italic';
-                        item.innerHTML = `<strong style="font-size: 0.68rem; color: #718096; text-transform: uppercase; display: block; margin-bottom: 2px;">${escapeHtml(k)}:</strong> <span>&lt;not set&gt;</span>`;
-                        prevContainer.appendChild(item);
-                    }
+                allKeys.forEach(key => {
+                    const prevVal = prev[key];
+                    const nextVal = next[key];
 
-                    if (nextVal !== undefined) {
-                        const item = document.createElement('div');
-                        item.style.padding = '4px 6px';
-                        item.style.borderRadius = '4px';
-                        item.style.background = '#f0fff4';
-                        item.style.color = '#22543d';
-                        item.style.fontWeight = '600';
-                        item.innerHTML = `<strong style="font-size: 0.68rem; color: #718096; text-transform: uppercase; display: block; margin-bottom: 2px;">${escapeHtml(k)}:</strong> <span style="word-break: break-all; white-space: pre-line;">${escapeHtml(nextStr)}</span>`;
-                        nextContainer.appendChild(item);
-                    } else {
-                        const item = document.createElement('div');
-                        item.style.padding = '4px 6px';
-                        item.style.color = '#a0aec0';
-                        item.style.fontStyle = 'italic';
-                        item.innerHTML = `<strong style="font-size: 0.68rem; color: #718096; text-transform: uppercase; display: block; margin-bottom: 2px;">${escapeHtml(k)}:</strong> <span>&lt;deleted&gt;</span>`;
-                        nextContainer.appendChild(item);
-                    }
+                    const row = document.createElement('div');
+                    row.style.display = 'flex';
+                    row.style.flexDirection = 'column';
+                    row.style.gap = '6px';
+                    row.style.padding = '10px 14px';
+                    row.style.background = 'var(--color-surface, #ffffff)';
+                    row.style.border = '1px solid var(--color-border)';
+                    row.style.borderRadius = '8px';
+
+                    row.innerHTML = `
+                        <div style="font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: #64748b;">
+                            ${formatFieldLabel(key)}
+                        </div>
+                        <div style="display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center;">
+                            <!-- Previous Value -->
+                            <div style="padding: 8px 12px; border-radius: 6px; background: #fff1f2; border: 1px solid #fecdd3; color: #9f1239; font-size: 0.84rem;">
+                                <div style="font-size: 0.65rem; font-weight: 700; text-transform: uppercase; color: #be123c; margin-bottom: 2px;">FROM</div>
+                                ${formatFieldValue(prevVal, key)}
+                            </div>
+
+                            <!-- Arrow Indicator -->
+                            <div style="color: #94a3b8; font-size: 1.1rem; font-weight: 700;">➔</div>
+
+                            <!-- New Value -->
+                            <div style="padding: 8px 12px; border-radius: 6px; background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; font-size: 0.84rem; font-weight: 500;">
+                                <div style="font-size: 0.65rem; font-weight: 700; text-transform: uppercase; color: #15803d; margin-bottom: 2px;">TO</div>
+                                ${formatFieldValue(nextVal, key)}
+                            </div>
+                        </div>
+                    `;
+                    diffTable.appendChild(row);
                 });
             } else {
-                changesSection.classList.add('hidden');
                 changesSection.style.display = 'none';
             }
 
+            // Metadata / Remarks section
+            const metaSection = document.getElementById('detail-metadata-section');
+            const metaContent = document.getElementById('detail-metadata-content');
+            const meta = log.metadata || {};
+            const cleanMeta = { ...meta };
+            delete cleanMeta.summary;
+            delete cleanMeta.record_name;
+            delete cleanMeta.record_id;
+            delete cleanMeta.id;
+            delete cleanMeta.user_id;
+
+            if (Object.keys(cleanMeta).length > 0) {
+                metaSection.style.display = 'flex';
+                let metaHtml = '<ul style="margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px;">';
+                for (const [k, v] of Object.entries(cleanMeta)) {
+                    const formattedK = formatFieldLabel(k);
+                    const formattedV = typeof v === 'object' ? JSON.stringify(v) : String(v);
+                    metaHtml += `<li><strong>${escapeHtml(formattedK)}:</strong> ${escapeHtml(formattedV)}</li>`;
+                }
+                metaHtml += '</ul>';
+                metaContent.innerHTML = metaHtml;
+            } else {
+                metaSection.style.display = 'none';
+            }
+
             const modal = document.getElementById('log-details-modal');
-            modal.classList.remove('hidden');
-            modal.classList.add('flex');
+            modal.style.display = 'flex';
         }
 
         function closeLogModal() {
             const modal = document.getElementById('log-details-modal');
-            modal.classList.add('hidden');
-            modal.classList.remove('flex');
+            modal.style.display = 'none';
         }
 
         function escapeHtml(str) {

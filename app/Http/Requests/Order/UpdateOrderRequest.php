@@ -46,7 +46,7 @@ final class UpdateOrderRequest extends FormRequest
             'length' => ['required', 'numeric', 'min:0.01'],
             'width' => ['required', 'numeric', 'min:0.01'],
             'height' => ['required', 'numeric', 'min:0.01'],
-            'weight' => ['required', 'numeric', 'min:0.01'],
+            'weight' => ['required', 'numeric', 'gt:100'],
             'city' => ['nullable', 'string', 'max:255'],
             'pincode' => ['nullable', 'string', 'max:20'],
             'amount' => ['required', 'numeric', 'min:0'],
@@ -81,7 +81,8 @@ final class UpdateOrderRequest extends FormRequest
             'height.min' => 'The height must be greater than 0.',
             'weight.required' => 'The weight field is mandatory.',
             'weight.numeric' => 'The weight must be a valid number.',
-            'weight.min' => 'The weight must be greater than 0.',
+            'weight.gt' => 'The weight must be greater than 100 grams.',
+            'weight.min' => 'The weight must be greater than 100 grams.',
         ];
     }
 }

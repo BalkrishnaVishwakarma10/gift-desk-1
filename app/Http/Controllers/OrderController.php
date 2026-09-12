@@ -13,6 +13,7 @@ use App\Services\Contracts\DocumentServiceInterface;
 use App\Services\Contracts\OrderServiceInterface;
 use App\Services\Contracts\ShipmentServiceInterface;
 use App\Models\Project;
+use App\Services\Logging\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -26,7 +27,8 @@ final class OrderController extends Controller
 {
     public function __construct(
         private readonly OrderServiceInterface    $orders,
-        private readonly DocumentServiceInterface $documents
+        private readonly DocumentServiceInterface $documents,
+        private readonly ActivityLogger           $activityLogger
     ) {
     }
 
@@ -277,7 +279,7 @@ final class OrderController extends Controller
 
         switch ($action) {
             case 'export_selected':
-                $orders = Order::query()->with(['project', 'shipmentLogs'])->whereIn('id', $ids)->orderBy('order_date', 'desc')->get();
+                $ordersQuery = Order::query()->with(['project', 'latestShipmentLog'])->whereIn('id', $ids)->orderBy('order_date', 'desc');
 
                 $headers = [
                     'Content-type'        => 'text/csv',
@@ -287,7 +289,7 @@ final class OrderController extends Controller
                     'Expires'             => '0',
                 ];
 
-                $callback = function () use ($orders) {
+                $callback = function () use ($ordersQuery) {
                     $file = fopen('php://output', 'w');
                     fputs($file, "\xEF\xBB\xBF");
                     fputcsv($file, [
@@ -314,7 +316,7 @@ final class OrderController extends Controller
                         'Pincode'
                     ]);
 
-                    foreach ($orders as $order) {
+                    foreach ($ordersQuery->lazy(200) as $order) {
                         fputcsv($file, [
                             $order->order_number,
                             $order->project ? $order->project->name : 'N/A',
@@ -340,6 +342,7 @@ final class OrderController extends Controller
                             $order->pincode
                         ]);
                     }
+
                     fclose($file);
                 };
 
@@ -564,46 +567,68 @@ final class OrderController extends Controller
                 ->with('error', $msg);
         }
 
-        DB::transaction(function () use ($rows, $projectId): void {
-            foreach ($rows as $row) {
-                $orderRecord = Order::query()->create([
-                    'project_id'       => $projectId,
-                    'order_number'     => $row['order_number'],
-                    'customer_name'    => $row['customer_name'],
-                    'customer_email'   => $row['customer_email'] ?? null,
-                    'customer_phone'   => $row['customer_phone'] ?? null,
-                    'alternate_phone'  => $row['alternate_phone'] ?? null,
-                    'order_date'       => $row['order_date'],
-                    'status'           => $row['status'],
-                    'shipment_status'  => $row['shipment_status'],
-                    'courier_name'     => $row['courier_name'] ?? null,
-                    'shipping_address' => $row['shipping_address'] ?? null,
-                    'billing_address'  => $row['billing_address'] ?? null,
-                    'notes'            => $row['notes'] ?? null,
-                    'shipping_cost'    => $row['shipping_cost'] ?? 0,
-                    'amount'           => $row['amount'] ?? 0,
-                    'imported_from'    => 'csv',
-                    'length'           => $row['length'] ?? 0,
-                    'width'            => $row['width'] ?? 0,
-                    'height'           => $row['height'] ?? 0,
-                    'weight'           => $row['weight'] ?? 0,
-                    'city'             => $row['city'] ?? null,
-                    'pincode'          => $row['pincode'] ?? null,
-                ]);
+        $originalFileName = $request->file('csv_file')->getClientOriginalName();
+        $project = Project::query()->find($projectId);
+        $projectName = $project?->name ?? "Project #{$projectId}";
 
-                if ($orderRecord->items()->count() === 0) {
-                    foreach ($orderRecord->resolvePlantItems() as $pItem) {
-                        $orderRecord->items()->create([
-                            'product_name' => $pItem['product_name'],
-                            'sku'          => $pItem['sku'],
-                            'quantity'     => $pItem['quantity'],
-                            'unit_price'   => $pItem['unit_price'],
-                            'line_total'   => $pItem['line_total'],
-                        ]);
+        ActivityLogger::withoutAuditing(function () use ($rows, $projectId): void {
+            DB::transaction(function () use ($rows, $projectId): void {
+                foreach ($rows as $row) {
+                    $orderRecord = Order::query()->create([
+                        'project_id'       => $projectId,
+                        'order_number'     => $row['order_number'],
+                        'customer_name'    => $row['customer_name'],
+                        'customer_email'   => $row['customer_email'] ?? null,
+                        'customer_phone'   => $row['customer_phone'] ?? null,
+                        'alternate_phone'  => $row['alternate_phone'] ?? null,
+                        'order_date'       => $row['order_date'],
+                        'status'           => $row['status'],
+                        'shipment_status'  => $row['shipment_status'],
+                        'courier_name'     => $row['courier_name'] ?? null,
+                        'shipping_address' => $row['shipping_address'] ?? null,
+                        'billing_address'  => $row['billing_address'] ?? null,
+                        'notes'            => $row['notes'] ?? null,
+                        'shipping_cost'    => $row['shipping_cost'] ?? 0,
+                        'amount'           => $row['amount'] ?? 0,
+                        'imported_from'    => 'csv',
+                        'length'           => $row['length'] ?? 0,
+                        'width'            => $row['width'] ?? 0,
+                        'height'           => $row['height'] ?? 0,
+                        'weight'           => $row['weight'] ?? 0,
+                        'city'             => $row['city'] ?? null,
+                        'pincode'          => $row['pincode'] ?? null,
+                    ]);
+
+                    if ($orderRecord->items()->count() === 0) {
+                        foreach ($orderRecord->resolvePlantItems() as $pItem) {
+                            $orderRecord->items()->create([
+                                'product_name' => $pItem['product_name'],
+                                'sku'          => $pItem['sku'],
+                                'quantity'     => $pItem['quantity'],
+                                'unit_price'   => $pItem['unit_price'],
+                                'line_total'   => $pItem['line_total'],
+                            ]);
+                        }
                     }
                 }
-            }
+            });
         });
+
+        $this->activityLogger->record(
+            module: 'orders',
+            action: 'import',
+            previousValue: [],
+            newValue: [],
+            status: 'success',
+            metadata: [
+                'project_id'     => $projectId,
+                'project_name'   => $projectName,
+                'file_name'      => $originalFileName,
+                'imported_count' => $rows->count(),
+                'order_numbers'  => $orderNumbers->take(10)->all(),
+                'summary'        => "Imported {$rows->count()} orders for project '{$projectName}' from {$originalFileName}",
+            ]
+        );
 
         Storage::disk('local')->delete($filePath);
 
@@ -680,7 +705,7 @@ final class OrderController extends Controller
             'length' => ['required', 'numeric', 'min:0.01'],
             'width' => ['required', 'numeric', 'min:0.01'],
             'height' => ['required', 'numeric', 'min:0.01'],
-            'weight' => ['required', 'numeric', 'min:0.01'],
+            'weight' => ['required', 'numeric', 'gt:100'],
             'courier_name' => ['required', 'string', 'in:Bluedart,Shipmozo'/*,Shree Maruti*/],
             'tracking_number' => ['required', 'string', 'max:100'],
             'pincode' => ['nullable', 'string', 'max:20'],
@@ -720,7 +745,7 @@ final class OrderController extends Controller
         $projectId = $request->input('project_id');
         $shipmentStatus = $request->input('shipment_status');
 
-        $query = Order::query()->with(['project', 'shipmentLogs']);
+        $query = Order::query()->with(['project', 'latestShipmentLog']);
 
         if ($startDate) {
             $query->whereDate('order_date', '>=', $startDate);
@@ -735,7 +760,7 @@ final class OrderController extends Controller
             $query->where('shipment_status', $shipmentStatus);
         }
 
-        $orders = $query->orderBy('order_date', 'desc')->get();
+        $query->orderBy('order_date', 'desc');
 
         $headers = [
             'Content-type'        => 'text/csv',
@@ -745,7 +770,7 @@ final class OrderController extends Controller
             'Expires'             => '0',
         ];
 
-        $callback = function () use ($orders) {
+        $callback = function () use ($query) {
             $file = fopen('php://output', 'w');
 
             // UTF-8 BOM for Excel compatibility
@@ -777,7 +802,7 @@ final class OrderController extends Controller
                 'Pincode'
             ]);
 
-            foreach ($orders as $order) {
+            foreach ($query->lazy(200) as $order) {
                 fputcsv($file, [
                     $order->order_number,
                     $order->project ? $order->project->name : 'N/A',

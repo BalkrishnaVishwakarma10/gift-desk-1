@@ -12,7 +12,23 @@
     @php
         $ordersByProjectLabels = collect($ordersByProject)->pluck('label');
         $ordersByProjectValues = collect($ordersByProject)->pluck('value');
-        $shipmentLabels = collect($shipmentStatus)->pluck('label');
+        $shipmentLabels = collect($shipmentStatus)->map(function ($item) {
+            $lbl = is_array($item) ? ($item['label'] ?? '') : (string) $item;
+            return match (strtolower((string) $lbl)) {
+                'not_booked'        => 'Not Booked',
+                'ready_for_packing' => 'Ready for Packing',
+                'booked'            => 'Booked',
+                'packed'            => 'Packed',
+                'manifest_pending'  => 'Manifest Pending',
+                'manifested'        => 'Manifested',
+                'in_transit'        => 'In Transit',
+                'shipped'           => 'Shipped',
+                'delivered'         => 'Delivered',
+                'rto'               => 'RTO',
+                'cancelled'         => 'Cancelled',
+                default             => ucwords(str_replace('_', ' ', (string) $lbl)),
+            };
+        });
         $shipmentValues = collect($shipmentStatus)->pluck('value');
         $dailyOrderLabels = collect($dailyOrders)->pluck('label');
         $dailyOrderValues = collect($dailyOrders)->pluck('value');
@@ -116,7 +132,7 @@
             type: 'doughnut',
             data: {
                 labels: @json($shipmentLabels),
-                datasets: [{ data: @json($shipmentValues), backgroundColor: ['#2f6d4f', '#5b6b7c', '#8a5b00', '#b3261e'] }]
+                datasets: [{ data: @json($shipmentValues), backgroundColor: ['#2f6d4f', '#2563eb', '#d97706', '#dc2626', '#7c3aed', '#059669', '#4b5563', '#ea580c', '#0891b2'] }]
             },
             options: chartOptions
         });
