@@ -91,6 +91,33 @@
             <span class="muted" style="display: block; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;">Order Date</span>
             <span style="font-size: 0.9rem; font-weight: 600; color: var(--color-text);">{{ optional($order->order_date)->format('d M Y') ?: 'Not specified' }}</span>
         </div>
+        @if($order->dob)
+            <div style="width: 1px; height: 28px; background: var(--color-border);" class="hidden md:block"></div>
+            <div>
+                <span class="muted" style="display: block; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: #d97706;">🎂 Customer DOB</span>
+                <div style="display:flex; align-items:center; gap:6px;">
+                    <span style="font-size: 0.9rem; font-weight: 700; color: var(--color-text);">{{ $order->dob->format('d M Y') }}</span>
+                    @php
+                        $daysLeft = $order->days_until_dob;
+                        $dispatchStatus = $order->dob_dispatch_status;
+                        $badgeStyle = match($dispatchStatus) {
+                            'overdue'   => 'background:#fee2e2; color:#991b1b; border:1px solid #fecaca;',
+                            'due_today' => 'background:#fef3c7; color:#92400e; border:1px solid #fde68a;',
+                            default     => 'background:#e0f2fe; color:#075985; border:1px solid #bae6fd;',
+                        };
+                    @endphp
+                    <span style="font-size:0.72rem; font-weight:700; padding:2px 7px; border-radius:999px; {{ $badgeStyle }}" title="Target dispatch is 6 days before birthday ({{ $order->ship_by_date?->format('d M Y') }})">
+                        @if($dispatchStatus === 'overdue')
+                            Ship-by overdue!
+                        @elseif($dispatchStatus === 'due_today')
+                            Ship today!
+                        @else
+                            Ship by {{ $order->ship_by_date?->format('d M') }}
+                        @endif
+                    </span>
+                </div>
+            </div>
+        @endif
         <div style="width: 1px; height: 28px; background: var(--color-border);" class="hidden md:block"></div>
         <div>
             <span class="muted" style="display: block; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;">Total Amount</span>
@@ -146,6 +173,15 @@
                 <span class="muted">Customer Email</span>
                 <span>{{ $order->customer_email ?: '—' }}</span>
             </div>
+            @if($order->dob)
+            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px dashed var(--color-border); padding-bottom:6px; background:#fffbeb; margin:-2px -6px; padding:6px 6px; border-radius:6px;">
+                <span class="muted" style="color:#b45309; font-weight:600;">🎂 Birthday / DOB</span>
+                <div style="text-align:right;">
+                    <div style="font-weight:700; color:#92400e;">{{ $order->dob->format('d M Y') }}</div>
+                    <div style="font-size:0.75rem; color:#b45309;">Ship by: <strong>{{ $order->ship_by_date?->format('d M Y') }}</strong> (6 days before)</div>
+                </div>
+            </div>
+            @endif
             <div style="display:flex; flex-direction:column; gap:4px; border-bottom:1px dashed var(--color-border); padding-bottom:8px;">
                 <span class="muted">Shipping Address</span>
                 <div style="font-size:0.88rem; line-height:1.45; background:var(--color-surface-alt, #f8fafc); padding:10px 12px; border-radius:8px; border:1px solid var(--color-border);">
@@ -229,7 +265,7 @@
         </h3>
 
         <div class="table-wrap">
-            <table style="min-width: 100%;">
+            <table style="min-width: 100%; font-size: 0.84rem;">
                 <thead>
                     <tr>
                         <th style="width: 50%;">Product / Plant Name</th>
@@ -252,39 +288,39 @@
                             $pTot  = is_array($item) ? (float)($item['line_total'] ?? 0) : (float)($item->line_total ?? 0);
                         @endphp
                         <tr>
-                            <td style="display: flex; align-items: center; gap: 10px;">
-                                <div style="width: 32px; height: 32px; border-radius: 8px; background: var(--color-surface-alt, #f8fafc); border: 1px solid var(--color-border); display: flex; align-items: center; justify-content: center; font-size: 1.05rem;">
+                            <td style="display: flex; align-items: center; gap: 8px;">
+                                <div style="width: 24px; height: 24px; border-radius: 4px; background: var(--color-surface-alt, #f8fafc); border: 1px solid var(--color-border); display: flex; align-items: center; justify-content: center; font-size: 0.85rem;">
                                     🌿
                                 </div>
                                 <div>
-                                    <strong style="color: var(--color-text);">{{ $pName ?: 'Plant Item' }}</strong>
+                                    <strong style="color: var(--color-text); font-size: 0.84rem;">{{ $pName ?: 'Plant Item' }}</strong>
                                 </div>
                             </td>
-                            <td style="font-family: 'IBM Plex Mono', monospace; font-size: 0.84rem; color: var(--color-muted);">
+                            <td style="font-family: 'IBM Plex Mono', monospace; font-size: 0.78rem; color: var(--color-muted);">
                                 {{ $pSku }}
                             </td>
-                            <td style="text-align: center; font-weight: 700; color: var(--color-brand);">
+                            <td style="text-align: center; font-weight: 700; color: var(--color-brand); font-size: 0.84rem;">
                                 {{ $pQty }}
                             </td>
-                            <td style="text-align: right; font-family: 'IBM Plex Mono', monospace; color: var(--color-muted);">
+                            <td style="text-align: right; font-family: 'IBM Plex Mono', monospace; color: var(--color-muted); font-size: 0.80rem;">
                                 ₹{{ number_format($pUnit, 2) }}
                             </td>
-                            <td style="text-align: right; font-family: 'IBM Plex Mono', monospace; font-weight: 700; color: var(--color-text);">
+                            <td style="text-align: right; font-family: 'IBM Plex Mono', monospace; font-weight: 700; color: var(--color-text); font-size: 0.84rem;">
                                 ₹{{ number_format($pTot, 2) }}
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="5" class="empty">No specific item breakdown found for this order.</td>
+                            <td colspan="5" class="empty" style="padding: 16px; text-align: center; font-size: 0.84rem;">No specific item breakdown found for this order.</td>
                         </tr>
                     @endforelse
                 </tbody>
                 <tfoot>
                     <tr style="background: var(--color-surface-alt, #f8fafc); font-weight: 700;">
-                        <td colspan="4" style="text-align: right; padding: 12px 16px; text-transform: uppercase; font-size: 0.8rem; letter-spacing: 0.03em; color: var(--color-muted);">
+                        <td colspan="4" style="text-align: right; padding: 6px 10px; text-transform: uppercase; font-size: 0.75rem; letter-spacing: 0.03em; color: var(--color-muted);">
                             Total Order Value:
                         </td>
-                        <td style="text-align: right; padding: 12px 16px; font-family: 'IBM Plex Mono', monospace; font-size: 1.05rem; color: var(--color-brand);">
+                        <td style="text-align: right; padding: 6px 10px; font-family: 'IBM Plex Mono', monospace; font-size: 0.92rem; color: var(--color-brand);">
                             ₹{{ number_format((float) $order->amount, 2) }}
                         </td>
                     </tr>

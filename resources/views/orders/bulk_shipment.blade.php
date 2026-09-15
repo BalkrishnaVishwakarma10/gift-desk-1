@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="container-fluid" style="max-width: 1400px; margin: 0 auto; padding: 24px 20px;">
+<div class="container-fluid" style="max-width: 1400px; margin: 0 auto; padding: 0;">
     @php
         $defaultWh = isset($warehouses) ? $warehouses->firstWhere('is_default', true) : null;
         $defaultWhId = $defaultWh ? $defaultWh->warehouse_id : (auth()->user()->warehouse ?: optional($warehouses->first())->warehouse_id);
@@ -9,36 +9,36 @@
     <input type="hidden" id="global-warehouse" value="{{ $defaultWhId }}">
 
     {{-- Header Navigation Bar --}}
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; flex-wrap: wrap; gap: 16px;">
-        <div style="display: flex; align-items: center; gap: 16px;">
-            <a href="{{ route('orders.index') }}" class="btn" style="background: var(--color-surface); border: 1px solid var(--color-border); padding: 8px 16px; font-weight: 600; border-radius: 10px; display: inline-flex; align-items: center; gap: 8px;">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 12px;">
+        <div style="display: flex; align-items: center; gap: 12px;">
+            <a href="{{ route('orders.index') }}" class="btn" style="background: var(--color-surface); border: 1px solid var(--color-border); padding: 5px 12px; font-weight: 600; border-radius: 6px; display: inline-flex; align-items: center; gap: 6px; height: 30px;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
                 Back to Orders
             </a>
             <div>
-                <h1 style="margin: 0; font-size: 1.35rem; font-weight: 700; color: var(--color-text); display: flex; align-items: center; gap: 10px;">
+                <h1 style="margin: 0; font-size: 1.25rem; font-weight: 700; color: var(--color-text); display: flex; align-items: center; gap: 8px;">
                     Bulk Shipment Booking
-                    <span style="font-size: 0.8rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--color-brand-soft); color: var(--color-brand);">
+                    <span style="font-size: 0.75rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--color-brand-soft); color: var(--color-brand);">
                         {{ count($orders) }} {{ Str::plural('Order', count($orders)) }} Selected
                     </span>
                 </h1>
             </div>
         </div>
 
-        <div style="display: flex; align-items: center; gap: 12px;">
-            <button type="button" class="btn" onclick="autoSelectCheapest()" style="background: var(--color-surface); border: 1.5px solid var(--color-brand); color: var(--color-brand); font-weight: 600; padding: 9px 18px; border-radius: 10px; cursor: pointer; transition: all 0.15s ease; display: inline-flex; align-items: center; gap: 8px;">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+        <div style="display: flex; align-items: center; gap: 8px;">
+            <button type="button" class="btn" onclick="autoSelectCheapest()" style="background: var(--color-surface); border: 1.5px solid var(--color-brand); color: var(--color-brand); font-weight: 600; padding: 5px 14px; border-radius: 6px; cursor: pointer; transition: all 0.15s ease; display: inline-flex; align-items: center; gap: 6px; height: 30px;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
                 Auto-Select Cheapest Courier
             </button>
         </div>
     </div>
 
     {{-- Orders List Table Card --}}
-    <div class="card" style="overflow: hidden; margin-bottom: 100px; border-radius: 14px; border: 1px solid var(--color-border);">
-        <div style="padding: 16px 24px; border-bottom: 1px solid var(--color-border); display: flex; justify-content: space-between; align-items: center; background: var(--color-surface-alt);">
-            <h3 style="margin: 0; font-size: 1rem; font-weight: 700; color: var(--color-text);">Shipment Details & Rate Comparison</h3>
-            <span id="rate-calc-status" style="font-size: 0.85rem; color: var(--color-brand); font-weight: 600;">
-                <span class="spinner" style="display:inline-block; width:14px; height:14px; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:spin 0.6s linear infinite; vertical-align:middle; margin-right:6px;"></span>
+    <div class="card" style="overflow: hidden; margin-bottom: 70px; border-radius: 10px; border: 1px solid var(--color-border);">
+        <div style="padding: 10px 14px; border-bottom: 1px solid var(--color-border); display: flex; justify-content: space-between; align-items: center; background: var(--color-surface-alt);">
+            <h3 style="margin: 0; font-size: 0.92rem; font-weight: 700; color: var(--color-text);">Shipment Details & Rate Comparison</h3>
+            <span id="rate-calc-status" style="font-size: 0.80rem; color: var(--color-brand); font-weight: 600;">
+                <span class="spinner" style="display:inline-block; width:12px; height:12px; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:spin 0.6s linear infinite; vertical-align:middle; margin-right:4px;"></span>
                 Calculating live courier rates...
             </span>
         </div>
@@ -47,57 +47,57 @@
             <table class="bulk-table">
                 <thead>
                     <tr>
-                        <th style="width: 48px; text-align: center; padding: 14px 10px;">
-                            <input type="checkbox" id="select-all-orders" checked onchange="toggleSelectAll(this.checked)" style="accent-color: var(--color-brand); width: 16px; height: 16px; margin: 0; cursor: pointer; vertical-align: middle;">
+                        <th style="width: 36px; text-align: center; padding: 6px 8px;">
+                            <input type="checkbox" id="select-all-orders" checked onchange="toggleSelectAll(this.checked)" style="accent-color: var(--color-brand); width: 14px; height: 14px; margin: 0; cursor: pointer; vertical-align: middle;">
                         </th>
-                        <th style="width: 170px; padding: 14px 16px;">Order Details</th>
-                        <th style="width: 150px; padding: 14px 16px;">Destination</th>
-                        <th style="width: 320px; padding: 14px 16px;">Package Dimensions</th>
-                        <th style="width: 300px; padding: 14px 16px; position: relative;">
+                        <th style="width: 150px; padding: 6px 8px;">Order Details</th>
+                        <th style="width: 130px; padding: 6px 8px;">Destination</th>
+                        <th style="width: 270px; padding: 6px 8px;">Package Dimensions</th>
+                        <th style="width: 320px; padding: 6px 8px; position: relative;">
                             {{-- Integrated Dropdown Column Header --}}
                             <div style="position: relative; display: inline-block;">
-                                <button type="button" id="courier-filter-btn" onclick="toggleCourierFilterDropdown()" style="background: transparent; border: none; padding: 0; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--color-muted); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-family: inherit;">
+                                <button type="button" id="courier-filter-btn" onclick="toggleCourierFilterDropdown()" style="background: transparent; border: none; padding: 0; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted); cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font-family: inherit;">
                                     <span>COURIER OPTIONS</span>
-                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+                                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
                                 </button>
 
-                                <div id="courier-filter-menu" style="display: none; position: absolute; left: 0; top: 100%; margin-top: 8px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 10px; box-shadow: 0 10px 25px rgba(0,0,0,0.15); padding: 12px; z-index: 1000; min-width: 200px; text-transform: none; font-weight: normal; text-align: left;">
-                                    <div style="font-size: 0.72rem; font-weight: 700; color: var(--color-muted); letter-spacing: 0.5px; text-transform: uppercase; margin-bottom: 8px; padding-bottom: 4px; border-bottom: 1px solid var(--color-border);">
+                                <div id="courier-filter-menu" style="display: none; position: absolute; left: 0; top: 100%; margin-top: 6px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 8px; box-shadow: 0 8px 20px rgba(0,0,0,0.15); padding: 10px; z-index: 1000; min-width: 180px; text-transform: none; font-weight: normal; text-align: left;">
+                                    <div style="font-size: 0.72rem; font-weight: 700; color: var(--color-muted); letter-spacing: 0.03em; text-transform: uppercase; margin-bottom: 6px; padding-bottom: 3px; border-bottom: 1px solid var(--color-border);">
                                         FILTER COURIERS
                                     </div>
-                                    <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; padding: 4px 0; cursor: pointer; color: var(--color-text);">
-                                        <input type="checkbox" id="header-select-all-couriers" checked onchange="toggleAllHeaderCouriers(this.checked)" style="accent-color: var(--color-brand); width: 15px; height: 15px; cursor: pointer;">
+                                    <label style="display: flex; align-items: center; gap: 6px; font-size: 0.81rem; padding: 3px 0; cursor: pointer; color: var(--color-text);">
+                                        <input type="checkbox" id="header-select-all-couriers" checked onchange="toggleAllHeaderCouriers(this.checked)" style="accent-color: var(--color-brand); width: 13px; height: 13px; cursor: pointer;">
                                         <strong>Select All Couriers</strong>
                                     </label>
-                                    <div style="height: 1px; background: var(--color-border); margin: 6px 0;"></div>
-                                    <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; padding: 3px 0; cursor: pointer; color: var(--color-text);">
-                                        <input type="checkbox" class="courier-filter-item" value="Blue Dart" checked onchange="onHeaderCourierFilterChange()" style="accent-color: var(--color-brand); width: 15px; height: 15px; cursor: pointer;">
+                                    <div style="height: 1px; background: var(--color-border); margin: 4px 0;"></div>
+                                    <label style="display: flex; align-items: center; gap: 6px; font-size: 0.81rem; padding: 2px 0; cursor: pointer; color: var(--color-text);">
+                                        <input type="checkbox" class="courier-filter-item" value="Blue Dart" checked onchange="onHeaderCourierFilterChange()" style="accent-color: var(--color-brand); width: 13px; height: 13px; cursor: pointer;">
                                         Blue Dart
                                     </label>
-                                    <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; padding: 3px 0; cursor: pointer; color: var(--color-text);">
-                                        <input type="checkbox" class="courier-filter-item" value="Delhivery" checked onchange="onHeaderCourierFilterChange()" style="accent-color: var(--color-brand); width: 15px; height: 15px; cursor: pointer;">
+                                    <label style="display: flex; align-items: center; gap: 6px; font-size: 0.81rem; padding: 2px 0; cursor: pointer; color: var(--color-text);">
+                                        <input type="checkbox" class="courier-filter-item" value="Delhivery" checked onchange="onHeaderCourierFilterChange()" style="accent-color: var(--color-brand); width: 13px; height: 13px; cursor: pointer;">
                                         Delhivery
                                     </label>
-                                    <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; padding: 3px 0; cursor: pointer; color: var(--color-text);">
-                                        <input type="checkbox" class="courier-filter-item" value="Shipmozo" checked onchange="onHeaderCourierFilterChange()" style="accent-color: var(--color-brand); width: 15px; height: 15px; cursor: pointer;">
+                                    <label style="display: flex; align-items: center; gap: 6px; font-size: 0.81rem; padding: 2px 0; cursor: pointer; color: var(--color-text);">
+                                        <input type="checkbox" class="courier-filter-item" value="Shipmozo" checked onchange="onHeaderCourierFilterChange()" style="accent-color: var(--color-brand); width: 13px; height: 13px; cursor: pointer;">
                                         Shipmozo
                                     </label>
-                                    <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; padding: 3px 0; cursor: pointer; color: var(--color-text);">
-                                        <input type="checkbox" class="courier-filter-item" value="Amazon ATS" checked onchange="onHeaderCourierFilterChange()" style="accent-color: var(--color-brand); width: 15px; height: 15px; cursor: pointer;">
+                                    <label style="display: flex; align-items: center; gap: 6px; font-size: 0.81rem; padding: 2px 0; cursor: pointer; color: var(--color-text);">
+                                        <input type="checkbox" class="courier-filter-item" value="Amazon ATS" checked onchange="onHeaderCourierFilterChange()" style="accent-color: var(--color-brand); width: 13px; height: 13px; cursor: pointer;">
                                         Amazon ATS
                                     </label>
-                                    <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; padding: 3px 0; cursor: pointer; color: var(--color-text);">
-                                        <input type="checkbox" class="courier-filter-item" value="Shree Maruti" checked onchange="onHeaderCourierFilterChange()" style="accent-color: var(--color-brand); width: 15px; height: 15px; cursor: pointer;">
+                                    <label style="display: flex; align-items: center; gap: 6px; font-size: 0.81rem; padding: 2px 0; cursor: pointer; color: var(--color-text);">
+                                        <input type="checkbox" class="courier-filter-item" value="Shree Maruti" checked onchange="onHeaderCourierFilterChange()" style="accent-color: var(--color-brand); width: 13px; height: 13px; cursor: pointer;">
                                         Shree Maruti
                                     </label>
-                                    <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; padding: 3px 0; cursor: pointer; color: var(--color-text);">
-                                        <input type="checkbox" class="courier-filter-item" value="XpressBees" checked onchange="onHeaderCourierFilterChange()" style="accent-color: var(--color-brand); width: 15px; height: 15px; cursor: pointer;">
+                                    <label style="display: flex; align-items: center; gap: 6px; font-size: 0.81rem; padding: 2px 0; cursor: pointer; color: var(--color-text);">
+                                        <input type="checkbox" class="courier-filter-item" value="XpressBees" checked onchange="onHeaderCourierFilterChange()" style="accent-color: var(--color-brand); width: 13px; height: 13px; cursor: pointer;">
                                         XpressBees
                                     </label>
                                 </div>
                             </div>
                         </th>
-                        <th style="width: 140px; text-align: right; padding: 14px 24px;">Selected Rate</th>
+                        <th style="width: 120px; text-align: right; padding: 6px 12px; font-size: 0.75rem;">Selected Rate</th>
                     </tr>
                 </thead>
                 <tbody id="bulk-orders-tbody">
@@ -109,26 +109,26 @@
                             $wgt = floatval($order->weight > 0 ? $order->weight : 500); // grams
                         @endphp
                         <tr id="order-row-{{ $order->id }}" class="order-row" data-order-id="{{ $order->id }}">
-                            <td style="text-align: center; vertical-align: middle; padding: 16px 10px;">
-                                <input type="checkbox" class="order-cb" value="{{ $order->id }}" checked onchange="recalculateTotals()" style="accent-color: var(--color-brand); width: 16px; height: 16px; cursor: pointer; vertical-align: middle;">
+                            <td style="text-align: center; vertical-align: middle; padding: 4px 8px;">
+                                <input type="checkbox" class="order-cb" value="{{ $order->id }}" checked onchange="recalculateTotals()" style="accent-color: var(--color-brand); width: 14px; height: 14px; cursor: pointer; vertical-align: middle;">
                             </td>
-                            <td style="vertical-align: middle; padding: 16px 16px;">
-                                <div style="font-weight: 700; font-family: 'IBM Plex Mono', monospace; color: var(--color-brand); font-size: 0.92rem;">
+                            <td style="vertical-align: middle; padding: 4px 8px;">
+                                <div style="font-weight: 700; font-family: 'IBM Plex Mono', monospace; color: var(--color-brand); font-size: 0.84rem;">
                                     #{{ $order->order_number }}
                                 </div>
-                                <div style="font-size: 0.78rem; color: var(--color-muted); margin-top: 3px;">
+                                <div style="font-size: 0.74rem; color: var(--color-muted);">
                                     Project: {{ optional($order->project)->name ?: '—' }}
                                 </div>
                             </td>
-                            <td style="vertical-align: middle; padding: 16px 16px;">
-                                <div style="font-weight: 700; font-size: 0.88rem; color: var(--color-text);">
+                            <td style="vertical-align: middle; padding: 4px 8px;">
+                                <div style="font-weight: 600; font-size: 0.84rem; color: var(--color-text);">
                                     {{ $order->city ?: '—' }}
                                 </div>
-                                <div style="font-size: 0.78rem; color: var(--color-muted); margin-top: 2px;">
-                                    <span class="order-pincode" style="font-family: 'IBM Plex Mono', monospace; font-weight: 600; color: var(--color-muted);">{{ $order->pincode }}</span>
+                                <div style="font-size: 0.74rem; color: var(--color-muted);">
+                                    <span class="order-pincode" style="font-family: 'IBM Plex Mono', monospace; font-weight: 600; color: var(--color-muted); font-size: 0.78rem;">{{ $order->pincode }}</span>
                                 </div>
                             </td>
-                            <td style="vertical-align: middle; padding: 16px 16px;">
+                            <td style="vertical-align: middle; padding: 4px 8px;">
                                 <div class="dim-input-group">
                                     <div>
                                         <span class="dim-field-label">L (cm)</span>
@@ -148,12 +148,12 @@
                                     </div>
                                 </div>
                             </td>
-                            <td style="vertical-align: middle; padding: 16px 16px;">
+                            <td style="vertical-align: middle; padding: 4px 8px;">
                                 <div id="courier-options-{{ $order->id }}" class="courier-options-container">
-                                    <span style="color: var(--color-muted); font-size: 0.82rem;">Loading live rates...</span>
+                                    <span style="color: var(--color-muted); font-size: 0.76rem;">Loading live rates...</span>
                                 </div>
                             </td>
-                            <td style="text-align: right; vertical-align: middle; padding: 16px 24px; font-weight: 700; font-family: 'IBM Plex Mono', monospace; font-size: 1.05rem; color: var(--color-brand);" id="selected-rate-{{ $order->id }}">
+                            <td style="text-align: right; vertical-align: middle; padding: 4px 12px; font-weight: 700; font-family: 'IBM Plex Mono', monospace; font-size: 0.92rem; color: var(--color-brand);" id="selected-rate-{{ $order->id }}">
                                 ₹0.00
                             </td>
                         </tr>
@@ -214,23 +214,24 @@
     width: 100%;
     border-collapse: collapse;
     text-align: left;
-    font-size: 0.88rem;
+    font-size: 0.84rem;
 }
 .bulk-table th {
-    padding: 14px 16px;
+    padding: 5px 8px;
     background: var(--color-surface-alt);
     border-bottom: 1px solid var(--color-border);
     font-size: 0.75rem;
     font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.5px;
+    letter-spacing: 0.03em;
     color: var(--color-muted);
     vertical-align: middle;
 }
 .bulk-table td {
-    padding: 16px 16px;
+    padding: 4px 8px;
     border-bottom: 1px solid var(--color-border);
     box-sizing: border-box;
+    vertical-align: middle;
 }
 
 /* Courier Dropdown Styling */
@@ -242,13 +243,14 @@
 
 .courier-select-dropdown {
     width: 100%;
-    max-width: 250px;
-    padding: 7px 10px;
-    border-radius: 8px;
-    border: 1.5px solid var(--color-border);
+    max-width: 320px;
+    padding: 3px 6px;
+    height: 26px;
+    border-radius: 4px;
+    border: 1px solid var(--color-border);
     background: var(--color-surface);
     color: var(--color-text);
-    font-size: 0.84rem;
+    font-size: 0.78rem;
     font-weight: 600;
     cursor: pointer;
     transition: all 0.15s ease-in-out;
@@ -258,33 +260,34 @@
 
 .courier-select-dropdown:focus, .courier-select-dropdown:hover {
     border-color: var(--color-brand);
-    box-shadow: 0 0 0 3px rgba(47, 109, 79, 0.1);
+    box-shadow: 0 0 0 2px rgba(47, 109, 79, 0.1);
 }
 
 /* Dimensions Grid: Single Horizontal Row */
 .dim-input-group {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 8px;
+    gap: 4px;
     width: 100%;
-    min-width: 290px;
+    min-width: 260px;
 }
 
 .dim-field-label {
-    font-size: 0.72rem;
+    font-size: 0.68rem;
     font-weight: 600;
     color: var(--color-muted);
     display: block;
-    margin-bottom: 3px;
+    margin-bottom: 1px;
     white-space: nowrap;
 }
 
 .dim-input-field {
     width: 100%;
-    padding: 6px 8px;
-    border-radius: 8px;
+    height: 22px;
+    padding: 2px 4px;
+    border-radius: 4px;
     border: 1px solid var(--color-border);
-    font-size: 0.85rem;
+    font-size: 0.78rem;
     font-weight: 600;
     background: var(--color-surface);
     color: var(--color-text);
@@ -361,7 +364,7 @@
             Array.from(selectEl.options).forEach(opt => {
                 if (!opt.disabled) {
                     const rate = parseFloat(opt.dataset.rate || Infinity);
-                    if (rate < minRate) {
+                    if (!isNaN(rate) && rate > 0 && rate < minRate) {
                         minRate = rate;
                         cheapestOpt = opt;
                     }
@@ -487,7 +490,12 @@
         let filteredCouriers = couriers;
         if (enabledCouriers && Array.isArray(enabledCouriers) && enabledCouriers.length > 0) {
             filteredCouriers = couriers.filter(c => {
-                return enabledCouriers.some(ec => c.name.toLowerCase().includes(ec.toLowerCase()));
+                return enabledCouriers.some(ec => {
+                    const ecNorm = ec.toLowerCase().replace(/\s+/g, '');
+                    const cNameNorm = (c.name || '').toLowerCase().replace(/\s+/g, '');
+                    const cPartnerNorm = (c.partner || '').toLowerCase().replace(/\s+/g, '');
+                    return cNameNorm.includes(ecNorm) || ecNorm.includes(cNameNorm) || cPartnerNorm.includes(ecNorm) || ecNorm.includes(cPartnerNorm);
+                });
             });
         }
 
@@ -498,11 +506,12 @@
             return;
         }
 
-        // Identify lowest rate among serviceable filtered options
+        // Identify lowest rate among serviceable filtered options (> 0)
         let minRate = Infinity;
         filteredCouriers.forEach(c => {
-            if (c.serviceable && parseFloat(c.rate) < minRate) {
-                minRate = parseFloat(c.rate);
+            const r = parseFloat(c.rate);
+            if (c.serviceable && !isNaN(r) && r > 0 && r < minRate) {
+                minRate = r;
             }
         });
 
@@ -511,12 +520,16 @@
         filteredCouriers.forEach((c) => {
             const isServ = c.serviceable;
             const etaStr = c.eta ? c.eta : '';
-            const isCheapest = isServ && (Math.abs(parseFloat(c.rate || 0) - minRate) < 0.01);
+            const rateVal = parseFloat(c.rate || 0);
+            const rateStr = isServ ? (rateVal > 0 ? '₹' + rateVal.toFixed(2) : 'Free') : 'N/A';
+            const isCheapest = isServ && rateVal > 0 && (Math.abs(rateVal - minRate) < 0.01);
             const cheapestText = isCheapest ? ' ★ CHEAPEST' : '';
+
+            const displayText = `${c.name} - ${rateStr}${etaStr ? ' (' + etaStr + ')' : ''}${cheapestText}`;
 
             selectHtml += `
                 <option value="${c.name}" data-courier="${c.name}" data-rate="${c.rate}" data-eta="${etaStr}" data-cheapest="${isCheapest}" ${isServ ? '' : 'disabled'}>
-                    ${c.name}${etaStr ? ' (' + etaStr + ')' : ''}${cheapestText}
+                    ${displayText}
                 </option>
             `;
         });
@@ -634,23 +647,23 @@
                 html += `<div style="padding:12px 16px; background:#dcfce7; color:#16a34a; border-radius:10px; font-weight:600; margin-bottom:16px;">
                             ${res.message || 'Bulk shipments created successfully!'}
                          </div>`;
-                html += `<table style="width:100%; border-collapse:collapse; font-size:0.88rem;">
+                html += `<table style="width:100%; border-collapse:collapse; font-size:0.84rem;">
                             <thead>
                                 <tr style="background:var(--color-surface-alt); text-align:left;">
-                                    <th style="padding:10px 12px; font-size:0.75rem; text-transform:uppercase; color:var(--color-muted);">Order #</th>
-                                    <th style="padding:10px 12px; font-size:0.75rem; text-transform:uppercase; color:var(--color-muted);">Tracking / AWB Number</th>
-                                    <th style="padding:10px 12px; font-size:0.75rem; text-transform:uppercase; color:var(--color-muted);">Status</th>
+                                    <th style="padding:6px 10px; font-size:0.75rem; text-transform:uppercase; color:var(--color-muted);">Order #</th>
+                                    <th style="padding:6px 10px; font-size:0.75rem; text-transform:uppercase; color:var(--color-muted);">Tracking / AWB Number</th>
+                                    <th style="padding:6px 10px; font-size:0.75rem; text-transform:uppercase; color:var(--color-muted);">Status</th>
                                 </tr>
                             </thead><tbody>`;
 
                 res.results.forEach(item => {
                     html += `<tr style="border-bottom:1px solid var(--color-border);">
-                                <td style="padding:10px 12px; font-weight:600;">#${item.order_number || item.order_id}</td>
-                                <td style="padding:10px 12px; font-family:'IBM Plex Mono',monospace; font-weight:700; color:var(--color-brand);">
+                                <td style="padding:5px 10px; font-weight:600; font-size:0.84rem;">#${item.order_number || item.order_id}</td>
+                                <td style="padding:5px 10px; font-family:'IBM Plex Mono',monospace; font-weight:700; color:var(--color-brand); font-size:0.78rem;">
                                     ${item.tracking_number || '—'}
                                 </td>
-                                <td style="padding:10px 12px;">
-                                    <span style="background:#dcfce7; color:#16a34a; padding:3px 10px; border-radius:999px; font-size:0.75rem; font-weight:700;">Booked</span>
+                                <td style="padding:5px 10px;">
+                                    <span style="background:#dcfce7; color:#16a34a; padding:2px 6px; border-radius:4px; font-size:0.72rem; font-weight:700;">Booked</span>
                                 </td>
                              </tr>`;
                 });

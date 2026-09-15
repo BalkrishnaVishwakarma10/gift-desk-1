@@ -1,7 +1,18 @@
 @extends('layouts.app')
 
-@section('page_title', 'Project Fulfillment: ' . $project->name)
+@section('page_title', 'Project Fulfillment: ' . $project->name . ' (' . $project->code . ')')
 @section('page_subtitle', 'Monitor and manage plant procurement, pot specs, box readiness, branding, and courier shipping')
+
+@section('page_actions')
+    <a class="btn" href="{{ route('fulfillment.index') }}">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+        Back to List
+    </a>
+    <button type="button" class="btn btn-primary" onclick="openLogModal()">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        Log Procurement Batch
+    </button>
+@endsection
 
 @push('head')
 <style>
@@ -18,34 +29,14 @@
 @endpush
 
 @section('content')
-<div style="display: flex; flex-direction: column; gap: 24px;">
-
-    <!-- Top Navigation Header -->
-    <div style="display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap;">
-        <div>
-            <a href="{{ route('fulfillment.index') }}" style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--color-brand-strong); font-weight: 600; text-decoration: none; margin-bottom: 6px;">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
-                Back to Project Fulfillment List
-            </a>
-            <h1 style="margin: 0; font-size: 1.5rem; font-weight: 700; color: var(--color-text); font-family: Outfit, sans-serif;">
-                {{ $project->name }} <span style="font-size: 1rem; color: var(--color-text-muted); font-weight: 400;">({{ $project->code }})</span>
-            </h1>
-        </div>
-
-        <div style="display: flex; gap: 10px; align-items: center;">
-            <button type="button" class="btn btn-primary" onclick="openLogModal()" style="display: inline-flex; align-items: center; gap: 8px; font-weight: 600; padding: 10px 16px;">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                Log Procurement Batch
-            </button>
-        </div>
-    </div>
+<div style="display: flex; flex-direction: column; gap: 12px;">
 
     <!-- Main Update Form Wrap -->
     <form method="POST" action="{{ route('fulfillment.update', $project) }}">
         @csrf
         @method('PUT')
 
-        <div style="display: flex; flex-direction: column; gap: 24px;">
+        <div style="display: flex; flex-direction: column; gap: 12px;">
 
             <!-- Overview Card: Fulfillment Status & Progress Summary -->
             @php
@@ -53,16 +44,16 @@
                 $projectValue = (float) ($project->project_value ?? 0);
                 $spendPercent = $projectValue > 0 ? (int) min(100, round(($totalSpend / $projectValue) * 100)) : 0;
             @endphp
-            <div class="card" style="padding: 24px; border-radius: 12px; border: 1.5px solid var(--color-border); background: var(--color-background-soft);">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 14px;">
+            <div class="card" style="padding: 12px 16px; border-radius: 10px; border: 1.5px solid var(--color-border); background: var(--color-surface);">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 10px;">
                     <div>
-                        <div style="font-size: 0.8rem; font-weight: 700; color: var(--color-text-muted); text-transform: uppercase;">Project Fulfillment Status</div>
-                        <div style="font-size: 0.9rem; color: var(--color-text-muted); margin-top: 2px;">Client: <strong style="color: var(--color-text);">{{ $project->client_name ?: 'N/A' }}</strong> &bull; Total Orders: <strong style="color: var(--color-text);">{{ $totalOrders }}</strong></div>
+                        <div style="font-size: 0.72rem; font-weight: 700; color: var(--color-text-muted); text-transform: uppercase;">Project Fulfillment Status</div>
+                        <div style="font-size: 0.82rem; color: var(--color-text-muted); margin-top: 1px;">Client: <strong style="color: var(--color-text);">{{ $project->client_name ?: 'N/A' }}</strong> &bull; Total Orders: <strong style="color: var(--color-text);">{{ $totalOrders }}</strong></div>
                     </div>
 
-                    <div style="display: flex; align-items: center; gap: 12px;">
-                        <label style="font-size: 0.85rem; font-weight: 600; color: var(--color-text);">Current Stage:</label>
-                        <select name="fulfillment_status" style="padding: 10px 14px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; font-weight: 600; background: var(--color-background); color: var(--color-text);">
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <label style="font-size: 0.78rem; font-weight: 600; color: var(--color-text);">Current Stage:</label>
+                        <select name="fulfillment_status" style="height: 30px; padding: 0 20px 0 8px; border: 1px solid var(--color-border); border-radius: 5px; font-size: 0.80rem; font-weight: 600; background: var(--color-surface); color: var(--color-text);">
                             <option value="planning" {{ $fulfillment->fulfillment_status === 'planning' ? 'selected' : '' }}>Planning</option>
                             <option value="in_procurement" {{ $fulfillment->fulfillment_status === 'in_procurement' ? 'selected' : '' }}>In Procurement</option>
                             <option value="ready_for_dispatch" {{ $fulfillment->fulfillment_status === 'ready_for_dispatch' ? 'selected' : '' }}>Ready For Dispatch</option>
@@ -70,7 +61,7 @@
                             <option value="completed" {{ $fulfillment->fulfillment_status === 'completed' ? 'selected' : '' }}>Completed</option>
                         </select>
 
-                        <button type="submit" class="btn btn-primary" style="padding: 10px 20px; font-weight: 600;">Save Changes</button>
+                        <button type="submit" class="btn btn-primary" style="height: 30px; padding: 0 12px; font-weight: 600; font-size: 0.80rem;">Save Changes</button>
                     </div>
                 </div>
 
@@ -164,17 +155,17 @@
                 @endphp
 
                 @if(count($reqsList) > 0)
-                    <div style="border: 1.5px solid var(--color-border); border-radius: 10px; overflow: hidden; background: var(--color-background);">
-                        <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 0.88rem;">
+                    <div style="border: 1px solid var(--color-border); border-radius: 8px; overflow: hidden; background: var(--color-surface);" class="table-wrap">
+                        <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 0.84rem;">
                             <thead>
-                                <tr style="background: var(--color-background-soft, #f8fafc); border-bottom: 1.5px solid var(--color-border);">
-                                    <th style="padding: 12px 16px; font-weight: 600; color: var(--color-text-muted); width: 14%;">REQUIREMENTS</th>
-                                    <th style="padding: 12px 16px; font-weight: 600; color: var(--color-text-muted); width: 18%;">SPECIFICATION</th>
-                                    <th style="padding: 12px 16px; font-weight: 600; color: var(--color-text-muted); width: 10%;">Size</th>
-                                    <th style="padding: 12px 16px; font-weight: 600; color: var(--color-text-muted); width: 13%;">TARGET REQUIRED</th>
-                                    <th style="padding: 12px 16px; font-weight: 600; color: var(--color-text-muted); width: 14%;">PROCURED / READY QTY</th>
-                                    <th style="padding: 12px 16px; font-weight: 600; color: var(--color-text-muted); width: 13%;">SPEND AMOUNT</th>
-                                    <th style="padding: 12px 16px; font-weight: 600; color: var(--color-text-muted); width: 18%;">PROCUREMENT PROGRESS</th>
+                                <tr>
+                                    <th style="width: 13%; font-size: 0.75rem;">REQUIREMENTS</th>
+                                    <th style="width: 20%; font-size: 0.75rem;">SPECIFICATION</th>
+                                    <th style="width: 9%; font-size: 0.75rem;">SIZE</th>
+                                    <th style="width: 13%; font-size: 0.75rem;">TARGET</th>
+                                    <th style="width: 14%; font-size: 0.75rem;">PROCURED QTY</th>
+                                    <th style="width: 12%; font-size: 0.75rem;">SPEND</th>
+                                    <th style="width: 19%; font-size: 0.75rem;">PROGRESS</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -228,9 +219,9 @@
                                         }
                                     @endphp
 
-                                    <tr style="border-bottom: 1px solid var(--color-border);">
-                                        <td style="padding: 14px 16px; vertical-align: middle;">
-                                            <span class="badge {{ $meta['badgeClass'] }}" style="font-size: 0.75rem; padding: 4px 8px; border-radius: 6px; border: none; font-weight: 600;">
+                                    <tr>
+                                        <td>
+                                            <span class="badge {{ $meta['badgeClass'] }}">
                                                 {{ $meta['label'] }}
                                             </span>
                                             <input type="hidden" name="requirements_progress[{{ $idx }}][category]" value="{{ $catKey }}">
@@ -239,40 +230,39 @@
                                             <input type="hidden" name="requirements_progress[{{ $idx }}][spend_amount]" value="{{ $spendAmount }}">
                                         </td>
 
-                                        <td style="padding: 14px 16px; vertical-align: middle; font-weight: 600; color: var(--color-text);">
+                                        <td style="font-weight: 600; color: var(--color-text); font-size: 0.84rem;">
                                             {{ $specName }}
                                         </td>
 
-                                        <td style="padding: 14px 16px; vertical-align: middle; color: var(--color-text-muted); font-weight: 500;">
+                                        <td style="color: var(--color-text-muted); font-size: 0.78rem;">
                                             {{ $sizeVal }}
                                         </td>
 
-                                        <td style="padding: 14px 16px; vertical-align: middle; color: var(--color-text);">
-                                            <strong style="font-size: 0.95rem;">{{ $targetQty }}</strong>
-                                            <small style="color: var(--color-text-muted);">{{ $catKey === 'plants_name' ? 'plants' : ($catKey === 'box_pack_size' ? 'per box' : 'units') }}</small>
+                                        <td style="color: var(--color-text); font-size: 0.84rem;">
+                                            <strong>{{ $targetQty }}</strong>
+                                            <span class="muted" style="font-size: 0.74rem;">{{ $catKey === 'plants_name' ? 'plants' : ($catKey === 'box_pack_size' ? 'per box' : 'units') }}</span>
                                         </td>
 
-                                        <td style="padding: 14px 16px; vertical-align: middle;">
-                                            <input type="number" name="requirements_progress[{{ $idx }}][purchased_qty]" value="{{ $purchasedQty }}" min="0" style="width: 100px; padding: 6px 10px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.9rem; font-weight: 600; background: var(--color-background); color: var(--color-text);">
+                                        <td>
+                                            <input type="number" name="requirements_progress[{{ $idx }}][purchased_qty]" value="{{ $purchasedQty }}" min="0" style="width: 80px; height: 24px; padding: 2px 6px; border: 1px solid var(--color-border); border-radius: 4px; font-size: 0.84rem; font-weight: 600; background: var(--color-surface); color: var(--color-text); box-sizing: border-box;">
                                         </td>
 
-                                        <td style="padding: 14px 16px; vertical-align: middle; font-weight: 600; color: var(--color-text);">
+                                        <td style="font-weight: 600; color: var(--color-text); font-size: 0.84rem; font-family:'IBM Plex Mono',monospace;">
                                             ₹{{ number_format($spendAmount, 2) }}
                                         </td>
 
-                                        <td style="padding: 14px 16px; vertical-align: middle;">
-                                            <!-- Sleek Progress Bar as shown in user reference image -->
-                                            <div style="display: flex; flex-direction: column; gap: 4px;">
-                                                <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.8rem; font-weight: 700;">
-                                                    <span style="color: var(--color-text-muted); font-size: 0.78rem;">{{ $meta['label'] }}</span>
-                                                    <span style="color: {{ $barColor }}; font-size: 0.82rem;">{{ $progressPct }}%</span>
+                                        <td>
+                                            <div style="display: flex; flex-direction: column; gap: 2px;">
+                                                <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.76rem; font-weight: 700;">
+                                                    <span class="muted" style="font-size: 0.74rem;">{{ $meta['label'] }}</span>
+                                                    <span style="color: {{ $barColor }};">{{ $progressPct }}%</span>
                                                 </div>
 
-                                                <div style="background: #e2e8f0; height: 8px; border-radius: 4px; overflow: hidden; width: 100%;">
-                                                    <div style="width: {{ $progressPct }}%; background: {{ $barColor }}; height: 100%; border-radius: 4px; transition: width 0.3s ease;"></div>
+                                                <div style="background: #e2e8f0; height: 5px; border-radius: 3px; overflow: hidden; width: 100%;">
+                                                    <div style="width: {{ $progressPct }}%; background: {{ $barColor }}; height: 100%; border-radius: 3px; transition: width 0.3s ease;"></div>
                                                 </div>
 
-                                                <div style="font-size: 0.76rem; color: var(--color-text-muted); margin-top: 1px;">
+                                                <div class="muted" style="font-size: 0.72rem;">
                                                     {{ $purchasedQty }} / {{ $targetQty }} {{ $catKey === 'plants_name' ? 'plants' : ($catKey === 'master_box_type' || $catKey === 'sub_box_type' ? 'boxes' : ($catKey === 'pot_size' || $catKey === 'pot_type' ? 'pots' : 'units')) }}
                                                 </div>
                                             </div>
@@ -346,15 +336,15 @@
             </div>
 
             <div style="border: 1.5px solid var(--color-border); border-radius: 10px; overflow: hidden; background: var(--color-background); margin-bottom: 16px;">
-                <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 0.88rem;">
+                <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 0.84rem;">
                     <thead>
-                        <tr style="background: var(--color-surface-alt); border-bottom: 1.5px solid var(--color-border);">
-                            <th style="padding: 12px 16px; font-weight: 600; color: var(--color-text-muted);">ORDER ID</th>
-                            <th style="padding: 12px 16px; font-weight: 600; color: var(--color-text-muted);">CUSTOMER</th>
-                            <th style="padding: 12px 16px; font-weight: 600; color: var(--color-text-muted);">CITY & STATE</th>
-                            <th style="padding: 12px 16px; font-weight: 600; color: var(--color-text-muted);">COURIER / AWB</th>
-                            <th style="padding: 12px 16px; font-weight: 600; color: var(--color-text-muted);">SHIPMENT STATUS</th>
-                            <th style="padding: 12px 16px; font-weight: 600; color: var(--color-text-muted);">AMOUNT</th>
+                        <tr style="background: var(--color-surface-alt); border-bottom: 1px solid var(--color-border);">
+                            <th style="padding: 6px 10px; font-weight: 700; font-size: 0.75rem; text-transform: uppercase; color: var(--color-text-muted);">ORDER ID</th>
+                            <th style="padding: 6px 10px; font-weight: 700; font-size: 0.75rem; text-transform: uppercase; color: var(--color-text-muted);">CUSTOMER</th>
+                            <th style="padding: 6px 10px; font-weight: 700; font-size: 0.75rem; text-transform: uppercase; color: var(--color-text-muted);">CITY & STATE</th>
+                            <th style="padding: 6px 10px; font-weight: 700; font-size: 0.75rem; text-transform: uppercase; color: var(--color-text-muted);">COURIER / AWB</th>
+                            <th style="padding: 6px 10px; font-weight: 700; font-size: 0.75rem; text-transform: uppercase; color: var(--color-text-muted);">SHIPMENT STATUS</th>
+                            <th style="padding: 6px 10px; font-weight: 700; font-size: 0.75rem; text-transform: uppercase; color: var(--color-text-muted);">AMOUNT</th>
                         </tr>
                     </thead>
                     <tbody id="project-orders-tbody">
@@ -383,37 +373,37 @@
                                 }
                             @endphp
                             <tr class="project-order-row" data-status-group="{{ $filterGroup }}" style="border-bottom: 1px solid var(--color-border); background: var(--color-surface);">
-                                <td style="padding: 14px 16px; vertical-align: middle; font-weight: 600;">
+                                <td style="padding: 5px 10px; vertical-align: middle; font-weight: 600;">
                                     <a href="{{ route('orders.index') }}?search={{ $order->order_number }}" style="color: var(--color-brand-strong); text-decoration: underline;" target="_blank">
                                         {{ $order->order_number }}
                                     </a>
                                 </td>
-                                <td style="padding: 14px 16px; vertical-align: middle; color: var(--color-text);">
+                                <td style="padding: 5px 10px; vertical-align: middle; color: var(--color-text);">
                                     {{ $order->customer_name }}
                                 </td>
-                                <td style="padding: 14px 16px; vertical-align: middle; color: var(--color-text-muted);">
+                                <td style="padding: 5px 10px; vertical-align: middle; color: var(--color-text-muted);">
                                     {{ $order->city_and_pincode }}
                                 </td>
-                                <td style="padding: 14px 16px; vertical-align: middle; color: var(--color-text);">
+                                <td style="padding: 5px 10px; vertical-align: middle; color: var(--color-text);">
                                     @if($order->awb_number)
                                         <div style="font-weight: 600;">{{ $order->courier_name }}</div>
-                                        <div style="font-family: monospace; font-size: 0.8rem; color: var(--color-text-muted);">{{ $order->awb_number }}</div>
+                                        <div style="font-family: monospace; font-size: 0.76rem; color: var(--color-text-muted);">{{ $order->awb_number }}</div>
                                     @else
                                         <span style="color: var(--color-text-muted); font-style: italic;">Not assigned</span>
                                     @endif
                                 </td>
-                                <td style="padding: 14px 16px; vertical-align: middle;">
-                                    <span class="badge {{ $statusClass }}" style="font-size: 0.75rem; padding: 4px 8px; border-radius: 6px; font-weight: 600;">
+                                <td style="padding: 5px 10px; vertical-align: middle;">
+                                    <span class="badge {{ $statusClass }}" style="font-size: 0.72rem; padding: 2px 6px; border-radius: 4px; font-weight: 600;">
                                         {{ $statusLabel }}
                                     </span>
                                 </td>
-                                <td style="padding: 14px 16px; vertical-align: middle; font-weight: 600; color: var(--color-text);">
-                                    Rs {{ number_format($order->amount, 2) }}
+                                <td style="padding: 5px 10px; vertical-align: middle; font-weight: 600; color: var(--color-text);">
+                                    ₹{{ number_format($order->amount, 2) }}
                                 </td>
                             </tr>
                         @empty
                             <tr>
-                               <td colspan="6" style="padding: 32px; text-align: center; color: var(--color-text-muted); font-style: italic;">
+                               <td colspan="6" style="padding: 20px; text-align: center; color: var(--color-text-muted); font-style: italic;">
                                    No orders associated with this project yet.
                                </td>
                            </tr>

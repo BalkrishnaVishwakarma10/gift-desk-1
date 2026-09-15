@@ -36,6 +36,234 @@
         $dailyShipmentValues = collect($dailyShipments)->pluck('value');
     @endphp
 
+    {{-- ── Birthday / DOB Dispatch Notification Strip ("Rectangle Stick") ── --}}
+    @if (($birthdayAlerts['total_actionable'] ?? 0) > 0)
+        @php
+            $isUrgent = ($birthdayAlerts['total_due_count'] ?? 0) > 0;
+            $overdueCount = $birthdayAlerts['overdue_count'] ?? 0;
+            $dueTodayCount = $birthdayAlerts['due_today_count'] ?? 0;
+            $upcomingCount = $birthdayAlerts['upcoming_count'] ?? 0;
+            $totalDue = $birthdayAlerts['total_due_count'] ?? 0;
+        @endphp
+
+        <style>
+            @keyframes pulse-ring {
+                0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+                70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); }
+                100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+            }
+        </style>
+
+        <div id="dob-alert-banner" style="
+            margin-bottom: 10px;
+            background: {{ $isUrgent ? 'linear-gradient(135deg, #fffdf5 0%, #fef3c7 50%, #ffffff 100%)' : 'linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 50%, #ffffff 100%)' }};
+            border: 1.5px solid {{ $isUrgent ? '#fde68a' : '#bae6fd' }};
+            border-left: 5px solid {{ $isUrgent ? ($overdueCount > 0 ? '#ef4444' : '#f59e0b') : '#0ea5e9' }};
+            border-radius: 10px;
+            padding: 10px 14px;
+            box-shadow: 0 2px 10px {{ $isUrgent ? 'rgba(245, 158, 11, 0.10)' : 'rgba(14, 165, 233, 0.08)' }};
+            transition: all 0.2s ease;
+        ">
+            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
+                <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                    <div style="
+                        width: 36px;
+                        height: 36px;
+                        border-radius: 8px;
+                        background: {{ $isUrgent ? '#fef3c7' : '#e0f2fe' }};
+                        border: 1px solid {{ $isUrgent ? '#fde68a' : '#bae6fd' }};
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                        font-size: 1.2rem;
+                        flex-shrink: 0;
+                        position: relative;
+                    ">
+                        🎂
+                        @if($isUrgent)
+                            <span style="
+                                position: absolute;
+                                top: -2px;
+                                right: -2px;
+                                width: 8px;
+                                height: 8px;
+                                background: #ef4444;
+                                border-radius: 50%;
+                                border: 1.5px solid #fff;
+                                animation: pulse-ring 1.5s infinite;
+                            "></span>
+                        @endif
+                    </div>
+
+                    <div>
+                        <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 2px;">
+                            <strong style="font-size: 0.92rem; color: #1e293b; font-weight: 700;">
+                                Birthday / Customer DOB Dispatch Alerts
+                            </strong>
+                            @if ($overdueCount > 0)
+                                <span style="background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; font-size: 0.70rem; font-weight: 700; padding: 1px 6px; border-radius: 999px;">
+                                    🚨 {{ $overdueCount }} Overdue
+                                </span>
+                            @endif
+                            @if ($dueTodayCount > 0)
+                                <span style="background: #fef3c7; color: #92400e; border: 1px solid #fde68a; font-size: 0.70rem; font-weight: 700; padding: 1px 6px; border-radius: 999px;">
+                                    ⚡ {{ $dueTodayCount }} Due Today
+                                </span>
+                            @endif
+                            @if ($upcomingCount > 0)
+                                <span style="background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; font-size: 0.70rem; font-weight: 700; padding: 1px 6px; border-radius: 999px;">
+                                    🗓️ {{ $upcomingCount }} Upcoming (Next 7-12d)
+                                </span>
+                            @endif
+                        </div>
+
+                        <p style="margin: 0; font-size: 0.80rem; color: #475569; line-height: 1.35;">
+                            @if ($totalDue > 0)
+                                <strong>Action Required:</strong> You have <strong>{{ $totalDue }} order(s)</strong> that need to be shipped today to ensure on-time delivery before the customer's birthday (Lead time: 6 days).
+                            @else
+                                All current birthday orders are on schedule. <strong>{{ $upcomingCount }} order(s)</strong> will enter the 6-day dispatch window soon.
+                            @endif
+                        </p>
+                    </div>
+                </div>
+
+                <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                    <button type="button" onclick="toggleDobDrawer()" class="btn" style="
+                        height: 30px;
+                        padding: 0 10px;
+                        background: #fff;
+                        border: 1px solid var(--color-border);
+                        font-weight: 600;
+                        font-size: 0.80rem;
+                        display: inline-flex;
+                        align-items: center;
+                        gap: 5px;
+                        cursor: pointer;
+                        border-radius: 6px;
+                    ">
+                        <svg id="dob-chevron-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="transition:transform 0.2s;"><polyline points="6 9 12 15 18 9"/></svg>
+                        <span id="dob-toggle-text">Quick View & Ship ({{ count($birthdayAlerts['all_orders']) }})</span>
+                    </button>
+
+                    <a href="{{ route('orders.index', ['dob_filter' => 'due_soon']) }}" class="btn btn-primary" style="
+                        height: 30px;
+                        padding: 0 12px;
+                        font-weight: 600;
+                        font-size: 0.80rem;
+                        display: inline-flex;
+                        align-items: center;
+                        gap: 5px;
+                        border-radius: 6px;
+                        text-decoration: none;
+                    ">
+                        <span>View in Orders</span>
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+                    </a>
+                </div>
+            </div>
+
+            {{-- ── Quick Select & Bulk Shipment Section inside Banner ── --}}
+            <div id="dob-orders-drawer" style="display: none; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(0,0,0,0.08);">
+                <form id="dob-bulk-shipment-form" method="GET" action="{{ route('orders.bulk-shipment') }}">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 8px;">
+                        <div style="font-size: 0.80rem; font-weight: 600; color: var(--color-text);">
+                            Select orders below and click <strong>Create Shipment</strong> to proceed directly to Bulk Shipment booking:
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <button type="submit" id="btn-dob-create-shipment" class="btn btn-primary" style="
+                                height: 28px;
+                                font-size: 0.78rem;
+                                font-weight: 700;
+                                padding: 0 12px;
+                                border-radius: 5px;
+                                display: inline-flex;
+                                align-items: center;
+                                gap: 5px;
+                                background: #16a34a;
+                                border-color: #15803d;
+                            " disabled>
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13" rx="1"/><path d="M16 8h4l3 3v5h-7V8Z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+                                <span>Create Shipment (<span id="dob-selected-count">0</span>)</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div style="max-height: 280px; overflow-y: auto; border: 1px solid var(--color-border); border-radius: 8px; background: #fff;">
+                        <table style="width: 100%; border-collapse: collapse; font-size: 0.84rem;">
+                            <thead style="background: var(--color-surface-alt, #f8fafc); position: sticky; top: 0; z-index: 10; border-bottom: 1px solid var(--color-border);">
+                                <tr>
+                                    <th style="padding: 5px 8px; width: 32px; text-align: center;">
+                                        <input type="checkbox" id="dob-select-all" onchange="toggleSelectAllDob(this)" title="Select all unbooked orders">
+                                    </th>
+                                    <th style="padding: 5px 8px; text-align: left; font-size: 0.75rem; text-transform: uppercase;">Order Number</th>
+                                    <th style="padding: 5px 8px; text-align: left; font-size: 0.75rem; text-transform: uppercase;">Customer</th>
+                                    <th style="padding: 5px 8px; text-align: left; font-size: 0.75rem; text-transform: uppercase;">Project</th>
+                                    <th style="padding: 5px 8px; text-align: left; font-size: 0.75rem; text-transform: uppercase;">Customer DOB</th>
+                                    <th style="padding: 5px 8px; text-align: left; font-size: 0.75rem; text-transform: uppercase;">Dispatch Status</th>
+                                    <th style="padding: 5px 8px; text-align: right; font-size: 0.75rem; text-transform: uppercase; width: 80px;">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach($birthdayAlerts['all_orders'] as $bOrder)
+                                    @php
+                                        $isBooked = in_array(strtolower($bOrder['shipment_status'] ?? ''), ['booked', 'manifested', 'in_transit', 'delivered']);
+                                        $dobCarbon = !empty($bOrder['dob']) ? \Carbon\Carbon::parse($bOrder['dob']) : null;
+                                        $daysRemaining = $dobCarbon ? (int) now()->startOfDay()->diffInDays($dobCarbon->copy()->startOfDay(), false) : null;
+                                        $isOverdue = $daysRemaining !== null && $daysRemaining <= 0;
+                                        $isDueToday = $daysRemaining !== null && $daysRemaining === 6;
+                                        $isDueSoon = $daysRemaining !== null && $daysRemaining > 0 && $daysRemaining <= 6;
+                                    @endphp
+                                    <tr style="border-bottom: 1px solid var(--color-border); {{ $isBooked ? 'opacity: 0.6;' : '' }}">
+                                        <td style="padding: 4px 8px; text-align: center; vertical-align: middle;">
+                                            <input type="checkbox" class="dob-order-cb" name="ids[]" value="{{ $bOrder['id'] }}" onchange="updateDobSelection()" {{ $isBooked ? 'disabled' : '' }}>
+                                        </td>
+                                        <td style="padding: 4px 8px; vertical-align: middle;">
+                                            <a href="{{ route('orders.show', $bOrder['id']) }}" style="font-weight: 700; font-family: 'IBM Plex Mono', monospace; color: var(--color-brand); text-decoration: none; font-size: 0.84rem;">
+                                                #{{ $bOrder['order_number'] }}
+                                            </a>
+                                        </td>
+                                        <td style="padding: 4px 8px; font-weight: 600; color: var(--color-text); vertical-align: middle; font-size: 0.84rem;">
+                                            {{ $bOrder['customer_name'] }}
+                                        </td>
+                                        <td style="padding: 4px 8px; color: var(--color-muted); vertical-align: middle; font-size: 0.84rem;">
+                                            {{ $bOrder['project']['name'] ?? '—' }}
+                                        </td>
+                                        <td style="padding: 4px 8px; font-family: 'IBM Plex Mono', monospace; font-weight: 600; color: var(--color-text); vertical-align: middle; font-size: 0.84rem;">
+                                            {{ $dobCarbon ? $dobCarbon->format('d M Y') : '—' }}
+                                        </td>
+                                        <td style="padding: 4px 8px; vertical-align: middle;">
+                                            @if($isOverdue)
+                                                <span class="badge badge-danger" style="font-size: 0.72rem;">Overdue</span>
+                                            @elseif($isDueToday)
+                                                <span class="badge badge-warning" style="font-size: 0.72rem;">Ship Today (6d)</span>
+                                            @elseif($isDueSoon)
+                                                <span class="badge badge-warning" style="font-size: 0.72rem;">{{ $daysRemaining }}d to DOB</span>
+                                            @else
+                                                <span class="badge badge-info" style="font-size: 0.72rem;">{{ $daysRemaining }}d left</span>
+                                            @endif
+                                            <span style="font-size: 0.74rem; color: var(--color-muted); margin-left: 4px;">
+                                                ({{ ucfirst(str_replace('_', ' ', $bOrder['shipment_status'])) }})
+                                            </span>
+                                        </td>
+                                        <td style="padding: 4px 8px; text-align: right; vertical-align: middle;">
+                                            @if(!$isBooked)
+                                                <a href="{{ route('orders.bulk-shipment', ['ids' => [$bOrder['id']]]) }}" class="btn" style="padding: 1px 6px; font-size: 0.75rem; height: 23px; display: inline-flex; align-items: center; background: #2563eb; color: #fff; border: none; border-radius: 4px; text-decoration: none;">
+                                                    Ship Now
+                                                </a>
+                                            @else
+                                                <span style="font-size: 0.75rem; color: var(--color-muted);">Booked</span>
+                                            @endif
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
+
     <section class="grid grid-3">
         <div class="card card-pad metric">
             <div class="metric-label">Total Projects</div>
@@ -54,7 +282,7 @@
         </div>
     </section>
 
-    <section class="grid grid-4" style="margin-top: 18px;">
+    <section class="grid grid-4" style="margin-top: 10px;">
         <div class="card card-pad metric">
             <div class="metric-label">Shipped Orders</div>
             <div class="metric-value">{{ $summary['shipped_orders'] ?? 0 }}</div>
@@ -65,7 +293,7 @@
         </div>
     </section>
 
-    <section class="grid grid-2" style="margin-top: 18px;">
+    <section class="grid grid-2" style="margin-top: 10px;">
         <div class="card card-pad">
             <div class="section-head">
                 <div>
@@ -154,5 +382,36 @@
             },
             options: chartOptions
         });
+
+        function toggleDobDrawer() {
+            const drawer = document.getElementById('dob-orders-drawer');
+            const icon = document.getElementById('dob-chevron-icon');
+            if (!drawer) return;
+            const isHidden = drawer.style.display === 'none';
+            drawer.style.display = isHidden ? 'block' : 'none';
+            if (icon) {
+                icon.style.transform = isHidden ? 'rotate(180deg)' : 'rotate(0deg)';
+            }
+        }
+
+        function toggleSelectAllDob(masterCb) {
+            const cbs = document.querySelectorAll('.dob-order-cb');
+            cbs.forEach(cb => cb.checked = masterCb.checked);
+            updateDobSelection();
+        }
+
+        function updateDobSelection() {
+            const checked = document.querySelectorAll('.dob-order-cb:checked');
+            const countSpan = document.getElementById('dob-selected-count');
+            const submitBtn = document.getElementById('btn-dob-create-shipment');
+            const selectAll = document.getElementById('dob-select-all');
+            const allCbs = document.querySelectorAll('.dob-order-cb');
+
+            if (countSpan) countSpan.textContent = checked.length;
+            if (submitBtn) submitBtn.disabled = checked.length === 0;
+            if (selectAll && allCbs.length > 0) {
+                selectAll.checked = checked.length === allCbs.length;
+            }
+        }
     </script>
 @endpush

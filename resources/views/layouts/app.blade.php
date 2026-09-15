@@ -122,44 +122,44 @@
             .topnav-inner {
                 @apply mx-auto flex items-center gap-6 px-6;
                 max-width: 1500px;
-                height: 64px;
+                height: 52px;
             }
-            .brand { @apply inline-flex items-center gap-2.5 font-semibold text-white shrink-0; font-size: 1.02rem; }
+            .brand { @apply inline-flex items-center gap-2 font-semibold text-white shrink-0; font-size: 0.98rem; }
             .brand-mark {
-                @apply flex items-center justify-center w-8 h-8 rounded-lg shrink-0;
+                @apply flex items-center justify-center w-7 h-7 rounded-lg shrink-0;
                 background: var(--color-brand);
             }
             .topnav-links { @apply hidden md:flex items-center gap-1 flex-1; }
             .nav-link {
-                @apply inline-flex items-center gap-2 px-3 h-16 text-sm font-medium border-b-2 border-transparent;
+                @apply inline-flex items-center gap-1.5 px-3 h-[52px] text-xs font-medium border-b-2 border-transparent;
                 color: rgba(255,255,255,0.68);
                 transition: color 140ms ease, border-color 140ms ease;
             }
             .nav-link.active, .nav-link:hover { color: #fff; border-color: var(--color-brand); }
             .topnav-user { @apply hidden md:flex items-center gap-1; }
             .nav-toggle {
-                @apply md:hidden ml-auto inline-flex items-center justify-center w-9 h-9 rounded-lg;
+                @apply md:hidden ml-auto inline-flex items-center justify-center w-8 h-8 rounded-lg;
                 color: #fff;
                 background: rgba(255,255,255,0.08);
             }
             .mobile-nav {
-                @apply md:hidden hidden flex-col gap-0.5 px-4 pb-4;
+                @apply md:hidden hidden flex-col gap-0.5 px-4 pb-3;
                 background: var(--color-ink);
                 border-top: 1px solid rgba(255,255,255,0.08);
             }
             .mobile-nav.is-open { @apply flex; }
-            .mobile-nav .nav-link { @apply h-11 border-b-0 border-l-2 pl-3 rounded-md; }
+            .mobile-nav .nav-link { @apply h-10 border-b-0 border-l-2 pl-3 rounded-md; }
             .mobile-nav .nav-link.active, .mobile-nav .nav-link:hover { background: rgba(255,255,255,0.06); }
 
-            .content { @apply px-6 py-7; }
+            .content { @apply px-5 pt-2 pb-4; }
             .page { max-width: 1500px; @apply mx-auto; }
-            .topbar { @apply flex items-start justify-between gap-4 mb-6 flex-wrap pb-5 border-b; border-color: var(--color-border); }
-            .page-title { @apply m-0 font-semibold; font-size: 1.5rem; letter-spacing: -0.01em; }
-            .page-subtitle { @apply mt-1.5 mb-0 text-sm; color: var(--color-muted); }
-            .toolbar { @apply flex gap-2.5 flex-wrap; }
+            .topbar { @apply flex items-center justify-between gap-2 mb-1.5 flex-wrap; }
+            .page-title { @apply m-0 font-bold; font-size: 1.15rem; letter-spacing: -0.01em; line-height: 1.2; }
+            .page-subtitle { @apply mt-0.5 mb-0 text-xs; color: var(--color-muted); line-height: 1.2; }
+            .toolbar { @apply flex gap-1.5 flex-wrap items-center; }
 
             .btn {
-                @apply inline-flex items-center gap-2 border px-3.5 py-2.5 rounded-lg font-medium text-sm cursor-pointer;
+                @apply inline-flex items-center gap-1.5 border px-3 py-1.5 rounded-lg font-medium text-xs cursor-pointer;
                 background: var(--color-surface);
                 border-color: var(--color-border);
                 color: var(--color-text);
@@ -172,38 +172,79 @@
             .btn-danger:hover { @apply opacity-90; }
 
             .card {
-                @apply border rounded-2xl;
+                @apply border rounded-xl;
                 background: var(--color-surface);
                 border-color: var(--color-border);
             }
-            .card-pad { @apply p-4.5; }
-            .grid { @apply grid gap-4.5; }
+            .card-pad { @apply p-3.5; }
+            .grid { @apply grid gap-3; }
             .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
             .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
             .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-            .metric { @apply grid gap-2; }
-            .metric-label { color: var(--color-muted); font-size: 0.85rem; font-weight: 500; }
-            .metric-value { @apply font-semibold; font-size: 1.65rem; font-family: "IBM Plex Mono", monospace; }
-            .metric-note { color: var(--color-muted); font-size: 0.82rem; }
-            .section-head { @apply flex items-center justify-between gap-3; margin: 28px 0 14px; }
-            .section-head h2 { @apply m-0 font-semibold; font-size: 1rem; }
-            .section-head p { @apply m-0; color: var(--color-muted); font-size: .88rem; }
+            .metric { @apply grid gap-1.5; }
+            .metric-label { color: var(--color-muted); font-size: 0.78rem; font-weight: 500; }
+            .metric-value { @apply font-semibold; font-size: 1.45rem; font-family: "IBM Plex Mono", monospace; }
+            .metric-note { color: var(--color-muted); font-size: 0.76rem; }
+            .section-head { @apply flex items-center justify-between gap-3; margin: 8px 0 5px; }
+            .section-head h2 { @apply m-0 font-bold; font-size: 0.95rem; }
+            .section-head p { @apply m-0; color: var(--color-muted); font-size: .78rem; }
             .table-wrap { @apply overflow-x-auto; }
-            table { @apply w-full border-collapse; min-width: 720px; }
+            table { @apply w-full border-collapse; min-width: 720px; font-size: 0.84rem; }
             th, td {
-                @apply px-4 py-3.5 text-left align-top border-b;
+                @apply px-2.5 py-1.5 text-left border-b;
                 border-color: var(--color-border);
+                vertical-align: middle;
             }
-            th { color: var(--color-muted); font-size: 0.76rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+            th {
+                color: var(--color-muted);
+                font-size: 0.75rem;
+                font-weight: 700;
+                text-transform: uppercase;
+                letter-spacing: .03em;
+                background: var(--color-surface-alt);
+                white-space: nowrap;
+            }
+            td {
+                font-size: 0.84rem;
+                line-height: 1.3;
+            }
+            tbody tr:hover {
+                background-color: rgba(0, 0, 0, 0.015);
+            }
             .badge {
-                @apply inline-flex items-center px-2.5 py-1 rounded-full font-medium;
-                font-size: 0.78rem;
+                @apply inline-flex items-center px-1.5 py-0.5 rounded font-semibold;
+                font-size: 0.72rem;
                 background: var(--color-surface-alt);
                 color: var(--color-muted);
+                line-height: 1.2;
+                letter-spacing: 0.01em;
             }
             .badge-success { background: var(--color-brand-soft); color: var(--color-brand-strong); }
             .badge-warning { background: var(--color-warning-soft); color: var(--color-warning); }
             .badge-info { background: var(--color-info-soft); color: var(--color-info); }
+            .badge-danger { background: var(--color-danger-soft); color: var(--color-danger); }
+            .badge-secondary { background: var(--color-surface-alt); color: var(--color-muted); }
+
+            table input[type="checkbox"] {
+                @apply w-3.5 h-3.5 rounded cursor-pointer;
+                accent-color: var(--color-brand);
+                vertical-align: middle;
+            }
+            .options-trigger {
+                padding: 2px 6px !important;
+                font-size: 0.74rem !important;
+                height: 23px !important;
+                line-height: 1 !important;
+                border-radius: 4px !important;
+            }
+            .dropdown-menu {
+                min-width: 150px !important;
+                border-radius: 6px !important;
+            }
+            .dropdown-item {
+                padding: 6px 10px !important;
+                font-size: 0.81rem !important;
+            }
             .form-grid { @apply grid gap-3.5; }
             label { @apply grid gap-1.5 font-medium; font-size: .92rem; }
             input, select, textarea {

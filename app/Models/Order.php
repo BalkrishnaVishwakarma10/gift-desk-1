@@ -23,6 +23,7 @@ final class Order extends Model
         'customer_phone',
         'alternate_phone',
         'order_date',
+        'dob',
         'status',
         'printing_status',
         'shipment_status',
@@ -52,6 +53,7 @@ final class Order extends Model
     {
         return [
             'order_date' => 'date',
+            'dob' => 'date',
             'shipping_cost' => 'decimal:2',
             'length' => 'decimal:2',
             'width' => 'decimal:2',
@@ -59,6 +61,92 @@ final class Order extends Model
             'weight' => 'decimal:2',
             'amount' => 'decimal:2',
         ];
+    }
+
+    public function getShipByDateAttribute(): ?\Illuminate\Support\Carbon
+    {
+        return $this->dob ? $this->dob->copy()->subDays(6) : null;
+    }
+
+    public function getDaysUntilDobAttribute(): ?int
+    {
+        if (!$this->dob) {
+            return null;
+        }
+        return (int) now()->startOfDay()->diffInDays($this->dob->startOfDay(), false);
+    }
+
+    public function getDobDispatchStatusAttribute(): ?string
+    {
+        if (!$this->dob) {
+            return null;
+        }
+        $today = now()->startOfDay();
+        $dob = $this->dob->copy()->startOfDay();
+        $shipByDate = $this->ship_by_date?->copy()->startOfDay();
+
+        if ($dob->isPast() && !$dob->isToday()) {
+            return 'overdue';
+        }
+        if ($shipByDate && $shipByDate->isPast() && !$shipByDate->isToday()) {
+            return 'overdue';
+        }
+        if ($shipByDate && $shipByDate->isToday()) {
+            return 'due_today';
+        }
+        if ($dob->diffInDays($today, false) >= 0 && $dob->diffInDays($today, false) <= 6) {
+            return 'due_today';
+        }
+        if ($dob->isFuture() && $dob->diffInDays($today, false) <= 12) {
+            return 'upcoming';
+        }
+        return 'normal';
+    }
+
+    public function getManifestedAtDateAttribute(): ?\Illuminate\Support\Carbon
+    {
+        if ($this->manifest && ($this->manifest->manifested_at || $this->manifest->created_at)) {
+            return $this->manifest->manifested_at ?? $this->manifest->created_at;
+        }
+
+        if ($this->manifestItem && ($this->manifestItem->scanned_at || $this->manifestItem->created_at)) {
+            return $this->manifestItem->scanned_at ?? $this->manifestItem->created_at;
+        }
+
+        if ($this->shipped_at) {
+            return $this->shipped_at instanceof \Illuminate\Support\Carbon
+                ? $this->shipped_at
+                : \Illuminate\Support\Carbon::parse($this->shipped_at);
+        }
+
+        if (in_array(strtolower((string) $this->shipment_status), ['manifested', 'in_transit', 'delivered', 'shipped', 'rto'], true)) {
+            if ($this->latest_shipment_log?->created_at) {
+                return $this->latest_shipment_log->created_at;
+            }
+        }
+
+        return null;
+    }
+
+    public function getShipmentAgeDaysAttribute(): ?int
+    {
+        $manifestDate = $this->manifested_at_date;
+
+        if (!$manifestDate) {
+            return null;
+        }
+
+        return max(0, (int) $manifestDate->startOfDay()->diffInDays(now()->startOfDay(), false));
+    }
+
+    public function scopeDueForBirthdayShipping(\Illuminate\Database\Eloquent\Builder $query, int $leadDays = 6): \Illuminate\Database\Eloquent\Builder
+    {
+        return $query->whereNotNull('dob')
+            ->where(function ($q) {
+                $q->whereNull('shipment_status')
+                  ->orWhereNotIn('shipment_status', ['shipped', 'delivered', 'cancelled', 'rto', 'RTO']);
+            })
+            ->whereDate('dob', '<=', now()->addDays($leadDays)->toDateString());
     }
 
     protected static function booted(): void
@@ -417,7 +505,7 @@ final class Order extends Model
 
             $best = $options[0];
             
-            return $best['name'] . ' <br><span class="muted" style="font-size:0.75rem;">Rs ' . number_format($best['rate'], 2) . ' | ' . ($best['eta'] !== 'None' ? 'ETA ' . $best['eta'] : 'ETA None') . '</span>';
+            return '<span style="font-weight:600; font-size:0.79rem;">' . $best['name'] . '</span><br><span class="muted" style="font-size:0.75rem;">₹' . number_format($best['rate'], 2) . ' | ' . ($best['eta'] !== 'None' ? 'ETA ' . $best['eta'] : 'ETA None') . '</span>';
         });
     }
 
