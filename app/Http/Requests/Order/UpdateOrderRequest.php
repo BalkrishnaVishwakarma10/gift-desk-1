@@ -36,6 +36,7 @@ final class UpdateOrderRequest extends FormRequest
             'customer_phone' => ['nullable', 'string', 'max:20'],
             'alternate_phone' => ['nullable', 'string', 'max:20'],
             'order_date' => ['required', 'date'],
+            'dob' => ['nullable', 'date'],
             'status' => ['sometimes', 'required', 'in:pending,confirmed,cancelled,completed'],
             'shipment_status' => ['sometimes', 'required', 'in:not_booked,booked,manifested,in_transit,delivered,RTO,cancelled'],
             'courier_name' => ['nullable', 'string', 'max:255'],

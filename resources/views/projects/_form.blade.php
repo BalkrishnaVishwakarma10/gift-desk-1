@@ -340,14 +340,14 @@ select.form-control:not([multiple]) {
             Added Requirements (<span id="req-count-badge">0</span>)
         </div>
 
-        <div style="border: 1.5px solid var(--color-border); border-radius: 10px; overflow: hidden; background: var(--color-background);">
-            <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 0.88rem;">
+        <div style="border: 1px solid var(--color-border); border-radius: 8px; overflow: hidden; background: var(--color-background);">
+            <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 0.84rem;">
                 <thead>
-                    <tr style="background: var(--color-background-soft, #f8fafc); border-bottom: 1.5px solid var(--color-border);">
-                        <th style="padding: 12px 16px; font-weight: 600; color: var(--color-text-muted); width: 25%;">REQUIREMENT TYPE</th>
-                        <th style="padding: 12px 16px; font-weight: 600; color: var(--color-text-muted);">SPECIFICATION / NAME</th>
-                        <th style="padding: 12px 16px; font-weight: 600; color: var(--color-text-muted); width: 20%;">QUANTITY</th>
-                        <th style="padding: 12px 16px; font-weight: 600; color: var(--color-text-muted); text-align: right; width: 80px;">ACTION</th>
+                    <tr style="background: var(--color-surface-alt, #f8fafc); border-bottom: 1px solid var(--color-border);">
+                        <th style="padding: 6px 10px; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; color: var(--color-text-muted); width: 25%;">REQUIREMENT TYPE</th>
+                        <th style="padding: 6px 10px; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; color: var(--color-text-muted);">SPECIFICATION / NAME</th>
+                        <th style="padding: 6px 10px; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; color: var(--color-text-muted); width: 20%;">QUANTITY</th>
+                        <th style="padding: 6px 10px; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; color: var(--color-text-muted); text-align: right; width: 60px;">ACTION</th>
                     </tr>
                 </thead>
                 <tbody id="requirements-table-body">
@@ -357,7 +357,7 @@ select.form-control:not([multiple]) {
                     {{-- Dynamically populated via JS --}}
                 </tbody>
             </table>
-            <div id="req-empty-msg" style="padding: 24px; text-align: center; color: var(--color-text-muted); font-size: 0.85rem; display: none;">
+            <div id="req-empty-msg" style="padding: 16px; text-align: center; color: var(--color-text-muted); font-size: 0.84rem; display: none;">
                 No requirement items added yet. Choose an option above and click <strong>+ Add</strong>.
             </div>
         </div>
@@ -730,22 +730,22 @@ function addRequirementRow(cat, name, qty) {
     tr.style.borderBottom = '1px solid var(--color-border)';
 
     tr.innerHTML = `
-        <td style="padding: 12px 16px;">
-            <span class="badge ${catMeta.badgeClass}" style="font-size: 0.75rem; padding: 4px 8px; border-radius: 6px; border: none; font-weight: 600;">
+        <td style="padding: 5px 10px; vertical-align: middle;">
+            <span class="badge ${catMeta.badgeClass}" style="font-size: 0.72rem; padding: 2px 6px; border-radius: 4px; border: none; font-weight: 600;">
                 ${catMeta.label}
             </span>
             <input type="hidden" name="project_requirements[${reqRowIndex}][category]" value="${cat}">
         </td>
-        <td style="padding: 12px 16px; font-weight: 600; color: var(--color-text);">
+        <td style="padding: 5px 10px; vertical-align: middle; font-weight: 600; color: var(--color-text); font-size: 0.84rem;">
             ${name}
             <input type="hidden" name="project_requirements[${reqRowIndex}][name]" value="${name}">
         </td>
-        <td style="padding: 12px 16px; color: var(--color-text-muted);">
+        <td style="padding: 5px 10px; vertical-align: middle; color: var(--color-text-muted); font-size: 0.84rem;">
             <strong style="color: var(--color-text);">${qty}</strong> ${cat === 'box_pack_size' ? 'per box' : 'units'}
             <input type="hidden" name="project_requirements[${reqRowIndex}][quantity]" value="${qty}">
         </td>
-        <td style="padding: 12px 16px; text-align: right;">
-            <button type="button" class="btn btn-danger" onclick="removeRequirementRow(this)" style="padding: 4px 8px; font-size: 0.85rem; line-height: 1;">&times;</button>
+        <td style="padding: 5px 10px; vertical-align: middle; text-align: right;">
+            <button type="button" class="btn btn-danger" onclick="removeRequirementRow(this)" style="padding: 0; width: 22px; height: 22px; font-size: 0.84rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center; border-radius: 3px;">&times;</button>
         </td>
     `;
 

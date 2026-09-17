@@ -38,15 +38,10 @@
 
     {{-- Print Label Button --}}
     @if(in_array($order->shipment_status, ['booked', 'manifested']))
-        <form action="/orders/bulk-label-sheet" method="POST" target="_blank" style="margin:0; display:inline-flex;">
-            @csrf
-            <input type="hidden" name="mode" value="print_labels">
-            <input type="hidden" name="ids[]" value="{{ $order->id }}">
-            <button type="submit" class="btn" style="cursor:pointer;">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
-                Print Label
-            </button>
-        </form>
+        <button type="button" class="btn" onclick="directPrintLabels([{{ $order->id }}])" style="cursor:pointer; display:inline-flex; align-items:center;">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+            Print Label
+        </button>
     @endif
 
     {{-- Create/Download Invoice Button --}}
@@ -146,6 +141,15 @@
                 <span class="muted">Customer Email</span>
                 <span>{{ $order->customer_email ?: '—' }}</span>
             </div>
+            @if($order->dob)
+            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px dashed var(--color-border); padding-bottom:6px;">
+                <span class="muted">DOB / Target Date</span>
+                <div style="text-align:right;">
+                    <strong>{{ $order->dob->format('d M Y') }}</strong>
+                    <div style="font-size:0.75rem; color:var(--color-muted);">Ship by: <strong>{{ $order->ship_by_date?->format('d M Y') }}</strong> (6 days before)</div>
+                </div>
+            </div>
+            @endif
             <div style="display:flex; flex-direction:column; gap:4px; border-bottom:1px dashed var(--color-border); padding-bottom:8px;">
                 <span class="muted">Shipping Address</span>
                 <div style="font-size:0.88rem; line-height:1.45; background:var(--color-surface-alt, #f8fafc); padding:10px 12px; border-radius:8px; border:1px solid var(--color-border);">
@@ -163,7 +167,7 @@
             @if($order->notes)
             <div style="display:flex; flex-direction:column; gap:4px;">
                 <span class="muted">Special Instructions / Notes</span>
-                <div style="font-size:0.85rem; color:#854d0e; background:#fef9c3; padding:8px 12px; border-radius:8px; border:1px solid #fef08a;">
+                <div style="font-size:0.88rem; line-height:1.45; background:var(--color-surface-alt, #f8fafc); padding:10px 12px; border-radius:8px; border:1px solid var(--color-border); color:var(--color-text);">
                     {{ $order->notes }}
                 </div>
             </div>
@@ -209,6 +213,26 @@
                 <span class="muted">Package Dimensions (L × W × H)</span>
                 <span style="font-family:'IBM Plex Mono',monospace;">{{ floatval($order->length) }} × {{ floatval($order->width) }} × {{ floatval($order->height) }} cm</span>
             </div>
+            @if($order->is_stuck && !in_array($order->shipment_status, ['delivered', 'cancelled', 'rto', 'RTO']))
+            <div style="background:#fee2e2; border:1px solid #fecaca; border-radius:8px; padding:10px 12px; display:flex; flex-direction:column; gap:4px;">
+                <div style="display:flex; align-items:center; gap:6px; color:#991b1b; font-weight:700; font-size:0.84rem;">
+                    <span>🚨 Stuck Shipment / No Movement Detected</span>
+                </div>
+                <div style="font-size:0.80rem; color:#b91c1c;">
+                    <strong>Reason:</strong> {{ $order->stuck_reason }}
+                </div>
+                @if($order->current_location)
+                <div style="font-size:0.78rem; color:#7f1d1d;">
+                    <strong>Current Hub:</strong> {{ $order->current_location }}
+                </div>
+                @endif
+                @if($order->last_movement_at)
+                <div style="font-size:0.75rem; color:#991b1b;">
+                    <strong>Last Movement:</strong> {{ $order->last_movement_at->format('d M Y, h:i A') }} ({{ $order->last_movement_at->diffForHumans() }})
+                </div>
+                @endif
+            </div>
+            @endif
             <div style="display:flex; justify-content:space-between;">
                 <span class="muted">Last Updated</span>
                 <span>{{ $order->updated_at ? $order->updated_at->format('d M Y, h:i A') : '—' }}</span>
@@ -229,7 +253,7 @@
         </h3>
 
         <div class="table-wrap">
-            <table style="min-width: 100%;">
+            <table style="min-width: 100%; font-size: 0.84rem;">
                 <thead>
                     <tr>
                         <th style="width: 50%;">Product / Plant Name</th>
@@ -252,39 +276,39 @@
                             $pTot  = is_array($item) ? (float)($item['line_total'] ?? 0) : (float)($item->line_total ?? 0);
                         @endphp
                         <tr>
-                            <td style="display: flex; align-items: center; gap: 10px;">
-                                <div style="width: 32px; height: 32px; border-radius: 8px; background: var(--color-surface-alt, #f8fafc); border: 1px solid var(--color-border); display: flex; align-items: center; justify-content: center; font-size: 1.05rem;">
+                            <td style="display: flex; align-items: center; gap: 8px;">
+                                <div style="width: 24px; height: 24px; border-radius: 4px; background: var(--color-surface-alt, #f8fafc); border: 1px solid var(--color-border); display: flex; align-items: center; justify-content: center; font-size: 0.85rem;">
                                     🌿
                                 </div>
                                 <div>
-                                    <strong style="color: var(--color-text);">{{ $pName ?: 'Plant Item' }}</strong>
+                                    <strong style="color: var(--color-text); font-size: 0.84rem;">{{ $pName ?: 'Plant Item' }}</strong>
                                 </div>
                             </td>
-                            <td style="font-family: 'IBM Plex Mono', monospace; font-size: 0.84rem; color: var(--color-muted);">
+                            <td style="font-family: 'IBM Plex Mono', monospace; font-size: 0.78rem; color: var(--color-muted);">
                                 {{ $pSku }}
                             </td>
-                            <td style="text-align: center; font-weight: 700; color: var(--color-brand);">
+                            <td style="text-align: center; font-weight: 700; color: var(--color-brand); font-size: 0.84rem;">
                                 {{ $pQty }}
                             </td>
-                            <td style="text-align: right; font-family: 'IBM Plex Mono', monospace; color: var(--color-muted);">
+                            <td style="text-align: right; font-family: 'IBM Plex Mono', monospace; color: var(--color-muted); font-size: 0.80rem;">
                                 ₹{{ number_format($pUnit, 2) }}
                             </td>
-                            <td style="text-align: right; font-family: 'IBM Plex Mono', monospace; font-weight: 700; color: var(--color-text);">
+                            <td style="text-align: right; font-family: 'IBM Plex Mono', monospace; font-weight: 700; color: var(--color-text); font-size: 0.84rem;">
                                 ₹{{ number_format($pTot, 2) }}
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="5" class="empty">No specific item breakdown found for this order.</td>
+                            <td colspan="5" class="empty" style="padding: 16px; text-align: center; font-size: 0.84rem;">No specific item breakdown found for this order.</td>
                         </tr>
                     @endforelse
                 </tbody>
                 <tfoot>
                     <tr style="background: var(--color-surface-alt, #f8fafc); font-weight: 700;">
-                        <td colspan="4" style="text-align: right; padding: 12px 16px; text-transform: uppercase; font-size: 0.8rem; letter-spacing: 0.03em; color: var(--color-muted);">
+                        <td colspan="4" style="text-align: right; padding: 6px 10px; text-transform: uppercase; font-size: 0.75rem; letter-spacing: 0.03em; color: var(--color-muted);">
                             Total Order Value:
                         </td>
-                        <td style="text-align: right; padding: 12px 16px; font-family: 'IBM Plex Mono', monospace; font-size: 1.05rem; color: var(--color-brand);">
+                        <td style="text-align: right; padding: 6px 10px; font-family: 'IBM Plex Mono', monospace; font-size: 0.92rem; color: var(--color-brand);">
                             ₹{{ number_format((float) $order->amount, 2) }}
                         </td>
                     </tr>
@@ -426,6 +450,158 @@
             btn.innerHTML = origContent;
         });
     }
+
+    /* ── Direct Browser Printing (Hidden Iframe) ────── */
+    window.directPrintLabels = function(orderIds) {
+        if (!orderIds || orderIds.length === 0) return;
+
+        const oldIframe = document.getElementById('direct-print-iframe');
+        if (oldIframe) oldIframe.remove();
+
+        if (typeof window.showToast === 'function') {
+            window.showToast('Preparing label for printer...', 'info', 2000);
+        }
+
+        const iframe = document.createElement('iframe');
+        iframe.id = 'direct-print-iframe';
+        iframe.name = 'direct-print-iframe';
+        iframe.style.position = 'fixed';
+        iframe.style.right = '0';
+        iframe.style.bottom = '0';
+        iframe.style.width = '0';
+        iframe.style.height = '0';
+        iframe.style.border = '0';
+        iframe.style.opacity = '0';
+        iframe.style.pointerEvents = 'none';
+        document.body.appendChild(iframe);
+
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = '{{ route("orders.bulk-label-sheet") }}';
+        form.target = 'direct-print-iframe';
+        form.style.display = 'none';
+
+        const csrf = document.createElement('input');
+        csrf.type = 'hidden';
+        csrf.name = '_token';
+        csrf.value = '{{ csrf_token() }}';
+        form.appendChild(csrf);
+
+        const mode = document.createElement('input');
+        mode.type = 'hidden';
+        mode.name = 'mode';
+        mode.value = 'print_labels';
+        form.appendChild(mode);
+
+        orderIds.forEach(id => {
+            const inp = document.createElement('input');
+            inp.type = 'hidden';
+            inp.name = 'ids[]';
+            inp.value = id;
+            form.appendChild(inp);
+        });
+
+        document.body.appendChild(form);
+
+        iframe.onload = function() {
+            form.remove();
+            try {
+                const iframeWin = iframe.contentWindow;
+                if (!iframeWin) return;
+
+                setTimeout(function() {
+                    let hasHandledFinish = false;
+
+                    const triggerFinish = function() {
+                        if (hasHandledFinish) return;
+                        hasHandledFinish = true;
+
+                        // Automatically mark as printed immediately when print job executes
+                        markOrdersAsPrinted(orderIds, 'printed');
+
+                        setTimeout(() => {
+                            if (iframe && iframe.parentNode) iframe.remove();
+                        }, 5000);
+                    };
+
+                    try {
+                        iframeWin.addEventListener('afterprint', function() {
+                            setTimeout(triggerFinish, 100);
+                        });
+                        iframeWin.onafterprint = function() {
+                            setTimeout(triggerFinish, 100);
+                        };
+                    } catch (e) {}
+
+                    try {
+                        window.addEventListener('afterprint', function() {
+                            setTimeout(triggerFinish, 100);
+                        }, { once: true });
+                    } catch (e) {}
+
+                    iframeWin.focus();
+                    iframeWin.print();
+
+                    setTimeout(triggerFinish, 250);
+
+                }, 400);
+            } catch (err) {
+                console.error('Direct print failed:', err);
+                form.target = '_blank';
+                document.body.appendChild(form);
+                form.submit();
+                form.remove();
+                iframe.remove();
+            }
+        };
+
+        form.submit();
+    };
+
+    function markOrdersAsPrinted(orderIds, targetStatus = 'printed') {
+        fetch('{{ route("orders.bulk-mark-printed") }}', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': '{{ csrf_token() }}'
+            },
+            body: JSON.stringify({ ids: orderIds, status: targetStatus })
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) {
+                document.querySelectorAll('span').forEach(el => {
+                    if (el.textContent.includes('Label:')) {
+                        el.textContent = 'Label: ' + targetStatus.replace('_', ' ');
+                    }
+                });
+                if (typeof window.showToast === 'function') {
+                    if (targetStatus === 'printed') {
+                        window.showToast('✓ Order marked as Printed!', 'success');
+                    } else {
+                        window.showToast('Order status reverted.', 'info');
+                    }
+                }
+            } else {
+                if (typeof window.showToast === 'function') {
+                    window.showToast('Error: ' + (data.message || 'Could not update status'), 'error');
+                }
+            }
+        })
+        .catch(err => {
+            console.error('Error marking printed:', err);
+            if (typeof window.showToast === 'function') {
+                window.showToast('Failed to update printing status on server.', 'error');
+            }
+        });
+    }
+
+    window.addEventListener('message', function(e) {
+        if (e.data && e.data.type === 'LABELS_PRINTED') {
+            window.location.reload();
+        }
+    });
 </script>
 <style>
     @keyframes spin {

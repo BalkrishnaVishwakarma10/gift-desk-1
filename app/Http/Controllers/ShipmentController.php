@@ -146,71 +146,80 @@ final class ShipmentController extends Controller
 
             // ── Blue Dart ─────────────────────────────────────────────────
             elseif (stripos($name, 'blue') !== false || stripos($name, 'dart') !== false) {
-                if (empty($envConfig['public_key'])) {
-                    continue; // not configured
+                if (!($flat['is_active'] ?? true)) {
+                    continue;
                 }
 
                 $cacheKey = 'rate_bluedart_' . md5("{$pickupPincode}_{$pincode}_{$weight}_{$length}_{$width}_{$height}");
 
-                [$isServiceable, $transitInfo, $rateDetails] = Cache::remember($cacheKey, 120, function () use ($flat, $pincode, $pickupPincode, $weight, $length, $width, $height, $originState) {
-                    $serviceable = $this->blueDart->checkServiceability($flat, $pincode, 'E', '', '');
-                    Log::info('Serviceable: ', ['serviceable' => $serviceable,]);
-                    $transit     = null;
-                    if ($serviceable) {
-                        $transit = $this->blueDart->getTransitTime(
-                            $flat,
-                            (string)$pickupPincode,
-                            $pincode,
-                            'E',   // Surface
-                            ''    // Prepaid
-                        );
-                        if ($transit === null) {
-                            $serviceable = false;
-                        }
-                    }
-                    Log::info('Transit: ', ['transit' => $transit,]);
+                [$isServiceable, $transitInfo, $rateDetails, $etaStr] = Cache::remember($cacheKey, 120, function () use ($flat, $pincode, $pickupPincode, $weight, $length, $width, $height, $originState) {
+                    $destState = \App\Models\Order::getStateFromPincode((string)$pincode);
+                    $resolvedOriginState = $originState ?: \App\Models\Order::getStateFromPincode((string)$pickupPincode);
 
-                    $rateDetails = ['rate' => 0];
-                    if ($serviceable) {
-                        $destState = \App\Models\Order::getStateFromPincode($pincode);
-                        $rateDetails = $this->blueDart->calculateRate(
-                            $flat,
-                            (string)$pickupPincode,
-                            $pincode,
-                            $weight, // grams
-                            $length,
-                            $width,
-                            $height,
-                            false, // isCod
-                            0.0,   // orderAmount
-                            false, // isRvp
-                            $originState,
-                            $destState
-                        );
-                    }
+                    $rateDetails = $this->blueDart->calculateRate(
+                        $flat,
+                        (string)$pickupPincode,
+                        (string)$pincode,
+                        $weight, // grams
+                        $length,
+                        $width,
+                        $height,
+                        false, // isCod
+                        0.0,   // orderAmount
+                        false, // isRvp
+                        $resolvedOriginState,
+                        $destState
+                    );
 
-                    return [$serviceable, $transit, $rateDetails];
-                });
-
-                $etaStr = null;
-                if ($isServiceable && $transitInfo) {
-                    $rawDelivery = $transitInfo['expected_delivery'] ?? '3 Days';
-                    $etaDays = 3;
-                    if (preg_match('/^\d+$/', $rawDelivery)) {
-                        $etaDays = (int)$rawDelivery;
-                    } elseif (preg_match('/(\d+)\s*days?/i', $rawDelivery, $matches)) {
-                        $etaDays = (int)$matches[1];
-                    } else {
-                        try {
-                            $expectedDate = \Carbon\Carbon::parse($rawDelivery);
-                            $today = \Carbon\Carbon::today();
-                            $etaDays = (int)max(1, $today->diffInDays($expectedDate));
-                        } catch (\Throwable $e) {
-                            $etaDays = 3;
-                        }
-                    }
+                    $serviceable = $rateDetails['serviceable'] ?? true;
+                    $bdZone = $rateDetails['zone'] ?? 1;
+                    $etaDays = match ($bdZone) {
+                        1 => 2,
+                        2 => 3,
+                        3 => 4,
+                        4 => 5,
+                        5 => 7,
+                        default => 3
+                    };
                     $etaStr = "ETA {$etaDays} Days";
-                }
+                    $transit = null;
+
+                    try {
+                        if (!empty($flat['public_key']) || !empty($flat['password'])) {
+                            $liveServiceable = $this->blueDart->checkServiceability($flat, $pincode, 'E', '', '');
+                            if ($liveServiceable) {
+                                $transit = $this->blueDart->getTransitTime(
+                                    $flat,
+                                    (string)$pickupPincode,
+                                    $pincode,
+                                    'E',   // Surface
+                                    ''    // Prepaid
+                                );
+                                if ($transit && !empty($transit['expected_delivery'])) {
+                                    $rawDelivery = $transit['expected_delivery'];
+                                    if (preg_match('/^\d+$/', $rawDelivery)) {
+                                        $etaDays = (int)$rawDelivery;
+                                    } elseif (preg_match('/(\d+)\s*days?/i', $rawDelivery, $matches)) {
+                                        $etaDays = (int)$matches[1];
+                                    } else {
+                                        try {
+                                            $expectedDate = \Carbon\Carbon::parse($rawDelivery);
+                                            $today = \Carbon\Carbon::today();
+                                            $etaDays = (int)max(1, $today->diffInDays($expectedDate));
+                                        } catch (\Throwable $e) {
+                                            // keep zone etaDays
+                                        }
+                                    }
+                                    $etaStr = "ETA {$etaDays} Days";
+                                }
+                            }
+                        }
+                    } catch (\Throwable $e) {
+                        Log::info('getRateSuggestions Blue Dart live transit query fallback: ' . $e->getMessage());
+                    }
+
+                    return [$serviceable, $transit, $rateDetails, $etaStr];
+                });
 
                 $couriers[] = [
                     'courier'     => 'Blue Dart',
@@ -432,15 +441,8 @@ final class ShipmentController extends Controller
 
         if ($activePartner && (stripos($activePartner['name'], 'blue') !== false || stripos($activePartner['name'], 'dart') !== false)) {
             // Active partner is Blue Dart
-            $isServiceable = $this->blueDart->checkServiceability($activePartner, $pincode);
-            
-            $originState = '';
+            $originState = \App\Models\Order::getStateFromPincode((string)$pickupPincode);
             $destState = '';
-            
-            $wh = \App\Models\Warehouse::where('pincode', $pickupPincode)->first();
-            if ($wh) {
-                $originState = $wh->state ?? '';
-            }
             
             if ($orderId) {
                 $order = \App\Models\Order::find($orderId);
@@ -448,62 +450,74 @@ final class ShipmentController extends Controller
                     $destState = $order->extracted_state ?? '';
                 }
             }
-            
-            $transitInfo = null;
-            if ($isServiceable) {
-                $transitInfo = $this->blueDart->getTransitTime(
-                    $activePartner,
-                    (string)$pickupPincode,
-                    $pincode,
-                    'E', // Air Apex
-                    ''  // Prepaid
-                );
-                if ($transitInfo === null) {
-                    $isServiceable = false;
-                }
+            if (empty($destState)) {
+                $destState = \App\Models\Order::getStateFromPincode((string)$pincode);
             }
 
-            $rateDetails = ['rate' => 0];
-            if ($isServiceable) {
-                $rateDetails = $this->blueDart->calculateRate(
-                    $activePartner,
-                    (string)$pickupPincode,
-                    $pincode,
-                    $weight,
-                    $length,
-                    $width,
-                    $height,
-                    false, // isCod
-                    0.0,   // orderAmount
-                    false, // isRvp
-                    $originState,
-                    $destState
-                );
-            }
+            $rateDetails = $this->blueDart->calculateRate(
+                $activePartner,
+                (string)$pickupPincode,
+                (string)$pincode,
+                $weight,
+                $length,
+                $width,
+                $height,
+                false, // isCod
+                0.0,   // orderAmount
+                false, // isRvp
+                $originState,
+                $destState
+            );
 
-            $etaDays = 3;
-            if ($isServiceable && $transitInfo && isset($transitInfo['expected_delivery'])) {
-                $rawDelivery = $transitInfo['expected_delivery'];
-                if (preg_match('/^\d+$/', $rawDelivery)) {
-                    $etaDays = (int)$rawDelivery;
-                } elseif (preg_match('/(\d+)\s*days?/i', $rawDelivery, $matches)) {
-                    $etaDays = (int)$matches[1];
-                } else {
-                    try {
-                        $expectedDate = \Carbon\Carbon::parse($rawDelivery);
-                        $today = \Carbon\Carbon::today();
-                        $etaDays = (int)max(1, $today->diffInDays($expectedDate));
-                    } catch (\Throwable $e) {
-                        $etaDays = 3;
+            $isServiceable = $rateDetails['serviceable'] ?? true;
+            $bdZone = $rateDetails['zone'] ?? 1;
+            $etaDays = match ($bdZone) {
+                1 => 2,
+                2 => 3,
+                3 => 4,
+                4 => 5,
+                5 => 7,
+                default => 3
+            };
+
+            try {
+                if (!empty($activePartner['public_key']) || !empty($activePartner['password'])) {
+                    $liveServiceable = $this->blueDart->checkServiceability($activePartner, $pincode, 'E', '', '');
+                    if ($liveServiceable) {
+                        $transitInfo = $this->blueDart->getTransitTime(
+                            $activePartner,
+                            (string)$pickupPincode,
+                            $pincode,
+                            'E',
+                            ''
+                        );
+                        if ($transitInfo && isset($transitInfo['expected_delivery'])) {
+                            $rawDelivery = $transitInfo['expected_delivery'];
+                            if (preg_match('/^\d+$/', $rawDelivery)) {
+                                $etaDays = (int)$rawDelivery;
+                            } elseif (preg_match('/(\d+)\s*days?/i', $rawDelivery, $matches)) {
+                                $etaDays = (int)$matches[1];
+                            } else {
+                                try {
+                                    $expectedDate = \Carbon\Carbon::parse($rawDelivery);
+                                    $today = \Carbon\Carbon::today();
+                                    $etaDays = (int)max(1, $today->diffInDays($expectedDate));
+                                } catch (\Throwable $e) {
+                                    // keep zone etaDays
+                                }
+                            }
+                        }
                     }
                 }
+            } catch (\Throwable $e) {
+                Log::info('calculateRateForOrder Blue Dart live transit query fallback: ' . $e->getMessage());
             }
 
             $couriers = [
                 'Blue Dart' => [
                     'name' => 'Blue Dart',
                     'serviceable' => $isServiceable,
-                    'rate' => $isServiceable ? $rateDetails['rate'] : 0,
+                    'rate' => $isServiceable ? round(floatval($rateDetails['rate'] ?? 0), 2) : 0,
                     'eta_days' => $etaDays,
                     'eta' => "{$etaDays} days"
                 ]
@@ -1059,12 +1073,15 @@ final class ShipmentController extends Controller
             }
         }
 
-        // If order exists and shipping service is present, sync status to DB as well
-        if ($order && $shipping) {
-            $newStatus = $shipping->syncTrackingStatus($order);
+        // If order exists, sync status & movement analysis to DB
+        if ($order) {
+            $shippingService = $shipping ?: resolve(\App\Services\Contracts\ShipmentServiceInterface::class);
+            $newStatus = $shippingService->syncTrackingStatus($order);
             if ($newStatus) {
                 $result['status'] = $newStatus;
             }
+            $result['is_stuck'] = $order->fresh()->is_stuck;
+            $result['stuck_reason'] = $order->fresh()->stuck_reason;
         }
 
         return response()->json($result);
@@ -1146,7 +1163,7 @@ final class ShipmentController extends Controller
             return stripos($p['name'] ?? '', 'blue') !== false || stripos($p['name'] ?? '', 'dart') !== false;
         });
         $blueDartPartner = null;
-        if ($rawBlueDartPartner) {
+        if ($rawBlueDartPartner && ($rawBlueDartPartner['is_active'] ?? true)) {
             $env = $rawBlueDartPartner['active_environment'] ?? 'production';
             $envConfig = $rawBlueDartPartner[$env] ?? $rawBlueDartPartner['production'] ?? [];
             $blueDartPartner = array_merge($rawBlueDartPartner, $envConfig, [
@@ -1173,7 +1190,7 @@ final class ShipmentController extends Controller
                 continue;
             }
 
-            $cacheKey = 'suggested_rates_order_' . md5(json_encode([
+            $cacheKey = 'suggested_rates_order_v2_' . md5(json_encode([
                 'id' => $orderId,
                 'l' => $length,
                 'wd' => $width,
@@ -1186,85 +1203,94 @@ final class ShipmentController extends Controller
             $orderCouriers = Cache::remember($cacheKey, 120, function () use ($o, $orderId, $length, $width, $height, $weight, $pincode, $pickupPincode, $blueDartPartner, $shipmozoPartner, $partners) {
                 $orderCouriers = [];
 
-                // Query live Blue Dart if configured
-                if ($blueDartPartner && !empty($blueDartPartner['public_key'])) {
+                // Query Blue Dart if configured & active
+                if ($blueDartPartner) {
                     try {
-                        $weightGrams = $weight; // DB now stores grams
-                        $subCacheKey = 'rate_bluedart_' . md5("{$pickupPincode}_{$pincode}_{$weightGrams}_{$length}_{$width}_{$height}");
+                        $weightGrams = $weight; // DB stores grams
+                        $subCacheKey = 'rate_bluedart_v2_' . md5("{$pickupPincode}_{$pincode}_{$weightGrams}_{$length}_{$width}_{$height}");
 
-                        [$isServiceable, $transitInfo] = Cache::remember($subCacheKey, 120, function () use ($blueDartPartner, $pincode, $pickupPincode) {
-                            $serviceable = $this->blueDart->checkServiceability($blueDartPartner, $pincode, 'E', '', '');
-                            Log::info('checkAllRates Blue Dart Serviceable: ', ['serviceable' => $serviceable]);
-                            $transit = null;
-                            if ($serviceable) {
-                                $transit = $this->blueDart->getTransitTime(
-                                    $blueDartPartner,
-                                    (string)$pickupPincode,
-                                    $pincode,
-                                    'E',   // Surface
-                                    ''    // Prepaid
-                                );
-                                if ($transit === null) {
-                                    $serviceable = false;
-                                }
-                            }
-                            Log::info('checkAllRates Blue Dart Transit: ', ['transit' => $transit]);
-                            return [$serviceable, $transit];
-                        });
+                        $bdResult = Cache::remember($subCacheKey, 120, function () use ($blueDartPartner, $pincode, $pickupPincode, $weightGrams, $length, $width, $height) {
+                            $originState = \App\Models\Order::getStateFromPincode((string)$pickupPincode);
+                            $destState = \App\Models\Order::getStateFromPincode((string)$pincode);
 
-                        $originState = '';
-                        $wh = \App\Models\Warehouse::where('pincode', $pickupPincode)->first();
-                        if ($wh) {
-                            $originState = $wh->state ?? '';
-                        }
-
-                        $destState = \App\Models\Order::getStateFromPincode($pincode);
-
-                        $rateDetails = ['rate' => 0];
-                        if ($isServiceable) {
+                            // Calculate rate via Blue Dart matrix
                             $rateDetails = $this->blueDart->calculateRate(
                                 $blueDartPartner,
                                 (string)$pickupPincode,
-                                $pincode,
+                                (string)$pincode,
                                 $weightGrams,
                                 $length,
                                 $width,
                                 $height,
                                 false, // isCod
-                                0.0, // orderAmount
+                                0.0,   // orderAmount
                                 false, // isRvp
                                 $originState,
                                 $destState
                             );
-                        }
 
-                        $etaStr = null;
-                        $etaDays = 3;
-                        if ($isServiceable && $transitInfo) {
-                            $rawDelivery = $transitInfo['expected_delivery'] ?? '3 Days';
-                            if (preg_match('/^\d+$/', $rawDelivery)) {
-                                $etaDays = (int)$rawDelivery;
-                            } elseif (preg_match('/(\d+)\s*days?/i', $rawDelivery, $matches)) {
-                                $etaDays = (int)$matches[1];
-                            } else {
-                                try {
-                                    $expectedDate = \Carbon\Carbon::parse($rawDelivery);
-                                    $today = \Carbon\Carbon::today();
-                                    $etaDays = (int)max(1, $today->diffInDays($expectedDate));
-                                } catch (\Throwable $e) {
-                                    $etaDays = 3;
-                                }
-                            }
+                            $isServiceable = $rateDetails['serviceable'] ?? true;
+                            $bdZone = $rateDetails['zone'] ?? 1;
+                            $etaDays = match ($bdZone) {
+                                1 => 2,
+                                2 => 3,
+                                3 => 4,
+                                4 => 5,
+                                5 => 7,
+                                default => 3
+                            };
                             $etaStr = "ETA {$etaDays} Days";
-                        }
+
+                            // Optionally query live APIGEE transit time if credentials exist
+                            try {
+                                if (!empty($blueDartPartner['public_key']) || !empty($blueDartPartner['password'])) {
+                                    $liveServiceable = $this->blueDart->checkServiceability($blueDartPartner, $pincode, 'E', '', '');
+                                    if ($liveServiceable) {
+                                        $transit = $this->blueDart->getTransitTime(
+                                            $blueDartPartner,
+                                            (string)$pickupPincode,
+                                            $pincode,
+                                            'E',
+                                            ''
+                                        );
+                                        if ($transit && !empty($transit['expected_delivery'])) {
+                                            $rawDelivery = $transit['expected_delivery'];
+                                            if (preg_match('/^\d+$/', $rawDelivery)) {
+                                                $etaDays = (int)$rawDelivery;
+                                            } elseif (preg_match('/(\d+)\s*days?/i', $rawDelivery, $matches)) {
+                                                $etaDays = (int)$matches[1];
+                                            } else {
+                                                try {
+                                                    $expectedDate = \Carbon\Carbon::parse($rawDelivery);
+                                                    $today = \Carbon\Carbon::today();
+                                                    $etaDays = (int)max(1, $today->diffInDays($expectedDate));
+                                                } catch (\Throwable $e) {
+                                                    // keep zone etaDays
+                                                }
+                                            }
+                                            $etaStr = "ETA {$etaDays} Days";
+                                        }
+                                    }
+                                }
+                            } catch (\Throwable $e) {
+                                Log::info('checkAllRates Blue Dart live transit query fallback: ' . $e->getMessage());
+                            }
+
+                            return [
+                                'serviceable' => $isServiceable,
+                                'rate' => round(floatval($rateDetails['rate'] ?? 0), 2),
+                                'eta' => $etaStr,
+                                'eta_days' => $etaDays,
+                            ];
+                        });
 
                         $orderCouriers[] = [
                             'name' => 'Blue Dart',
                             'partner' => 'Blue Dart',
-                            'serviceable' => $isServiceable,
-                            'rate' => $isServiceable ? round(floatval($rateDetails['rate'] ?? 0), 2) : 0,
-                            'eta' => $isServiceable ? $etaStr : null,
-                            'eta_days' => $etaDays,
+                            'serviceable' => $bdResult['serviceable'] ?? true,
+                            'rate' => $bdResult['rate'] ?? 0,
+                            'eta' => $bdResult['eta'] ?? 'ETA 3 Days',
+                            'eta_days' => $bdResult['eta_days'] ?? 3,
                         ];
                     } catch (\Throwable $e) {
                         Log::error("checkAllRates: Blue Dart rate error for Order ID {$orderId}: " . $e->getMessage());

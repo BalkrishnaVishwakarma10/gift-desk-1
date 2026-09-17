@@ -1,0 +1,563 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Shipment;
+
+use App\DTOs\TrackingEventDTO;
+use App\Enums\NormalizedShipmentStatus;
+use App\Models\Order;
+use App\Models\Setting;
+use Carbon\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Log;
+
+final class ShipmentMovementAnalyzer
+{
+    /**
+     * Default threshold values.
+     */
+    public const DEFAULT_THRESHOLDS = [
+        'same_location_hours'        => 24,
+        'no_tracking_hours'          => 24,
+        'repeated_scan_count'        => 2,
+        'movement_loop_cycles'       => 2,
+        'overdue_delivery_days'      => 2,
+        'in_progress_stagnant_hours' => 48,
+    ];
+
+    /**
+     * Get active configurable thresholds from system settings.
+     */
+    public function getThresholds(): array
+    {
+        $json = Setting::getValue('tracking_thresholds', null);
+        if ($json) {
+            $decoded = is_array($json) ? $json : (json_decode((string)$json, true) ?: []);
+            return array_merge(self::DEFAULT_THRESHOLDS, $decoded);
+        }
+
+        return self::DEFAULT_THRESHOLDS;
+    }
+
+    /**
+     * Analyze raw tracking response and apply calculated movement data to the order.
+     */
+    public function analyzeAndApply(Order $order, array $rawResponse, ?string $courier = null): array
+    {
+        $courierName = $courier ?: $order->courier_name ?: 'Unknown';
+        $analysis = $this->analyze($order, $rawResponse, $courierName);
+
+        $order->forceFill([
+            'is_stuck'                   => $analysis['is_stuck'],
+            'stuck_reason'               => $analysis['stuck_reason'],
+            'stuck_detected_at'          => $analysis['is_stuck'] ? ($order->stuck_detected_at ?: now()) : null,
+            'current_location'           => $analysis['current_location'],
+            'last_movement_at'           => $analysis['last_movement_at'],
+            'last_tracking_at'           => $analysis['last_tracking_at'],
+            'expected_delivery_at'       => $analysis['expected_delivery_at'],
+            'normalized_shipment_status' => $analysis['normalized_status'],
+            'movement_summary'           => $analysis['summary'],
+        ]);
+
+        $order->save();
+
+        return $analysis;
+    }
+
+    /**
+     * Core movement analysis algorithm.
+     */
+    public function analyze(Order $order, array $rawResponse, string $courier): array
+    {
+        $thresholds = $this->getThresholds();
+        $events = $this->extractStandardEvents($rawResponse, $courier, $order->id);
+        $expectedDeliveryDate = $this->extractExpectedDeliveryDate($rawResponse);
+
+        // Sort events chronologically (oldest to newest)
+        $sortedEvents = collect($events)->sortBy(fn (TrackingEventDTO $e) => $e->eventDateTime?->timestamp ?? 0)->values();
+
+        // 1. Determine latest event & normalized status
+        $latestEvent = $sortedEvents->last();
+        $topStatusRaw = $rawResponse['status'] ?? $rawResponse['raw_status'] ?? ($latestEvent?->rawStatus ?? '');
+        $normalizedStatus = NormalizedShipmentStatus::fromRawStatus($topStatusRaw, $courier);
+
+        if ($latestEvent && $latestEvent->normalizedStatus !== NormalizedShipmentStatus::UNKNOWN) {
+            $normalizedStatus = $latestEvent->normalizedStatus;
+        }
+
+        // Terminal statuses are NEVER stuck
+        if ($normalizedStatus->isTerminal()) {
+            return [
+                'is_stuck'               => false,
+                'stuck_reason'           => null,
+                'normalized_status'      => $normalizedStatus->value,
+                'current_location'       => $latestEvent?->location ?: $order->current_location,
+                'last_movement_at'       => $latestEvent?->eventDateTime ?: $order->last_movement_at,
+                'last_tracking_at'       => $latestEvent?->eventDateTime ?: ($order->last_tracking_at ?: now()),
+                'expected_delivery_at'   => $expectedDeliveryDate ?: $order->expected_delivery_at,
+                'summary'                => [
+                    'total_scans'        => $sortedEvents->count(),
+                    'locations'          => $sortedEvents->pluck('location')->filter()->values()->all(),
+                    'normalized_status'  => $normalizedStatus->value,
+                ],
+            ];
+        }
+
+        // Extract locations and timestamps
+        $locations = $sortedEvents->map(fn (TrackingEventDTO $e) => trim($e->location))->filter()->values();
+        $currentLocation = $locations->last() ?: ($order->current_location ?: '');
+
+        // Find last tracking timestamp
+        $lastTrackingAt = $latestEvent?->eventDateTime ?: ($order->last_tracking_at ?: ($order->updated_at ?: now()));
+
+        // Find last movement (when location changed or last scan was registered)
+        $lastMovementAt = $this->determineLastMovementAt($sortedEvents, $currentLocation) ?: ($order->last_movement_at ?: $lastTrackingAt);
+
+        $isStuck = false;
+        $stuckReason = null;
+        $detectionReasons = [];
+
+        $now = now();
+
+        // 1. Condition 6: Location movement loop (e.g. Pune -> Mumbai -> Pune -> Mumbai)
+        $loop = $this->detectLocationLoop($locations->all(), (int)$thresholds['movement_loop_cycles']);
+        if ($loop) {
+            $detectionReasons[] = "Movement loop detected: " . implode(' → ', $loop);
+        }
+
+        // 2. Condition 2: Repeated In/Out scans at the same location
+        $repeatedScans = $this->countRepeatedScansAtLocation($sortedEvents, $currentLocation);
+        if ($repeatedScans >= (int)$thresholds['repeated_scan_count']) {
+            $locText = $currentLocation ? " at {$currentLocation}" : "";
+            $detectionReasons[] = "Repeated IN/OUT scans{$locText} ({$repeatedScans} scans)";
+        }
+
+        // 3. Condition 3: Courier reports an exception / delivery attempted / delayed status for too long
+        if ($normalizedStatus->isException()) {
+            $statusHours = (int) max(0, $lastTrackingAt->diffInHours($now));
+            if ($statusHours >= (int)$thresholds['same_location_hours']) {
+                $statusLabel = str_replace('_', ' ', $normalizedStatus->value);
+                $detectionReasons[] = "Courier reported {$statusLabel} for {$statusHours} hrs";
+            }
+        }
+
+        // 4. Condition 5: Delivery expected but not delivered (crossed ETA)
+        $eta = $expectedDeliveryDate ?: $order->expected_delivery_at;
+        if ($eta && $now->greaterThan($eta)) {
+            $daysOverdue = (int) max(1, $eta->startOfDay()->diffInDays($now->startOfDay()));
+            if ($daysOverdue >= (int)$thresholds['overdue_delivery_days']) {
+                $detectionReasons[] = "Expected delivery exceeded by {$daysOverdue} " . ($daysOverdue === 1 ? 'day' : 'days');
+            }
+        }
+
+        // 5. Condition 1: Shipment stuck at the same location beyond threshold
+        if ($currentLocation && $lastMovementAt) {
+            $hoursAtLocation = (int) max(0, $lastMovementAt->diffInHours($now));
+            if ($hoursAtLocation >= (int)$thresholds['same_location_hours']) {
+                $detectionReasons[] = "No movement at {$currentLocation} for {$hoursAtLocation} hrs";
+            }
+        }
+
+        // 6. Condition 4: No new tracking event for configured threshold
+        if ($lastTrackingAt) {
+            $hoursSinceLastTrack = (int) max(0, $lastTrackingAt->diffInHours($now));
+            if ($hoursSinceLastTrack >= (int)$thresholds['no_tracking_hours']) {
+                $detectionReasons[] = "No tracking update for {$hoursSinceLastTrack} hrs";
+            }
+        }
+
+        // 7. Condition 3 (General In-Transit Stagnation beyond extended threshold)
+        if (in_array($normalizedStatus, [NormalizedShipmentStatus::AT_HUB, NormalizedShipmentStatus::IN_TRANSIT], true)) {
+            $statusHours = (int) max(0, $lastTrackingAt->diffInHours($now));
+            if ($statusHours >= (int)$thresholds['in_progress_stagnant_hours']) {
+                $statusLabel = str_replace('_', ' ', $normalizedStatus->value);
+                $detectionReasons[] = "Shipment in {$statusLabel} for {$statusHours} hrs";
+            }
+        }
+
+        if (!empty($detectionReasons)) {
+            $isStuck = true;
+            $stuckReason = $detectionReasons[0]; // Primary reason
+        }
+
+        return [
+            'is_stuck'               => $isStuck,
+            'stuck_reason'           => $stuckReason,
+            'all_reasons'            => $detectionReasons,
+            'normalized_status'      => $normalizedStatus->value,
+            'current_location'       => $currentLocation ?: null,
+            'last_movement_at'       => $lastMovementAt,
+            'last_tracking_at'       => $lastTrackingAt,
+            'expected_delivery_at'   => $eta,
+            'summary'                => [
+                'total_scans'        => $sortedEvents->count(),
+                'locations'          => $locations->all(),
+                'normalized_status'  => $normalizedStatus->value,
+                'reasons'            => $detectionReasons,
+            ],
+        ];
+    }
+
+    /**
+     * Extract standard TrackingEventDTO list from multi-courier raw tracking responses.
+     */
+    public function extractStandardEvents(array $rawResponse, string $courier, ?int $shipmentId = null): array
+    {
+        $lowerCourier = strtolower($courier);
+
+        if (str_contains($lowerCourier, 'blue') || str_contains($lowerCourier, 'dart')) {
+            return $this->extractBlueDartEvents($rawResponse, $shipmentId);
+        }
+
+        if (str_contains($lowerCourier, 'shipmozo') || str_contains($lowerCourier, 'mozo')) {
+            return $this->extractShipmozoEvents($rawResponse, $shipmentId);
+        }
+
+        if (str_contains($lowerCourier, 'maruti')) {
+            return $this->extractShreeMarutiEvents($rawResponse, $shipmentId);
+        }
+
+        return $this->extractGenericEvents($rawResponse, $courier, $shipmentId);
+    }
+
+    /**
+     * Extract Blue Dart tracking events.
+     */
+    private function extractBlueDartEvents(array $rawResponse, ?int $shipmentId): array
+    {
+        $events = [];
+        $scans = $rawResponse['scans']
+            ?? ($rawResponse['ShipmentData']['Scans']['ScanDetail'] ?? ($rawResponse['ShipmentData']['Scans'] ?? []));
+
+        if (!is_array($scans)) {
+            return $events;
+        }
+
+        // Support single scan vs list
+        if (isset($scans['Scan'])) {
+            $scans = [$scans];
+        }
+
+        foreach ($scans as $s) {
+            if (!is_array($s)) continue;
+
+            $scanText = trim((string)($s['Scan'] ?? ''));
+            $scanDate = trim((string)($s['ScanDate'] ?? ''));
+            $scanTime = trim((string)($s['ScanTime'] ?? ''));
+            $location = trim((string)($s['ScannedLocation'] ?? ''));
+
+            if (!$scanText && !$location) continue;
+
+            $eventDateTime = null;
+            if ($scanDate) {
+                try {
+                    $dateTimeStr = trim("{$scanDate} {$scanTime}");
+                    $eventDateTime = Carbon::parse($dateTimeStr);
+                } catch (\Throwable) {
+                    $eventDateTime = null;
+                }
+            }
+
+            $scanType = TrackingEventDTO::detectScanType($scanText);
+            $normalizedStatus = NormalizedShipmentStatus::fromRawStatus($scanText, 'Blue Dart');
+
+            $events[] = new TrackingEventDTO(
+                shipmentId: $shipmentId,
+                courier: 'Blue Dart',
+                rawStatus: $scanText,
+                normalizedStatus: $normalizedStatus,
+                location: $location,
+                eventDateTime: $eventDateTime,
+                scanType: $scanType,
+                description: $scanText,
+            );
+        }
+
+        return $events;
+    }
+
+    /**
+     * Extract Shipmozo tracking events.
+     */
+    private function extractShipmozoEvents(array $rawResponse, ?int $shipmentId): array
+    {
+        $events = [];
+        $rawEvents = $rawResponse['events']
+            ?? ($rawResponse['data']['events'] ?? ($rawResponse['data']['tracking_history'] ?? ($rawResponse['tracking_history'] ?? ($rawResponse['history'] ?? ($rawResponse['activities'] ?? [])))));
+
+        if (is_array($rawEvents)) {
+            foreach ($rawEvents as $ev) {
+                if (!is_array($ev)) continue;
+
+                $activity = trim((string)($ev['activity'] ?? ($ev['remark'] ?? ($ev['status'] ?? ($ev['event'] ?? '')))));
+                $location = trim((string)($ev['location'] ?? ($ev['city'] ?? ($ev['hub'] ?? ''))));
+                $dateStr  = trim((string)($ev['date'] ?? ($ev['datetime'] ?? ($ev['created_at'] ?? ($ev['timestamp'] ?? '')))));
+
+                $eventDateTime = null;
+                if ($dateStr) {
+                    try {
+                        $eventDateTime = Carbon::parse($dateStr);
+                    } catch (\Throwable) {
+                        $eventDateTime = null;
+                    }
+                }
+
+                $scanType = TrackingEventDTO::detectScanType($activity);
+                $normalizedStatus = NormalizedShipmentStatus::fromRawStatus($activity, 'Shipmozo');
+
+                $events[] = new TrackingEventDTO(
+                    shipmentId: $shipmentId,
+                    courier: 'Shipmozo',
+                    rawStatus: $activity,
+                    normalizedStatus: $normalizedStatus,
+                    location: $location,
+                    eventDateTime: $eventDateTime,
+                    scanType: $scanType,
+                    description: $activity,
+                );
+            }
+        }
+
+        return $events;
+    }
+
+    /**
+     * Extract Shree Maruti tracking events (v6 statuses & legacy traveling/delivery info).
+     */
+    private function extractShreeMarutiEvents(array $rawResponse, ?int $shipmentId): array
+    {
+        $events = [];
+
+        // v6 format: "statuses" or "events"
+        $rawStatuses = $rawResponse['statuses'] ?? ($rawResponse['events'] ?? ($rawResponse['data']['statuses'] ?? []));
+        if (is_array($rawStatuses) && !empty($rawStatuses)) {
+            foreach ($rawStatuses as $st) {
+                if (!is_array($st)) continue;
+
+                $statusCode  = trim((string)($st['statusCode'] ?? ($st['status'] ?? '')));
+                $location    = trim((string)($st['location'] ?? ''));
+                $description = trim((string)($st['description'] ?? ($st['status_remark'] ?? ($st['label'] ?? ''))));
+                $tsStr       = trim((string)($st['timestamp'] ?? ($st['status_date'] ?? '')));
+
+                $eventDateTime = null;
+                if ($tsStr) {
+                    try {
+                        $eventDateTime = is_numeric($tsStr) ? Carbon::createFromTimestamp((int)$tsStr) : Carbon::parse($tsStr);
+                    } catch (\Throwable) {
+                        $eventDateTime = null;
+                    }
+                }
+
+                $scanType = TrackingEventDTO::detectScanType($description . ' ' . $statusCode);
+                $normalizedStatus = NormalizedShipmentStatus::fromRawStatus($statusCode . ' ' . $description, 'Shree Maruti');
+
+                $events[] = new TrackingEventDTO(
+                    shipmentId: $shipmentId,
+                    courier: 'Shree Maruti',
+                    rawStatus: $statusCode ?: $description,
+                    normalizedStatus: $normalizedStatus,
+                    location: $location,
+                    eventDateTime: $eventDateTime,
+                    scanType: $scanType,
+                    description: $description ?: $statusCode,
+                );
+            }
+            return $events;
+        }
+
+        // Legacy format: travelinginfo
+        $traveling = $rawResponse['data']['travelinginfo'] ?? ($rawResponse['travelinginfo'] ?? []);
+        if (is_array($traveling)) {
+            foreach ($traveling as $group) {
+                $groupList = is_array($group) && isset($group[0]) ? $group : [$group];
+                foreach ($groupList as $ev) {
+                    if (!is_array($ev)) continue;
+
+                    $to            = trim((string)($ev['to'] ?? ''));
+                    $transDateTime = trim((string)($ev['transDateTime'] ?? ''));
+                    $process       = trim((string)($ev['process'] ?? ''));
+
+                    $eventDateTime = null;
+                    if ($transDateTime) {
+                        try {
+                            $eventDateTime = Carbon::parse($transDateTime);
+                        } catch (\Throwable) {
+                            $eventDateTime = null;
+                        }
+                    }
+
+                    $events[] = new TrackingEventDTO(
+                        shipmentId: $shipmentId,
+                        courier: 'Shree Maruti',
+                        rawStatus: $process,
+                        normalizedStatus: NormalizedShipmentStatus::fromRawStatus($process, 'Shree Maruti'),
+                        location: $to,
+                        eventDateTime: $eventDateTime,
+                        scanType: TrackingEventDTO::detectScanType($process),
+                        description: $process,
+                    );
+                }
+            }
+        }
+
+        return $events;
+    }
+
+    /**
+     * Generic extractor for any custom or future courier partner.
+     */
+    private function extractGenericEvents(array $rawResponse, string $courier, ?int $shipmentId): array
+    {
+        $events = [];
+        $list = $rawResponse['events'] ?? ($rawResponse['scans'] ?? ($rawResponse['tracking_history'] ?? []));
+
+        if (is_array($list)) {
+            foreach ($list as $item) {
+                if (!is_array($item)) continue;
+
+                $desc     = trim((string)($item['description'] ?? ($item['status'] ?? ($item['activity'] ?? ''))));
+                $location = trim((string)($item['location'] ?? ($item['city'] ?? '')));
+                $ts       = trim((string)($item['timestamp'] ?? ($item['date'] ?? ($item['datetime'] ?? ''))));
+
+                $eventDateTime = null;
+                if ($ts) {
+                    try {
+                        $eventDateTime = is_numeric($ts) ? Carbon::createFromTimestamp((int)$ts) : Carbon::parse($ts);
+                    } catch (\Throwable) {
+                        $eventDateTime = null;
+                    }
+                }
+
+                $events[] = new TrackingEventDTO(
+                    shipmentId: $shipmentId,
+                    courier: $courier,
+                    rawStatus: $desc,
+                    normalizedStatus: NormalizedShipmentStatus::fromRawStatus($desc, $courier),
+                    location: $location,
+                    eventDateTime: $eventDateTime,
+                    scanType: TrackingEventDTO::detectScanType($desc),
+                    description: $desc,
+                );
+            }
+        }
+
+        return $events;
+    }
+
+    /**
+     * Extract Expected Delivery Date (ETA) from tracking response.
+     */
+    private function extractExpectedDeliveryDate(array $rawResponse): ?Carbon
+    {
+        $eddStr = $rawResponse['expected_delivery']
+            ?? ($rawResponse['ExpectedDeliveryDate']
+            ?? ($rawResponse['ExpectedDateDelivery']
+            ?? ($rawResponse['edd']
+            ?? ($rawResponse['expected_delivery_date'] ?? null))));
+
+        if ($eddStr && is_string($eddStr)) {
+            try {
+                return Carbon::parse($eddStr);
+            } catch (\Throwable) {
+                return null;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Count repeated scans at the current location without progression.
+     */
+    private function countRepeatedScansAtLocation(Collection $sortedEvents, string $currentLocation): int
+    {
+        if (!$currentLocation || $sortedEvents->isEmpty()) {
+            return 0;
+        }
+
+        // Count consecutive scans matching current location starting from the latest
+        $count = 0;
+        $reversed = $sortedEvents->reverse();
+
+        foreach ($reversed as $event) {
+            if (strcasecmp(trim($event->location), trim($currentLocation)) === 0) {
+                $count++;
+            } else {
+                break;
+            }
+        }
+
+        return $count;
+    }
+
+    /**
+     * Detect location loops in chronological location sequence (e.g. Pune -> Mumbai -> Pune -> Mumbai).
+     */
+    public function detectLocationLoop(array $locations, int $minCycles = 2): ?array
+    {
+        // Filter out immediate identical duplicates to see meaningful path transitions
+        $dedupedPath = [];
+        foreach ($locations as $loc) {
+            $trimmed = trim((string)$loc);
+            if (!$trimmed) continue;
+            if (empty($dedupedPath) || strcasecmp(end($dedupedPath), $trimmed) !== 0) {
+                $dedupedPath[] = $trimmed;
+            }
+        }
+
+        $n = count($dedupedPath);
+        if ($n < 4) {
+            return null;
+        }
+
+        // Check for 2-element or 3-element repeat patterns at the tail of the path
+        // e.g. [A, B, A, B] => pattern length 2, repeated 2 times
+        for ($patternLen = 2; $patternLen <= 4; $patternLen++) {
+            $requiredLen = $patternLen * $minCycles;
+            if ($n < $requiredLen) continue;
+
+            $tail = array_slice($dedupedPath, -$requiredLen);
+            $basePattern = array_slice($tail, 0, $patternLen);
+
+            $isMatch = true;
+            for ($i = 0; $i < $minCycles; $i++) {
+                $segment = array_slice($tail, $i * $patternLen, $patternLen);
+                if ($segment !== $basePattern) {
+                    $isMatch = false;
+                    break;
+                }
+            }
+
+            if ($isMatch) {
+                return $tail;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Determine timestamp of the last location movement.
+     */
+    private function determineLastMovementAt(Collection $sortedEvents, string $currentLocation): ?Carbon
+    {
+        if ($sortedEvents->isEmpty()) {
+            return null;
+        }
+
+        // Find the earliest scan timestamp when the shipment first arrived at this current location
+        $firstScanAtCurrentLocation = null;
+        $reversed = $sortedEvents->reverse();
+
+        foreach ($reversed as $event) {
+            if (strcasecmp(trim($event->location), trim($currentLocation)) === 0) {
+                $firstScanAtCurrentLocation = $event->eventDateTime;
+            } else {
+                break;
+            }
+        }
+
+        return $firstScanAtCurrentLocation ?: $sortedEvents->last()?->eventDateTime;
+    }
+}

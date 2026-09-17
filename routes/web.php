@@ -59,6 +59,7 @@ Route::middleware('auth')->group(static function (): void {
     Route::post('/orders/bulk-delete', [OrderController::class, 'bulkDestroy'])->name('orders.bulk-delete');
     Route::post('/orders/bulk-action', [OrderController::class, 'bulkAction'])->name('orders.bulk-action');
     Route::post('/orders/bulk-label-sheet', [OrderController::class, 'bulkLabelSheet'])->name('orders.bulk-label-sheet');
+    Route::post('/orders/bulk-mark-printed', [OrderController::class, 'bulkMarkPrinted'])->name('orders.bulk-mark-printed');
     Route::get('/orders/bulk-shipment', [ShipmentController::class, 'bulkShipmentForm'])->name('orders.bulk-shipment');
     Route::get('/orders/download-sample', [OrderController::class, 'downloadSample'])->name('orders.download-sample');
     Route::get('/orders/download-import-errors/{token}', [OrderController::class, 'downloadImportErrors'])->name('orders.download-import-errors');

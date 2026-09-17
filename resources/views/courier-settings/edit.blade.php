@@ -4,17 +4,17 @@
 @section('page_subtitle', 'Manage multiple shipping integrations, API credentials, and review courier endpoints')
 
 @section('content')
-<div style="display: flex; flex-direction: column; gap: 24px;">
+<div style="display: flex; flex-direction: column; gap: 12px;">
 
     <!-- Navigation Pills Bar -->
-    <div style="display: flex; gap: 8px; border-bottom: 1px solid var(--color-border); padding-bottom: 16px;">
-        <button type="button" class="top-nav-tab btn" id="tab-btn-courier-config" onclick="switchTopTab('courier-config')" style="border-radius: 20px; padding: 8px 20px; font-weight: 600; font-size: 0.88rem; background: #1E293B; color: #FFF; border: none;">
+    <div style="display: flex; gap: 8px; border-bottom: 1px solid var(--color-border); padding-bottom: 8px; margin-bottom: 2px;">
+        <button type="button" class="top-nav-tab btn" id="tab-btn-courier-config" onclick="switchTopTab('courier-config')" style="border-radius: 16px; padding: 5px 14px; font-weight: 600; font-size: 0.82rem; background: #1E293B; color: #FFF; border: none;">
             Courier Config
         </button>
-        <button type="button" class="top-nav-tab btn" id="tab-btn-awb-inventory" onclick="switchTopTab('awb-inventory')" style="border-radius: 20px; padding: 8px 20px; font-weight: 600; font-size: 0.88rem; background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-border);">
+        <button type="button" class="top-nav-tab btn" id="tab-btn-awb-inventory" onclick="switchTopTab('awb-inventory')" style="border-radius: 16px; padding: 5px 14px; font-weight: 600; font-size: 0.82rem; background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-border);">
             AWB Inventory
         </button>
-        <button type="button" class="top-nav-tab btn" id="tab-btn-warehouses" onclick="switchTopTab('warehouses')" style="border-radius: 20px; padding: 8px 20px; font-weight: 600; font-size: 0.88rem; background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-border);">
+        <button type="button" class="top-nav-tab btn" id="tab-btn-warehouses" onclick="switchTopTab('warehouses')" style="border-radius: 16px; padding: 5px 14px; font-weight: 600; font-size: 0.82rem; background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-border);">
             Warehouses
         </button>
     </div>

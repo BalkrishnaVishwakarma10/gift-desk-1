@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Shipment;
 
+use App\Enums\NormalizedShipmentStatus;
 use App\Models\Order;
 use App\Models\ShipmentStatus;
 use App\Services\Contracts\ShipmentServiceInterface;
@@ -14,8 +15,10 @@ use Illuminate\Validation\ValidationException;
 
 final class ShipmentService implements ShipmentServiceInterface
 {
-    public function __construct(private readonly ActivityLogger $activityLogger)
-    {
+    public function __construct(
+        private readonly ActivityLogger $activityLogger,
+        private readonly ShipmentMovementAnalyzer $movementAnalyzer,
+    ) {
     }
 
     public function updateStatus(Order $order, string $status, ?string $notes = null): Order
@@ -158,6 +161,11 @@ final class ShipmentService implements ShipmentServiceInterface
 
         if ($result && !empty($result['success']) && !empty($result['status'])) {
             $liveStatus = $result['status'];
+            $rawResponse = $result['raw_response'] ?? $result;
+
+            // Perform movement and stuck shipment analysis
+            $this->movementAnalyzer->analyzeAndApply($order, $rawResponse, $order->courier_name);
+
             $newStatus = $this->mapTrackingStatus($liveStatus, $order->shipment_status);
 
             if ($newStatus !== $order->shipment_status) {
@@ -204,14 +212,14 @@ final class ShipmentService implements ShipmentServiceInterface
 
     private function mapTrackingStatus(string $liveStatus, string $currentStatus): string
     {
-        $status = strtolower(trim($liveStatus));
-        if (str_contains($status, 'delivered')) {
+        $normalized = NormalizedShipmentStatus::fromRawStatus($liveStatus);
+        if ($normalized === NormalizedShipmentStatus::DELIVERED) {
             return 'delivered';
         }
-        if (str_contains($status, 'returned') || str_contains($status, 'rto') || str_contains($status, 'undelivered')) {
+        if ($normalized === NormalizedShipmentStatus::RETURNED) {
             return 'RTO';
         }
-        if (str_contains($status, 'cancel')) {
+        if ($normalized === NormalizedShipmentStatus::CANCELLED) {
             return 'cancelled';
         }
 

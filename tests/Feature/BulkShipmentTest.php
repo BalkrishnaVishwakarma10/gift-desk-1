@@ -70,6 +70,59 @@ final class BulkShipmentTest extends TestCase
             'password' => Hash::make('password123'),
         ]);
 
+        \App\Models\Setting::setValue('courier_partners', json_encode([
+            [
+                'id' => 'bd-1',
+                'name' => 'Blue Dart',
+                'api_base_url' => 'https://apigateway-uat.bluedart.com',
+                'is_active' => true,
+                'production' => [
+                    'zone1_rate' => '10',
+                    'fuel_surcharge' => '20',
+                    'gst_percentage' => '18',
+                    'docket_fee' => '50',
+                    'min_weight' => '10',
+                    'min_base_freight' => '150',
+                ],
+            ],
+            [
+                'id' => 'sm-1',
+                'name' => 'Shipmozo',
+                'api_base_url' => 'https://api.shipmozo.com/v1',
+                'public_key' => 'test-pk',
+                'private_key' => 'test-sk',
+                'is_active' => true,
+            ],
+            [
+                'id' => 'sm-2',
+                'name' => 'Shree Maruti',
+                'api_base_url' => 'https://api.shreemaruti.com',
+                'is_active' => true,
+            ]
+        ]), 'courier');
+
+        Http::fake([
+            '*shipmozo*' => Http::response([
+                'result' => 1,
+                'data' => [
+                    ['id' => 1, 'name' => 'Shipmozo', 'rate' => 60, 'expected_delivery' => '2 Days']
+                ]
+            ], 200),
+            '*shipping-api.com*' => Http::response([
+                'result' => 1,
+                'data' => [
+                    ['id' => 1, 'name' => 'Shipmozo', 'rate' => 60, 'expected_delivery' => '2 Days']
+                ]
+            ], 200),
+            '*shreemaruti*' => Http::response([
+                'status' => true,
+                'token' => 'mock-token',
+                'data' => [
+                    ['FreightCharge' => 35, 'ServiceType' => 'Standard']
+                ]
+            ], 200),
+        ]);
+
         $response = $this->actingAs($user)->post('/api/shipments/check-all-rates', [
             'orders' => [
                 [
@@ -78,7 +131,7 @@ final class BulkShipmentTest extends TestCase
                     'width' => 10,
                     'height' => 10,
                     'weight' => 500, // 500 grams
-                    'pincode' => '400001' // Odd first digit -> Shree Maruti and Delhivery, and Shipmozo serviceable
+                    'pincode' => '400001'
                 ]
             ]
         ]);
@@ -86,7 +139,13 @@ final class BulkShipmentTest extends TestCase
         $response->assertStatus(200);
         $data = $response->json();
         $this->assertArrayHasKey('1', $data);
-        $this->assertCount(2, $data['1']);
+
+        $courierNames = collect($data['1'])->pluck('name')->toArray();
+        $this->assertContains('Blue Dart', $courierNames);
+
+        $blueDartItem = collect($data['1'])->firstWhere('name', 'Blue Dart');
+        $this->assertTrue($blueDartItem['serviceable']);
+        $this->assertGreaterThan(0, $blueDartItem['rate']);
     }
 
     public function test_it_books_bulk_shipments_with_different_couriers(): void

@@ -5,21 +5,21 @@
 
 @section('content')
     <!-- Filter & Search Toolbar -->
-    <div class="card" style="padding: 14px 18px; margin-bottom: 20px; border: 1px solid var(--color-border); background: var(--color-surface); border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.03);">
-        <form method="GET" action="{{ route('activity-logs.index') }}" style="display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; margin: 0;">
+    <div class="card" style="padding: 6px 12px; margin-bottom: 8px; border: 1.5px solid var(--color-border); background: var(--color-surface); border-radius: 8px;">
+        <form method="GET" action="{{ route('activity-logs.index') }}" style="display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; margin: 0;">
             <!-- Search Keyword -->
-            <label style="flex: 2; min-width: 200px; display: flex; flex-direction: column; gap: 4px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted);">
+            <label style="flex: 2; min-width: 180px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
                 <span>Search Logs</span>
                 <div style="position: relative; display: flex; align-items: center;">
-                    <svg style="position: absolute; left: 10px; width: 15px; height: 15px; color: var(--color-muted); pointer-events: none;" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-                    <input type="text" name="search" value="{{ request('search') }}" placeholder="Order #, Project, User, Summary, IP..." style="width: 100%; height: 36px; border-radius: 8px; border: 1px solid var(--color-border); padding: 0 10px 0 32px; background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.85rem;">
+                    <svg style="position: absolute; left: 8px; width: 13px; height: 13px; color: var(--color-muted); pointer-events: none;" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+                    <input type="text" name="search" value="{{ request('search') }}" placeholder="Order #, Project, User, Summary, IP..." style="width: 100%; height: 30px; border-radius: 5px; border: 1px solid var(--color-border); padding: 0 8px 0 28px; background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem;">
                 </div>
             </label>
 
             <!-- Module Filter -->
-            <label style="flex: 1; min-width: 130px; max-width: 160px; display: flex; flex-direction: column; gap: 4px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted);">
+            <label style="flex: 1; min-width: 120px; max-width: 150px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
                 <span>Module</span>
-                <select name="module" style="width: 100%; height: 36px; border-radius: 8px; border: 1px solid var(--color-border); padding: 0 10px; background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.85rem;">
+                <select name="module" style="width: 100%; height: 30px; border-radius: 5px; border: 1px solid var(--color-border); padding: 0 20px 0 8px; background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 6px center; background-size: 11px;">
                     <option value="">All Modules</option>
                     <option value="orders" {{ request('module') === 'orders' ? 'selected' : '' }}>Orders</option>
                     <option value="projects" {{ request('module') === 'projects' ? 'selected' : '' }}>Projects</option>
@@ -34,9 +34,9 @@
             </label>
 
             <!-- Action Filter -->
-            <label style="flex: 1; min-width: 130px; max-width: 160px; display: flex; flex-direction: column; gap: 4px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted);">
+            <label style="flex: 1; min-width: 120px; max-width: 150px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
                 <span>Action</span>
-                <select name="action" style="width: 100%; height: 36px; border-radius: 8px; border: 1px solid var(--color-border); padding: 0 10px; background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.85rem;">
+                <select name="action" style="width: 100%; height: 30px; border-radius: 5px; border: 1px solid var(--color-border); padding: 0 20px 0 8px; background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 6px center; background-size: 11px;">
                     <option value="">All Actions</option>
                     <option value="import" {{ request('action') === 'import' ? 'selected' : '' }}>CSV Import</option>
                     <option value="update" {{ request('action') === 'update' ? 'selected' : '' }}>Update</option>
@@ -52,9 +52,9 @@
             </label>
 
             <!-- Status Filter -->
-            <label style="flex: 1; min-width: 110px; max-width: 130px; display: flex; flex-direction: column; gap: 4px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted);">
+            <label style="flex: 1; min-width: 90px; max-width: 120px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
                 <span>Status</span>
-                <select name="status" style="width: 100%; height: 36px; border-radius: 8px; border: 1px solid var(--color-border); padding: 0 10px; background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.85rem;">
+                <select name="status" style="width: 100%; height: 30px; border-radius: 5px; border: 1px solid var(--color-border); padding: 0 20px 0 8px; background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 6px center; background-size: 11px;">
                     <option value="">All</option>
                     <option value="success" {{ request('status') === 'success' ? 'selected' : '' }}>Success</option>
                     <option value="failed" {{ request('status') === 'failed' ? 'selected' : '' }}>Failed</option>
@@ -62,24 +62,24 @@
             </label>
 
             <!-- Date From -->
-            <label style="flex: 1; min-width: 120px; max-width: 140px; display: flex; flex-direction: column; gap: 4px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted);">
+            <label style="flex: 1; min-width: 110px; max-width: 130px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
                 <span>Date From</span>
-                <input type="date" name="date_from" value="{{ request('date_from') }}" style="width: 100%; height: 36px; border-radius: 8px; border: 1px solid var(--color-border); padding: 0 8px; background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.82rem;">
+                <input type="date" name="date_from" value="{{ request('date_from') }}" style="width: 100%; height: 30px; border-radius: 5px; border: 1px solid var(--color-border); padding: 0 6px; background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem;">
             </label>
 
             <!-- Date To -->
-            <label style="flex: 1; min-width: 120px; max-width: 140px; display: flex; flex-direction: column; gap: 4px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted);">
+            <label style="flex: 1; min-width: 110px; max-width: 130px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
                 <span>Date To</span>
-                <input type="date" name="date_to" value="{{ request('date_to') }}" style="width: 100%; height: 36px; border-radius: 8px; border: 1px solid var(--color-border); padding: 0 8px; background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.82rem;">
+                <input type="date" name="date_to" value="{{ request('date_to') }}" style="width: 100%; height: 30px; border-radius: 5px; border: 1px solid var(--color-border); padding: 0 6px; background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem;">
             </label>
 
             <!-- Submit & Reset -->
-            <div style="display: flex; gap: 8px; align-items: center;">
-                <button class="btn btn-primary" type="submit" style="height: 36px; padding: 0 16px; font-size: 0.85rem; font-weight: 600; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px;">
-                    <svg style="width: 14px; height: 14px;" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/></svg>
+            <div style="display: flex; gap: 5px; align-items: center;">
+                <button class="btn btn-primary" type="submit" style="height: 30px; padding: 0 12px; font-size: 0.80rem; font-weight: 600; border-radius: 5px; display: inline-flex; align-items: center; gap: 5px;">
+                    <svg style="width: 12px; height: 12px;" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/></svg>
                     Filter
                 </button>
-                <a class="btn" href="{{ route('activity-logs.index') }}" style="height: 36px; padding: 0 12px; font-size: 0.85rem; border-radius: 8px; border: 1px solid var(--color-border); color: var(--color-text); background: var(--color-surface); text-decoration: none; display: inline-flex; align-items: center;">
+                <a class="btn" href="{{ route('activity-logs.index') }}" style="height: 30px; padding: 0 10px; font-size: 0.80rem; border-radius: 5px; border: 1px solid var(--color-border); color: var(--color-text); background: var(--color-surface); text-decoration: none; display: inline-flex; align-items: center;">
                     Reset
                 </a>
             </div>
@@ -87,25 +87,25 @@
     </div>
 
     <!-- Section Header & Total Count -->
-    <div class="section-head" style="margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center;">
+    <div class="section-head">
         <div>
-            <h2 style="font-size: 1.15rem; font-weight: 700; color: var(--color-text); margin: 0;">Audit Records</h2>
-            <p style="font-size: 0.82rem; color: var(--color-muted); margin: 2px 0 0 0;">{{ number_format($logs->total()) }} activity event(s) recorded</p>
+            <h2>Audit Records</h2>
+            <p>{{ number_format($logs->total()) }} activity event(s) recorded</p>
         </div>
     </div>
 
     <!-- Activity Log Table -->
-    <div class="card table-wrap" style="border: 1px solid var(--color-border); border-radius: 12px; overflow: hidden; background: var(--color-surface); box-shadow: 0 1px 3px rgba(0,0,0,0.02);">
-        <table style="width: 100%; border-collapse: collapse; font-size: 0.86rem;">
+    <div class="card table-wrap" style="border: 1px solid var(--color-border); border-radius: 8px; overflow: hidden; background: var(--color-surface); box-shadow: 0 1px 3px rgba(0,0,0,0.02);">
+        <table style="width: 100%; border-collapse: collapse; font-size: 0.84rem;">
             <thead>
-            <tr style="background: var(--color-surface-subtle, #f8fafc); border-bottom: 1px solid var(--color-border); text-align: left;">
-                <th style="padding: 12px 14px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted); white-space: nowrap; width: 170px;">Date & Time</th>
-                <th style="padding: 12px 14px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted); white-space: nowrap; width: 150px;">User</th>
-                <th style="padding: 12px 14px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted); white-space: nowrap; width: 120px;">Module</th>
-                <th style="padding: 12px 14px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted); white-space: nowrap; width: 110px;">Action</th>
-                <th style="padding: 12px 14px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted);">Activity Description</th>
-                <th style="padding: 12px 14px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted); white-space: nowrap; width: 90px; text-align: center;">Status</th>
-                <th style="padding: 12px 14px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted); white-space: nowrap; width: 80px; text-align: center;">Details</th>
+            <tr style="background: var(--color-surface-alt); border-bottom: 1px solid var(--color-border); text-align: left;">
+                <th style="padding: 6px 8px; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted); white-space: nowrap; width: 140px;">Date & Time</th>
+                <th style="padding: 6px 8px; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted); white-space: nowrap; width: 130px;">User</th>
+                <th style="padding: 6px 8px; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted); white-space: nowrap; width: 90px;">Module</th>
+                <th style="padding: 6px 8px; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted); white-space: nowrap; width: 90px;">Action</th>
+                <th style="padding: 6px 8px; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">Activity Description</th>
+                <th style="padding: 6px 8px; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted); white-space: nowrap; width: 75px; text-align: center;">Status</th>
+                <th style="padding: 6px 8px; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted); white-space: nowrap; width: 65px; text-align: center;">Details</th>
             </tr>
             </thead>
             <tbody>
@@ -143,28 +143,28 @@
                 @endphp
                 <tr style="border-bottom: 1px solid var(--color-border); transition: background 0.15s ease;" onmouseover="this.style.background='var(--color-surface-hover, #f8fafc)'" onmouseout="this.style.background='transparent'">
                     <!-- Timestamp -->
-                    <td style="padding: 12px 14px; white-space: nowrap;">
+                    <td style="padding: 4px 8px; white-space: nowrap; vertical-align: middle;">
                         <div style="font-weight: 600; color: var(--color-text);">
                             {{ $log->created_at ? $log->created_at->format('d M Y') : '—' }}
                         </div>
-                        <div style="font-size: 0.74rem; color: var(--color-muted); margin-top: 1px;">
+                        <div style="font-size: 0.74rem; color: var(--color-muted);">
                             {{ $log->created_at ? $log->created_at->format('h:i:s A') : '' }}
                             @if($log->created_at)
-                                <span style="font-size: 0.7rem; opacity: 0.8;">({{ $log->created_at->diffForHumans(null, true) }})</span>
+                                <span style="font-size: 0.71rem; opacity: 0.8;">({{ $log->created_at->diffForHumans(null, true) }})</span>
                             @endif
                         </div>
                     </td>
 
                     <!-- User -->
-                    <td style="padding: 12px 14px;">
-                        <div style="display: flex; align-items: center; gap: 8px;">
+                    <td style="padding: 4px 8px; vertical-align: middle;">
+                        <div style="display: flex; align-items: center; gap: 6px;">
                             <div style="min-width: 0;">
                                 <div style="font-weight: 600; color: var(--color-text); font-size: 0.84rem; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">
                                     {{ $userName }}
                                 </div>
                             </div>
                             @if($log->ip_address)
-                                <div style="font-size: 0.7rem; color: var(--color-muted); font-family: monospace;">
+                                <div style="font-size: 0.71rem; color: var(--color-muted); font-family: monospace;">
                                     {{ $log->ip_address }}
                                 </div>
                             @endif
@@ -172,31 +172,31 @@
                     </td>
 
                     <!-- Module -->
-                    <td style="padding: 12px 14px;">
-                        <span style="display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; background: {{ $mColor['bg'] }}; color: {{ $mColor['text'] }}; border: 1px solid {{ $mColor['border'] }};">
+                    <td style="padding: 4px 8px; vertical-align: middle;">
+                        <span style="display: inline-block; padding: 1.5px 6px; border-radius: 4px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em; background: {{ $mColor['bg'] }}; color: {{ $mColor['text'] }}; border: 1px solid {{ $mColor['border'] }};">
                             {{ $log->module }}
                         </span>
                     </td>
 
                     <!-- Action -->
-                    <td style="padding: 12px 14px;">
-                        <span style="display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 0.75rem; font-weight: 600; text-transform: capitalize; background: {{ $aColor['bg'] }}; color: {{ $aColor['text'] }};">
+                    <td style="padding: 4px 8px; vertical-align: middle;">
+                        <span style="display: inline-block; padding: 1.5px 6px; border-radius: 4px; font-size: 0.72rem; font-weight: 600; text-transform: capitalize; background: {{ $aColor['bg'] }}; color: {{ $aColor['text'] }};">
                             {{ str_replace('_', ' ', $log->action) }}
                         </span>
                     </td>
 
                     <!-- Activity Summary -->
-                    <td style="padding: 12px 14px;">
+                    <td style="padding: 4px 8px; vertical-align: middle;">
                         <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-                            <span style="font-weight: 500; color: var(--color-text); line-height: 1.4;">
+                            <span style="font-weight: 500; color: var(--color-text); line-height: 1.3;">
                                 {{ $log->summary }}
                             </span>
                             @if($log->action === 'import' && isset($log->metadata['imported_count']))
-                                <span style="display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 12px; background: #e0e7ff; color: #3730a3; font-size: 0.72rem; font-weight: 700;">
+                                <span style="display: inline-flex; align-items: center; gap: 3px; padding: 1px 5px; border-radius: 10px; background: #e0e7ff; color: #3730a3; font-size: 0.71rem; font-weight: 700;">
                                     {{ $log->metadata['imported_count'] }} Orders
                                 </span>
                             @elseif($log->action === 'delete' && isset($log->metadata['deleted_count']) && (int)$log->metadata['deleted_count'] > 1)
-                                <span style="display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 12px; background: #fee2e2; color: #991b1b; font-size: 0.72rem; font-weight: 700;">
+                                <span style="display: inline-flex; align-items: center; gap: 3px; padding: 1px 5px; border-radius: 10px; background: #fee2e2; color: #991b1b; font-size: 0.71rem; font-weight: 700;">
                                     {{ $log->metadata['deleted_count'] }} Orders
                                 </span>
                             @endif
@@ -204,33 +204,33 @@
                     </td>
 
                     <!-- Status -->
-                    <td style="padding: 12px 14px; text-align: center;">
+                    <td style="padding: 4px 8px; text-align: center; vertical-align: middle;">
                         @if($log->status === 'success')
-                            <span class="badge badge-success" style="padding: 3px 8px; font-size: 0.72rem; font-weight: 600; text-transform: uppercase;">Success</span>
+                            <span class="badge badge-success" style="padding: 1.5px 6px; font-size: 0.72rem; font-weight: 600; text-transform: uppercase; border-radius: 4px;">Success</span>
                         @else
-                            <span class="badge badge-warning" style="padding: 3px 8px; font-size: 0.72rem; font-weight: 600; text-transform: uppercase; background: #fee2e2; color: #991b1b;">{{ $log->status }}</span>
+                            <span class="badge badge-warning" style="padding: 1.5px 6px; font-size: 0.72rem; font-weight: 600; text-transform: uppercase; border-radius: 4px; background: #fee2e2; color: #991b1b;">{{ $log->status }}</span>
                         @endif
                     </td>
 
                     <!-- Details Button -->
-                    <td style="padding: 12px 14px; text-align: center;">
+                    <td style="padding: 4px 8px; text-align: center; vertical-align: middle;">
                         <button class="btn btn-view-log" 
                                 data-log="{{ json_encode($log) }}" 
                                 data-username="{{ $userName }}" 
                                 data-date="{{ $log->created_at ? $log->created_at->format('d M Y, h:i:s A') : '' }}"
-                                style="padding: 5px 12px; font-size: 0.8rem; border-radius: 6px; height: auto; min-height: 0; margin: 0; border: 1px solid var(--color-border); font-weight: 600; background: var(--color-surface); color: var(--color-text); cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
-                            <svg style="width: 13px; height: 13px;" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                                style="padding: 2px 8px; font-size: 0.75rem; border-radius: 4px; height: 23px; min-height: 23px; margin: 0; border: 1px solid var(--color-border); font-weight: 600; background: var(--color-surface); color: var(--color-text); cursor: pointer; display: inline-flex; align-items: center; gap: 3px;">
+                            <svg style="width: 12px; height: 12px;" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
                             View
                         </button>
                     </td>
                 </tr>
             @empty
                 <tr>
-                    <td colspan="7" style="text-align: center; padding: 48px 16px;">
-                        <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;">
-                            <svg style="width: 40px; height: 40px; color: var(--color-muted); opacity: 0.6;" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"/></svg>
-                            <span style="font-size: 0.95rem; font-weight: 600; color: var(--color-text);">No activity logs found</span>
-                            <span style="font-size: 0.8rem; color: var(--color-muted);">Try adjusting your filter criteria or search query.</span>
+                    <td colspan="7" style="text-align: center; padding: 24px 16px;">
+                        <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;">
+                            <svg style="width: 32px; height: 32px; color: var(--color-muted); opacity: 0.6;" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"/></svg>
+                            <span style="font-size: 0.85rem; font-weight: 600; color: var(--color-text);">No activity logs found</span>
+                            <span style="font-size: 0.75rem; color: var(--color-muted);">Try adjusting your filter criteria or search query.</span>
                         </div>
                     </td>
                 </tr>
