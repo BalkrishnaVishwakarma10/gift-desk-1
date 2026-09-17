@@ -26,7 +26,22 @@ final class OrderRepository implements OrderRepositoryInterface
             ->when($filters['printing_status'] ?? null, function ($query, $status) {
                 $query->where('printing_status', $status);
             })
-            ->when($filters['shipment_status'] ?? null, fn ($query, $status) => $query->where('shipment_status', $status))
+            ->when($filters['shipment_status'] ?? null, function ($query, $status) {
+                if ($status === 'no_movement' || $status === 'stuck') {
+                    $query->where('is_stuck', true)
+                        ->whereNotIn('shipment_status', ['delivered', 'cancelled', 'rto', 'RTO']);
+                } else {
+                    $query->where('shipment_status', $status);
+                }
+            })
+            ->when($filters['movement_filter'] ?? null, function ($query, $movementFilter) {
+                if ($movementFilter === 'no_movement' || $movementFilter === 'stuck') {
+                    $query->where('is_stuck', true)
+                        ->whereNotIn('shipment_status', ['delivered', 'cancelled', 'rto', 'RTO']);
+                } elseif ($movementFilter === 'normal') {
+                    $query->where('is_stuck', false);
+                }
+            })
             ->when($filters['dob_filter'] ?? null, function ($query, $dobFilter) {
                 if ($dobFilter === 'due_soon') {
                     $query->dueForBirthdayShipping(6);

@@ -27,6 +27,15 @@ final class Order extends Model
         'status',
         'printing_status',
         'shipment_status',
+        'is_stuck',
+        'stuck_reason',
+        'stuck_detected_at',
+        'current_location',
+        'last_movement_at',
+        'last_tracking_at',
+        'expected_delivery_at',
+        'normalized_shipment_status',
+        'movement_summary',
         'courier_name',
         'ship_id',
         'reference_id',
@@ -54,6 +63,12 @@ final class Order extends Model
         return [
             'order_date' => 'date',
             'dob' => 'date',
+            'is_stuck' => 'boolean',
+            'stuck_detected_at' => 'datetime',
+            'last_movement_at' => 'datetime',
+            'last_tracking_at' => 'datetime',
+            'expected_delivery_at' => 'datetime',
+            'movement_summary' => 'array',
             'shipping_cost' => 'decimal:2',
             'length' => 'decimal:2',
             'width' => 'decimal:2',
@@ -105,12 +120,25 @@ final class Order extends Model
 
     public function getManifestedAtDateAttribute(): ?\Illuminate\Support\Carbon
     {
-        if ($this->manifest && ($this->manifest->manifested_at || $this->manifest->created_at)) {
-            return $this->manifest->manifested_at ?? $this->manifest->created_at;
+        $status = strtolower((string) ($this->shipment_status ?? ''));
+        if (!in_array($status, ['manifested', 'in_transit', 'delivered', 'shipped', 'rto'], true)) {
+            return null;
         }
 
-        if ($this->manifestItem && ($this->manifestItem->scanned_at || $this->manifestItem->created_at)) {
-            return $this->manifestItem->scanned_at ?? $this->manifestItem->created_at;
+        if ($this->manifest && ($this->manifest->manifested_at || $this->manifest->created_at)) {
+            $date = $this->manifest->manifested_at ?? $this->manifest->created_at;
+            return $date instanceof \Illuminate\Support\Carbon ? $date : \Illuminate\Support\Carbon::parse($date);
+        }
+
+        if ($this->manifestItem) {
+            if ($this->manifestItem->manifest && ($this->manifestItem->manifest->manifested_at || $this->manifestItem->manifest->created_at)) {
+                $date = $this->manifestItem->manifest->manifested_at ?? $this->manifestItem->manifest->created_at;
+                return $date instanceof \Illuminate\Support\Carbon ? $date : \Illuminate\Support\Carbon::parse($date);
+            }
+            if ($this->manifestItem->scanned_at || $this->manifestItem->created_at) {
+                $date = $this->manifestItem->scanned_at ?? $this->manifestItem->created_at;
+                return $date instanceof \Illuminate\Support\Carbon ? $date : \Illuminate\Support\Carbon::parse($date);
+            }
         }
 
         if ($this->shipped_at) {
@@ -119,13 +147,14 @@ final class Order extends Model
                 : \Illuminate\Support\Carbon::parse($this->shipped_at);
         }
 
-        if (in_array(strtolower((string) $this->shipment_status), ['manifested', 'in_transit', 'delivered', 'shipped', 'rto'], true)) {
-            if ($this->latest_shipment_log?->created_at) {
-                return $this->latest_shipment_log->created_at;
-            }
+        if ($this->latest_shipment_log?->created_at) {
+            $date = $this->latest_shipment_log->created_at;
+            return $date instanceof \Illuminate\Support\Carbon ? $date : \Illuminate\Support\Carbon::parse($date);
         }
 
-        return null;
+        return $this->updated_at
+            ? ($this->updated_at instanceof \Illuminate\Support\Carbon ? $this->updated_at : \Illuminate\Support\Carbon::parse($this->updated_at))
+            : null;
     }
 
     public function getShipmentAgeDaysAttribute(): ?int

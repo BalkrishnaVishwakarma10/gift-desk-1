@@ -32,16 +32,118 @@
         }
         .toolbar h1 { font-size: 1rem; font-weight: 600; flex: 1; }
         .toolbar .info { font-size: .85rem; opacity: .65; }
-        .btn-print, .btn-back {
+        .btn-print, .btn-back, .btn-mark-printed {
             display: inline-flex; align-items: center; gap: 6px;
             padding: 8px 18px; border-radius: 8px; border: none;
             font-size: .85rem; font-weight: 600; cursor: pointer;
-            text-decoration: none; transition: background 140ms;
+            text-decoration: none; transition: all 140ms;
         }
         .btn-print { background: #2f6d4f; color: #fff; }
         .btn-print:hover { background: #255a3f; }
+        .btn-mark-printed { background: #1d4ed8; color: #fff; }
+        .btn-mark-printed:hover { background: #1e40af; }
+        .btn-mark-printed.is-printed { background: #15803d; cursor: default; }
         .btn-back { background: rgba(255,255,255,.1); color: #fff; }
         .btn-back:hover { background: rgba(255,255,255,.2); }
+
+        .badge-status {
+            display: inline-flex; align-items: center; gap: 4px;
+            font-size: 0.72rem; font-weight: 700; text-transform: uppercase;
+            padding: 4px 10px; border-radius: 6px; letter-spacing: 0.03em;
+            background: rgba(255,255,255,0.12); color: #cbd5e1;
+        }
+        .badge-status.is-printed {
+            background: rgba(34, 197, 94, 0.2); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.4);
+        }
+
+        /* Floating confirmation banner */
+        .print-confirm-banner {
+            position: fixed;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%) translateY(20px);
+            z-index: 200;
+            background: #0f172a;
+            color: #f8fafc;
+            border: 1px solid #334155;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+            padding: 14px 20px;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            opacity: 0;
+            pointer-events: none;
+            transition: all 240ms cubic-bezier(.4,0,.2,1);
+        }
+        .print-confirm-banner.is-visible {
+            transform: translateX(-50%) translateY(0);
+            opacity: 1;
+            pointer-events: auto;
+        }
+        .confirm-content {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+        .confirm-text {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .confirm-text strong {
+            font-size: 0.90rem;
+            color: #fff;
+        }
+        .confirm-text span {
+            font-size: 0.75rem;
+            color: #94a3b8;
+        }
+        .confirm-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .btn-confirm-yes {
+            display: inline-flex; align-items: center; gap: 5px;
+            background: #16a34a; color: #fff;
+            border: none; border-radius: 6px; padding: 7px 14px;
+            font-size: 0.80rem; font-weight: 700; cursor: pointer;
+            transition: background 140ms;
+        }
+        .btn-confirm-yes:hover { background: #15803d; }
+        .btn-confirm-no {
+            background: rgba(255,255,255,0.1); color: #cbd5e1;
+            border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; padding: 7px 12px;
+            font-size: 0.80rem; font-weight: 600; cursor: pointer;
+            transition: all 140ms;
+        }
+        .btn-confirm-no:hover { background: rgba(255,255,255,0.2); color: #fff; }
+
+        /* Toast */
+        .toast-notification {
+            position: fixed;
+            top: 60px;
+            right: 24px;
+            z-index: 300;
+            background: #1e293b;
+            color: #f8fafc;
+            border: 1px solid #475569;
+            border-radius: 8px;
+            padding: 10px 16px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+            transform: translateY(-10px);
+            opacity: 0;
+            pointer-events: none;
+            transition: all 200ms ease;
+        }
+        .toast-notification.is-visible {
+            transform: translateY(0);
+            opacity: 1;
+        }
 
         /* ── Label grid ──────────────────────────────── */
         .label-grid {
@@ -514,12 +616,25 @@
             @endif
         </h1>
         <span class="info">{{ count($orders) }} label(s)</span>
+        @php
+            $allAlreadyPrinted = $orders->isNotEmpty() && $orders->every(fn($o) => $o->printing_status === 'printed');
+        @endphp
+        <span id="header-status-badge" class="badge-status {{ $allAlreadyPrinted ? 'is-printed' : '' }}">
+            {{ $allAlreadyPrinted ? '✓ All Printed' : 'Generated' }}
+        </span>
         <a class="btn-back" href="javascript:window.close()">✕ Close</a>
-        <button class="btn-print" onclick="window.print()">
+        <button type="button" class="btn-print" onclick="triggerPrint()">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/></svg>
             Print All Labels
         </button>
+        <button type="button" class="btn-mark-printed {{ $allAlreadyPrinted ? 'is-printed' : '' }}" id="btn-mark-printed" onclick="confirmPrintStatus(true)" {{ $allAlreadyPrinted ? 'disabled' : '' }}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+            {{ $allAlreadyPrinted ? 'Printed' : 'Mark as Printed' }}
+        </button>
     </div>
+
+    {{-- Toast Notification --}}
+    <div id="toast-notification" class="toast-notification"></div>
 
     {{-- Label grid --}}
     <div class="label-grid">
@@ -665,14 +780,129 @@
         @endforelse
     </div>
 
-    @if($mode === 'print_labels')
     <script>
-        // Auto-trigger print dialog after a short delay so labels render first
-        window.addEventListener('load', function() {
-            setTimeout(function() { window.print(); }, 600);
+        const orderIds = @json($orders->pluck('id'));
+        const markPrintedUrl = '{{ route('orders.bulk-mark-printed') }}';
+        const csrfToken = '{{ csrf_token() }}';
+        let isMarkedPrinted = {{ $allAlreadyPrinted ? 'true' : 'false' }};
+
+        function showToast(message, duration = 3000) {
+            const toast = document.getElementById('toast-notification');
+            if (!toast) return;
+            toast.textContent = message;
+            toast.classList.add('is-visible');
+            setTimeout(() => {
+                toast.classList.remove('is-visible');
+            }, duration);
+        }
+
+        function showConfirmationBanner() {
+            if (isMarkedPrinted) return;
+            const banner = document.getElementById('print-confirmation-banner');
+            if (banner) {
+                banner.classList.add('is-visible');
+            }
+        }
+
+        function hideConfirmationBanner() {
+            const banner = document.getElementById('print-confirmation-banner');
+            if (banner) {
+                banner.classList.remove('is-visible');
+            }
+        }
+
+        function triggerPrint() {
+            window.print();
+            confirmPrintStatus(true);
+        }
+
+        if (window.self !== window.top) {
+            const toolbar = document.querySelector('.toolbar');
+            if (toolbar) toolbar.style.display = 'none';
+        }
+
+        window.addEventListener('afterprint', function() {
+            if (window.self === window.top) {
+                confirmPrintStatus(true);
+            }
         });
+
+        @if($mode === 'print_labels')
+        window.addEventListener('load', function() {
+            if (window.self === window.top) {
+                setTimeout(function() {
+                    window.print();
+                    confirmPrintStatus(true);
+                }, 600);
+            }
+        });
+        @endif
+
+        function confirmPrintStatus(confirmed) {
+            if (!confirmed) return;
+
+            if (isMarkedPrinted) {
+                showToast('These order(s) are already marked as Printed.');
+                return;
+            }
+
+            const btn = document.getElementById('btn-mark-printed');
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = 'Updating...';
+            }
+
+            fetch(markPrintedUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken
+                },
+                body: JSON.stringify({ ids: orderIds })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    isMarkedPrinted = true;
+                    const badge = document.getElementById('header-status-badge');
+                    if (badge) {
+                        badge.textContent = '✓ All Printed';
+                        badge.classList.add('is-printed');
+                    }
+                    if (btn) {
+                        btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> Printed';
+                        btn.classList.add('is-printed');
+                        btn.disabled = true;
+                    }
+                    showToast('✓ Successfully marked ' + orderIds.length + ' order(s) as Printed!');
+
+                    // Notify parent tab (Orders index / show page) to refresh in background
+                    if (window.opener && !window.opener.closed) {
+                        try {
+                            window.opener.postMessage({ type: 'LABELS_PRINTED', ids: orderIds }, '*');
+                        } catch (e) {
+                            console.log('Could not post message to parent:', e);
+                        }
+                    }
+                } else {
+                    showToast('Error: ' + (data.message || 'Could not update status'));
+                    if (btn) {
+                        btn.disabled = false;
+                        btn.textContent = 'Mark as Printed';
+                    }
+                }
+            })
+            .catch(err => {
+                console.error(err);
+                showToast('Failed to connect to server.');
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = 'Mark as Printed';
+                }
+            });
+        }
     </script>
-    @endif
 
 </body>
 </html>

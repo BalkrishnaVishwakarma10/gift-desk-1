@@ -1073,12 +1073,15 @@ final class ShipmentController extends Controller
             }
         }
 
-        // If order exists and shipping service is present, sync status to DB as well
-        if ($order && $shipping) {
-            $newStatus = $shipping->syncTrackingStatus($order);
+        // If order exists, sync status & movement analysis to DB
+        if ($order) {
+            $shippingService = $shipping ?: resolve(\App\Services\Contracts\ShipmentServiceInterface::class);
+            $newStatus = $shippingService->syncTrackingStatus($order);
             if ($newStatus) {
                 $result['status'] = $newStatus;
             }
+            $result['is_stuck'] = $order->fresh()->is_stuck;
+            $result['stuck_reason'] = $order->fresh()->stuck_reason;
         }
 
         return response()->json($result);

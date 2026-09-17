@@ -427,15 +427,37 @@ final class OrderController extends Controller
             ->whereIn('id', $validated['ids'])
             ->get();
 
-        foreach ($orders as $order) {
-            if ($order->printing_status === 'generated') {
-                $order->update(['printing_status' => 'printed']);
-            }
-        }
+        // Note: Do not prematurely mark printing_status as 'printed' here.
+        // Orders are precisely marked as 'printed' when actual print action/confirmation occurs.
 
         return view('labels.sheet', [
             'orders' => $orders,
             'mode'   => $validated['mode'],
+        ]);
+    }
+
+    /**
+     * Mark selected orders as printed (or updated printing status) after confirmed printing action.
+     */
+    public function bulkMarkPrinted(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'ids'    => ['required', 'array', 'min:1'],
+            'ids.*'  => ['integer', 'exists:orders,id'],
+            'status' => ['nullable', 'string', 'in:not_printed,generated,printed'],
+        ]);
+
+        $status = $validated['status'] ?? 'printed';
+
+        $updatedCount = Order::query()
+            ->whereIn('id', $validated['ids'])
+            ->update(['printing_status' => $status]);
+
+        return response()->json([
+            'success'       => true,
+            'status'        => $status,
+            'updated_count' => $updatedCount,
+            'message'       => "Successfully marked {$updatedCount} order(s) as {$status}.",
         ]);
     }
 

@@ -5,11 +5,11 @@
 
 @section('page_actions')
     <button type="button" class="btn btn-secondary" onclick="openExportModal()" style="display:inline-flex; align-items:center; gap:6px; margin-right:8px;">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
         Export Report
     </button>
     <button type="button" class="btn btn-secondary" onclick="openImportModal()" style="display:inline-flex; align-items:center; gap:6px; margin-right:8px;">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
         Import Orders
     </button>
     <a class="btn btn-primary" href="{{ route('orders.create') }}">
@@ -224,15 +224,16 @@
                         <option value="delivered"        {{ request('shipment_status') === 'delivered'        ? 'selected' : '' }}>Delivered</option>
                         <option value="RTO"              {{ request('shipment_status') === 'RTO'              ? 'selected' : '' }}>RTO</option>
                         <option value="cancelled"        {{ request('shipment_status') === 'cancelled'        ? 'selected' : '' }}>Cancelled</option>
+                        <option value="no_movement"      {{ request('shipment_status') === 'no_movement'      ? 'selected' : '' }}>No Movement</option>
                     </select>
                 </label>
 
                 {{-- DOB / Birthday Filter --}}
                 <label style="flex: 1; min-width: 125px; max-width: 165px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
-                    <span>Birthday / DOB</span>
+                    <span>DOB / Target Date</span>
                     <select name="dob_filter" style="width: 100%; height: 30px; padding: 0 20px 0 8px; border-radius: 5px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 6px center; background-size: 11px;">
                         <option value="">All Orders</option>
-                        <option value="due_soon"  {{ request('dob_filter') === 'due_soon'  ? 'selected' : '' }}>Due for Shipping (≤6d)</option>
+                        <option value="due_soon"  {{ request('dob_filter') === 'due_soon'  ? 'selected' : '' }}>Due for Shipping (6d)</option>
                         <option value="overdue"   {{ request('dob_filter') === 'overdue'   ? 'selected' : '' }}>Overdue Dispatch</option>
                         <option value="due_today" {{ request('dob_filter') === 'due_today' ? 'selected' : '' }}>Ship Today</option>
                         <option value="upcoming"  {{ request('dob_filter') === 'upcoming'  ? 'selected' : '' }}>Upcoming (7-12d)</option>
@@ -257,7 +258,7 @@
             </div>
 
             {{-- Active filter pills --}}
-            @if(request('search') || request('project_name') || request('printing_status') || request('shipment_status'))
+            @if(request('search') || request('project_name') || request('printing_status') || request('shipment_status') || request('dob_filter'))
                 <div style="display:flex;align-items:center;justify-content:space-between;margin-top:12px;flex-wrap:wrap;gap:8px;">
                     <div style="display:flex;flex-wrap:wrap;gap:6px;">
                         @if(request('search'))
@@ -270,7 +271,10 @@
                             <span class="filter-active-pill">Printing: {{ str_replace('_',' ',request('printing_status')) }}</span>
                         @endif
                         @if(request('shipment_status'))
-                            <span class="filter-active-pill">Shipment: {{ request('shipment_status') === 'not_booked' ? 'Pending' : str_replace('_',' ',request('shipment_status')) }}</span>
+                            <span class="filter-active-pill">Shipment: {{ request('shipment_status') === 'not_booked' ? 'Pending' : (request('shipment_status') === 'no_movement' ? 'No Movement' : str_replace('_',' ',request('shipment_status'))) }}</span>
+                        @endif
+                        @if(request('dob_filter'))
+                            <span class="filter-active-pill">DOB: {{ str_replace('_',' ',request('dob_filter')) }}</span>
                         @endif
                     </div>
                 </div>
@@ -731,8 +735,10 @@
                                         default                             => '#6B7280'
                                     };
                                 @endphp
-                                <div style="font-weight:700; text-transform:uppercase; font-size:0.80rem; color:{{ $statusColor }}; margin-bottom:1px; letter-spacing:0.3px;">
-                                    {{ str_replace('_', ' ', $order->shipment_status) }}
+                                <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+                                    <div style="font-weight:700; text-transform:uppercase; font-size:0.80rem; color:{{ $statusColor }}; margin-bottom:1px; letter-spacing:0.3px;">
+                                        {{ str_replace('_', ' ', $order->shipment_status) }}
+                                    </div>
                                 </div>
                                 <div style="font-size:0.70rem; line-height:1.1; margin-top:1px;">
                                     <span class="muted" style="font-weight:500;">{{ $order->latest_shipment_log->courier_name }}</span> · 
@@ -740,6 +746,18 @@
                                         {{ $order->awb_number }}
                                     </a>
                                 </div>
+                                @if($order->is_stuck && !in_array($order->shipment_status, ['delivered', 'cancelled', 'rto', 'RTO']))
+                                    <div style="margin-top:3px;">
+                                        <span class="badge" style="background:#fee2e2; color:#991b1b; border:1px solid #fecaca; font-size:0.67rem; font-weight:700; padding:1px 5px; display:inline-flex; align-items:center; gap:3px; max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="⚠️ Stuck Reason: {{ $order->stuck_reason }}{{ $order->current_location ? ' | Location: ' . $order->current_location : '' }}">
+                                            🚨 {{ $order->stuck_reason ?: 'Stuck / No Movement' }}
+                                        </span>
+                                    </div>
+                                    @if($order->current_location)
+                                        <div class="muted" style="font-size:0.65rem; line-height:1; margin-top:2px;" title="Current Location / Hub">
+                                            📍 {{ $order->current_location }}
+                                        </div>
+                                    @endif
+                                @endif
                             @else
                                 <div class="shipment-suggestion" data-order-id="{{ $order->id }}" style="font-size:0.70rem; line-height:1.2;">
                                     <button type="button" onclick="getSingleSuggestion({{ $order->id }}, this)" style="background:none; border:none; color:var(--color-brand); font-size:0.80rem; font-weight:700; text-decoration:underline; cursor:pointer; padding:0; line-height:1.2;">Get Suggestion</button>
@@ -767,7 +785,7 @@
                             @endphp
                             @if($age !== null)
                                 <div style="font-family:'IBM Plex Mono',monospace; font-size:0.80rem; font-weight:700; color:var(--color-text); line-height:1.2;">
-                                    {{ $age }} {{ Str::plural('Day', $age) }}
+                                    {{ $age === 0 ? 'Today' : $age . ' ' . Str::plural('Day', $age) }}
                                 </div>
                                 <div class="muted" style="font-size:0.70rem; line-height:1.1; margin-top:1px;">
                                     Manifested
@@ -905,7 +923,7 @@
         </button>
 
         <button type="button" class="bulk-btn" onclick="submitBulk('export_selected')">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
             Export Selected
         </button>
 
@@ -1179,6 +1197,7 @@
 @push('scripts')
 <script>
 (function () {
+    const CSRF         = () => document.querySelector('meta[name="csrf-token"]')?.content || '{{ csrf_token() }}';
     const selectAll    = document.getElementById('select-all');
     const bulkBar      = document.getElementById('bulk-bar');
     const bulkCount    = document.getElementById('bulk-bar-count');
@@ -1353,26 +1372,221 @@
         }
     };
 
-    // ── Open label sheet in new tab ──────────────────────────────────
+    /* ── Direct Browser Printing (Hidden Iframe) ────── */
+    window.directPrintLabels = function(orderIds) {
+        if (!orderIds || orderIds.length === 0) {
+            if (typeof window.showToast === 'function') {
+                window.showToast('Please select at least one order to print.', 'error');
+            } else {
+                alert('Please select at least one order to print.');
+            }
+            return;
+        }
+
+        // Clean up any existing print iframe
+        const oldIframe = document.getElementById('direct-print-iframe');
+        if (oldIframe) oldIframe.remove();
+
+        if (typeof window.showToast === 'function') {
+            window.showToast(`Preparing ${orderIds.length} label(s) for printer...`, 'info', 2000);
+        }
+
+        // Create hidden iframe
+        const iframe = document.createElement('iframe');
+        iframe.id = 'direct-print-iframe';
+        iframe.name = 'direct-print-iframe';
+        iframe.style.position = 'fixed';
+        iframe.style.right = '0';
+        iframe.style.bottom = '0';
+        iframe.style.width = '0';
+        iframe.style.height = '0';
+        iframe.style.border = '0';
+        iframe.style.opacity = '0';
+        iframe.style.pointerEvents = 'none';
+        document.body.appendChild(iframe);
+
+        // Create form targeting iframe
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = '{{ route("orders.bulk-label-sheet") }}';
+        form.target = 'direct-print-iframe';
+        form.style.display = 'none';
+
+        const csrf = document.createElement('input');
+        csrf.type = 'hidden';
+        csrf.name = '_token';
+        csrf.value = CSRF();
+        form.appendChild(csrf);
+
+        const mode = document.createElement('input');
+        mode.type = 'hidden';
+        mode.name = 'mode';
+        mode.value = 'print_labels';
+        form.appendChild(mode);
+
+        orderIds.forEach(id => {
+            const inp = document.createElement('input');
+            inp.type = 'hidden';
+            inp.name = 'ids[]';
+            inp.value = id;
+            form.appendChild(inp);
+        });
+
+        document.body.appendChild(form);
+
+        iframe.onload = function() {
+            form.remove();
+            try {
+                const iframeWin = iframe.contentWindow;
+                if (!iframeWin) return;
+
+                setTimeout(function() {
+                    let hasHandledFinish = false;
+
+                    const triggerFinish = function() {
+                        if (hasHandledFinish) return;
+                        hasHandledFinish = true;
+
+                        // Automatically mark as printed immediately when print job executes
+                        markOrdersAsPrinted(orderIds, 'printed');
+
+                        setTimeout(() => {
+                            if (iframe && iframe.parentNode) iframe.remove();
+                        }, 5000);
+                    };
+
+                    // 1. Attach afterprint listener before print()
+                    try {
+                        iframeWin.addEventListener('afterprint', function() {
+                            setTimeout(triggerFinish, 100);
+                        });
+                        iframeWin.onafterprint = function() {
+                            setTimeout(triggerFinish, 100);
+                        };
+                    } catch (e) {}
+
+                    try {
+                        window.addEventListener('afterprint', function() {
+                            setTimeout(triggerFinish, 100);
+                        }, { once: true });
+                    } catch (e) {}
+
+                    // 2. Focus and invoke print
+                    iframeWin.focus();
+                    iframeWin.print();
+
+                    // 3. For browsers where window.print() is synchronous/blocking, trigger immediately after dialog closes
+                    setTimeout(triggerFinish, 250);
+
+                }, 400);
+            } catch (err) {
+                console.error('Direct print failed:', err);
+                form.target = '_blank';
+                document.body.appendChild(form);
+                form.submit();
+                form.remove();
+                iframe.remove();
+            }
+        };
+
+        form.submit();
+    };
+
+    window.markOrdersAsPrinted = function(orderIds, targetStatus = 'printed') {
+        fetch('{{ route("orders.bulk-mark-printed") }}', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': CSRF()
+            },
+            body: JSON.stringify({ ids: orderIds, status: targetStatus })
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) {
+                orderIds.forEach(id => {
+                    const cb = document.querySelector(`.row-cb[value="${id}"]`);
+                    if (cb) {
+                        cb.setAttribute('data-printing-status', targetStatus);
+                        const tr = cb.closest('tr');
+                        if (tr) {
+                            const badges = tr.querySelectorAll('.badge');
+                            badges.forEach(b => {
+                                const text = b.textContent.trim();
+                                if (['Printed', 'Generated', 'Not Printed'].includes(text)) {
+                                    if (targetStatus === 'printed') {
+                                        b.className = 'badge badge-success';
+                                        b.textContent = 'Printed';
+                                    } else if (targetStatus === 'generated') {
+                                        b.className = 'badge badge-info';
+                                        b.textContent = 'Generated';
+                                    } else {
+                                        b.className = 'badge badge-warning';
+                                        b.textContent = 'Not Printed';
+                                    }
+                                    b.style.fontSize = '0.80rem';
+                                    b.style.fontWeight = '700';
+                                    b.style.padding = '2px 7px';
+                                }
+                            });
+                        }
+                    }
+                });
+                if (typeof updateBar === 'function') updateBar();
+                if (typeof window.showToast === 'function') {
+                    if (targetStatus === 'printed') {
+                        window.showToast(`✓ Marked ${orderIds.length} order(s) as Printed.`, 'success');
+                    } else {
+                        window.showToast(`Reverted ${orderIds.length} order(s) to ${targetStatus.replace('_', ' ')}.`, 'info');
+                    }
+                }
+            } else {
+                if (typeof window.showToast === 'function') {
+                    window.showToast('Error: ' + (data.message || 'Could not update status'), 'error');
+                }
+            }
+        })
+        .catch(err => {
+            console.error('Error updating printing status:', err);
+            if (typeof window.showToast === 'function') {
+                window.showToast('Failed to update printing status on server.', 'error');
+            }
+        });
+    };
+
+    // ── Open label sheet (direct print or download) ──────────────────
     window.openLabelSheet = function(mode) {
         const checked = getChecked();
         if (checked.length === 0) { alert('Please select at least one order.'); return; }
+        const ids = checked.map(cb => cb.value);
+
+        if (mode === 'print_labels') {
+            directPrintLabels(ids);
+            return;
+        }
 
         // Remove previous id inputs
         sheetForm.querySelectorAll('input[name="ids[]"]').forEach(el => el.remove());
 
         // Inject selected IDs
-        checked.forEach(cb => {
+        ids.forEach(id => {
             const inp = document.createElement('input');
             inp.type  = 'hidden';
             inp.name  = 'ids[]';
-            inp.value = cb.value;
+            inp.value = id;
             sheetForm.appendChild(inp);
         });
 
         sheetMode.value = mode;
-        sheetForm.submit();    // target="_blank" → opens in new tab
+        sheetForm.submit();    // target="_blank" → opens in new tab for download
     };
+
+    window.addEventListener('message', function(e) {
+        if (e.data && e.data.type === 'LABELS_PRINTED') {
+            window.location.reload();
+        }
+    });
 
     // ── Export Report Modal Visibility ──────────────────────────────
     window.openExportModal = function() {
@@ -2308,34 +2522,9 @@
     };
 
     /* ── Print Single Label Helper ─────────────────── */
-    function printSingleLabel(orderId) {
-        const form = document.createElement('form');
-        form.method = 'POST';
-        form.action = '/orders/bulk-label-sheet';
-        form.target = '_blank';
-        
-        const csrf = document.createElement('input');
-        csrf.type = 'hidden';
-        csrf.name = '_token';
-        csrf.value = CSRF();
-        form.appendChild(csrf);
-        
-        const mode = document.createElement('input');
-        mode.type = 'hidden';
-        mode.name = 'mode';
-        mode.value = 'print_labels';
-        form.appendChild(mode);
-        
-        const idInput = document.createElement('input');
-        idInput.type = 'hidden';
-        idInput.name = 'ids[]';
-        idInput.value = orderId;
-        form.appendChild(idInput);
-        
-        document.body.appendChild(form);
-        form.submit();
-        document.body.removeChild(form);
-    }
+    window.printSingleLabel = function(orderId) {
+        directPrintLabels([orderId]);
+    };
 
     /* ── Inline row update ─────────────────────────── */
     function updateOrderRowAfterBooking(orderId, result) {
