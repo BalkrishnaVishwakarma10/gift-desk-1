@@ -58,6 +58,11 @@ final class SyncShipmentStatuses extends Command
                 } else {
                     $this->info("-> No status change (current: {$oldStatus})");
                 }
+
+                $fresh = $order->fresh();
+                if ($fresh && $fresh->is_stuck) {
+                    $this->warn("-> [Alert] No Movement / Stuck detected: {$fresh->stuck_reason}");
+                }
             } catch (\Throwable $e) {
                 $this->error("-> Error checking order #{$order->order_number}: " . $e->getMessage());
             }

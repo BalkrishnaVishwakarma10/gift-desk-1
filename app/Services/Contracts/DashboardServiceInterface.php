@@ -15,5 +15,7 @@ interface DashboardServiceInterface
     public function dailyOrders(): array;
 
     public function dailyShipments(): array;
+
+    public function birthdayAlerts(int $leadDays = 6): array;
 }
 

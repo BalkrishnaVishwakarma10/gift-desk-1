@@ -40,6 +40,7 @@ final class OrderService implements OrderServiceInterface
         'city'             => ['city', 'destination_city', 'shipping_city'],
         'pincode'          => ['pincode', 'pin', 'postal_code', 'postalcode', 'zip', 'zipcode', 'zip_code', 'pin_code'],
         'order_date'       => ['order_date', 'date', 'orderdate', 'creation_date'],
+        'dob'              => ['dob', 'date_of_birth', 'birth_date', 'birthdate', 'birthday', 'event_date', 'target_date', 'delivery_date', 'estimated_delivery_date', 'estimated_date'],
         'length'           => ['length', 'len'],
         'width'            => ['width', 'wid', 'breadth'],
         'height'           => ['height', 'ht'],
@@ -308,6 +309,20 @@ final class OrderService implements OrderServiceInterface
                 } else {
                     $mapped['order_date'] = $parsedDate;
                 }
+            }
+
+            // 7.1 DOB (Optional, valid date format if provided)
+            $rawDob = $mapped['dob'] ?? null;
+            if ($rawDob !== null && trim((string) $rawDob) !== '') {
+                $parsedDob = $this->parseAndValidateDate((string) $rawDob);
+                if ($parsedDob === null) {
+                    $rowErrors[] = "DOB '{$rawDob}' is invalid (expected format: YYYY-MM-DD, DD-MM-YYYY, or DD/MM/YYYY).";
+                    $mapped['dob'] = null;
+                } else {
+                    $mapped['dob'] = $parsedDob;
+                }
+            } else {
+                $mapped['dob'] = null;
             }
 
             // 8. Dimensions & Weight (Length/Width/Height optional >= 0; Weight optional but must be > 100 if provided)

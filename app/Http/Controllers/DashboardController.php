@@ -21,6 +21,7 @@ final class DashboardController extends Controller
             'shipmentStatus' => $this->dashboard->shipmentStatus(),
             'dailyOrders' => $this->dashboard->dailyOrders(),
             'dailyShipments' => $this->dashboard->dailyShipments(),
+            'birthdayAlerts' => $this->dashboard->birthdayAlerts(),
         ]);
     }
 }

@@ -133,6 +133,15 @@ select.form-control:not([multiple]) {
             </label>
 
             <label class="form-label">
+                <span style="display:flex; justify-content:space-between; align-items:center;">
+                    <span>DOB / Target Date</span>
+                    <span style="font-size:0.75rem; font-weight:500; color:var(--color-muted);">Optional (Alerts 6 days before)</span>
+                </span>
+                <input class="form-control @error('dob') field-invalid @enderror" type="date" name="dob" id="dob_input" value="{{ old('dob', isset($order->dob) ? \Illuminate\Support\Carbon::parse($order->dob)->format('Y-m-d') : '') }}">
+                @error('dob')<small class="input-error">{{ $message }}</small>@enderror
+            </label>
+
+            <label class="form-label">
                 <span>Order Item<span class="req">*</span></span>
                 <select name="items[0][product_name]" id="product_select" class="form-control @error('items.0.product_name') field-invalid @enderror" required>
                     <!-- Populated dynamically by JS -->
