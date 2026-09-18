@@ -84,6 +84,11 @@ final class AppServiceProvider extends ServiceProvider
                         return;
                     }
 
+                    if ($model instanceof Setting && $model->key === 'courier_partners') {
+                        self::auditCourierPartnersCreate((string) ($model->value ?? '[]'), $logger, $model);
+                        return;
+                    }
+
                     $attributes = $model->getAttributes();
                     foreach (['password', 'remember_token'] as $hide) {
                         if (array_key_exists($hide, $attributes)) {
@@ -145,6 +150,16 @@ final class AppServiceProvider extends ServiceProvider
 
                     $dirty = $model->getDirty();
                     if (empty($dirty)) {
+                        return;
+                    }
+
+                    if ($model instanceof Setting && $model->key === 'courier_partners') {
+                        self::auditCourierPartnersUpdate(
+                            (string) ($model->getOriginal('value') ?? '[]'),
+                            (string) ($model->value ?? '[]'),
+                            $logger,
+                            $model
+                        );
                         return;
                     }
 
@@ -281,5 +296,261 @@ final class AppServiceProvider extends ServiceProvider
                 });
             }
         });
+    }
+
+    private static function auditCourierPartnersCreate(string $newJson, ActivityLogger $logger, Setting $setting): void
+    {
+        $newList = json_decode($newJson, true) ?: [];
+        $sensitiveKeys = ['password', 'secret_key_prod', 'secret_key_beta', 'private_key'];
+
+        if (empty($newList)) {
+            return;
+        }
+
+        foreach ($newList as $p) {
+            $partnerName = $p['name'] ?? 'Unknown Courier';
+            $raw = self::extractPartnerValues($p);
+            $masked = [];
+            foreach ($raw as $k => $v) {
+                $isSensitive = in_array($k, $sensitiveKeys, true)
+                    || str_contains($k, 'password')
+                    || str_contains($k, 'secret_key')
+                    || str_contains($k, 'private_key');
+                $masked[$k] = $isSensitive ? (! empty($v) ? '[HIDDEN]' : '') : $v;
+            }
+
+            $logger->record(
+                module: 'settings',
+                action: 'create',
+                previousValue: [],
+                newValue: $masked,
+                status: 'success',
+                metadata: [
+                    'record_id' => $p['id'] ?? null,
+                    'record_name' => "Courier: {$partnerName}",
+                    'courier_name' => $partnerName,
+                    'setting_key' => 'courier_partners',
+                    'summary' => "Configured Courier Partner '{$partnerName}'",
+                ]
+            );
+        }
+    }
+
+    private static function auditCourierPartnersUpdate(string $oldJson, string $newJson, ActivityLogger $logger, Setting $setting): void
+    {
+        $oldList = json_decode($oldJson, true) ?: [];
+        $newList = json_decode($newJson, true) ?: [];
+
+        $oldMap = [];
+        foreach ($oldList as $p) {
+            $key = $p['id'] ?? $p['name'] ?? null;
+            if ($key) {
+                $oldMap[$key] = $p;
+            }
+        }
+
+        $newMap = [];
+        foreach ($newList as $p) {
+            $key = $p['id'] ?? $p['name'] ?? null;
+            if ($key) {
+                $newMap[$key] = $p;
+            }
+        }
+
+        $sensitiveKeys = ['password', 'secret_key_prod', 'secret_key_beta', 'private_key'];
+
+        foreach ($newMap as $key => $newPartner) {
+            $partnerName = $newPartner['name'] ?? 'Unknown Courier';
+
+            if (! isset($oldMap[$key])) {
+                $raw = self::extractPartnerValues($newPartner);
+                $masked = [];
+                foreach ($raw as $k => $v) {
+                    $isSensitive = in_array($k, $sensitiveKeys, true)
+                        || str_contains($k, 'password')
+                        || str_contains($k, 'secret_key')
+                        || str_contains($k, 'private_key');
+                    $masked[$k] = $isSensitive ? (! empty($v) ? '[HIDDEN]' : '') : $v;
+                }
+
+                $logger->record(
+                    module: 'settings',
+                    action: 'create',
+                    previousValue: [],
+                    newValue: $masked,
+                    status: 'success',
+                    metadata: [
+                        'record_id' => $newPartner['id'] ?? $key,
+                        'record_name' => "Courier: {$partnerName}",
+                        'courier_name' => $partnerName,
+                        'setting_key' => 'courier_partners',
+                        'summary' => "Added new Courier Partner '{$partnerName}'",
+                    ]
+                );
+                continue;
+            }
+
+            $oldPartner = $oldMap[$key];
+            $oldRaw = self::extractPartnerValues($oldPartner);
+            $newRaw = self::extractPartnerValues($newPartner);
+
+            $changedPrev = [];
+            $changedNext = [];
+
+            $allFields = array_unique(array_merge(array_keys($oldRaw), array_keys($newRaw)));
+            foreach ($allFields as $field) {
+                $vOld = $oldRaw[$field] ?? '';
+                $vNew = $newRaw[$field] ?? '';
+
+                if (is_numeric($vOld) && is_numeric($vNew)) {
+                    if ((float) $vOld === (float) $vNew) {
+                        continue;
+                    }
+                } elseif ($vOld === $vNew) {
+                    continue;
+                }
+
+                $isSensitive = in_array($field, $sensitiveKeys, true)
+                    || str_contains($field, 'password')
+                    || str_contains($field, 'secret_key')
+                    || str_contains($field, 'private_key');
+
+                if ($isSensitive) {
+                    $changedPrev[$field] = ! empty($vOld) ? '[HIDDEN]' : '';
+                    $changedNext[$field] = ! empty($vNew) ? '[HIDDEN]' : '';
+                } else {
+                    $changedPrev[$field] = $vOld;
+                    $changedNext[$field] = $vNew;
+                }
+            }
+
+            if (! empty($changedNext)) {
+                $changedFieldCount = count($changedNext);
+                $fieldNames = array_map(fn ($f) => self::friendlyPartnerFieldLabel($f), array_keys($changedNext));
+
+                if ($changedFieldCount === 1) {
+                    $f = array_key_first($changedNext);
+                    $friendlyLabel = self::friendlyPartnerFieldLabel($f);
+                    $oldVal = $changedPrev[$f];
+                    $newVal = $changedNext[$f];
+
+                    $oldDisp = is_bool($oldVal) ? ($oldVal ? 'Yes' : 'No') : (is_scalar($oldVal) && (string) $oldVal !== '' ? (string) $oldVal : '(empty)');
+                    $newDisp = is_bool($newVal) ? ($newVal ? 'Yes' : 'No') : (is_scalar($newVal) && (string) $newVal !== '' ? (string) $newVal : '(empty)');
+
+                    if (in_array($f, $sensitiveKeys, true) || str_contains($f, 'password') || str_contains($f, 'secret_key') || str_contains($f, 'private_key')) {
+                        $oldDisp = ! empty($oldRaw[$f]) ? '[HIDDEN]' : '(empty)';
+                        $newDisp = ! empty($newRaw[$f]) ? '[HIDDEN]' : '(empty)';
+                    }
+
+                    $summary = "Updated Courier Partner '{$partnerName}': changed {$friendlyLabel} from '{$oldDisp}' to '{$newDisp}'";
+                } else {
+                    $fieldSummary = implode(', ', array_slice($fieldNames, 0, 3));
+                    if ($changedFieldCount > 3) {
+                        $fieldSummary .= '...';
+                    }
+                    $summary = "Updated Courier Partner '{$partnerName}' ({$fieldSummary})";
+                }
+
+                $logger->record(
+                    module: 'settings',
+                    action: 'update',
+                    previousValue: $changedPrev,
+                    newValue: $changedNext,
+                    status: 'success',
+                    metadata: [
+                        'record_id' => $newPartner['id'] ?? $key,
+                        'record_name' => "Courier: {$partnerName}",
+                        'courier_name' => $partnerName,
+                        'setting_key' => 'courier_partners',
+                        'summary' => $summary,
+                    ]
+                );
+            }
+        }
+
+        foreach ($oldMap as $key => $oldPartner) {
+            if (! isset($newMap[$key])) {
+                $partnerName = $oldPartner['name'] ?? 'Unknown Courier';
+                $oldRaw = self::extractPartnerValues($oldPartner);
+                $masked = [];
+                foreach ($oldRaw as $k => $v) {
+                    $isSensitive = in_array($k, $sensitiveKeys, true)
+                        || str_contains($k, 'password')
+                        || str_contains($k, 'secret_key')
+                        || str_contains($k, 'private_key');
+                    $masked[$k] = $isSensitive ? (! empty($v) ? '[HIDDEN]' : '') : $v;
+                }
+
+                $logger->record(
+                    module: 'settings',
+                    action: 'delete',
+                    previousValue: $masked,
+                    newValue: [],
+                    status: 'success',
+                    metadata: [
+                        'record_id' => $oldPartner['id'] ?? $key,
+                        'record_name' => "Courier: {$partnerName}",
+                        'courier_name' => $partnerName,
+                        'setting_key' => 'courier_partners',
+                        'summary' => "Deleted Courier Partner '{$partnerName}'",
+                    ]
+                );
+            }
+        }
+    }
+
+    private static function extractPartnerValues(array $partner): array
+    {
+        $flat = [];
+
+        if (isset($partner['is_active'])) {
+            $flat['is_active'] = (bool) $partner['is_active'];
+        }
+
+        if (isset($partner['active_environment'])) {
+            $flat['active_environment'] = (string) $partner['active_environment'];
+        }
+
+        foreach (['production', 'test'] as $env) {
+            if (isset($partner[$env]) && is_array($partner[$env])) {
+                foreach ($partner[$env] as $k => $v) {
+                    $flat["{$env}.{$k}"] = $v ?? '';
+                }
+            }
+        }
+
+        $ignore = ['id', 'name', 'apis', 'production', 'test', 'is_active', 'active_environment'];
+        foreach ($partner as $k => $v) {
+            if (in_array($k, $ignore, true)) {
+                continue;
+            }
+            if (is_scalar($v) || is_null($v)) {
+                $flat[$k] = $v ?? '';
+            }
+        }
+
+        return $flat;
+    }
+
+    private static function friendlyPartnerFieldLabel(string $key): string
+    {
+        if (str_starts_with($key, 'production.')) {
+            $sub = substr($key, 11);
+
+            return ucwords(str_replace('_', ' ', $sub)).' (Production)';
+        }
+        if (str_starts_with($key, 'test.')) {
+            $sub = substr($key, 5);
+
+            return ucwords(str_replace('_', ' ', $sub)).' (Test)';
+        }
+        if ($key === 'is_active') {
+            return 'Is Active';
+        }
+        if ($key === 'active_environment') {
+            return 'Active Environment';
+        }
+
+        return ucwords(str_replace('_', ' ', $key));
     }
 }

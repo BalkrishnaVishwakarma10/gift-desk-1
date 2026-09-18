@@ -43,13 +43,14 @@ final class ActivityLogger
         string $status = 'success',
         array $metadata = []
     ): ?ActivityLog {
-        // Censor passwords/remember_tokens if passed manually
-        foreach (['password', 'remember_token'] as $hide) {
+        // Censor passwords/remember_tokens/sensitive keys if passed manually
+        $sensitiveKeys = ['password', 'remember_token', 'secret_key_prod', 'secret_key_beta', 'private_key'];
+        foreach ($sensitiveKeys as $hide) {
             if (array_key_exists($hide, $previousValue)) {
-                $previousValue[$hide] = '[HIDDEN]';
+                $previousValue[$hide] = ! empty($previousValue[$hide]) ? '[HIDDEN]' : '';
             }
             if (array_key_exists($hide, $newValue)) {
-                $newValue[$hide] = '[HIDDEN]';
+                $newValue[$hide] = ! empty($newValue[$hide]) ? '[HIDDEN]' : '';
             }
         }
 
@@ -58,12 +59,15 @@ final class ActivityLogger
             $changedKeys = [];
             $allKeys = array_unique(array_merge(array_keys($previousValue), array_keys($newValue)));
             foreach ($allKeys as $k) {
-                if (in_array($k, ['updated_at', 'created_at', 'deleted_at', 'remember_token', 'password'], true)) {
+                if (in_array($k, ['updated_at', 'created_at', 'deleted_at', 'remember_token'], true)) {
                     continue;
                 }
                 $prev = $previousValue[$k] ?? null;
                 $next = $newValue[$k] ?? null;
-                if (json_encode($prev) !== json_encode($next)) {
+
+                if ($prev === '[HIDDEN]' && $next === '[HIDDEN]') {
+                    $changedKeys[] = $k;
+                } elseif (json_encode($prev) !== json_encode($next)) {
                     $changedKeys[] = $k;
                 }
             }

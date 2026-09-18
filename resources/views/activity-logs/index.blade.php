@@ -413,6 +413,21 @@
         }
 
         function formatFieldLabel(key) {
+            if (typeof key !== 'string') return String(key);
+            if (key.startsWith('production.')) {
+                const sub = key.replace('production.', '').replace(/_/g, ' ');
+                return sub.replace(/\b\w/g, l => l.toUpperCase()) + ' (Production)';
+            }
+            if (key.startsWith('test.')) {
+                const sub = key.replace('test.', '').replace(/_/g, ' ');
+                return sub.replace(/\b\w/g, l => l.toUpperCase()) + ' (Test)';
+            }
+            if (key === 'is_active') {
+                return 'Is Active';
+            }
+            if (key === 'active_environment') {
+                return 'Active Environment';
+            }
             return String(key).replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
         }
 
@@ -436,6 +451,9 @@
         function formatFieldValue(val, key) {
             if (val === null || val === undefined || val === '') {
                 return '<span style="color: #94a3b8; font-style: italic;">(empty)</span>';
+            }
+            if (val === '[HIDDEN]') {
+                return '<span style="font-family: monospace; font-size: 0.80rem; background: #f1f5f9; padding: 2px 6px; border-radius: 4px; color: #64748b; font-weight: 600;">•••••••• (Protected)</span>';
             }
             if (typeof val === 'boolean') {
                 return val ? '<span style="font-weight: 700; color: #16a34a;">Yes</span>' : '<span style="font-weight: 700; color: #dc2626;">No</span>';
@@ -625,7 +643,9 @@
                 else if (mod === 'users') label = 'User';
                 else if (mod === 'manifests') label = 'Manifest';
                 else if (mod === 'warehouses') label = 'Warehouse';
-                else if (mod === 'settings') label = 'Setting Key';
+                else if (mod === 'settings') {
+                    label = (meta.courier_name || (log.record_identifier && log.record_identifier.startsWith('Courier:'))) ? 'Courier Partner' : 'Setting Key';
+                }
                 else if (mod === 'labels') label = 'Label / Order';
 
                 if (identifierLabel) identifierLabel.textContent = label;
@@ -690,9 +710,16 @@
                         if (targetSubtext) targetSubtext.style.display = 'none';
                     } else if (mod === 'settings') {
                         targetLink.href = `/courier-settings`;
-                        targetLinkText.textContent = 'View Settings';
+                        targetLinkText.textContent = 'View Courier Settings';
                         targetLink.style.display = 'inline-flex';
-                        if (targetSubtext) targetSubtext.style.display = 'none';
+                        if (targetSubtext) {
+                            if (meta.courier_name) {
+                                targetSubtext.style.display = 'block';
+                                targetSubtext.textContent = 'Partner: ' + meta.courier_name;
+                            } else {
+                                targetSubtext.style.display = 'none';
+                            }
+                        }
                     } else {
                         targetLink.style.display = 'none';
                         if (targetSubtext) targetSubtext.style.display = 'none';

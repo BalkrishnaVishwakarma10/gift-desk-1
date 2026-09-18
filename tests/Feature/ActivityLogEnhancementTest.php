@@ -340,4 +340,111 @@ final class ActivityLogEnhancementTest extends TestCase
         $response->assertSee('Shipping Status');
         $response->assertSee('Courier & AWB', false);
     }
+
+    public function test_courier_settings_update_logs_only_changed_partner_and_masks_secrets(): void
+    {
+        $initialPartners = [
+            [
+                'id' => 'shipmozo-uuid-123',
+                'name' => 'Shipmozo',
+                'is_active' => true,
+                'active_environment' => 'test',
+                'production' => [
+                    'api_base_url' => 'https://sandbox.shipping-api.com/app/api/v1',
+                    'public_key' => 'EG0TR1OkhnZv2mLWtPN6',
+                    'private_key' => 'OLD_SECRET_KEY',
+                    'warehouse_id' => 'WH-PG-1',
+                ],
+                'test' => [
+                    'api_base_url' => 'https://sandbox.shipping-api.com/app/api/v1',
+                    'public_key' => 'TEST_KEY',
+                    'private_key' => 'TEST_SECRET',
+                    'warehouse_id' => 'WH-PG-TEST',
+                ],
+                'apis' => [['id' => '1', 'name' => 'Info API', 'endpoint' => '/info']],
+            ],
+            [
+                'id' => 'maruti-uuid-123',
+                'name' => 'Shree Maruti',
+                'is_active' => false,
+                'active_environment' => 'test',
+                'production' => ['api_base_url' => 'https://maruti.com'],
+                'test' => ['api_base_url' => 'https://test.maruti.com'],
+                'apis' => [],
+            ],
+        ];
+
+        \App\Models\Setting::setValue('courier_partners', json_encode($initialPartners), 'courier');
+
+        ActivityLog::query()->truncate();
+
+        // Update Shipmozo: change active_environment to production and private_key to NEW_SECRET_KEY
+        $updatedPartners = $initialPartners;
+        $updatedPartners[0]['active_environment'] = 'production';
+        $updatedPartners[0]['production']['api_base_url'] = 'https://live.shipping-api.com/app/api/v1';
+        $updatedPartners[0]['production']['private_key'] = 'NEW_SECRET_KEY';
+
+        \App\Models\Setting::setValue('courier_partners', json_encode($updatedPartners), 'courier');
+
+        // Only 1 log should be created (for Shipmozo only, not Shree Maruti)
+        $logs = ActivityLog::query()->where('module', 'settings')->get();
+        $this->assertCount(1, $logs);
+
+        $log = $logs->first();
+        $this->assertSame('update', $log->action);
+        $this->assertSame('Shipmozo', $log->metadata['courier_name']);
+        $this->assertSame('Courier: Shipmozo', $log->record_identifier);
+        $this->assertSame('Courier: Shipmozo', $log->metadata['record_name']);
+
+        // Assert summary is human-readable and does NOT dump raw JSON
+        $this->assertStringContainsString("Updated Courier Partner 'Shipmozo'", $log->summary);
+        $this->assertStringNotContainsString('"apis":', $log->summary);
+        $this->assertStringNotContainsString('NEW_SECRET_KEY', $log->summary);
+        $this->assertStringNotContainsString('maruti', $log->summary);
+
+        // Assert only changed fields are present in diff
+        $this->assertArrayHasKey('active_environment', $log->new_value);
+        $this->assertArrayHasKey('production.api_base_url', $log->new_value);
+        $this->assertArrayHasKey('production.private_key', $log->new_value);
+        $this->assertArrayNotHasKey('is_active', $log->new_value);
+        $this->assertArrayNotHasKey('test.api_base_url', $log->new_value);
+
+        // Assert sensitive private_key is masked with [HIDDEN]
+        $this->assertSame('[HIDDEN]', $log->previous_value['production.private_key']);
+        $this->assertSame('[HIDDEN]', $log->new_value['production.private_key']);
+        $this->assertSame('test', $log->previous_value['active_environment']);
+        $this->assertSame('production', $log->new_value['active_environment']);
+    }
+
+    public function test_courier_settings_single_field_update_generates_concise_summary(): void
+    {
+        $initialPartners = [
+            [
+                'id' => 'maruti-uuid-123',
+                'name' => 'Shree Maruti',
+                'is_active' => false,
+                'active_environment' => 'test',
+                'production' => ['api_base_url' => 'https://maruti.com'],
+                'test' => ['api_base_url' => 'https://test.maruti.com'],
+            ],
+        ];
+
+        \App\Models\Setting::setValue('courier_partners', json_encode($initialPartners), 'courier');
+
+        ActivityLog::query()->truncate();
+
+        // Toggle Shree Maruti is_active to true
+        $updatedPartners = $initialPartners;
+        $updatedPartners[0]['is_active'] = true;
+
+        \App\Models\Setting::setValue('courier_partners', json_encode($updatedPartners), 'courier');
+
+        $logs = ActivityLog::query()->where('module', 'settings')->get();
+        $this->assertCount(1, $logs);
+
+        $log = $logs->first();
+        $this->assertSame("Updated Courier Partner 'Shree Maruti': changed Is Active from 'No' to 'Yes'", $log->summary);
+        $this->assertFalse($log->previous_value['is_active']);
+        $this->assertTrue($log->new_value['is_active']);
+    }
 }
