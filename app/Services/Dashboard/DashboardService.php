@@ -53,18 +53,18 @@ final class DashboardService implements DashboardServiceInterface
             ->map(function ($row) {
                 $status = (string) $row->shipment_status;
                 $formattedLabel = match (strtolower($status)) {
-                    'not_booked'        => 'Not Booked',
+                    'not_booked' => 'Not Booked',
                     'ready_for_packing' => 'Ready for Packing',
-                    'booked'            => 'Booked',
-                    'packed'            => 'Packed',
-                    'manifest_pending'  => 'Manifest Pending',
-                    'manifested'        => 'Manifested',
-                    'in_transit'        => 'In Transit',
-                    'shipped'           => 'Shipped',
-                    'delivered'         => 'Delivered',
-                    'rto'               => 'RTO',
-                    'cancelled'         => 'Cancelled',
-                    default             => ucwords(str_replace('_', ' ', $status)),
+                    'booked' => 'Booked',
+                    'packed' => 'Packed',
+                    'manifest_pending' => 'Manifest Pending',
+                    'manifested' => 'Manifested',
+                    'in_transit' => 'In Transit',
+                    'shipped' => 'Shipped',
+                    'delivered' => 'Delivered',
+                    'rto' => 'RTO',
+                    'cancelled' => 'Cancelled',
+                    default => ucwords(str_replace('_', ' ', $status)),
                 };
 
                 return [
@@ -110,7 +110,7 @@ final class DashboardService implements DashboardServiceInterface
             ->whereNotNull('dob')
             ->where(function ($q) {
                 $q->whereNull('shipment_status')
-                  ->orWhereNotIn('shipment_status', ['shipped', 'delivered', 'cancelled', 'rto', 'RTO']);
+                    ->orWhereNotIn('shipment_status', ['shipped', 'delivered', 'cancelled', 'rto', 'RTO']);
             })
             ->whereDate('dob', '<=', $targetAlertDate->toDateString())
             ->orderBy('dob', 'asc')
@@ -122,33 +122,33 @@ final class DashboardService implements DashboardServiceInterface
 
         foreach ($orders as $order) {
             $dob = $order->dob ? $order->dob->copy()->startOfDay() : null;
-            if (!$dob) {
+            if (! $dob) {
                 continue;
             }
             $shipByDate = $order->ship_by_date ? $order->ship_by_date->copy()->startOfDay() : null;
 
             $itemData = [
-                'id'                => $order->id,
-                'order_number'      => $order->order_number,
-                'customer_name'     => $order->customer_name,
-                'customer_phone'    => $order->customer_phone,
-                'project_name'      => $order->project?->name ?? '—',
-                'dob'               => $dob->format('Y-m-d'),
-                'dob_formatted'     => $dob->format('d M Y'),
-                'ship_by_date'      => $shipByDate ? $shipByDate->format('Y-m-d') : '',
+                'id' => $order->id,
+                'order_number' => $order->order_number,
+                'customer_name' => $order->customer_name,
+                'customer_phone' => $order->customer_phone,
+                'project_name' => $order->project?->name ?? '—',
+                'dob' => $dob->format('Y-m-d'),
+                'dob_formatted' => $dob->format('d M Y'),
+                'ship_by_date' => $shipByDate ? $shipByDate->format('Y-m-d') : '',
                 'ship_by_formatted' => $shipByDate ? $shipByDate->format('d M Y') : '',
-                'days_until_dob'    => (int) $today->diffInDays($dob, false),
-                'status'            => $order->status,
-                'shipment_status'  => $order->shipment_status ?: 'not_booked',
-                'city'              => $order->extracted_city,
-                'pincode'           => $order->extracted_pincode,
-                'dispatch_status'   => 'normal',
+                'days_until_dob' => (int) $today->diffInDays($dob, false),
+                'status' => $order->status,
+                'shipment_status' => $order->shipment_status ?: 'not_booked',
+                'city' => $order->extracted_city,
+                'pincode' => $order->extracted_pincode,
+                'dispatch_status' => 'normal',
             ];
 
-            if ($dob->isPast() && !$dob->isToday()) {
+            if ($dob->isPast() && ! $dob->isToday()) {
                 $itemData['dispatch_status'] = 'overdue';
                 $overdueOrders[] = $itemData;
-            } elseif ($shipByDate && $shipByDate->isPast() && !$shipByDate->isToday()) {
+            } elseif ($shipByDate && $shipByDate->isPast() && ! $shipByDate->isToday()) {
                 $itemData['dispatch_status'] = 'overdue';
                 $overdueOrders[] = $itemData;
             } elseif (($shipByDate && $shipByDate->isToday()) || ($dob->diffInDays($today, false) >= 0 && $dob->diffInDays($today, false) <= $leadDays)) {
@@ -161,16 +161,15 @@ final class DashboardService implements DashboardServiceInterface
         }
 
         return [
-            'total_due_count'  => count($overdueOrders) + count($dueTodayOrders),
-            'overdue_count'    => count($overdueOrders),
-            'due_today_count'  => count($dueTodayOrders),
-            'upcoming_count'   => count($upcomingOrders),
+            'total_due_count' => count($overdueOrders) + count($dueTodayOrders),
+            'overdue_count' => count($overdueOrders),
+            'due_today_count' => count($dueTodayOrders),
+            'upcoming_count' => count($upcomingOrders),
             'total_actionable' => count($orders),
-            'overdue_orders'   => $overdueOrders,
+            'overdue_orders' => $overdueOrders,
             'due_today_orders' => $dueTodayOrders,
-            'upcoming_orders'  => $upcomingOrders,
-            'all_orders'       => array_merge($overdueOrders, $dueTodayOrders, $upcomingOrders),
+            'upcoming_orders' => $upcomingOrders,
+            'all_orders' => array_merge($overdueOrders, $dueTodayOrders, $upcomingOrders),
         ];
     }
 }
-

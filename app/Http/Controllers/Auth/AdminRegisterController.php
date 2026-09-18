@@ -19,8 +19,7 @@ final class AdminRegisterController extends Controller
     public function __construct(
         private readonly AuthServiceInterface $authService,
         private readonly ActivityLogger $logger
-    ) {
-    }
+    ) {}
 
     /**
      * Show the admin registration page only if a valid secret key is provided.

@@ -6,8 +6,10 @@ namespace Tests\Feature;
 
 use App\Models\Order;
 use App\Models\Project;
+use App\Models\Setting;
 use App\Models\User;
 use App\Services\BlueDartService;
+use App\Services\ShipmozoService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Mockery\MockInterface;
@@ -18,7 +20,9 @@ final class ShipmentTrackingSyncTest extends TestCase
     use RefreshDatabase;
 
     private User $user;
+
     private Project $project;
+
     private Order $order;
 
     protected function setUp(): void
@@ -39,7 +43,7 @@ final class ShipmentTrackingSyncTest extends TestCase
         ]);
 
         // Seed courier partner settings
-        \App\Models\Setting::updateOrCreate(
+        Setting::updateOrCreate(
             ['key' => 'courier_partners'],
             ['value' => json_encode([
                 [
@@ -52,7 +56,7 @@ final class ShipmentTrackingSyncTest extends TestCase
                     'client_code' => '123456',
                     'licence_key' => 'mock_licence_key',
                     'login_id' => 'mock_login_id',
-                    'active_environment' => 'test'
+                    'active_environment' => 'test',
                 ],
                 [
                     'id' => 2,
@@ -60,8 +64,8 @@ final class ShipmentTrackingSyncTest extends TestCase
                     'is_active' => true,
                     'public_key' => 'mock_public_key',
                     'private_key' => 'mock_private_key',
-                    'active_environment' => 'test'
-                ]
+                    'active_environment' => 'test',
+                ],
             ])]
         );
     }
@@ -100,7 +104,7 @@ final class ShipmentTrackingSyncTest extends TestCase
         $this->artisan('shipment:sync-tracking')
             ->expectsOutput('Starting tracking status sync...')
             ->expectsOutput('Found 1 shipments to check.')
-            ->expectsOutput("Syncing Order #ORD-1001 (AWB: BLUE-8888999900)...")
+            ->expectsOutput('Syncing Order #ORD-1001 (AWB: BLUE-8888999900)...')
             ->expectsOutput("-> Status updated from 'manifested' to 'delivered'")
             ->expectsOutput('Sync complete. Updated 1 order shipment statuses.')
             ->assertExitCode(0);
@@ -155,8 +159,8 @@ final class ShipmentTrackingSyncTest extends TestCase
                         'order_id' => $order->id,
                         'order_number' => 'ORD-1002',
                         'status' => 'RTO',
-                    ]
-                ]
+                    ],
+                ],
             ]);
 
         $order->refresh();
@@ -182,7 +186,7 @@ final class ShipmentTrackingSyncTest extends TestCase
             'remarks' => 'Shipment manifested.',
         ]);
 
-        $this->mock(\App\Services\ShipmozoService::class, function (MockInterface $mock) {
+        $this->mock(ShipmozoService::class, function (MockInterface $mock) {
             $mock->shouldReceive('trackShipment')
                 ->once()
                 ->andReturn([
@@ -205,8 +209,8 @@ final class ShipmentTrackingSyncTest extends TestCase
                         'order_id' => $order->id,
                         'order_number' => 'ORD-1003',
                         'status' => 'delivered',
-                    ]
-                ]
+                    ],
+                ],
             ]);
 
         $order->refresh();
@@ -302,7 +306,7 @@ final class ShipmentTrackingSyncTest extends TestCase
                 ]);
         });
 
-        $this->mock(\App\Services\ShipmozoService::class, function (MockInterface $mock) {
+        $this->mock(ShipmozoService::class, function (MockInterface $mock) {
             $mock->shouldReceive('trackShipment')
                 ->once()
                 ->withArgs(function ($partner, $awb) {
@@ -348,7 +352,7 @@ final class ShipmentTrackingSyncTest extends TestCase
                 'success' => true,
                 'total' => 0,
                 'updated' => 0,
-                'message' => 'No manifested or in-transit orders found to refresh.'
+                'message' => 'No manifested or in-transit orders found to refresh.',
             ]);
     }
 

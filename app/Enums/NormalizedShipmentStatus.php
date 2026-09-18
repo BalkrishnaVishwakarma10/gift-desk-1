@@ -6,18 +6,18 @@ namespace App\Enums;
 
 enum NormalizedShipmentStatus: string
 {
-    case PICKED_UP          = 'PICKED_UP';
-    case IN_TRANSIT         = 'IN_TRANSIT';
-    case AT_HUB             = 'AT_HUB';
-    case OUT_FOR_DELIVERY   = 'OUT_FOR_DELIVERY';
+    case PICKED_UP = 'PICKED_UP';
+    case IN_TRANSIT = 'IN_TRANSIT';
+    case AT_HUB = 'AT_HUB';
+    case OUT_FOR_DELIVERY = 'OUT_FOR_DELIVERY';
     case DELIVERY_ATTEMPTED = 'DELIVERY_ATTEMPTED';
-    case DELAYED            = 'DELAYED';
-    case EXCEPTION          = 'EXCEPTION';
-    case UNDELIVERED        = 'UNDELIVERED';
-    case DELIVERED          = 'DELIVERED';
-    case CANCELLED          = 'CANCELLED';
-    case RETURNED           = 'RETURNED';
-    case UNKNOWN            = 'UNKNOWN';
+    case DELAYED = 'DELAYED';
+    case EXCEPTION = 'EXCEPTION';
+    case UNDELIVERED = 'UNDELIVERED';
+    case DELIVERED = 'DELIVERED';
+    case CANCELLED = 'CANCELLED';
+    case RETURNED = 'RETURNED';
+    case UNKNOWN = 'UNKNOWN';
 
     /**
      * Determine if this normalized status is terminal.
@@ -55,7 +55,7 @@ enum NormalizedShipmentStatus: string
         $status = strtoupper(trim($rawStatus));
 
         // 1. Terminal Delivered
-        if (str_contains($status, 'DELIVERED') && !str_contains($status, 'UNDELIVERED')) {
+        if (str_contains($status, 'DELIVERED') && ! str_contains($status, 'UNDELIVERED')) {
             return self::DELIVERED;
         }
 
@@ -161,18 +161,18 @@ enum NormalizedShipmentStatus: string
     public function toOrderShipmentStatus(): string
     {
         return match ($this) {
-            self::DELIVERED          => 'delivered',
-            self::RETURNED           => 'RTO',
-            self::CANCELLED          => 'cancelled',
-            self::PICKED_UP          => 'manifested',
+            self::DELIVERED => 'delivered',
+            self::RETURNED => 'RTO',
+            self::CANCELLED => 'cancelled',
+            self::PICKED_UP => 'manifested',
             self::IN_TRANSIT,
             self::AT_HUB,
             self::OUT_FOR_DELIVERY,
             self::DELIVERY_ATTEMPTED,
             self::DELAYED,
             self::EXCEPTION,
-            self::UNDELIVERED        => 'in_transit',
-            self::UNKNOWN            => 'in_transit',
+            self::UNDELIVERED => 'in_transit',
+            self::UNKNOWN => 'in_transit',
         };
     }
 }

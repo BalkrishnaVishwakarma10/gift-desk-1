@@ -68,4 +68,3 @@ final class StoreProjectRequest extends FormRequest
         ];
     }
 }
-

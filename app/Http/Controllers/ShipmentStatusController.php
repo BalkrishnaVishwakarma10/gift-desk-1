@@ -11,9 +11,7 @@ use Illuminate\Http\Request;
 
 final class ShipmentStatusController extends Controller
 {
-    public function __construct(private readonly ShipmentServiceInterface $packaging)
-    {
-    }
+    public function __construct(private readonly ShipmentServiceInterface $packaging) {}
 
     public function update(Request $request, Order $order): RedirectResponse
     {

@@ -24,4 +24,3 @@ interface UserRepositoryInterface
 
     public function allActive(): Collection;
 }
-

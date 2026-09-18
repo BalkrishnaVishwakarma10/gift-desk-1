@@ -21,9 +21,9 @@ final class ProjectRepository implements ProjectRepositoryInterface
         return Project::query()
             ->when($term !== '', static function ($query) use ($term): void {
                 $query->where(function ($inner) use ($term): void {
-                    $inner->where('name', 'like', '%' . $term . '%')
-                        ->orWhere('code', 'like', '%' . $term . '%')
-                        ->orWhere('client_name', 'like', '%' . $term . '%');
+                    $inner->where('name', 'like', '%'.$term.'%')
+                        ->orWhere('code', 'like', '%'.$term.'%')
+                        ->orWhere('client_name', 'like', '%'.$term.'%');
                 });
             })
             ->when($status !== null && $status !== '', static function ($query) use ($status): void {
@@ -57,4 +57,3 @@ final class ProjectRepository implements ProjectRepositoryInterface
         return Project::query()->orderBy('name')->get();
     }
 }
-

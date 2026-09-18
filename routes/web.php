@@ -1,23 +1,22 @@
 <?php
 
+use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\Auth\AdminRegisterController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\NewPasswordController;
 use App\Http\Controllers\Auth\PasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
-use App\Http\Controllers\Auth\RegisteredUserController;
-use App\Http\Controllers\ActivityLogController;
+use App\Http\Controllers\CourierSettingsController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentController;
-use App\Http\Controllers\ShipmentStatusController;
+use App\Http\Controllers\FulfillmentController;
+use App\Http\Controllers\ManifestController;
+use App\Http\Controllers\OrderController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProjectController;
-use App\Http\Controllers\OrderController;
-use App\Http\Controllers\ManifestController;
-use App\Http\Controllers\UserController;
-use App\Http\Controllers\CourierSettingsController;
 use App\Http\Controllers\ShipmentController;
-use App\Http\Controllers\FulfillmentController;
+use App\Http\Controllers\ShipmentStatusController;
+use App\Http\Controllers\UserController;
 use App\Http\Controllers\WarehouseController;
 use Illuminate\Support\Facades\Route;
 
@@ -58,7 +57,7 @@ Route::middleware('auth')->group(static function (): void {
     Route::resource('projects', ProjectController::class);
     Route::post('/orders/bulk-delete', [OrderController::class, 'bulkDestroy'])->name('orders.bulk-delete');
     Route::post('/orders/bulk-action', [OrderController::class, 'bulkAction'])->name('orders.bulk-action');
-    Route::post('/orders/bulk-label-sheet', [OrderController::class, 'bulkLabelSheet'])->name('orders.bulk-label-sheet');
+    Route::match(['get', 'post'], '/orders/bulk-label-sheet', [OrderController::class, 'bulkLabelSheet'])->name('orders.bulk-label-sheet');
     Route::post('/orders/bulk-mark-printed', [OrderController::class, 'bulkMarkPrinted'])->name('orders.bulk-mark-printed');
     Route::get('/orders/bulk-shipment', [ShipmentController::class, 'bulkShipmentForm'])->name('orders.bulk-shipment');
     Route::get('/orders/download-sample', [OrderController::class, 'downloadSample'])->name('orders.download-sample');

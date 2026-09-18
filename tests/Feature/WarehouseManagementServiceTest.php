@@ -20,34 +20,34 @@ class WarehouseManagementServiceTest extends TestCase
     {
         Http::fake([
             '*/get-warehouses*' => Http::response([
-                'result'  => '1',
+                'result' => '1',
                 'message' => 'Success',
-                'data'    => [
+                'data' => [
                     [
-                        'id'           => 'WH-SM-101',
+                        'id' => 'WH-SM-101',
                         'warehouse_id' => 'WH-SM-101',
-                        'name'         => 'Pune Hub',
-                        'pincode'      => '411001',
+                        'name' => 'Pune Hub',
+                        'pincode' => '411001',
                     ],
                 ],
             ], 200),
             '*/create-warehouse*' => Http::response([
-                'result'  => '1',
+                'result' => '1',
                 'message' => 'Warehouse Created Successfully',
-                'data'    => [
+                'data' => [
                     'warehouse_id' => 'WH-NEW-999',
                 ],
             ], 200),
             '*/order/update-warehouse*' => Http::response([
-                'result'  => '1',
+                'result' => '1',
                 'message' => 'Warehouse Updated Successfully',
-                'data'    => [
+                'data' => [
                     'warehouse_id' => 'WH-NEW-999',
                 ],
             ], 200),
         ]);
 
-        $service = new WarehouseService();
+        $service = new WarehouseService;
 
         // 1. Test getWarehousesFromApi
         $getRes = $service->getWarehousesFromApi();
@@ -57,14 +57,14 @@ class WarehouseManagementServiceTest extends TestCase
 
         // 2. Test createWarehouseApi
         $createRes = $service->createWarehouseApi([
-            'address_title'    => 'New Hub',
-            'name'             => 'Manager',
-            'phone'            => 9876543210,
-            'alternate_phone'  => 9876543210,
-            'email'            => 'test@gmail.com',
+            'address_title' => 'New Hub',
+            'name' => 'Manager',
+            'phone' => 9876543210,
+            'alternate_phone' => 9876543210,
+            'email' => 'test@gmail.com',
             'address_line_one' => 'Street 1',
             'address_line_two' => 'Pune',
-            'pin_code'         => 411001,
+            'pin_code' => 411001,
         ]);
         $this->assertTrue($createRes['success']);
         $this->assertEquals('WH-NEW-999', $createRes['warehouse_id']);
@@ -72,9 +72,9 @@ class WarehouseManagementServiceTest extends TestCase
         // 3. Test updateWarehouseApi
         $updateRes = $service->updateWarehouseApi([
             'warehouse_id' => 'WH-NEW-999',
-            'name'         => 'Updated Hub',
-            'city'         => 'Pune',
-            'pincode'      => '411001',
+            'name' => 'Updated Hub',
+            'city' => 'Pune',
+            'pincode' => '411001',
         ]);
         $this->assertTrue($updateRes['success']);
     }
@@ -83,35 +83,35 @@ class WarehouseManagementServiceTest extends TestCase
     {
         Http::fake([
             '*/create-warehouse*' => Http::response([
-                'result'  => '1',
+                'result' => '1',
                 'message' => 'Created',
-                'data'    => ['warehouse_id' => 'WH-API-777'],
+                'data' => ['warehouse_id' => 'WH-API-777'],
             ], 200),
         ]);
 
         $user = User::query()->create([
-            'name'     => 'John Doe',
-            'email'    => 'john@example.com',
+            'name' => 'John Doe',
+            'email' => 'john@example.com',
             'password' => Hash::make('password123'),
         ]);
 
         $warehouse = Warehouse::query()->create([
-            'warehouse_id'      => 'WH-API-777',
-            'address_title'     => 'Local Hub',
-            'name'              => 'User One',
-            'phone'             => '9876543210',
-            'email'             => 'userone@gmail.com',
-            'address_line_one'  => 'Street 5',
-            'pin_code'          => '411048',
-            'user_id'           => $user->id,
+            'warehouse_id' => 'WH-API-777',
+            'address_title' => 'Local Hub',
+            'name' => 'User One',
+            'phone' => '9876543210',
+            'email' => 'userone@gmail.com',
+            'address_line_one' => 'Street 5',
+            'pin_code' => '411048',
+            'user_id' => $user->id,
         ]);
 
         // Test details endpoint
         $response = $this->actingAs($user)->getJson(route('warehouses.details', ['warehouse_id' => $warehouse->warehouse_id]));
         $response->assertStatus(200);
         $response->assertJson([
-            'success'        => true,
-            'warehouse_id'   => 'WH-API-777',
+            'success' => true,
+            'warehouse_id' => 'WH-API-777',
             'pickup_pincode' => '411048',
         ]);
     }

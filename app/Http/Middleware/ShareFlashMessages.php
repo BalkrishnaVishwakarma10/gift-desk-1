@@ -15,4 +15,3 @@ final class ShareFlashMessages
         return $next($request);
     }
 }
-

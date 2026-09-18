@@ -19,6 +19,7 @@ final class ActivityLogEnhancementTest extends TestCase
     use RefreshDatabase;
 
     private User $user;
+
     private Project $project;
 
     protected function setUp(): void
@@ -26,17 +27,17 @@ final class ActivityLogEnhancementTest extends TestCase
         parent::setUp();
 
         $this->user = User::query()->create([
-            'name'     => 'Log Admin',
-            'email'    => 'logadmin@example.com',
+            'name' => 'Log Admin',
+            'email' => 'logadmin@example.com',
             'password' => Hash::make('password123'),
         ]);
 
         $this->project = Project::query()->create([
-            'name'        => 'Corporate Diwali Gifting',
-            'code'        => 'CD-2026',
+            'name' => 'Corporate Diwali Gifting',
+            'code' => 'CD-2026',
             'client_name' => 'TechCorp',
-            'status'      => 'active',
-            'amount'      => 500.00,
+            'status' => 'active',
+            'amount' => 500.00,
         ]);
     }
 
@@ -54,7 +55,7 @@ final class ActivityLogEnhancementTest extends TestCase
 
         $response = $this->actingAs($this->user)->post(route('orders.import'), [
             'project_id' => $this->project->id,
-            'csv_file'   => UploadedFile::fake()->createWithContent('diwali_orders.csv', $csv),
+            'csv_file' => UploadedFile::fake()->createWithContent('diwali_orders.csv', $csv),
         ]);
 
         $response->assertRedirect();
@@ -82,16 +83,16 @@ final class ActivityLogEnhancementTest extends TestCase
 
         ActivityLogger::withoutAuditing(function () {
             Order::query()->create([
-                'project_id'       => $this->project->id,
-                'order_number'     => 'ORD-SILENT-1',
-                'customer_name'    => 'Silent Order',
-                'customer_phone'   => '9876543210',
+                'project_id' => $this->project->id,
+                'order_number' => 'ORD-SILENT-1',
+                'customer_name' => 'Silent Order',
+                'customer_phone' => '9876543210',
                 'shipping_address' => 'Silent Address',
-                'city'             => 'Mumbai',
-                'pincode'          => '400001',
-                'order_date'       => '2026-09-12',
-                'status'           => 'pending',
-                'shipment_status'  => 'not_booked',
+                'city' => 'Mumbai',
+                'pincode' => '400001',
+                'order_date' => '2026-09-12',
+                'status' => 'pending',
+                'shipment_status' => 'not_booked',
             ]);
         });
 
@@ -103,16 +104,16 @@ final class ActivityLogEnhancementTest extends TestCase
 
         // Creating outside withoutAuditing records log
         Order::query()->create([
-            'project_id'       => $this->project->id,
-            'order_number'     => 'ORD-AUDITED-1',
-            'customer_name'    => 'Audited Order',
-            'customer_phone'   => '9876543210',
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-AUDITED-1',
+            'customer_name' => 'Audited Order',
+            'customer_phone' => '9876543210',
             'shipping_address' => 'Audited Address',
-            'city'             => 'Mumbai',
-            'pincode'          => '400001',
-            'order_date'       => '2026-09-12',
-            'status'           => 'pending',
-            'shipment_status'  => 'not_booked',
+            'city' => 'Mumbai',
+            'pincode' => '400001',
+            'order_date' => '2026-09-12',
+            'status' => 'pending',
+            'shipment_status' => 'not_booked',
         ]);
 
         $this->assertSame(1, ActivityLog::query()->where('action', 'create')->count());
@@ -123,17 +124,17 @@ final class ActivityLogEnhancementTest extends TestCase
         ActivityLog::query()->truncate();
 
         $order = Order::query()->create([
-            'project_id'       => $this->project->id,
-            'order_number'     => 'ORD-DIFF-10',
-            'customer_name'    => 'Diff Customer',
-            'customer_phone'   => '9876543210',
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-DIFF-10',
+            'customer_name' => 'Diff Customer',
+            'customer_phone' => '9876543210',
             'shipping_address' => 'Old Address',
-            'city'             => 'Mumbai',
-            'pincode'          => '400001',
-            'order_date'       => '2026-09-12',
-            'status'           => 'pending',
-            'shipment_status'  => 'not_booked',
-            'weight'           => 1.0,
+            'city' => 'Mumbai',
+            'pincode' => '400001',
+            'order_date' => '2026-09-12',
+            'status' => 'pending',
+            'shipment_status' => 'not_booked',
+            'weight' => 1.0,
         ]);
 
         ActivityLog::query()->truncate();
@@ -171,16 +172,16 @@ final class ActivityLogEnhancementTest extends TestCase
     public function test_activity_logs_index_page_renders_with_filters_and_summaries(): void
     {
         $order = Order::query()->create([
-            'project_id'       => $this->project->id,
-            'order_number'     => 'ORD-VIEW-99',
-            'customer_name'    => 'View Customer',
-            'customer_phone'   => '9876543210',
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-VIEW-99',
+            'customer_name' => 'View Customer',
+            'customer_phone' => '9876543210',
             'shipping_address' => 'View Address',
-            'city'             => 'Mumbai',
-            'pincode'          => '400001',
-            'order_date'       => '2026-09-12',
-            'status'           => 'pending',
-            'shipment_status'  => 'not_booked',
+            'city' => 'Mumbai',
+            'pincode' => '400001',
+            'order_date' => '2026-09-12',
+            'status' => 'pending',
+            'shipment_status' => 'not_booked',
         ]);
 
         $response = $this->actingAs($this->user)->get(route('activity-logs.index'));
@@ -210,49 +211,49 @@ final class ActivityLogEnhancementTest extends TestCase
     public function test_bulk_order_delete_creates_single_consolidated_activity_log(): void
     {
         $order1 = Order::query()->create([
-            'project_id'       => $this->project->id,
-            'order_number'     => 'ORD-DEL-01',
-            'customer_name'    => 'Delete Test 1',
-            'customer_phone'   => '9876543210',
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-DEL-01',
+            'customer_name' => 'Delete Test 1',
+            'customer_phone' => '9876543210',
             'shipping_address' => 'Del Address 1',
-            'city'             => 'Mumbai',
-            'pincode'          => '400001',
-            'order_date'       => '2026-09-12',
-            'status'           => 'pending',
-            'shipment_status'  => 'not_booked',
+            'city' => 'Mumbai',
+            'pincode' => '400001',
+            'order_date' => '2026-09-12',
+            'status' => 'pending',
+            'shipment_status' => 'not_booked',
         ]);
 
         $order2 = Order::query()->create([
-            'project_id'       => $this->project->id,
-            'order_number'     => 'ORD-DEL-02',
-            'customer_name'    => 'Delete Test 2',
-            'customer_phone'   => '9876543211',
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-DEL-02',
+            'customer_name' => 'Delete Test 2',
+            'customer_phone' => '9876543211',
             'shipping_address' => 'Del Address 2',
-            'city'             => 'Mumbai',
-            'pincode'          => '400001',
-            'order_date'       => '2026-09-12',
-            'status'           => 'pending',
-            'shipment_status'  => 'not_booked',
+            'city' => 'Mumbai',
+            'pincode' => '400001',
+            'order_date' => '2026-09-12',
+            'status' => 'pending',
+            'shipment_status' => 'not_booked',
         ]);
 
         $order3 = Order::query()->create([
-            'project_id'       => $this->project->id,
-            'order_number'     => 'ORD-DEL-03',
-            'customer_name'    => 'Delete Test 3',
-            'customer_phone'   => '9876543212',
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-DEL-03',
+            'customer_name' => 'Delete Test 3',
+            'customer_phone' => '9876543212',
             'shipping_address' => 'Del Address 3',
-            'city'             => 'Mumbai',
-            'pincode'          => '400001',
-            'order_date'       => '2026-09-12',
-            'status'           => 'pending',
-            'shipment_status'  => 'not_booked',
+            'city' => 'Mumbai',
+            'pincode' => '400001',
+            'order_date' => '2026-09-12',
+            'status' => 'pending',
+            'shipment_status' => 'not_booked',
         ]);
 
         ActivityLog::query()->truncate();
 
         // Perform bulk deletion via bulkAction route
         $response = $this->actingAs($this->user)->post(route('orders.bulk-action'), [
-            'ids'         => [$order1->id, $order2->id, $order3->id],
+            'ids' => [$order1->id, $order2->id, $order3->id],
             'bulk_action' => 'delete',
         ]);
 
@@ -278,4 +279,3 @@ final class ActivityLogEnhancementTest extends TestCase
         $this->assertSame('3 Orders', $log->record_identifier);
     }
 }
-

@@ -9,7 +9,7 @@ use Exception;
 final class OrderImportValidationException extends Exception
 {
     /**
-     * @param array<int, array{row: int, order_number: ?string, errors: list<string>}> $rowErrors
+     * @param  array<int, array{row: int, order_number: ?string, errors: list<string>}>  $rowErrors
      */
     public function __construct(
         private readonly array $rowErrors,

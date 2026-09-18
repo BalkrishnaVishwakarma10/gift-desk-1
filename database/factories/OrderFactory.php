@@ -19,11 +19,11 @@ final class OrderFactory extends Factory
     {
         $city = $this->faker->city();
         $pincode = $this->faker->numerify('######');
-        $address = $this->faker->streetAddress() . ", " . $city . " - " . $pincode;
+        $address = $this->faker->streetAddress().', '.$city.' - '.$pincode;
 
         return [
             'project_id' => Project::factory(),
-            'order_number' => 'ORD-' . strtoupper($this->faker->unique()->bothify('######??')),
+            'order_number' => 'ORD-'.strtoupper($this->faker->unique()->bothify('######??')),
             'customer_name' => $this->faker->name(),
             'customer_email' => $this->faker->safeEmail(),
             'customer_phone' => $this->faker->numerify('98########'),

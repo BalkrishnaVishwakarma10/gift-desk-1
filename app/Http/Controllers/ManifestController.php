@@ -6,30 +6,33 @@ namespace App\Http\Controllers;
 
 use App\Models\Manifest;
 use App\Models\ManifestItem;
+use App\Models\MarutiAwb;
 use App\Models\Order;
 use App\Models\Project;
-use App\Models\ShipmentStatus;
+use App\Models\Setting;
 use App\Models\ShipmentLog;
+use App\Models\ShipmentStatus;
+use App\Services\BlueDartService;
 use App\Services\Contracts\ManifestServiceInterface;
 use App\Services\Logging\ActivityLogger;
+use App\Services\ShipmozoService;
+use App\Services\ShreeMarutiService;
 use App\Support\Module;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
-use Illuminate\Support\Str;
 
 final class ManifestController extends Controller
 {
     public function __construct(
         private readonly ManifestServiceInterface $manifestService,
         private readonly ActivityLogger $activityLogger,
-        private readonly \App\Services\BlueDartService $blueDart,
-        private readonly \App\Services\ShreeMarutiService $shreeMaruti,
-        private readonly \App\Services\ShipmozoService $shipmozo
-    ) {
-    }
+        private readonly BlueDartService $blueDart,
+        private readonly ShreeMarutiService $shreeMaruti,
+        private readonly ShipmozoService $shipmozo
+    ) {}
 
     /**
      * List all booked shipment orders.
@@ -39,22 +42,22 @@ final class ManifestController extends Controller
         $baseQuery = Order::query()
             ->where(function ($q) {
                 $q->whereIn('shipment_status', ['booked', 'manifest_pending', 'manifested', 'in_transit', 'delivered', 'RTO', 'cancelled'])
-                  ->orWhereNotNull('awb_number');
+                    ->orWhereNotNull('awb_number');
             })
             ->when($request->filled('project_id'), fn ($q) => $q->where('project_id', $request->project_id))
             ->when($request->filled('search'), function ($q) use ($request) {
                 $term = trim($request->search);
                 $q->where(function ($inner) use ($term) {
-                    $inner->where('order_number', 'like', '%' . $term . '%')
-                          ->orWhereHas('shipmentLogs', function ($logQuery) use ($term) {
-                              $logQuery->where('tracking_number', 'like', '%' . $term . '%');
-                          });
+                    $inner->where('order_number', 'like', '%'.$term.'%')
+                        ->orWhereHas('shipmentLogs', function ($logQuery) use ($term) {
+                            $logQuery->where('tracking_number', 'like', '%'.$term.'%');
+                        });
                 });
             });
 
         $counts = [
-            'all'        => (clone $baseQuery)->count(),
-            'pending'    => (clone $baseQuery)->whereIn('shipment_status', ['booked', 'manifest_pending'])->count(),
+            'all' => (clone $baseQuery)->count(),
+            'pending' => (clone $baseQuery)->whereIn('shipment_status', ['booked', 'manifest_pending'])->count(),
             'manifested' => (clone $baseQuery)->whereIn('shipment_status', ['manifested', 'in_transit', 'delivered', 'RTO', 'cancelled'])->count(),
         ];
 
@@ -73,9 +76,9 @@ final class ManifestController extends Controller
             ->withQueryString();
 
         return view('manifest.index', [
-            'orders'   => $orders,
+            'orders' => $orders,
             'projects' => Project::query()->orderBy('name')->get(),
-            'counts'   => $counts,
+            'counts' => $counts,
         ]);
     }
 
@@ -96,8 +99,8 @@ final class ManifestController extends Controller
     public function scan(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'awb'         => ['required', 'string', 'max:100'],
-            'project_id'  => ['nullable', 'integer', 'exists:projects,id'],
+            'awb' => ['required', 'string', 'max:100'],
+            'project_id' => ['nullable', 'integer', 'exists:projects,id'],
             'manifest_id' => ['nullable', 'integer', 'exists:manifests,id'],
         ]);
 
@@ -109,10 +112,10 @@ final class ManifestController extends Controller
                 ->with(['project', 'manifestItem.manifest'])
                 ->where(function ($q) use ($awb) {
                     $q->where('order_number', $awb)
-                      ->orWhere('awb_number', $awb)
-                      ->orWhereHas('shipmentLogs', function ($sl) use ($awb) {
-                          $sl->where('tracking_number', $awb);
-                      });
+                        ->orWhere('awb_number', $awb)
+                        ->orWhereHas('shipmentLogs', function ($sl) use ($awb) {
+                            $sl->where('tracking_number', $awb);
+                        });
                 })
                 ->first();
 
@@ -126,38 +129,41 @@ final class ManifestController extends Controller
             // Check if order is already manifested or completed
             if (in_array($order->shipment_status, ['manifested', 'in_transit', 'delivered', 'rto', 'RTO'], true) || ($order->manifest_id && $order->manifestItem?->manifest?->status === 'manifested')) {
                 $manifestNo = $order->manifest_id ? " (Manifest #{$order->manifest_id})" : '';
+
                 return response()->json([
-                    'success'            => false,
+                    'success' => false,
                     'already_manifested' => true,
-                    'order_number'       => $order->order_number,
-                    'awb_number'         => $order->awb_number,
-                    'message'            => "Order #{$order->order_number} is already manifested{$manifestNo}.",
+                    'order_number' => $order->order_number,
+                    'awb_number' => $order->awb_number,
+                    'message' => "Order #{$order->order_number} is already manifested{$manifestNo}.",
                 ], 422);
             }
 
             // Ensure shipment is booked
-            if (!in_array($order->shipment_status, ['booked', 'manifest_pending'], true)) {
+            if (! in_array($order->shipment_status, ['booked', 'manifest_pending'], true)) {
                 if ($order->shipment_status === 'cancelled') {
                     return response()->json([
                         'success' => false,
                         'message' => "Order #{$order->order_number} shipment is cancelled.",
                     ], 422);
                 }
+
                 return response()->json([
-                    'success'    => false,
+                    'success' => false,
                     'not_booked' => true,
-                    'message'    => "Order #{$order->order_number} must be booked before manifesting. Current status: " . ucfirst(str_replace('_', ' ', $order->shipment_status ?? 'not booked')) . ".",
+                    'message' => "Order #{$order->order_number} must be booked before manifesting. Current status: ".ucfirst(str_replace('_', ' ', $order->shipment_status ?? 'not booked')).'.',
                 ], 422);
             }
 
             // Reuse or create a draft manifest for this scan session
-            if (!empty($validated['manifest_id'])) {
+            if (! empty($validated['manifest_id'])) {
                 $manifest = Manifest::query()->findOrFail($validated['manifest_id']);
-                
+
                 // Enforce project consistency for items in the same manifest
                 if ($order->project_id !== $manifest->project_id) {
                     $manifestProjectName = $manifest->project?->name ?? 'Unknown';
                     $orderProjectName = $order->project?->name ?? 'Unknown';
+
                     return response()->json([
                         'success' => false,
                         'message' => "Order #{$order->order_number} belongs to project \"{$orderProjectName}\". This manifest is for project \"{$manifestProjectName}\".",
@@ -170,25 +176,26 @@ final class ManifestController extends Controller
             $item = $this->manifestService->scan($manifest, $awb);
 
             return response()->json([
-                'success'      => true,
-                'manifest_id'  => $manifest->id,
+                'success' => true,
+                'manifest_id' => $manifest->id,
                 'item' => [
-                    'id'              => $order->id,
-                    'order_number'    => $order->order_number,
-                    'customer_name'   => $order->customer_name,
-                    'awb_number'      => $order->awb_number ?? $awb,
-                    'courier_name'    => $order->courier_name ?? '—',
+                    'id' => $order->id,
+                    'order_number' => $order->order_number,
+                    'customer_name' => $order->customer_name,
+                    'awb_number' => $order->awb_number ?? $awb,
+                    'courier_name' => $order->courier_name ?? '—',
                     'shipment_status' => $order->shipment_status,
-                    'scanned_at'      => $item->scanned_at->format('d M Y, H:i:s'),
+                    'scanned_at' => $item->scanned_at->format('d M Y, H:i:s'),
                 ],
             ]);
         } catch (ValidationException $e) {
             $msg = collect($e->errors())->flatten()->first();
             $isAlready = str_contains(strtolower($msg), 'already manifested');
+
             return response()->json([
-                'success'            => false,
+                'success' => false,
                 'already_manifested' => $isAlready,
-                'message'            => $msg,
+                'message' => $msg,
             ], 422);
         }
     }
@@ -236,25 +243,25 @@ final class ManifestController extends Controller
         $before = $order->toArray();
 
         $order->forceFill([
-            'shipment_status' => 'manifest_pending'
+            'shipment_status' => 'manifest_pending',
         ])->save();
 
         ShipmentStatus::query()->updateOrCreate(
             ['order_id' => $order->id],
             [
-                'status'     => 'manifest_pending',
+                'status' => 'manifest_pending',
                 'updated_by' => auth()->id(),
-                'notes'      => 'Marked as manifest pending',
+                'notes' => 'Marked as manifest pending',
             ]
         );
 
         ShipmentLog::create([
-            'order_id'        => $order->id,
+            'order_id' => $order->id,
             'shipment_status' => 'manifest_pending',
             'tracking_number' => $order->awb_number,
-            'courier_name'    => $order->courier_name,
-            'remarks'         => 'Order marked as manifest pending',
-            'metadata'        => [
+            'courier_name' => $order->courier_name,
+            'remarks' => 'Order marked as manifest pending',
+            'metadata' => [
                 'user_id' => auth()->id(),
             ],
         ]);
@@ -267,7 +274,7 @@ final class ManifestController extends Controller
             status: 'success',
             metadata: [
                 'order_id' => $order->id,
-                'remarks'  => 'Order marked as manifest pending',
+                'remarks' => 'Order marked as manifest pending',
             ]
         );
 
@@ -279,42 +286,42 @@ final class ManifestController extends Controller
      */
     public function cancelBookingIndividual(Request $request, Order $order): RedirectResponse
     {
-        if (!in_array($order->shipment_status, ['booked', 'manifest_pending', 'manifested'])) {
+        if (! in_array($order->shipment_status, ['booked', 'manifest_pending', 'manifested'])) {
             return back()->withErrors('Only booked, manifest pending, or manifested orders can have their booking cancelled.');
         }
 
         $reason = $request->input('reason');
         $before = $order->toArray();
 
-        $latestLog   = $order->latest_shipment_log;
+        $latestLog = $order->latest_shipment_log;
         $courierName = $order->courier_name ?: ($latestLog?->courier_name ?? '');
         $awbToCancel = $order->awb_number ?: ($latestLog?->tracking_number ?? '');
 
         // ── Call Courier Cancellation API & Revert Maruti AWB Inventory ───────
         $cancelResult = $this->cancelCourierWaybill($order, $reason);
 
-        if (!$cancelResult['success']) {
-            return back()->withErrors('Cannot cancel shipment: ' . ($cancelResult['message'] ?? 'No booking found.'));
+        if (! $cancelResult['success']) {
+            return back()->withErrors('Cannot cancel shipment: '.($cancelResult['message'] ?? 'No booking found.'));
         }
 
         // Create ShipmentLog before status reset to record cancellation reason
-        \App\Models\ShipmentLog::create([
-            'order_id'        => $order->id,
+        ShipmentLog::create([
+            'order_id' => $order->id,
             'shipment_status' => 'cancelled',
             'tracking_number' => $awbToCancel,
-            'courier_name'    => $courierName,
-            'cancel_reason'   => $reason,
-            'remarks'         => 'Shipment booking cancelled. ' . ($reason ? 'Reason: ' . $reason : ''),
-            'metadata'        => ['cancelled_by' => auth()->id()],
+            'courier_name' => $courierName,
+            'cancel_reason' => $reason,
+            'remarks' => 'Shipment booking cancelled. '.($reason ? 'Reason: '.$reason : ''),
+            'metadata' => ['cancelled_by' => auth()->id()],
         ]);
 
         // Revert status, clear courier, shipment_id, and manifest_id
         $order->forceFill([
             'shipment_status' => 'cancelled',
             'printing_status' => 'cancelled',
-            'courier_name'    => null,
-            'shipment_id'     => null,
-            'manifest_id'     => null,
+            'courier_name' => null,
+            'shipment_id' => null,
+            'manifest_id' => null,
         ])->save();
 
         // Delete packaging status entries
@@ -340,8 +347,8 @@ final class ManifestController extends Controller
     public function bulkAction(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'ids'         => ['required', 'array', 'min:1'],
-            'ids.*'       => ['integer', 'exists:orders,id'],
+            'ids' => ['required', 'array', 'min:1'],
+            'ids.*' => ['integer', 'exists:orders,id'],
             'bulk_action' => ['required', 'string', 'in:manifest,cancel_booking'],
         ]);
 
@@ -372,44 +379,45 @@ final class ManifestController extends Controller
                         $manifest->delete();
                     }
                 } catch (\Exception $e) {
-                    $errors[] = "Error creating manifest for project ID {$projectId}: " . $e->getMessage();
+                    $errors[] = "Error creating manifest for project ID {$projectId}: ".$e->getMessage();
                 }
             }
-            $statusMsg = "manifests-finalized";
+            $statusMsg = 'manifests-finalized';
         } else {
             // Cancel booking
             $reason = $request->input('reason');
             $orders = Order::whereIn('id', $ids)->get();
             foreach ($orders as $order) {
                 if (in_array($order->shipment_status, ['booked', 'manifest_pending', 'manifested'])) {
-                    $latestLog   = $order->latest_shipment_log;
+                    $latestLog = $order->latest_shipment_log;
                     $courierName = $order->courier_name ?: ($latestLog?->courier_name ?? '');
                     $awbToCancel = $order->awb_number ?: ($latestLog?->tracking_number ?? '');
 
                     // ── Call Courier Cancellation API & Revert Maruti AWB Inventory ───────
                     $cancelResult = $this->cancelCourierWaybill($order, $reason);
 
-                    if (!$cancelResult['success']) {
-                        $errors[] = "Order #{$order->order_number}: Cannot cancel shipment - " . ($cancelResult['message'] ?? 'No booking found.');
+                    if (! $cancelResult['success']) {
+                        $errors[] = "Order #{$order->order_number}: Cannot cancel shipment - ".($cancelResult['message'] ?? 'No booking found.');
+
                         continue;
                     }
 
-                    \App\Models\ShipmentLog::create([
-                        'order_id'        => $order->id,
+                    ShipmentLog::create([
+                        'order_id' => $order->id,
                         'shipment_status' => 'cancelled',
                         'tracking_number' => $awbToCancel,
-                        'courier_name'    => $courierName,
-                        'cancel_reason'   => $reason,
-                        'remarks'         => 'Shipment booking cancelled. ' . ($reason ? 'Reason: ' . $reason : ''),
-                        'metadata'        => ['cancelled_by' => auth()->id()],
+                        'courier_name' => $courierName,
+                        'cancel_reason' => $reason,
+                        'remarks' => 'Shipment booking cancelled. '.($reason ? 'Reason: '.$reason : ''),
+                        'metadata' => ['cancelled_by' => auth()->id()],
                     ]);
 
                     $order->forceFill([
                         'shipment_status' => 'cancelled',
                         'printing_status' => 'cancelled',
-                        'courier_name'    => null,
-                        'shipment_id'     => null,
-                        'manifest_id'     => null,
+                        'courier_name' => null,
+                        'shipment_id' => null,
+                        'manifest_id' => null,
                     ])->save();
                     ShipmentStatus::query()->where('order_id', $order->id)->delete();
                     ManifestItem::query()->where('order_id', $order->id)->delete();
@@ -418,13 +426,14 @@ final class ManifestController extends Controller
                     $errors[] = "Order #{$order->order_number}: Only booked, pending, or manifested orders can be cancelled.";
                 }
             }
-            $statusMsg = "booking-cancelled";
+            $statusMsg = 'booking-cancelled';
         }
 
         $redirect = back()->with('status', $statusMsg)->with('bulk_count', $successCount);
-        if (!empty($errors)) {
+        if (! empty($errors)) {
             $redirect = $redirect->withErrors($errors);
         }
+
         return $redirect;
     }
 
@@ -433,17 +442,17 @@ final class ManifestController extends Controller
      */
     private function cancelCourierWaybill(Order $order, ?string $reason = null): array
     {
-        $latestLog   = $order->latest_shipment_log;
+        $latestLog = $order->latest_shipment_log;
         $courierName = $order->courier_name ?: ($latestLog?->courier_name ?? '');
         $awbToCancel = $order->awb_number ?: ($latestLog?->tracking_number ?? '');
 
-        $json     = \App\Models\Setting::getValue('courier_partners', '[]');
+        $json = Setting::getValue('courier_partners', '[]');
         $partners = json_decode($json, true) ?: [];
-        $res      = null;
+        $res = null;
 
         if (stripos($courierName, 'blue') !== false) {
             // Blue Dart Cancellation
-            $partner = collect($partners)->first(fn($p) => stripos($p['name'] ?? '', 'blue') !== false)
+            $partner = collect($partners)->first(fn ($p) => stripos($p['name'] ?? '', 'blue') !== false)
                     ?? collect($partners)->firstWhere('is_active', true);
 
             if ($partner && $awbToCancel) {
@@ -451,7 +460,7 @@ final class ManifestController extends Controller
             }
         } elseif (stripos($courierName, 'maruti') !== false) {
             // Shree Maruti Cancellation
-            $partner = collect($partners)->first(fn($p) => stripos($p['name'] ?? '', 'maruti') !== false)
+            $partner = collect($partners)->first(fn ($p) => stripos($p['name'] ?? '', 'maruti') !== false)
                     ?? collect($partners)->firstWhere('is_active', true)
                     ?? ['active_environment' => 'test'];
 
@@ -459,25 +468,25 @@ final class ManifestController extends Controller
                 $res = $this->shreeMaruti->cancelWaybill($partner, $awbToCancel);
             }
 
-            if (!$res || ($res['success'] ?? false)) {
-                // Revert assigned Maruti AWB inventory record back to available upon cancellation
-                \App\Models\MarutiAwb::where('order_id', $order->id)
+            if (! $res || ($res['success'] ?? false)) {
+                // Mark assigned Maruti AWB inventory record as cancelled upon cancellation
+                MarutiAwb::where('order_id', $order->id)
                     ->orWhere('awb_number', $awbToCancel)
                     ->update([
-                        'status'      => 'available',
-                        'order_id'    => null,
-                        'assigned_at' => null,
+                        'status' => 'cancelled',
+                        'order_id' => $order->id,
+                        'assigned_at' => now(),
                     ]);
             }
-        } elseif (!empty($courierName) && (stripos($courierName, 'shipmozo') !== false || collect($partners)->firstWhere('is_active', true))) {
+        } elseif (! empty($courierName) && (stripos($courierName, 'shipmozo') !== false || collect($partners)->firstWhere('is_active', true))) {
             // Shipmozo Cancellation
-            $partner = collect($partners)->first(fn($p) => stripos($p['name'] ?? '', 'shipmozo') !== false)
+            $partner = collect($partners)->first(fn ($p) => stripos($p['name'] ?? '', 'shipmozo') !== false)
                     ?? collect($partners)->firstWhere('is_active', true);
 
             if ($partner) {
                 $identifier = $order->order_number ?: $awbToCancel;
                 if ($identifier) {
-                    $res = $this->shipmozo->cancelWaybill($partner, (string)$identifier);
+                    $res = $this->shipmozo->cancelWaybill($partner, (string) $identifier);
                 }
             }
         }

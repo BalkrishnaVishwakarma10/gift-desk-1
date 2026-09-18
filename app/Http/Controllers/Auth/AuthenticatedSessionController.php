@@ -11,9 +11,7 @@ use Illuminate\Http\RedirectResponse;
 
 final class AuthenticatedSessionController extends Controller
 {
-    public function __construct(private readonly AuthServiceInterface $authService)
-    {
-    }
+    public function __construct(private readonly AuthServiceInterface $authService) {}
 
     public function create()
     {
@@ -37,4 +35,3 @@ final class AuthenticatedSessionController extends Controller
         return redirect()->route('login');
     }
 }
-

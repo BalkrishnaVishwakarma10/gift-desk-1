@@ -36,9 +36,17 @@
         {{ $backText }}
     </a>
 
-    {{-- Print Label Button --}}
-    @if(in_array($order->shipment_status, ['booked', 'manifested']))
-        <button type="button" class="btn" onclick="directPrintLabels([{{ $order->id }}])" style="cursor:pointer; display:inline-flex; align-items:center;">
+    {{-- Download Label Button (Hidden after manifested) --}}
+    @if(in_array($order->shipment_status, ['booked', 'manifest_pending']))
+        <button type="button" class="btn" id="btn-download-label" onclick="confirmDownloadLabels([{{ $order->id }}])" style="cursor:pointer; display:inline-flex; align-items:center;">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            Download Label
+        </button>
+    @endif
+
+    {{-- Print Label Button (Only if Downloaded or Printed and not yet manifested) --}}
+    @if(in_array($order->shipment_status, ['booked', 'manifest_pending']) && in_array($order->printing_status, ['downloaded', 'printed']))
+        <button type="button" class="btn" id="btn-print-label" onclick="directPrintLabels([{{ $order->id }}])" style="cursor:pointer; display:inline-flex; align-items:center;">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
             Print Label
         </button>
@@ -152,8 +160,32 @@
             @endif
             <div style="display:flex; flex-direction:column; gap:4px; border-bottom:1px dashed var(--color-border); padding-bottom:8px;">
                 <span class="muted">Shipping Address</span>
-                <div style="font-size:0.88rem; line-height:1.45; background:var(--color-surface-alt, #f8fafc); padding:10px 12px; border-radius:8px; border:1px solid var(--color-border);">
-                    {{ $order->shipping_address ?: '—' }}
+                <div style="font-size:0.88rem; line-height:1.5; background:var(--color-surface-alt, #f8fafc); padding:10px 12px; border-radius:8px; border:1px solid var(--color-border);">
+                    @if($order->address_line1)
+                        <div style="font-weight:600; color:var(--color-text);">{{ $order->address_line1 }}</div>
+                        @if($order->address_line2)
+                            <div style="color:var(--color-text);">{{ $order->address_line2 }}</div>
+                        @endif
+                        @if($order->landmark)
+                            <div style="font-size:0.82rem; color:var(--color-brand); margin-top:2px;">
+                                <strong>Landmark:</strong> {{ $order->landmark }}
+                            </div>
+                        @endif
+                        @if($order->city || $order->pincode)
+                            <div style="font-size:0.82rem; color:var(--color-muted); margin-top:3px;">
+                                {{ $order->city ? $order->city : '' }}{{ ($order->city && $order->pincode) ? ' - ' : '' }}{{ $order->pincode ? $order->pincode : '' }}
+                            </div>
+                        @endif
+                    @elseif($order->shipping_address)
+                        <div>{{ $order->shipping_address }}</div>
+                        @if($order->city || $order->pincode)
+                            <div style="font-size:0.82rem; color:var(--color-muted); margin-top:3px;">
+                                {{ $order->city ? $order->city : '' }}{{ ($order->city && $order->pincode) ? ' - ' : '' }}{{ $order->pincode ? $order->pincode : '' }}
+                            </div>
+                        @endif
+                    @else
+                        <span class="muted">—</span>
+                    @endif
                 </div>
             </div>
             @if($order->billing_address)
@@ -371,6 +403,33 @@
         @endif
     </div>
 </div>
+
+{{-- ── Label Download Confirmation Modal ──────────────────────────────── --}}
+<div id="label-download-confirm-modal" class="modal-backdrop" style="display:none; position:fixed; inset:0; z-index:1050; background:rgba(0,0,0,0.5); backdrop-filter:blur(3px); align-items:center; justify-content:center;">
+    <div class="modal-dialog" style="max-width:420px; width:90%; background:var(--color-surface, #fff); border:1px solid var(--color-border); border-radius:14px; box-shadow:0 12px 36px rgba(0,0,0,0.25); overflow:hidden; animation:modalPopIn 160ms cubic-bezier(0.16, 1, 0.3, 1);">
+        <div style="padding:16px 20px; border-bottom:1px solid var(--color-border); display:flex; align-items:center; justify-content:space-between; background:var(--color-surface-alt, #f8fafc);">
+            <div style="display:flex; align-items:center; gap:8px; font-weight:700; font-size:0.95rem; color:var(--color-text);">
+                <div style="width:28px; height:28px; border-radius:6px; background:rgba(99,102,241,0.12); color:#6366f1; display:flex; align-items:center; justify-content:center;">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                </div>
+                <span>Download Shipping Label</span>
+            </div>
+            <button type="button" onclick="closeDownloadConfirmModal()" style="border:none; background:transparent; font-size:1.2rem; cursor:pointer; color:var(--color-muted); line-height:1;">&times;</button>
+        </div>
+        <div style="padding:20px; font-size:0.90rem; color:var(--color-text); line-height:1.5;">
+            <p style="margin:0;">Are you sure you want to download the shipping label?</p>
+        </div>
+        <div style="padding:12px 20px 16px 20px; display:flex; justify-content:flex-end; gap:10px; background:var(--color-surface-alt, #f8fafc); border-top:1px solid var(--color-border);">
+            <button type="button" class="btn" onclick="closeDownloadConfirmModal()" style="font-size:0.82rem; padding:7px 14px;">
+                Cancel
+            </button>
+            <button type="button" class="btn btn-primary" id="confirm-download-action-btn" onclick="executePendingDownload()" style="font-size:0.82rem; padding:7px 16px; background:#6366f1; border-color:#6366f1; display:inline-flex; align-items:center; gap:6px;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <span>Download Label</span>
+            </button>
+        </div>
+    </div>
+</div>
 @endsection
 
 @push('scripts')
@@ -406,25 +465,26 @@
             if (data.success || data.status || data.tracking_status) {
                 if (typeof window.customConfirm === 'function') {
                     window.customConfirm({
-                        title: 'Status Refreshed',
-                        message: `Status successfully refreshed! Current Status: ${statusText}`,
+                        title: 'Tracking Status Updated',
+                        message: `Order #${orderId} tracking status: <strong>${statusText}</strong>`,
                         alertOnly: true,
-                        confirmText: 'OK'
-                    }, function() {
-                        window.location.reload();
+                        confirmText: 'OK',
+                        isDanger: false
                     });
                 } else {
-                    alert(`Status refreshed: ${statusText}`);
-                    window.location.reload();
+                    alert(`Tracking status: ${statusText}`);
                 }
+                btn.disabled = false;
+                btn.innerHTML = origContent;
+                setTimeout(() => window.location.reload(), 800);
             } else {
                 if (typeof window.customConfirm === 'function') {
                     window.customConfirm({
-                        title: 'Sync Failed',
-                        message: 'Failed to refresh status: ' + (data.message || 'Unknown error'),
+                        title: 'Update Notice',
+                        message: data.message || 'Tracking status check completed with no changes.',
                         alertOnly: true,
                         confirmText: 'OK',
-                        isDanger: true
+                        isDanger: false
                     });
                 } else {
                     alert('Failed to refresh status: ' + (data.message || 'Unknown error'));
@@ -451,9 +511,123 @@
         });
     }
 
+    /* ── Label Download Confirmation Modal Logic ──── */
+    let pendingDownloadOrderIds = [];
+    window._currentPrintingStatus = '{{ $order->printing_status }}';
+
+    window.confirmDownloadLabels = function(orderIds) {
+        if (!orderIds || orderIds.length === 0) return;
+        pendingDownloadOrderIds = orderIds;
+        const modal = document.getElementById('label-download-confirm-modal');
+        if (modal) modal.style.display = 'flex';
+    };
+
+    window.closeDownloadConfirmModal = function() {
+        const modal = document.getElementById('label-download-confirm-modal');
+        if (modal) modal.style.display = 'none';
+        pendingDownloadOrderIds = [];
+    };
+
+    window.executePendingDownload = function() {
+        const ids = [...pendingDownloadOrderIds];
+        closeDownloadConfirmModal();
+        if (ids.length === 0) return;
+
+        if (typeof window.showToast === 'function') {
+            window.showToast('Downloading shipping label...', 'info');
+        }
+
+        const token = '{{ csrf_token() }}';
+
+        fetch('{{ route("orders.bulk-label-sheet") }}', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'text/html, application/json, */*',
+                'X-CSRF-TOKEN': token
+            },
+            body: JSON.stringify({
+                ids: ids,
+                mode: 'download_labels'
+            })
+        })
+        .then(async response => {
+            if (!response.ok) throw new Error('Download failed with status ' + response.status);
+
+            let filename = ids.length === 1 ? `shipping_label_{{ $order->order_number }}.html` : `shipping_labels_${ids.length}_orders.html`;
+            const disposition = response.headers.get('content-disposition') || response.headers.get('Content-Disposition');
+            if (disposition && disposition.includes('filename=')) {
+                const match = disposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/);
+                if (match && match[1]) {
+                    filename = match[1].replace(/['"]/g, '').trim();
+                }
+            }
+
+            const blob = await response.blob();
+            const blobUrl = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.style.display = 'none';
+            a.href = blobUrl;
+            a.setAttribute('download', filename);
+            document.body.appendChild(a);
+            a.click();
+
+            // Retain blob URL until download completes, then cleanup
+            setTimeout(() => {
+                window.URL.revokeObjectURL(blobUrl);
+                a.remove();
+            }, 60000);
+
+            markOrdersAsPrinted(ids, 'downloaded');
+        })
+        .catch(err => {
+            console.warn('Fetch download failed, falling back to native form download:', err);
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = '{{ route("orders.bulk-label-sheet") }}';
+            form.style.display = 'none';
+
+            const csrfInp = document.createElement('input');
+            csrfInp.type = 'hidden';
+            csrfInp.name = '_token';
+            csrfInp.value = token;
+            form.appendChild(csrfInp);
+
+            const modeInp = document.createElement('input');
+            modeInp.type = 'hidden';
+            modeInp.name = 'mode';
+            modeInp.value = 'download_labels';
+            form.appendChild(modeInp);
+
+            ids.forEach(id => {
+                const idInp = document.createElement('input');
+                idInp.type = 'hidden';
+                idInp.name = 'ids[]';
+                idInp.value = id;
+                form.appendChild(idInp);
+            });
+
+            document.body.appendChild(form);
+            form.submit();
+            setTimeout(() => form.remove(), 2000);
+
+            markOrdersAsPrinted(ids, 'downloaded');
+        });
+    };
+
     /* ── Direct Browser Printing (Hidden Iframe) ────── */
     window.directPrintLabels = function(orderIds) {
         if (!orderIds || orderIds.length === 0) return;
+
+        // Prerequisite: Check if current order is downloaded or printed
+        if (window._currentPrintingStatus !== 'downloaded' && window._currentPrintingStatus !== 'printed') {
+            if (typeof window.showToast === 'function') {
+                window.showToast('Please download the label before printing.', 'error');
+            } else {
+                alert('Please download the label before printing.');
+            }
+            return;
+        }
 
         const oldIframe = document.getElementById('direct-print-iframe');
         if (oldIframe) oldIframe.remove();
@@ -571,16 +745,41 @@
         .then(res => res.json())
         .then(data => {
             if (data.success) {
+                window._currentPrintingStatus = targetStatus;
                 document.querySelectorAll('span').forEach(el => {
                     if (el.textContent.includes('Label:')) {
                         el.textContent = 'Label: ' + targetStatus.replace('_', ' ');
                     }
                 });
-                if (typeof window.showToast === 'function') {
-                    if (targetStatus === 'printed') {
+
+                if (targetStatus === 'downloaded') {
+                    // If Print button is not present, add it dynamically
+                    if (!document.getElementById('btn-print-label')) {
+                        const downloadBtn = document.getElementById('btn-download-label');
+                        if (downloadBtn) {
+                            const printBtn = document.createElement('button');
+                            printBtn.type = 'button';
+                            printBtn.className = 'btn';
+                            printBtn.id = 'btn-print-label';
+                            printBtn.style.cssText = 'cursor:pointer; display:inline-flex; align-items:center;';
+                            printBtn.onclick = function() { directPrintLabels([{{ $order->id }}]); };
+                            printBtn.innerHTML = `
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+                                Print Label
+                            `;
+                            downloadBtn.parentNode.insertBefore(printBtn, downloadBtn.nextSibling);
+                        }
+                    }
+                    if (typeof window.showToast === 'function') {
+                        window.showToast('✓ Shipping label downloaded! Ready for printing.', 'success');
+                    }
+                } else if (targetStatus === 'printed') {
+                    if (typeof window.showToast === 'function') {
                         window.showToast('✓ Order marked as Printed!', 'success');
-                    } else {
-                        window.showToast('Order status reverted.', 'info');
+                    }
+                } else {
+                    if (typeof window.showToast === 'function') {
+                        window.showToast('Order status updated.', 'info');
                     }
                 }
             } else {
@@ -598,7 +797,7 @@
     }
 
     window.addEventListener('message', function(e) {
-        if (e.data && e.data.type === 'LABELS_PRINTED') {
+        if (e.data && (e.data.type === 'LABELS_PRINTED' || e.data.type === 'LABELS_DOWNLOADED')) {
             window.location.reload();
         }
     });

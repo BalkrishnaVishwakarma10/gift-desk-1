@@ -4,26 +4,36 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
-use App\Contracts\Repositories\ProjectRepositoryInterface;
 use App\Contracts\Repositories\OrderRepositoryInterface;
-use App\Repositories\Eloquent\ProjectRepository;
+use App\Contracts\Repositories\ProjectRepositoryInterface;
+use App\Listeners\LogAuthenticationActivity;
+use App\Models\Manifest;
+use App\Models\Order;
+use App\Models\Project;
+use App\Models\Setting;
+use App\Models\ShipmentLog;
+use App\Models\User;
+use App\Models\Warehouse;
 use App\Repositories\Eloquent\OrderRepository;
-use App\Services\Contracts\ProjectServiceInterface;
-use App\Services\Contracts\OrderServiceInterface;
-use App\Services\Contracts\ShipmentServiceInterface;
-use App\Services\Contracts\DocumentServiceInterface;
-use App\Services\Contracts\DashboardServiceInterface;
-use App\Services\Contracts\ActivityLogServiceInterface;
-use App\Services\Contracts\AuthServiceInterface;
-use App\Services\Project\ProjectService;
-use App\Services\Orders\OrderService;
-use App\Services\Shipment\ShipmentService;
-use App\Services\Documents\DocumentService;
-use App\Services\Dashboard\DashboardService;
+use App\Repositories\Eloquent\ProjectRepository;
 use App\Services\ActivityLogs\ActivityLogService;
 use App\Services\Auth\AuthService;
+use App\Services\Contracts\ActivityLogServiceInterface;
+use App\Services\Contracts\AuthServiceInterface;
+use App\Services\Contracts\DashboardServiceInterface;
+use App\Services\Contracts\DocumentServiceInterface;
 use App\Services\Contracts\ManifestServiceInterface;
+use App\Services\Contracts\OrderServiceInterface;
+use App\Services\Contracts\ProjectServiceInterface;
+use App\Services\Contracts\ShipmentServiceInterface;
+use App\Services\Dashboard\DashboardService;
+use App\Services\Documents\DocumentService;
+use App\Services\Logging\ActivityLogger;
 use App\Services\Manifest\ManifestService;
+use App\Services\Orders\OrderService;
+use App\Services\Project\ProjectService;
+use App\Services\Shipment\ShipmentService;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
 final class AppServiceProvider extends ServiceProvider
@@ -45,7 +55,7 @@ final class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         // 1. Register Auth Event Subscriber
-        \Illuminate\Support\Facades\Event::subscribe(\App\Listeners\LogAuthenticationActivity::class);
+        Event::subscribe(LogAuthenticationActivity::class);
 
         // 2. Register dynamic model auditing
         $this->registerAuditing();
@@ -54,23 +64,23 @@ final class AppServiceProvider extends ServiceProvider
     private function registerAuditing(): void
     {
         $models = [
-            \App\Models\User::class => 'users',
-            \App\Models\Project::class => 'projects',
-            \App\Models\Order::class => 'orders',
-            \App\Models\Warehouse::class => 'warehouses',
-            \App\Models\Manifest::class => 'manifests',
-            \App\Models\ShipmentLog::class => 'shipments',
-            \App\Models\Setting::class => 'settings',
+            User::class => 'users',
+            Project::class => 'projects',
+            Order::class => 'orders',
+            Warehouse::class => 'warehouses',
+            Manifest::class => 'manifests',
+            ShipmentLog::class => 'shipments',
+            Setting::class => 'settings',
         ];
 
         // Resolve logger class when app is ready
         $this->app->booted(function () use ($models): void {
-            $logger = $this->app->make(\App\Services\Logging\ActivityLogger::class);
+            $logger = $this->app->make(ActivityLogger::class);
 
             foreach ($models as $modelClass => $module) {
                 // Created event listener
                 $modelClass::created(static function ($model) use ($logger, $module): void {
-                    if (! \App\Services\Logging\ActivityLogger::isAuditingEnabled()) {
+                    if (! ActivityLogger::isAuditingEnabled()) {
                         return;
                     }
 
@@ -80,14 +90,14 @@ final class AppServiceProvider extends ServiceProvider
                             $attributes[$hide] = '[HIDDEN]';
                         }
                     }
-                    $recordName = match(true) {
-                        $model instanceof \App\Models\Order => $model->order_number,
-                        $model instanceof \App\Models\Project => $model->name,
-                        $model instanceof \App\Models\User => $model->name,
-                        $model instanceof \App\Models\Manifest => 'Manifest #' . $model->id,
-                        $model instanceof \App\Models\Warehouse => $model->name ?: $model->warehouse_id,
-                        $model instanceof \App\Models\Setting => $model->key,
-                        default => (string)$model->getKey(),
+                    $recordName = match (true) {
+                        $model instanceof Order => $model->order_number,
+                        $model instanceof Project => $model->name,
+                        $model instanceof User => $model->name,
+                        $model instanceof Manifest => 'Manifest #'.$model->id,
+                        $model instanceof Warehouse => $model->name ?: $model->warehouse_id,
+                        $model instanceof Setting => $model->key,
+                        default => (string) $model->getKey(),
                     };
                     $logger->record(
                         module: $module,
@@ -101,7 +111,7 @@ final class AppServiceProvider extends ServiceProvider
 
                 // Updated event listener
                 $modelClass::updated(static function ($model) use ($logger, $module): void {
-                    if (! \App\Services\Logging\ActivityLogger::isAuditingEnabled()) {
+                    if (! ActivityLogger::isAuditingEnabled()) {
                         return;
                     }
 
@@ -111,7 +121,7 @@ final class AppServiceProvider extends ServiceProvider
                     }
 
                     // For user updates, only log if name, email, password, or role changed
-                    if ($model instanceof \App\Models\User) {
+                    if ($model instanceof User) {
                         $trackedUserFields = ['name', 'email', 'password', 'role'];
                         $hasTrackedChanges = false;
                         foreach ($trackedUserFields as $field) {
@@ -120,7 +130,7 @@ final class AppServiceProvider extends ServiceProvider
                                 break;
                             }
                         }
-                        if (!$hasTrackedChanges) {
+                        if (! $hasTrackedChanges) {
                             return;
                         }
                     }
@@ -145,7 +155,7 @@ final class AppServiceProvider extends ServiceProvider
 
                     // Map custom action names
                     $action = 'update';
-                    if ($model instanceof \App\Models\Order && array_key_exists('shipment_status', $new)) {
+                    if ($model instanceof Order && array_key_exists('shipment_status', $new)) {
                         $status = $new['shipment_status'];
                         if ($status === 'booked') {
                             $action = 'booking';
@@ -154,7 +164,7 @@ final class AppServiceProvider extends ServiceProvider
                         } elseif ($status === 'manifested') {
                             $action = 'manifest';
                         }
-                    } elseif ($model instanceof \App\Models\Manifest && array_key_exists('status', $new)) {
+                    } elseif ($model instanceof Manifest && array_key_exists('status', $new)) {
                         $status = $new['status'];
                         if ($status === 'manifested') {
                             $action = 'manifest';
@@ -163,14 +173,14 @@ final class AppServiceProvider extends ServiceProvider
                         }
                     }
 
-                    $recordName = match(true) {
-                        $model instanceof \App\Models\Order => $model->order_number,
-                        $model instanceof \App\Models\Project => $model->name,
-                        $model instanceof \App\Models\User => $model->name,
-                        $model instanceof \App\Models\Manifest => 'Manifest #' . $model->id,
-                        $model instanceof \App\Models\Warehouse => $model->name ?: $model->warehouse_id,
-                        $model instanceof \App\Models\Setting => $model->key,
-                        default => (string)$model->getKey(),
+                    $recordName = match (true) {
+                        $model instanceof Order => $model->order_number,
+                        $model instanceof Project => $model->name,
+                        $model instanceof User => $model->name,
+                        $model instanceof Manifest => 'Manifest #'.$model->id,
+                        $model instanceof Warehouse => $model->name ?: $model->warehouse_id,
+                        $model instanceof Setting => $model->key,
+                        default => (string) $model->getKey(),
                     };
 
                     $logger->record(
@@ -185,7 +195,7 @@ final class AppServiceProvider extends ServiceProvider
 
                 // Deleted event listener
                 $modelClass::deleted(static function ($model) use ($logger, $module): void {
-                    if (! \App\Services\Logging\ActivityLogger::isAuditingEnabled()) {
+                    if (! ActivityLogger::isAuditingEnabled()) {
                         return;
                     }
 
@@ -195,14 +205,14 @@ final class AppServiceProvider extends ServiceProvider
                             $attributes[$hide] = '[HIDDEN]';
                         }
                     }
-                    $recordName = match(true) {
-                        $model instanceof \App\Models\Order => $model->order_number,
-                        $model instanceof \App\Models\Project => $model->name,
-                        $model instanceof \App\Models\User => $model->name,
-                        $model instanceof \App\Models\Manifest => 'Manifest #' . $model->id,
-                        $model instanceof \App\Models\Warehouse => $model->name ?: $model->warehouse_id,
-                        $model instanceof \App\Models\Setting => $model->key,
-                        default => (string)$model->getKey(),
+                    $recordName = match (true) {
+                        $model instanceof Order => $model->order_number,
+                        $model instanceof Project => $model->name,
+                        $model instanceof User => $model->name,
+                        $model instanceof Manifest => 'Manifest #'.$model->id,
+                        $model instanceof Warehouse => $model->name ?: $model->warehouse_id,
+                        $model instanceof Setting => $model->key,
+                        default => (string) $model->getKey(),
                     };
                     $logger->record(
                         module: $module,

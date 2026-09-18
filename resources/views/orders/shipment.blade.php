@@ -38,7 +38,20 @@
                         </div>
                         <div style="grid-column: span 2;">
                             <span class="muted" style="display: block; font-size: 0.8rem; margin-bottom: 2px;">Shipping Address</span>
-                            <strong style="line-height: 1.4;">{{ $order->shipping_address ?: '—' }}</strong>
+                            @if($order->address_line1)
+                                <strong style="line-height: 1.4; display:block;">{{ $order->address_line1 }}</strong>
+                                @if($order->address_line2)
+                                    <div style="line-height: 1.4;">{{ $order->address_line2 }}</div>
+                                @endif
+                                @if($order->landmark)
+                                    <div style="font-size: 0.8rem; color: var(--color-brand); margin-top: 1px;"><strong>Landmark:</strong> {{ $order->landmark }}</div>
+                                @endif
+                                @if($order->city || $order->pincode)
+                                    <div style="font-size: 0.8rem; color: var(--color-muted); margin-top: 1px;">{{ $order->city ? $order->city : '' }}{{ ($order->city && $order->pincode) ? ' - ' : '' }}{{ $order->pincode ? $order->pincode : '' }}</div>
+                                @endif
+                            @else
+                                <strong style="line-height: 1.4;">{{ $order->shipping_address ?: '—' }}</strong>
+                            @endif
                         </div>
                         <div>
                             <span class="muted" style="display: block; font-size: 0.8rem; margin-bottom: 2px;">Order Date</span>

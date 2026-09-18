@@ -37,7 +37,7 @@ final class OrderItemFactory extends Factory
         return [
             'order_id' => Order::factory(),
             'product_name' => $product['name'],
-            'sku' => 'SKU-' . strtoupper($this->faker->bothify('??###')),
+            'sku' => 'SKU-'.strtoupper($this->faker->bothify('??###')),
             'quantity' => $quantity,
             'unit_price' => $product['price'],
             'line_total' => $lineTotal,

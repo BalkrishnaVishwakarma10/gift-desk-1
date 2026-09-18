@@ -6,8 +6,8 @@ namespace App\Listeners;
 
 use App\Models\User;
 use App\Services\Logging\ActivityLogger;
-use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Failed;
+use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Events\Dispatcher;
 
@@ -24,7 +24,7 @@ final class LogAuthenticationActivity
      */
     public function handleLogin(Login $event): void
     {
-        $key = 'login_' . $event->user->id;
+        $key = 'login_'.$event->user->id;
         if (isset(self::$logged[$key])) {
             return;
         }
@@ -49,7 +49,7 @@ final class LogAuthenticationActivity
     public function handleLogout(Logout $event): void
     {
         if ($event->user) {
-            $key = 'logout_' . $event->user->id;
+            $key = 'logout_'.$event->user->id;
             if (isset(self::$logged[$key])) {
                 return;
             }
@@ -75,7 +75,7 @@ final class LogAuthenticationActivity
     public function handleFailed(Failed $event): void
     {
         $email = $event->credentials['email'] ?? 'unknown';
-        $key = 'failed_' . $email;
+        $key = 'failed_'.$email;
         if (isset(self::$logged[$key])) {
             return;
         }

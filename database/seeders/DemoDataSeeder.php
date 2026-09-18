@@ -13,6 +13,8 @@ use App\Models\PackagingStatus;
 use App\Models\Project;
 use App\Models\ShipmentLog;
 use App\Models\User;
+use Faker\Factory;
+use Faker\Generator;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Str;
 
@@ -111,8 +113,8 @@ final class DemoDataSeeder extends Seeder
         if (in_array($packagingStatus, ['booked', 'manifested', 'in_transit'], true)) {
             Label::query()->create([
                 'order_id' => $order->id,
-                'label_number' => 'LBL-' . strtoupper(Str::random(8)),
-                'file_path' => 'demo/labels/' . $order->order_number . '.pdf',
+                'label_number' => 'LBL-'.strtoupper(Str::random(8)),
+                'file_path' => 'demo/labels/'.$order->order_number.'.pdf',
                 'format' => 'pdf',
                 'generated_at' => now(),
                 'generated_by' => $actor->id,
@@ -120,15 +122,15 @@ final class DemoDataSeeder extends Seeder
 
             Invoice::query()->create([
                 'order_id' => $order->id,
-                'invoice_number' => 'INV-' . strtoupper(Str::random(8)),
-                'file_path' => 'demo/invoices/' . $order->order_number . '.pdf',
+                'invoice_number' => 'INV-'.strtoupper(Str::random(8)),
+                'file_path' => 'demo/invoices/'.$order->order_number.'.pdf',
                 'format' => 'pdf',
                 'generated_at' => now(),
                 'generated_by' => $actor->id,
             ]);
 
             // Create shipment logs
-            $tracking = 'TRK' . $this->faker()->numerify('#########');
+            $tracking = 'TRK'.$this->faker()->numerify('#########');
             ShipmentLog::query()->create([
                 'order_id' => $order->id,
                 'shipment_status' => 'booked',
@@ -144,7 +146,7 @@ final class DemoDataSeeder extends Seeder
                     'shipment_status' => $packagingStatus,
                     'tracking_number' => $tracking,
                     'courier_name' => $order->courier_name,
-                    'remarks' => 'Shipment transitioned to ' . $packagingStatus,
+                    'remarks' => 'Shipment transitioned to '.$packagingStatus,
                     'metadata' => ['seeded' => true],
                 ]);
             }
@@ -159,7 +161,7 @@ final class DemoDataSeeder extends Seeder
             $roll <= 40 => 'not_booked',
             $roll <= 70 => 'booked',
             $roll <= 90 => 'manifested',
-            default     => 'in_transit',
+            default => 'in_transit',
         };
     }
 
@@ -174,7 +176,7 @@ final class DemoDataSeeder extends Seeder
                 'module' => $this->faker()->randomElement($modules),
                 'action' => $this->faker()->randomElement($actions),
                 'previous_value' => null,
-                'new_value' => ['note' => 'Demo activity entry #' . ($i + 1)],
+                'new_value' => ['note' => 'Demo activity entry #'.($i + 1)],
                 'ip_address' => '127.0.0.1',
                 'status' => 'success',
                 'metadata' => ['seeded' => true],
@@ -182,8 +184,8 @@ final class DemoDataSeeder extends Seeder
         }
     }
 
-    private function faker(): \Faker\Generator
+    private function faker(): Generator
     {
-        return \Faker\Factory::create();
+        return Factory::create();
     }
 }

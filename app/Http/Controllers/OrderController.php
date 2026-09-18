@@ -5,41 +5,48 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Exceptions\OrderImportValidationException;
-use App\Http\Requests\Order\StoreOrderRequest;
 use App\Http\Requests\Order\ImportOrdersRequest;
+use App\Http\Requests\Order\StoreOrderRequest;
 use App\Http\Requests\Order\UpdateOrderRequest;
+use App\Models\ActivityLog;
 use App\Models\Order;
+use App\Models\Project;
+use App\Models\ShipmentLog;
+use App\Models\User;
+use App\Models\Warehouse;
 use App\Services\Contracts\DocumentServiceInterface;
 use App\Services\Contracts\OrderServiceInterface;
 use App\Services\Contracts\ShipmentServiceInterface;
-use App\Models\Project;
 use App\Services\Logging\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 final class OrderController extends Controller
 {
     public function __construct(
-        private readonly OrderServiceInterface    $orders,
+        private readonly OrderServiceInterface $orders,
         private readonly DocumentServiceInterface $documents,
-        private readonly ActivityLogger           $activityLogger
-    ) {
-    }
+        private readonly ActivityLogger $activityLogger
+    ) {}
 
-    public function downloadSample(): \Symfony\Component\HttpFoundation\StreamedResponse
+    public function downloadSample(): StreamedResponse
     {
         $headers = [
-            'Content-type'        => 'text/csv',
+            'Content-type' => 'text/csv',
             'Content-Disposition' => 'attachment; filename=sample_orders.csv',
-            'Pragma'              => 'no-cache',
-            'Cache-Control'       => 'must-revalidate, post-check=0, pre-check=0',
-            'Expires'             => '0'
+            'Pragma' => 'no-cache',
+            'Cache-Control' => 'must-revalidate, post-check=0, pre-check=0',
+            'Expires' => '0',
         ];
 
         $columns = [
@@ -47,7 +54,9 @@ final class OrderController extends Controller
             'customer_name',
             'customer_phone',
             'alternate_phone',
-            'shipping_address',
+            'address_line1',
+            'address_line2',
+            'landmark',
             'city',
             'pincode',
             'order_date',
@@ -67,7 +76,9 @@ final class OrderController extends Controller
             'John Doe',
             '9876543210',
             '9876543211',
-            '123, Sample Street, Sector 5',
+            'Flat 402, Sunshine Heights',
+            'MG Road, Sector 5',
+            'Opp. City Mall',
             'Mumbai',
             '400001',
             date('Y-m-d'),
@@ -77,12 +88,12 @@ final class OrderController extends Controller
             '10.00',
             '10.00',
             '10.00',
-            '1.50',
-            '123, Sample Street, Sector 5',
+            '500',
+            'Flat 402, Sunshine Heights, MG Road, Sector 5',
             'Handle with care',
         ];
 
-        $callback = function() use ($columns, $sampleRow) {
+        $callback = function () use ($columns, $sampleRow) {
             $file = fopen('php://output', 'w');
             fputcsv($file, $columns);
             fputcsv($file, $sampleRow);
@@ -95,9 +106,9 @@ final class OrderController extends Controller
     public function index(Request $request): View
     {
         return view('orders.index', [
-            'orders'     => $this->orders->paginate($request->only(['project_name', 'printing_status', 'shipment_status', 'dob_filter', 'search'])),
-            'projects'   => Project::query()->orderBy('name')->get(),
-            'warehouses' => \App\Models\Warehouse::query()->where('user_id', auth()->id())->orderBy('name')->get(),
+            'orders' => $this->orders->paginate($request->only(['project_name', 'printing_status', 'shipment_status', 'dob_filter', 'search'])),
+            'projects' => Project::query()->orderBy('name')->get(),
+            'warehouses' => Warehouse::query()->where('user_id', auth()->id())->orderBy('name')->get(),
         ]);
     }
 
@@ -113,64 +124,66 @@ final class OrderController extends Controller
         $order->load(['project', 'items']);
 
         // Fetch ShipmentLog entries
-        $shipmentLogs = \App\Models\ShipmentLog::query()
+        $shipmentLogs = ShipmentLog::query()
             ->where('order_id', $order->id)
             ->get();
 
-        $isShipmentBooked = $shipmentLogs->isNotEmpty() || !in_array($order->shipment_status, ['not_booked', null], true);
+        $isShipmentBooked = $shipmentLogs->isNotEmpty() || ! in_array($order->shipment_status, ['not_booked', null], true);
 
         // Load all users to look up shipment log actions user names
-        $users = \App\Models\User::all()->keyBy('id');
+        $users = User::all()->keyBy('id');
 
         $timeline = [];
 
         // Before shipment booking: show order activity history (create, update, import)
-        if (!$isShipmentBooked) {
-            $activityLogs = \App\Models\ActivityLog::query()
+        if (! $isShipmentBooked) {
+            $activityLogs = ActivityLog::query()
                 ->with(['user'])
-                ->where(function($query) use ($order) {
+                ->where(function ($query) use ($order) {
                     $query->where('new_value->id', $order->id)
-                          ->orWhere('previous_value->id', $order->id)
-                          ->orWhere('metadata->order_id', $order->id)
-                          ->orWhere('metadata->record_id', $order->id);
+                        ->orWhere('previous_value->id', $order->id)
+                        ->orWhere('metadata->order_id', $order->id)
+                        ->orWhere('metadata->record_id', $order->id);
                 })
                 ->get();
 
             foreach ($activityLogs as $log) {
-                $actionText = match($log->action) {
-                    'create'  => 'Order Created',
-                    'update'  => 'Order Details Updated',
-                    'import'  => 'Order Imported',
-                    default   => 'Activity: ' . ucfirst(str_replace('_', ' ', $log->action)),
+                $actionText = match ($log->action) {
+                    'create' => 'Order Created',
+                    'update' => 'Order Details Updated',
+                    'import' => 'Order Imported',
+                    default => 'Activity: '.ucfirst(str_replace('_', ' ', $log->action)),
                 };
 
                 $details = '';
                 if ($log->action === 'update' && is_array($log->previous_value) && is_array($log->new_value)) {
                     $changes = [];
                     foreach ($log->new_value as $key => $val) {
-                        if (in_array($key, ['updated_at', 'created_at'])) continue;
+                        if (in_array($key, ['updated_at', 'created_at'])) {
+                            continue;
+                        }
                         $prev = $log->previous_value[$key] ?? null;
                         if ($prev !== $val) {
                             $keyFormatted = ucfirst(str_replace('_', ' ', $key));
-                            $prevStr = is_array($prev) ? json_encode($prev) : (string)($prev ?? 'empty');
-                            $valStr = is_array($val) ? json_encode($val) : (string)($val ?? '');
+                            $prevStr = is_array($prev) ? json_encode($prev) : (string) ($prev ?? 'empty');
+                            $valStr = is_array($val) ? json_encode($val) : (string) ($val ?? '');
                             $changes[] = "{$keyFormatted} changed from '{$prevStr}' to '{$valStr}'";
                         }
                     }
                     $details = implode(', ', $changes);
-                } elseif (!empty($log->metadata['remarks'])) {
+                } elseif (! empty($log->metadata['remarks'])) {
                     $details = $log->metadata['remarks'];
-                } elseif (!empty($log->metadata['notes'])) {
+                } elseif (! empty($log->metadata['notes'])) {
                     $details = $log->metadata['notes'];
                 }
 
                 $timeline[] = [
-                    'type'    => 'activity',
-                    'action'  => $actionText,
-                    'user'    => $log->user ? $log->user->name : 'System',
-                    'date'    => $log->created_at,
+                    'type' => 'activity',
+                    'action' => $actionText,
+                    'user' => $log->user ? $log->user->name : 'System',
+                    'date' => $log->created_at,
                     'details' => $details,
-                    'status'  => 'info',
+                    'status' => 'info',
                 ];
             }
         } else {
@@ -179,43 +192,43 @@ final class OrderController extends Controller
                 $userId = $log->metadata['user_id'] ?? $log->metadata['booked_by'] ?? $log->metadata['cancelled_by'] ?? $log->metadata['updated_by'] ?? null;
                 $userName = $userId && $users->has($userId) ? $users->get($userId)->name : 'System';
 
-                $actionText = match($log->shipment_status) {
-                    'booked'           => 'Shipment Booked',
+                $actionText = match ($log->shipment_status) {
+                    'booked' => 'Shipment Booked',
                     'manifest_pending' => 'Shipment Manifest Pending',
-                    'manifested'       => 'Shipment Manifested & Handed Over',
-                    'in_transit'       => 'Shipment In Transit',
+                    'manifested' => 'Shipment Manifested & Handed Over',
+                    'in_transit' => 'Shipment In Transit',
                     'out_for_delivery' => 'Shipment Out for Delivery',
-                    'delivered'        => 'Shipment Delivered',
-                    'RTO', 'rto'       => 'Shipment Returned (RTO)',
-                    'cancelled'        => 'Shipment Cancelled',
-                    default            => 'Shipment Status: ' . ucfirst(str_replace('_', ' ', $log->shipment_status)),
+                    'delivered' => 'Shipment Delivered',
+                    'RTO', 'rto' => 'Shipment Returned (RTO)',
+                    'cancelled' => 'Shipment Cancelled',
+                    default => 'Shipment Status: '.ucfirst(str_replace('_', ' ', $log->shipment_status)),
                 };
 
                 $details = $log->remarks;
-                if ($log->tracking_number && !str_contains($details ?? '', $log->tracking_number)) {
-                    $details .= ($details ? ' ' : '') . "(AWB: {$log->tracking_number}" . ($log->courier_name ? " via {$log->courier_name}" : "") . ")";
+                if ($log->tracking_number && ! str_contains($details ?? '', $log->tracking_number)) {
+                    $details .= ($details ? ' ' : '')."(AWB: {$log->tracking_number}".($log->courier_name ? " via {$log->courier_name}" : '').')';
                 }
 
-                $statusBadge = match($log->shipment_status) {
-                    'delivered'                                                   => 'success',
-                    'manifested', 'in_transit', 'out_for_delivery', 'booked'      => 'info',
-                    'cancelled', 'RTO', 'rto'                                     => 'danger',
-                    default                                                       => 'info',
+                $statusBadge = match ($log->shipment_status) {
+                    'delivered' => 'success',
+                    'manifested', 'in_transit', 'out_for_delivery', 'booked' => 'info',
+                    'cancelled', 'RTO', 'rto' => 'danger',
+                    default => 'info',
                 };
 
                 $timeline[] = [
-                    'type'    => 'shipment',
-                    'action'  => $actionText,
-                    'user'    => $userName,
-                    'date'    => $log->created_at,
+                    'type' => 'shipment',
+                    'action' => $actionText,
+                    'user' => $userName,
+                    'date' => $log->created_at,
                     'details' => $details,
-                    'status'  => $statusBadge,
+                    'status' => $statusBadge,
                 ];
             }
         }
 
         // Sort by date descending (latest first)
-        usort($timeline, function($a, $b) {
+        usort($timeline, function ($a, $b) {
             return $b['date'] <=> $a['date'];
         });
 
@@ -232,7 +245,7 @@ final class OrderController extends Controller
     public function edit(Order $order): View
     {
         return view('orders.edit', [
-            'order'    => $order->load('items', 'project'),
+            'order' => $order->load('items', 'project'),
             'projects' => Project::query()->orderBy('name')->get(),
         ]);
     }
@@ -254,7 +267,7 @@ final class OrderController extends Controller
     public function bulkDestroy(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'ids'   => ['required', 'array'],
+            'ids' => ['required', 'array'],
             'ids.*' => ['integer', 'exists:orders,id'],
         ]);
 
@@ -270,30 +283,30 @@ final class OrderController extends Controller
     public function bulkAction(Request $request)
     {
         $validated = $request->validate([
-            'ids'         => ['required', 'array', 'min:1'],
-            'ids.*'       => ['integer', 'exists:orders,id'],
+            'ids' => ['required', 'array', 'min:1'],
+            'ids.*' => ['integer', 'exists:orders,id'],
             'bulk_action' => ['required', 'string', 'in:delete,generate_labels,create_shipment,download_labels,print_labels,export_selected'],
         ]);
 
-        $ids    = $validated['ids'];
+        $ids = $validated['ids'];
         $action = $validated['bulk_action'];
-        $count  = count($ids);
+        $count = count($ids);
 
         switch ($action) {
             case 'export_selected':
                 $ordersQuery = Order::query()->with(['project', 'latestShipmentLog'])->whereIn('id', $ids)->orderBy('order_date', 'desc');
 
                 $headers = [
-                    'Content-type'        => 'text/csv',
-                    'Content-Disposition' => 'attachment; filename=orders_export_' . date('Ymd_His') . '.csv',
-                    'Pragma'              => 'no-cache',
-                    'Cache-Control'       => 'must-revalidate, post-check=0, pre-check=0',
-                    'Expires'             => '0',
+                    'Content-type' => 'text/csv',
+                    'Content-Disposition' => 'attachment; filename=orders_export_'.date('Ymd_His').'.csv',
+                    'Pragma' => 'no-cache',
+                    'Cache-Control' => 'must-revalidate, post-check=0, pre-check=0',
+                    'Expires' => '0',
                 ];
 
                 $callback = function () use ($ordersQuery) {
                     $file = fopen('php://output', 'w');
-                    fputs($file, "\xEF\xBB\xBF");
+                    fwrite($file, "\xEF\xBB\xBF");
                     fputcsv($file, [
                         'Order Number',
                         'Project',
@@ -301,6 +314,12 @@ final class OrderController extends Controller
                         'Customer Email',
                         'Customer Phone',
                         'Alternate Phone',
+                        'Address Line 1',
+                        'Address Line 2',
+                        'Landmark',
+                        'Shipping Address',
+                        'City',
+                        'Pincode',
                         'Order Date',
                         'DOB (Birthday)',
                         'Target Ship Date',
@@ -317,8 +336,6 @@ final class OrderController extends Controller
                         'Width',
                         'Height',
                         'Weight',
-                        'City',
-                        'Pincode'
                     ]);
 
                     foreach ($ordersQuery->lazy(200) as $order) {
@@ -329,6 +346,12 @@ final class OrderController extends Controller
                             $order->customer_email,
                             $order->customer_phone,
                             $order->alternate_phone ?: '',
+                            $order->address_line1 ?: '',
+                            $order->address_line2 ?: '',
+                            $order->landmark ?: '',
+                            $order->formatted_shipping_address ?: $order->shipping_address ?: '',
+                            $order->city,
+                            $order->pincode,
                             $order->order_date ? $order->order_date->format('Y-m-d') : '',
                             $order->dob ? $order->dob->format('Y-m-d') : '',
                             $order->ship_by_date ? $order->ship_by_date->format('Y-m-d') : '',
@@ -345,8 +368,6 @@ final class OrderController extends Controller
                             $order->width,
                             $order->height,
                             $order->weight,
-                            $order->city,
-                            $order->pincode
                         ]);
                     }
 
@@ -357,14 +378,16 @@ final class OrderController extends Controller
 
             case 'delete':
                 $deleted = $this->orders->bulkDelete($ids);
+
                 return back()
                     ->with('status', 'bulk-orders-deleted')
                     ->with('bulk_count', $deleted);
 
             case 'generate_labels':
-                $results  = $this->documents->bulkGenerateLabels($ids);
-                $success  = collect($results)->where('status', 'success')->count();
-                $skipped  = collect($results)->where('status', 'skipped')->count();
+                $results = $this->documents->bulkGenerateLabels($ids);
+                $success = collect($results)->where('status', 'success')->count();
+                $skipped = collect($results)->where('status', 'skipped')->count();
+
                 return back()
                     ->with('status', 'bulk-labels-generated')
                     ->with('bulk_count', $success)
@@ -376,7 +399,7 @@ final class OrderController extends Controller
                     ->whereIn('id', $ids)
                     ->where(function ($q) {
                         $q->whereNull('shipment_status')
-                          ->orWhereNotIn('shipment_status', ['booked', 'manifested', 'in_transit', 'delivered']);
+                            ->orWhereNotIn('shipment_status', ['booked', 'manifested', 'in_transit', 'delivered']);
                     })
                     ->pluck('id')
                     ->toArray();
@@ -385,9 +408,10 @@ final class OrderController extends Controller
                     return back()->with('error', 'Bulk shipment creation is only allowed for unbooked orders. Selected order(s) are already booked.');
                 }
 
-                $results  = $this->documents->bulkCreateShipment($unbookedIds);
-                $success  = collect($results)->where('status', 'success')->count();
-                $skipped  = collect($results)->where('status', 'skipped')->count();
+                $results = $this->documents->bulkCreateShipment($unbookedIds);
+                $success = collect($results)->where('status', 'success')->count();
+                $skipped = collect($results)->where('status', 'skipped')->count();
+
                 return back()
                     ->with('status', 'bulk-shipment-created')
                     ->with('bulk_count', $success)
@@ -395,16 +419,54 @@ final class OrderController extends Controller
                     ->with('bulk_results', $results);
 
             case 'download_labels':
-            case 'print_labels':
-                // Generate labels for any that don't have one yet, then show the sheet
+                // Automatically ensure labels exist for all requested orders
                 $this->documents->bulkGenerateLabels($ids);
-                // Store IDs in session and redirect to the label sheet (opens in new tab via JS)
-                session(['label_sheet_ids' => $ids, 'label_sheet_mode' => $action]);
+
+                Order::query()
+                    ->whereIn('id', $ids)
+                    ->where('printing_status', '!=', 'printed')
+                    ->update(['printing_status' => 'downloaded']);
+
+                $orders = Order::query()
+                    ->with(['project', 'items', 'labels' => fn ($q) => $q->latest()->limit(1)])
+                    ->whereIn('id', $ids)
+                    ->get();
+
+                $html = view('labels.sheet', [
+                    'orders' => $orders,
+                    'mode' => 'download_labels',
+                ])->render();
+
+                $filename = count($orders) === 1
+                    ? 'shipping_label_'.($orders->first()->order_number ?? 'order').'.html'
+                    : 'shipping_labels_'.count($orders).'_orders.html';
+
+                return response($html, 200, [
+                    'Content-Type' => 'text/html; charset=UTF-8',
+                    'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+                    'Content-Length' => strlen($html),
+                    'Cache-Control' => 'no-cache, no-store, must-revalidate',
+                    'Access-Control-Expose-Headers' => 'Content-Disposition',
+                ]);
+
+            case 'print_labels':
+                // Check if any selected order is not yet downloaded
+                $unDownloadedCount = Order::query()
+                    ->whereIn('id', $ids)
+                    ->whereNotIn('printing_status', ['downloaded', 'printed'])
+                    ->count();
+
+                if ($unDownloadedCount > 0) {
+                    return back()->with('error', 'Shipping labels must be downloaded before printing. Please download labels first.');
+                }
+
+                session(['label_sheet_ids' => $ids, 'label_sheet_mode' => 'print_labels']);
+
                 return back()
                     ->with('status', 'bulk-labels-ready')
                     ->with('bulk_count', count($ids))
                     ->with('label_sheet_ids', $ids)
-                    ->with('label_sheet_mode', $action);
+                    ->with('label_sheet_mode', 'print_labels');
         }
 
         return back()->with('status', 'bulk-action-done')->with('bulk_count', $count);
@@ -414,37 +476,61 @@ final class OrderController extends Controller
      * Render a printable / downloadable label sheet for selected orders.
      * Opened in a new browser tab by JS after bulk action completes.
      */
-    public function bulkLabelSheet(Request $request): \Illuminate\View\View|\Illuminate\Http\Response
+    public function bulkLabelSheet(Request $request): View|Response
     {
         $validated = $request->validate([
-            'ids'   => ['required', 'array', 'min:1'],
+            'ids' => ['required', 'array', 'min:1'],
             'ids.*' => ['integer', 'exists:orders,id'],
-            'mode'  => ['required', 'string', 'in:download_labels,print_labels'],
+            'mode' => ['required', 'string', 'in:download_labels,print_labels'],
         ]);
 
+        // Automatically ensure labels exist for all requested orders
+        $this->documents->bulkGenerateLabels($validated['ids']);
+
         $orders = Order::query()
-            ->with(['project', 'labels' => fn($q) => $q->latest()->limit(1)])
+            ->with(['project', 'items', 'labels' => fn ($q) => $q->latest()->limit(1)])
             ->whereIn('id', $validated['ids'])
             ->get();
 
-        // Note: Do not prematurely mark printing_status as 'printed' here.
-        // Orders are precisely marked as 'printed' when actual print action/confirmation occurs.
+        if ($validated['mode'] === 'download_labels') {
+            Order::query()
+                ->whereIn('id', $validated['ids'])
+                ->where('printing_status', '!=', 'printed')
+                ->update(['printing_status' => 'downloaded']);
+
+            $html = view('labels.sheet', [
+                'orders' => $orders,
+                'mode' => 'download_labels',
+            ])->render();
+
+            $filename = count($orders) === 1
+                ? 'shipping_label_'.($orders->first()->order_number ?? 'order').'.html'
+                : 'shipping_labels_'.count($orders).'_orders.html';
+
+            return response($html, 200, [
+                'Content-Type' => 'text/html; charset=UTF-8',
+                'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+                'Content-Length' => strlen($html),
+                'Cache-Control' => 'no-cache, no-store, must-revalidate',
+                'Access-Control-Expose-Headers' => 'Content-Disposition',
+            ]);
+        }
 
         return view('labels.sheet', [
             'orders' => $orders,
-            'mode'   => $validated['mode'],
+            'mode' => $validated['mode'],
         ]);
     }
 
     /**
-     * Mark selected orders as printed (or updated printing status) after confirmed printing action.
+     * Mark selected orders as downloaded or printed after user confirmation/action.
      */
     public function bulkMarkPrinted(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'ids'    => ['required', 'array', 'min:1'],
-            'ids.*'  => ['integer', 'exists:orders,id'],
-            'status' => ['nullable', 'string', 'in:not_printed,generated,printed'],
+            'ids' => ['required', 'array', 'min:1'],
+            'ids.*' => ['integer', 'exists:orders,id'],
+            'status' => ['nullable', 'string', 'in:not_printed,generated,downloaded,printed'],
         ]);
 
         $status = $validated['status'] ?? 'printed';
@@ -454,10 +540,10 @@ final class OrderController extends Controller
             ->update(['printing_status' => $status]);
 
         return response()->json([
-            'success'       => true,
-            'status'        => $status,
+            'success' => true,
+            'status' => $status,
             'updated_count' => $updatedCount,
-            'message'       => "Successfully marked {$updatedCount} order(s) as {$status}.",
+            'message' => "Successfully marked {$updatedCount} order(s) as {$status}.",
         ]);
     }
 
@@ -483,13 +569,13 @@ final class OrderController extends Controller
         if ($existing) {
             return response()->json([
                 'exists' => true,
-                'order'  => [
-                    'id'            => $existing->id,
-                    'order_number'  => $existing->order_number,
+                'order' => [
+                    'id' => $existing->id,
+                    'order_number' => $existing->order_number,
                     'customer_name' => $existing->customer_name,
-                    'project_name'  => $existing->project ? $existing->project->name : 'N/A',
-                    'order_date'    => $existing->order_date ? $existing->order_date->format('Y-m-d') : null,
-                    'status'        => $existing->status,
+                    'project_name' => $existing->project ? $existing->project->name : 'N/A',
+                    'order_date' => $existing->order_date ? $existing->order_date->format('Y-m-d') : null,
+                    'status' => $existing->status,
                 ],
             ]);
         }
@@ -505,9 +591,9 @@ final class OrderController extends Controller
         try {
             $rows = $this->orders->importCsv($filePath);
         } catch (OrderImportValidationException $e) {
-            $baseToken = date('Ymd_His') . '_' . Str::random(8);
-            $csvFileName = 'validation_errors_' . $baseToken . '.csv';
-            $xlsxFileName = 'validation_errors_' . $baseToken . '.xlsx';
+            $baseToken = date('Ymd_His').'_'.Str::random(8);
+            $csvFileName = 'validation_errors_'.$baseToken.'.csv';
+            $xlsxFileName = 'validation_errors_'.$baseToken.'.xlsx';
 
             $this->orders->generateErrorCsv($filePath, $e->getRowErrors(), $csvFileName);
             $this->orders->generateErrorSpreadsheet($filePath, $e->getRowErrors(), $xlsxFileName);
@@ -516,12 +602,12 @@ final class OrderController extends Controller
             return back()
                 ->withInput()
                 ->with('validation_import_error', [
-                    'errors'           => $e->getRowErrors(),
-                    'count'            => $e->getErrorCount(),
-                    'message'          => $e->getMessage(),
+                    'errors' => $e->getRowErrors(),
+                    'count' => $e->getErrorCount(),
+                    'message' => $e->getMessage(),
                     'error_file_token' => $xlsxFileName,
-                    'xlsx_token'       => $xlsxFileName,
-                    'csv_token'        => $csvFileName,
+                    'xlsx_token' => $xlsxFileName,
+                    'csv_token' => $csvFileName,
                 ])
                 ->with('error', $e->getMessage());
         } catch (ValidationException $e) {
@@ -532,7 +618,7 @@ final class OrderController extends Controller
 
             return back()
                 ->withInput()
-                ->with('error', 'Failed to import CSV file: ' . $e->getMessage());
+                ->with('error', 'Failed to import CSV file: '.$e->getMessage());
         }
 
         $orderNumbers = $rows->pluck('order_number')
@@ -563,16 +649,16 @@ final class OrderController extends Controller
                 }
                 if (! empty($reasons)) {
                     $dupErrors[] = [
-                        'row'          => $rowNum,
+                        'row' => $rowNum,
                         'order_number' => $ordNo,
-                        'errors'       => $reasons,
+                        'errors' => $reasons,
                     ];
                 }
             }
 
-            $baseToken = date('Ymd_His') . '_' . Str::random(8);
-            $csvFileName = 'duplicate_errors_' . $baseToken . '.csv';
-            $xlsxFileName = 'duplicate_errors_' . $baseToken . '.xlsx';
+            $baseToken = date('Ymd_His').'_'.Str::random(8);
+            $csvFileName = 'duplicate_errors_'.$baseToken.'.csv';
+            $xlsxFileName = 'duplicate_errors_'.$baseToken.'.xlsx';
 
             $this->orders->generateErrorCsv($filePath, $dupErrors, $csvFileName);
             $this->orders->generateErrorSpreadsheet($filePath, $dupErrors, $xlsxFileName);
@@ -585,13 +671,13 @@ final class OrderController extends Controller
             return back()
                 ->withInput()
                 ->with('duplicate_import_error', [
-                    'db_duplicates'    => $dbDuplicates,
-                    'file_duplicates'  => $fileDuplicates,
-                    'count'            => $count,
-                    'message'          => $msg,
+                    'db_duplicates' => $dbDuplicates,
+                    'file_duplicates' => $fileDuplicates,
+                    'count' => $count,
+                    'message' => $msg,
                     'error_file_token' => $xlsxFileName,
-                    'xlsx_token'       => $xlsxFileName,
-                    'csv_token'        => $csvFileName,
+                    'xlsx_token' => $xlsxFileName,
+                    'csv_token' => $csvFileName,
                 ])
                 ->with('error', $msg);
         }
@@ -604,39 +690,42 @@ final class OrderController extends Controller
             DB::transaction(function () use ($rows, $projectId): void {
                 foreach ($rows as $row) {
                     $orderRecord = Order::query()->create([
-                        'project_id'       => $projectId,
-                        'order_number'     => $row['order_number'],
-                        'customer_name'    => $row['customer_name'],
-                        'customer_email'   => $row['customer_email'] ?? null,
-                        'customer_phone'   => $row['customer_phone'] ?? null,
-                        'alternate_phone'  => $row['alternate_phone'] ?? null,
-                        'order_date'       => $row['order_date'],
-                        'dob'              => $row['dob'] ?? null,
-                        'status'           => $row['status'],
-                        'shipment_status'  => $row['shipment_status'],
-                        'courier_name'     => $row['courier_name'] ?? null,
+                        'project_id' => $projectId,
+                        'order_number' => $row['order_number'],
+                        'customer_name' => $row['customer_name'],
+                        'customer_email' => $row['customer_email'] ?? null,
+                        'customer_phone' => $row['customer_phone'] ?? null,
+                        'alternate_phone' => $row['alternate_phone'] ?? null,
+                        'order_date' => $row['order_date'],
+                        'dob' => $row['dob'] ?? null,
+                        'status' => $row['status'],
+                        'shipment_status' => $row['shipment_status'],
+                        'courier_name' => $row['courier_name'] ?? null,
                         'shipping_address' => $row['shipping_address'] ?? null,
-                        'billing_address'  => $row['billing_address'] ?? null,
-                        'notes'            => $row['notes'] ?? null,
-                        'shipping_cost'    => $row['shipping_cost'] ?? 0,
-                        'amount'           => $row['amount'] ?? 0,
-                        'imported_from'    => 'csv',
-                        'length'           => $row['length'] ?? 0,
-                        'width'            => $row['width'] ?? 0,
-                        'height'           => $row['height'] ?? 0,
-                        'weight'           => $row['weight'] ?? 0,
-                        'city'             => $row['city'] ?? null,
-                        'pincode'          => $row['pincode'] ?? null,
+                        'address_line1' => $row['address_line1'] ?? null,
+                        'address_line2' => $row['address_line2'] ?? null,
+                        'landmark' => $row['landmark'] ?? null,
+                        'billing_address' => $row['billing_address'] ?? null,
+                        'notes' => $row['notes'] ?? null,
+                        'shipping_cost' => $row['shipping_cost'] ?? 0,
+                        'amount' => $row['amount'] ?? 0,
+                        'imported_from' => 'csv',
+                        'length' => $row['length'] ?? 0,
+                        'width' => $row['width'] ?? 0,
+                        'height' => $row['height'] ?? 0,
+                        'weight' => $row['weight'] ?? 0,
+                        'city' => $row['city'] ?? null,
+                        'pincode' => $row['pincode'] ?? null,
                     ]);
 
                     if ($orderRecord->items()->count() === 0) {
                         foreach ($orderRecord->resolvePlantItems() as $pItem) {
                             $orderRecord->items()->create([
                                 'product_name' => $pItem['product_name'],
-                                'sku'          => $pItem['sku'],
-                                'quantity'     => $pItem['quantity'],
-                                'unit_price'   => $pItem['unit_price'],
-                                'line_total'   => $pItem['line_total'],
+                                'sku' => $pItem['sku'],
+                                'quantity' => $pItem['quantity'],
+                                'unit_price' => $pItem['unit_price'],
+                                'line_total' => $pItem['line_total'],
                             ]);
                         }
                     }
@@ -651,12 +740,12 @@ final class OrderController extends Controller
             newValue: [],
             status: 'success',
             metadata: [
-                'project_id'     => $projectId,
-                'project_name'   => $projectName,
-                'file_name'      => $originalFileName,
+                'project_id' => $projectId,
+                'project_name' => $projectName,
+                'file_name' => $originalFileName,
                 'imported_count' => $rows->count(),
-                'order_numbers'  => $orderNumbers->take(10)->all(),
-                'summary'        => "Imported {$rows->count()} orders for project '{$projectName}' from {$originalFileName}",
+                'order_numbers' => $orderNumbers->take(10)->all(),
+                'summary' => "Imported {$rows->count()} orders for project '{$projectName}' from {$originalFileName}",
             ]
         );
 
@@ -680,25 +769,25 @@ final class OrderController extends Controller
     {
         $validated = $request->validate([
             'length' => ['nullable', 'numeric', 'min:0'],
-            'width'  => ['nullable', 'numeric', 'min:0'],
+            'width' => ['nullable', 'numeric', 'min:0'],
             'height' => ['nullable', 'numeric', 'min:0'],
             'weight' => ['nullable', 'numeric', 'min:0'],
         ]);
 
         $data = [
-            'length' => !empty($validated['length']) ? floatval($validated['length']) : 0.00,
-            'width'  => !empty($validated['width'])  ? floatval($validated['width'])  : 0.00,
-            'height' => !empty($validated['height']) ? floatval($validated['height']) : 0.00,
-            'weight' => !empty($validated['weight']) ? floatval($validated['weight']) : 0.00,
+            'length' => ! empty($validated['length']) ? floatval($validated['length']) : 0.00,
+            'width' => ! empty($validated['width']) ? floatval($validated['width']) : 0.00,
+            'height' => ! empty($validated['height']) ? floatval($validated['height']) : 0.00,
+            'weight' => ! empty($validated['weight']) ? floatval($validated['weight']) : 0.00,
         ];
 
         $this->orders->update($order, $data);
-        
+
         $freshOrder = Order::find($order->id);
 
         return response()->json([
             'success' => true,
-            'suggestion' => $freshOrder->best_courier_suggestion
+            'suggestion' => $freshOrder->best_courier_suggestion,
         ]);
     }
 
@@ -706,7 +795,7 @@ final class OrderController extends Controller
     {
         return response()->json([
             'success' => true,
-            'suggestion' => $order->best_courier_suggestion
+            'suggestion' => $order->best_courier_suggestion,
         ]);
     }
 
@@ -715,7 +804,7 @@ final class OrderController extends Controller
         return $this->orders->canGenerateDocuments($order);
     }
 
-    public function shipmentForm(Order $order): \Illuminate\View\View
+    public function shipmentForm(Order $order): View
     {
         // Try to parse pincode if order->pincode is empty
         $pincode = trim($order->pincode ?? '');
@@ -736,7 +825,7 @@ final class OrderController extends Controller
             'width' => ['required', 'numeric', 'min:0.01'],
             'height' => ['required', 'numeric', 'min:0.01'],
             'weight' => ['required', 'numeric', 'gt:100'],
-            'courier_name' => ['required', 'string', 'in:Bluedart,Shipmozo'/*,Shree Maruti*/],
+            'courier_name' => ['required', 'string', 'in:Bluedart,Shipmozo'/* ,Shree Maruti */],
             'tracking_number' => ['required', 'string', 'max:100'],
             'pincode' => ['nullable', 'string', 'max:20'],
         ]);
@@ -753,7 +842,7 @@ final class OrderController extends Controller
         ]);
 
         // Create ShipmentLog entry
-        \App\Models\ShipmentLog::create([
+        ShipmentLog::create([
             'order_id' => $order->id,
             'shipment_status' => 'booked',
             'tracking_number' => $validated['tracking_number'],
@@ -793,18 +882,18 @@ final class OrderController extends Controller
         $query->orderBy('order_date', 'desc');
 
         $headers = [
-            'Content-type'        => 'text/csv',
-            'Content-Disposition' => 'attachment; filename=orders_report_' . date('Ymd_His') . '.csv',
-            'Pragma'              => 'no-cache',
-            'Cache-Control'       => 'must-revalidate, post-check=0, pre-check=0',
-            'Expires'             => '0',
+            'Content-type' => 'text/csv',
+            'Content-Disposition' => 'attachment; filename=orders_report_'.date('Ymd_His').'.csv',
+            'Pragma' => 'no-cache',
+            'Cache-Control' => 'must-revalidate, post-check=0, pre-check=0',
+            'Expires' => '0',
         ];
 
         $callback = function () use ($query) {
             $file = fopen('php://output', 'w');
 
             // UTF-8 BOM for Excel compatibility
-            fputs($file, "\xEF\xBB\xBF");
+            fwrite($file, "\xEF\xBB\xBF");
 
             // CSV headers
             fputcsv($file, [
@@ -814,6 +903,12 @@ final class OrderController extends Controller
                 'Customer Email',
                 'Customer Phone',
                 'Alternate Phone',
+                'Address Line 1',
+                'Address Line 2',
+                'Landmark',
+                'Shipping Address',
+                'City',
+                'Pincode',
                 'Order Date',
                 'DOB (Birthday)',
                 'Target Ship Date',
@@ -830,8 +925,6 @@ final class OrderController extends Controller
                 'Width',
                 'Height',
                 'Weight',
-                'City',
-                'Pincode'
             ]);
 
             foreach ($query->lazy(200) as $order) {
@@ -842,6 +935,12 @@ final class OrderController extends Controller
                     $order->customer_email,
                     $order->customer_phone,
                     $order->alternate_phone ?: '',
+                    $order->address_line1 ?: '',
+                    $order->address_line2 ?: '',
+                    $order->landmark ?: '',
+                    $order->formatted_shipping_address ?: $order->shipping_address ?: '',
+                    $order->city,
+                    $order->pincode,
                     $order->order_date ? $order->order_date->format('Y-m-d') : '',
                     $order->dob ? $order->dob->format('Y-m-d') : '',
                     $order->ship_by_date ? $order->ship_by_date->format('Y-m-d') : '',
@@ -858,8 +957,6 @@ final class OrderController extends Controller
                     $order->width,
                     $order->height,
                     $order->weight,
-                    $order->city,
-                    $order->pincode
                 ]);
             }
 
@@ -869,13 +966,13 @@ final class OrderController extends Controller
         return response()->stream($callback, 200, $headers);
     }
 
-    public function downloadImportErrors(string $token): \Symfony\Component\HttpFoundation\StreamedResponse|\Symfony\Component\HttpFoundation\BinaryFileResponse|\Illuminate\Http\RedirectResponse
+    public function downloadImportErrors(string $token): StreamedResponse|BinaryFileResponse|RedirectResponse
     {
         if (! preg_match('/^[a-zA-Z0-9_\-]+\.(csv|xlsx)$/', $token)) {
             abort(404, 'Invalid error file token.');
         }
 
-        $relativePath = 'error_imports/' . $token;
+        $relativePath = 'error_imports/'.$token;
 
         if (! Storage::disk('local')->exists($relativePath)) {
             return back()->with('error', 'The requested error file has expired or does not exist. Please re-upload your file.');
@@ -888,7 +985,7 @@ final class OrderController extends Controller
 
         return Storage::disk('local')->download(
             $relativePath,
-            'orders_with_errors_' . date('Ymd_His') . '.' . $extension,
+            'orders_with_errors_'.date('Ymd_His').'.'.$extension,
             ['Content-Type' => $mimeType]
         );
     }
@@ -906,9 +1003,9 @@ final class OrderController extends Controller
         if ($totalCount === 0) {
             return response()->json([
                 'success' => true,
-                'total'   => 0,
+                'total' => 0,
                 'updated' => 0,
-                'message' => 'No manifested or in-transit orders found to refresh.'
+                'message' => 'No manifested or in-transit orders found to refresh.',
             ]);
         }
 
@@ -924,17 +1021,17 @@ final class OrderController extends Controller
                     $updated++;
                 }
             } catch (\Throwable $e) {
-                \Illuminate\Support\Facades\Log::error("Failed to refresh tracking for order #{$order->id}: {$e->getMessage()}");
+                Log::error("Failed to refresh tracking for order #{$order->id}: {$e->getMessage()}");
                 $errors++;
             }
         }
 
         return response()->json([
             'success' => true,
-            'total'   => $totalCount,
+            'total' => $totalCount,
             'updated' => $updated,
-            'errors'  => $errors,
-            'message' => "Refreshed {$totalCount} manifested/in-transit order(s). {$updated} status(es) updated."
+            'errors' => $errors,
+            'message' => "Refreshed {$totalCount} manifested/in-transit order(s). {$updated} status(es) updated.",
         ]);
     }
 }

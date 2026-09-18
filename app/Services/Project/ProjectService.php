@@ -8,16 +8,15 @@ use App\Contracts\Repositories\ProjectRepositoryInterface;
 use App\Models\Project;
 use App\Services\Contracts\ProjectServiceInterface;
 use App\Services\Logging\ActivityLogger;
-use App\Support\Module;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Str;
 
 final class ProjectService implements ProjectServiceInterface
 {
     public function __construct(
         private readonly ProjectRepositoryInterface $projects,
         private readonly ActivityLogger $activityLogger
-    ) {
-    }
+    ) {}
 
     public function paginate(string $term = '', ?string $status = null, int $perPage = 15): LengthAwarePaginator
     {
@@ -29,9 +28,9 @@ final class ProjectService implements ProjectServiceInterface
         $this->processPlantItems($data);
 
         if (empty($data['code'])) {
-            $data['code'] = 'PRJ-' . strtoupper(\Illuminate\Support\Str::random(8));
+            $data['code'] = 'PRJ-'.strtoupper(Str::random(8));
             while (Project::query()->where('code', $data['code'])->exists()) {
-                $data['code'] = 'PRJ-' . strtoupper(\Illuminate\Support\Str::random(8));
+                $data['code'] = 'PRJ-'.strtoupper(Str::random(8));
             }
         }
 
@@ -54,19 +53,19 @@ final class ProjectService implements ProjectServiceInterface
     {
         if (isset($data['project_requirements']) && is_array($data['project_requirements'])) {
             $cleanedReqs = [];
-            $plantItems  = [];
-            $plantNames  = [];
+            $plantItems = [];
+            $plantNames = [];
             $brandingArr = [];
 
             foreach ($data['project_requirements'] as $req) {
                 $category = trim((string) ($req['category'] ?? ''));
-                $name     = trim((string) ($req['name'] ?? ''));
+                $name = trim((string) ($req['name'] ?? ''));
                 $quantity = max(0, (int) ($req['quantity'] ?? 0));
 
                 if ($category !== '' && $name !== '') {
                     $cleanedReqs[] = [
                         'category' => $category,
-                        'name'     => $name,
+                        'name' => $name,
                         'quantity' => $quantity,
                     ];
 
@@ -84,19 +83,19 @@ final class ProjectService implements ProjectServiceInterface
                     } elseif ($category === 'brandings') {
                         $brandingArr[] = $name;
                     } elseif ($category === 'box_pack_size') {
-                        $data['box_pack_size'] = max(1, $quantity > 0 ? $quantity : (int)$name);
+                        $data['box_pack_size'] = max(1, $quantity > 0 ? $quantity : (int) $name);
                     }
                 }
             }
 
             $data['project_requirements'] = $cleanedReqs;
-            if (!empty($plantItems)) {
+            if (! empty($plantItems)) {
                 $data['plant_items'] = $plantItems;
             }
-            if (!empty($plantNames)) {
+            if (! empty($plantNames)) {
                 $data['product_name'] = implode(', ', $plantNames);
             }
-            if (!empty($brandingArr)) {
+            if (! empty($brandingArr)) {
                 $data['branding'] = array_unique($brandingArr);
             }
         }
@@ -110,7 +109,7 @@ final class ProjectService implements ProjectServiceInterface
             $names = [];
             foreach ($data['plant_items'] as $item) {
                 $name = trim((string) ($item['name'] ?? ''));
-                $qty  = (int) ($item['quantity'] ?? 0);
+                $qty = (int) ($item['quantity'] ?? 0);
                 if ($name !== '') {
                     $cleaned[] = [
                         'name' => $name,
@@ -120,7 +119,7 @@ final class ProjectService implements ProjectServiceInterface
                 }
             }
             $data['plant_items'] = $cleaned;
-            if (!empty($names)) {
+            if (! empty($names)) {
                 $data['product_name'] = implode(', ', $names);
             }
         }
@@ -134,4 +133,3 @@ final class ProjectService implements ProjectServiceInterface
         return $deleted;
     }
 }
-

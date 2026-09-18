@@ -9,6 +9,7 @@ use App\Models\ActivityLog;
 final class ActivityLogger
 {
     private static array $recorded = [];
+
     public static bool $auditingEnabled = true;
 
     public static function isAuditingEnabled(): bool
@@ -76,8 +77,8 @@ final class ActivityLogger
         $targetId = $metadata['id'] ?? $newValue['id'] ?? $previousValue['id'] ?? null;
         if ($targetId !== null) {
             $metadata['record_id'] = $targetId;
-            
-            $key = $module . '_' . $action . '_' . $targetId;
+
+            $key = $module.'_'.$action.'_'.$targetId;
             if (isset(self::$recorded[$key])) {
                 return null;
             }
@@ -103,6 +104,11 @@ final class ActivityLogger
             $ipAddress = null;
         }
 
+        // Periodic automatic cleanup of records older than 10 days (1 in 20 chance)
+        if (random_int(1, 20) === 1) {
+            self::cleanOldLogs(10);
+        }
+
         return ActivityLog::query()->create([
             'user_id' => $userId,
             'module' => $module,
@@ -115,6 +121,20 @@ final class ActivityLogger
         ]);
     }
 
+    /**
+     * Purge activity logs older than N days (default: 10 days).
+     */
+    public static function cleanOldLogs(int $days = 10): int
+    {
+        try {
+            return (int) ActivityLog::withTrashed()
+                ->where('created_at', '<=', now()->subDays($days))
+                ->forceDelete();
+        } catch (\Throwable) {
+            return 0;
+        }
+    }
+
     public static function generateSummary(
         string $module,
         string $action,
@@ -125,10 +145,10 @@ final class ActivityLogger
         $recordName = $metadata['record_name'] ?? null;
         if (! $recordName) {
             $recordName = match ($module) {
-                'orders' => $newValue['order_number'] ?? $previousValue['order_number'] ?? ($metadata['record_id'] ? 'Order #' . $metadata['record_id'] : null),
+                'orders' => $newValue['order_number'] ?? $previousValue['order_number'] ?? ($metadata['record_id'] ? 'Order #'.$metadata['record_id'] : null),
                 'projects' => $newValue['name'] ?? $previousValue['name'] ?? null,
                 'users' => $newValue['name'] ?? $previousValue['name'] ?? null,
-                'manifests' => $metadata['record_id'] ? 'Manifest #' . $metadata['record_id'] : null,
+                'manifests' => $metadata['record_id'] ? 'Manifest #'.$metadata['record_id'] : null,
                 'warehouses' => $newValue['name'] ?? $previousValue['name'] ?? null,
                 'settings' => $newValue['key'] ?? $previousValue['key'] ?? null,
                 default => null,
@@ -142,29 +162,29 @@ final class ActivityLogger
 
         return match ($action) {
             'import' => isset($metadata['imported_count'])
-                ? "Imported {$metadata['imported_count']} orders" . (isset($metadata['project_name']) ? " for project '{$metadata['project_name']}'" : '')
+                ? "Imported {$metadata['imported_count']} orders".(isset($metadata['project_name']) ? " for project '{$metadata['project_name']}'" : '')
                 : "Imported records for {$singularModule}",
             'login' => 'User signed in successfully',
             'logout' => 'User signed out',
-            'login_failed' => 'Failed sign-in attempt' . (isset($metadata['email']) ? " for {$metadata['email']}" : ''),
-            'create' => "Created new {$singularModule}" . ($recordName ? " '{$recordName}'" : ''),
+            'login_failed' => 'Failed sign-in attempt'.(isset($metadata['email']) ? " for {$metadata['email']}" : ''),
+            'create' => "Created new {$singularModule}".($recordName ? " '{$recordName}'" : ''),
             'delete' => isset($metadata['deleted_count']) && (int) $metadata['deleted_count'] > 1
-                ? "Deleted {$metadata['deleted_count']} {$module}" . (!empty($metadata['order_numbers']) ? " (" . implode(', ', array_slice($metadata['order_numbers'], 0, 3)) . (count($metadata['order_numbers']) > 3 ? '...' : '') . ")" : '')
-                : "Deleted {$singularModule}" . ($recordName ? " '{$recordName}'" : ''),
+                ? "Deleted {$metadata['deleted_count']} {$module}".(! empty($metadata['order_numbers']) ? ' ('.implode(', ', array_slice($metadata['order_numbers'], 0, 3)).(count($metadata['order_numbers']) > 3 ? '...' : '').')' : '')
+                : "Deleted {$singularModule}".($recordName ? " '{$recordName}'" : ''),
             'update' => self::buildUpdateSummary($singularModule, $recordName, $previousValue, $newValue),
-            'booking' => "Booked shipment" . ($recordName ? " for {$recordName}" : ''),
-            'cancel' => "Cancelled " . ($recordName ? "{$singularModule} '{$recordName}'" : $singularModule),
-            'manifest' => "Manifested " . ($recordName ?: "orders"),
-            'generate_label' => "Generated shipping label" . ($recordName ? " for {$recordName}" : ''),
-            'generate_invoice' => "Generated invoice" . ($recordName ? " for {$recordName}" : ''),
-            'print_manifest' => "Printed manifest" . ($recordName ? " {$recordName}" : ''),
-            default => ucfirst(str_replace('_', ' ', $action)) . " in {$singularModule}" . ($recordName ? " ({$recordName})" : ''),
+            'booking' => 'Booked shipment'.($recordName ? " for {$recordName}" : ''),
+            'cancel' => 'Cancelled '.($recordName ? "{$singularModule} '{$recordName}'" : $singularModule),
+            'manifest' => 'Manifested '.($recordName ?: 'orders'),
+            'generate_label' => 'Generated shipping label'.($recordName ? " for {$recordName}" : ''),
+            'generate_invoice' => 'Generated invoice'.($recordName ? " for {$recordName}" : ''),
+            'print_manifest' => 'Printed manifest'.($recordName ? " {$recordName}" : ''),
+            default => ucfirst(str_replace('_', ' ', $action))." in {$singularModule}".($recordName ? " ({$recordName})" : ''),
         };
     }
 
     private static function buildUpdateSummary(string $singularModule, ?string $recordName, array $prev, array $next): string
     {
-        $prefix = "Updated {$singularModule}" . ($recordName ? " '{$recordName}'" : "");
+        $prefix = "Updated {$singularModule}".($recordName ? " '{$recordName}'" : '');
         $keys = array_keys($next);
 
         if (count($keys) === 1) {
@@ -180,10 +200,9 @@ final class ActivityLogger
             $fieldNames = array_map(fn ($k) => ucwords(str_replace('_', ' ', $k)), array_slice($keys, 0, 3));
             $more = count($keys) > 3 ? '...' : '';
 
-            return "{$prefix} (" . implode(', ', $fieldNames) . "{$more})";
+            return "{$prefix} (".implode(', ', $fieldNames)."{$more})";
         }
 
         return $prefix;
     }
 }
-
