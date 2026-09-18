@@ -110,6 +110,10 @@ final class ActivityLog extends Model
      */
     public function getFormattedChangesAttribute(): array
     {
+        if ($this->action === 'create') {
+            return [];
+        }
+
         $prev = is_array($this->previous_value) ? $this->previous_value : [];
         $next = is_array($this->new_value) ? $this->new_value : [];
 

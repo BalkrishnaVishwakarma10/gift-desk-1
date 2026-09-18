@@ -27,14 +27,15 @@ final class StoreOrderRequest extends FormRequest
             $shippingAddress = implode(', ', $parts);
         }
 
-        $rawDob = $this->dob ? trim((string) $this->dob) : null;
-        $dob = $rawDob ? (OrderService::normalizeTargetDate($rawDob) ?: $rawDob) : null;
+        $rawTargetDate = $this->target_date ?? $this->dob ? trim((string) ($this->target_date ?? $this->dob)) : null;
+        $targetDate = $rawTargetDate ? (OrderService::normalizeTargetDate($rawTargetDate) ?: $rawTargetDate) : null;
 
         $this->merge([
             'status' => $this->status ?? 'pending',
             'shipment_status' => $this->shipment_status ?? 'not_booked',
             'shipping_cost' => 0.00,
-            'dob' => $dob,
+            'target_date' => $targetDate,
+            'dob' => $targetDate,
             'address_line1' => $addressLine1,
             'address_line2' => $addressLine2,
             'landmark' => $landmark,
@@ -52,6 +53,7 @@ final class StoreOrderRequest extends FormRequest
             'customer_phone' => ['nullable', 'string', 'max:20'],
             'alternate_phone' => ['nullable', 'string', 'max:20'],
             'order_date' => ['required', 'date'],
+            'target_date' => ['nullable', 'date'],
             'dob' => ['nullable', 'date'],
             'status' => ['required', 'in:pending,confirmed,cancelled,completed'],
             'shipment_status' => ['required', 'in:not_booked,booked,manifested,in_transit,delivered,RTO,cancelled'],

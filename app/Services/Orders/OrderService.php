@@ -44,6 +44,7 @@ final class OrderService implements OrderServiceInterface
         'city' => ['city', 'destination_city', 'shipping_city'],
         'pincode' => ['pincode', 'pin', 'postal_code', 'postalcode', 'zip', 'zipcode', 'zip_code', 'pin_code'],
         'order_date' => ['order_date', 'date', 'orderdate', 'creation_date'],
+        'target_date' => ['target_date', 'targetdate', 'target date', 'target_delivery_date', 'target delivery date', 'delivery_date', 'delivery date', 'estimated_delivery_date', 'estimated_date', 'event_date', 'eventdate', 'event date', 'dob', 'date_of_birth', 'birth_date', 'birthdate', 'birthday', 'doj', 'date_of_joining', 'joining_date', 'joiningdate', 'date of joining', 'date of birth', 'anniversary', 'work_anniversary', 'work anniversary', 'anniversary_date'],
         'dob' => ['dob', 'date_of_birth', 'birth_date', 'birthdate', 'birthday', 'doj', 'date_of_joining', 'joining_date', 'joiningdate', 'date of joining', 'date of birth', 'anniversary', 'work_anniversary', 'work anniversary', 'anniversary_date', 'event_date', 'eventdate', 'event date', 'target_date', 'targetdate', 'target date', 'delivery_date', 'estimated_delivery_date', 'estimated_date'],
         'length' => ['length', 'len'],
         'width' => ['width', 'wid', 'breadth'],
@@ -350,17 +351,20 @@ final class OrderService implements OrderServiceInterface
                 }
             }
 
-            // 7.1 Target Date (DOB / DOJ / Anniversary) (Optional, day & month normalized to current year)
-            $rawDob = $mapped['dob'] ?? null;
-            if ($rawDob !== null && trim((string) $rawDob) !== '') {
-                $parsedDob = self::normalizeTargetDate((string) $rawDob);
-                if ($parsedDob === null) {
-                    $rowErrors[] = "Target date / DOB / DOJ '{$rawDob}' is invalid (expected format: DD-MM-YYYY, DD/MM/YYYY, D-M-YY, or YYYY-MM-DD).";
+            // 7.1 Target Date (DOB / DOJ / Anniversary / Event Date) (Optional, day & month normalized to current year)
+            $rawTargetDate = $mapped['target_date'] ?? $mapped['dob'] ?? null;
+            if ($rawTargetDate !== null && trim((string) $rawTargetDate) !== '') {
+                $parsedTargetDate = self::normalizeTargetDate((string) $rawTargetDate);
+                if ($parsedTargetDate === null) {
+                    $rowErrors[] = "Target delivery date / DOB / DOJ '{$rawTargetDate}' is invalid (expected format: DD-MM-YYYY, DD/MM/YYYY, D-M-YY, or YYYY-MM-DD).";
+                    $mapped['target_date'] = null;
                     $mapped['dob'] = null;
                 } else {
-                    $mapped['dob'] = $parsedDob;
+                    $mapped['target_date'] = $parsedTargetDate;
+                    $mapped['dob'] = $parsedTargetDate;
                 }
             } else {
+                $mapped['target_date'] = null;
                 $mapped['dob'] = null;
             }
 

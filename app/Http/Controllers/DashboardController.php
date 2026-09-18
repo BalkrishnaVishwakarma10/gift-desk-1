@@ -13,13 +13,16 @@ final class DashboardController extends Controller
 
     public function __invoke(): View
     {
+        $alerts = $this->dashboard->birthdayAlerts();
+
         return view('dashboard', [
             'summary' => $this->dashboard->summary(),
             'ordersByProject' => $this->dashboard->ordersByProject(),
             'shipmentStatus' => $this->dashboard->shipmentStatus(),
             'dailyOrders' => $this->dashboard->dailyOrders(),
             'dailyShipments' => $this->dashboard->dailyShipments(),
-            'birthdayAlerts' => $this->dashboard->birthdayAlerts(),
+            'birthdayAlerts' => $alerts,
+            'targetDateAlerts' => $alerts,
         ]);
     }
 }

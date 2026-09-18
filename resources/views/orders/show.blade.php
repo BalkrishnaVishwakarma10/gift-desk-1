@@ -149,12 +149,23 @@
                 <span class="muted">Customer Email</span>
                 <span>{{ $order->customer_email ?: '—' }}</span>
             </div>
-            @if($order->dob)
+            @php
+                $targetDate = $order->effective_target_date;
+            @endphp
+            @if($targetDate)
+            @php
+                $occ = $order->occasion_context;
+            @endphp
             <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px dashed var(--color-border); padding-bottom:6px;">
-                <span class="muted">DOB / Target Date</span>
+                <span class="muted">
+                    <span style="display:inline-flex; align-items:center; gap:4px;">
+                        <span>{{ $occ['icon'] }}</span>
+                        <span>{{ $occ['label'] ?: 'Target Delivery Date' }}</span>
+                    </span>
+                </span>
                 <div style="text-align:right;">
-                    <strong>{{ $order->dob->format('d M Y') }}</strong>
-                    <div style="font-size:0.75rem; color:var(--color-muted);">Ship by: <strong>{{ $order->ship_by_date?->format('d M Y') }}</strong> (6 days before)</div>
+                    <strong>{{ $targetDate->format('d M Y') }}</strong>
+                    <div style="font-size:0.75rem; color:var(--color-muted);">Ship by: <strong>{{ $order->ship_by_date?->format('d M Y') }}</strong> (6 days lead time)</div>
                 </div>
             </div>
             @endif

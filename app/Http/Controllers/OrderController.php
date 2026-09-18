@@ -60,7 +60,7 @@ final class OrderController extends Controller
             'city',
             'pincode',
             'order_date',
-            'dob',
+            'target_date',
             'customer_email',
             'amount',
             'length',
@@ -106,7 +106,7 @@ final class OrderController extends Controller
     public function index(Request $request): View
     {
         return view('orders.index', [
-            'orders' => $this->orders->paginate($request->only(['project_name', 'printing_status', 'shipment_status', 'dob_filter', 'search'])),
+            'orders' => $this->orders->paginate($request->only(['project_name', 'printing_status', 'shipment_status', 'target_date_filter', 'dob_filter', 'search'])),
             'projects' => Project::query()->orderBy('name')->get(),
             'warehouses' => Warehouse::query()->where('user_id', auth()->id())->orderBy('name')->get(),
         ]);
@@ -310,6 +310,7 @@ final class OrderController extends Controller
                     fputcsv($file, [
                         'Order Number',
                         'Project',
+                        'Occasion',
                         'Customer Name',
                         'Customer Email',
                         'Customer Phone',
@@ -321,8 +322,8 @@ final class OrderController extends Controller
                         'City',
                         'Pincode',
                         'Order Date',
-                        'DOB (Birthday)',
-                        'Target Ship Date',
+                        'Target Delivery Date',
+                        'Ship By Date',
                         'Status',
                         'Printing Status',
                         'Shipment Status',
@@ -339,9 +340,12 @@ final class OrderController extends Controller
                     ]);
 
                     foreach ($ordersQuery->lazy(200) as $order) {
+                        $targetDate = $order->effective_target_date;
+                        $occCtx = $order->occasion_context;
                         fputcsv($file, [
                             $order->order_number,
                             $order->project ? $order->project->name : 'N/A',
+                            $order->project?->occasion ?: ($occCtx['label'] ?? 'N/A'),
                             $order->customer_name,
                             $order->customer_email,
                             $order->customer_phone,
@@ -353,7 +357,7 @@ final class OrderController extends Controller
                             $order->city,
                             $order->pincode,
                             $order->order_date ? $order->order_date->format('Y-m-d') : '',
-                            $order->dob ? $order->dob->format('Y-m-d') : '',
+                            $targetDate ? $targetDate->format('Y-m-d') : '',
                             $order->ship_by_date ? $order->ship_by_date->format('Y-m-d') : '',
                             $order->status,
                             $order->printing_status,
@@ -697,7 +701,8 @@ final class OrderController extends Controller
                         'customer_phone' => $row['customer_phone'] ?? null,
                         'alternate_phone' => $row['alternate_phone'] ?? null,
                         'order_date' => $row['order_date'],
-                        'dob' => $row['dob'] ?? null,
+                        'target_date' => $row['target_date'] ?? $row['dob'] ?? null,
+                        'dob' => $row['target_date'] ?? $row['dob'] ?? null,
                         'status' => $row['status'],
                         'shipment_status' => $row['shipment_status'],
                         'courier_name' => $row['courier_name'] ?? null,
