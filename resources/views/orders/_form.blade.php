@@ -134,10 +134,10 @@ select.form-control:not([multiple]) {
 
             <label class="form-label">
                 <span style="display:flex; justify-content:space-between; align-items:center;">
-                    <span>DOB / Target Date</span>
-                    <span style="font-size:0.75rem; font-weight:500; color:var(--color-muted);">Optional (Alerts 6 days before)</span>
+                    <span>Target Delivery Date / Event Date</span>
                 </span>
-                <input class="form-control @error('dob') field-invalid @enderror" type="date" name="dob" id="dob_input" value="{{ old('dob', isset($order->dob) ? \Illuminate\Support\Carbon::parse($order->dob)->format('Y-m-d') : '') }}">
+                <input class="form-control @error('target_date') @error('dob') field-invalid @enderror @enderror" type="date" name="target_date" id="target_date_input" value="{{ old('target_date', old('dob', isset($order->target_date) ? \Illuminate\Support\Carbon::parse($order->target_date)->format('Y-m-d') : (isset($order->dob) ? \Illuminate\Support\Carbon::parse($order->dob)->format('Y-m-d') : ''))) }}">
+                @error('target_date')<small class="input-error">{{ $message }}</small>@enderror
                 @error('dob')<small class="input-error">{{ $message }}</small>@enderror
             </label>
 

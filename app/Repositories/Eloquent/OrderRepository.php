@@ -42,25 +42,39 @@ final class OrderRepository implements OrderRepositoryInterface
                     $query->where('is_stuck', false);
                 }
             })
-            ->when($filters['dob_filter'] ?? null, function ($query, $dobFilter) {
-                if ($dobFilter === 'due_soon') {
-                    $query->dueForBirthdayShipping(6);
-                } elseif ($dobFilter === 'overdue') {
-                    $query->whereNotNull('dob')
-                        ->whereNotIn('shipment_status', ['shipped', 'delivered', 'cancelled', 'rto', 'RTO'])
-                        ->whereDate('dob', '<', now()->addDays(6)->toDateString());
-                } elseif ($dobFilter === 'due_today') {
-                    $query->whereNotNull('dob')
-                        ->whereNotIn('shipment_status', ['shipped', 'delivered', 'cancelled', 'rto', 'RTO'])
-                        ->whereDate('dob', '=', now()->addDays(6)->toDateString());
-                } elseif ($dobFilter === 'upcoming') {
-                    $query->whereNotNull('dob')
-                        ->whereNotIn('shipment_status', ['shipped', 'delivered', 'cancelled', 'rto', 'RTO'])
-                        ->whereDate('dob', '>', now()->addDays(6)->toDateString())
-                        ->whereDate('dob', '<=', now()->addDays(12)->toDateString());
-                } elseif ($dobFilter === 'all_dob') {
-                    $query->whereNotNull('dob');
+            ->when($filters['target_date_filter'] ?? $filters['dob_filter'] ?? null, function ($query, $filter) {
+                if ($filter === 'due_soon') {
+                    $query->dueForTargetDateShipping(6);
+                } elseif ($filter === 'overdue') {
+                    $query->whereNotNull('target_date')
+                        ->where(function ($q) {
+                            $q->whereNull('shipment_status')
+                                ->orWhereNotIn('shipment_status', ['shipped', 'delivered', 'cancelled', 'rto', 'RTO']);
+                        })
+                        ->whereDate('target_date', '<', now()->addDays(6)->toDateString());
+                } elseif ($filter === 'due_today') {
+                    $query->whereNotNull('target_date')
+                        ->where(function ($q) {
+                            $q->whereNull('shipment_status')
+                                ->orWhereNotIn('shipment_status', ['shipped', 'delivered', 'cancelled', 'rto', 'RTO']);
+                        })
+                        ->whereDate('target_date', '=', now()->addDays(6)->toDateString());
+                } elseif ($filter === 'upcoming') {
+                    $query->whereNotNull('target_date')
+                        ->where(function ($q) {
+                            $q->whereNull('shipment_status')
+                                ->orWhereNotIn('shipment_status', ['shipped', 'delivered', 'cancelled', 'rto', 'RTO']);
+                        })
+                        ->whereDate('target_date', '>', now()->addDays(6)->toDateString())
+                        ->whereDate('target_date', '<=', now()->addDays(12)->toDateString());
+                } elseif (in_array($filter, ['all_target_dates', 'all_dob'], true)) {
+                    $query->whereNotNull('target_date');
                 }
+            })
+            ->when($filters['occasion'] ?? null, function ($query, $occasion) {
+                $query->whereHas('project', function ($q) use ($occasion) {
+                    $q->where('occasion', 'like', '%'.$occasion.'%');
+                });
             })
             ->when($filters['search'] ?? '', function ($query, string $term): void {
                 $query->where(function ($inner) use ($term): void {

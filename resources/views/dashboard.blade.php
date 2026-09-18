@@ -36,7 +36,7 @@
         $dailyShipmentValues = collect($dailyShipments)->pluck('value');
     @endphp
 
-    {{-- ── Birthday / DOB Dispatch Notification Strip ("Rectangle Stick") ── --}}
+    {{-- ── Occasion / Target Delivery Date Dispatch Notification Strip ── --}}
     @if (($birthdayAlerts['total_actionable'] ?? 0) > 0)
         @php
             $isUrgent = ($birthdayAlerts['total_due_count'] ?? 0) > 0;
@@ -56,12 +56,12 @@
 
         <div id="dob-alert-banner" style="
             margin-bottom: 10px;
-            background: {{ $isUrgent ? 'linear-gradient(135deg, #fffdf5 0%, #fef3c7 50%, #ffffff 100%)' : 'linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 50%, #ffffff 100%)' }};
-            border: 1.5px solid {{ $isUrgent ? '#fde68a' : '#bae6fd' }};
-            border-left: 5px solid {{ $isUrgent ? ($overdueCount > 0 ? '#ef4444' : '#f59e0b') : '#0ea5e9' }};
-            border-radius: 10px;
+            background: linear-gradient(135deg, #fffbfc 0%, #fff5f5 100%);
+            border: 2px solid rgba(179, 38, 30, 0.15);
+            border-left: 5px solid var(--color-danger);
+            border-radius: var(--radius-app, 12px);
             padding: 10px 14px;
-            box-shadow: 0 2px 10px {{ $isUrgent ? 'rgba(245, 158, 11, 0.10)' : 'rgba(14, 165, 233, 0.08)' }};
+            box-shadow: 0 1px 5px rgba(179, 38, 30, 0.04);
             transition: all 0.2s ease;
         ">
             <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
@@ -70,8 +70,9 @@
                         width: 36px;
                         height: 36px;
                         border-radius: 8px;
-                        background: {{ $isUrgent ? '#fef3c7' : '#e0f2fe' }};
-                        border: 1px solid {{ $isUrgent ? '#fde68a' : '#bae6fd' }};
+                        background: #fee2e2;
+                        border: 1px solid #fecaca;
+                        color: #991b1b;
                         display: flex;
                         align-items: center;
                         justify-content: center;
@@ -79,7 +80,7 @@
                         flex-shrink: 0;
                         position: relative;
                     ">
-                        🎂
+                        🎯
                         @if($isUrgent)
                             <span style="
                                 position: absolute;
@@ -87,7 +88,7 @@
                                 right: -2px;
                                 width: 8px;
                                 height: 8px;
-                                background: #ef4444;
+                                background: var(--color-danger);
                                 border-radius: 50%;
                                 border: 1.5px solid #fff;
                                 animation: pulse-ring 1.5s infinite;
@@ -97,31 +98,31 @@
 
                     <div>
                         <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 2px;">
-                            <strong style="font-size: 0.92rem; color: #1e293b; font-weight: 700;">
-                                Birthday / Customer DOB Dispatch Alerts
+                            <strong style="font-size: 0.92rem; color: var(--color-text); font-weight: 700;">
+                                Target Delivery & Event Dispatch Alerts
                             </strong>
                             @if ($overdueCount > 0)
-                                <span style="background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; font-size: 0.70rem; font-weight: 700; padding: 1px 6px; border-radius: 999px;">
-                                    🚨 {{ $overdueCount }} Overdue
+                                <span style="background: var(--color-danger-soft); color: var(--color-danger); border: 1px solid rgba(179, 38, 30, 0.2); font-size: 0.70rem; font-weight: 700; padding: 1.5px 7px; border-radius: 999px;">
+                                    Overdue ({{ $overdueCount }})
                                 </span>
                             @endif
                             @if ($dueTodayCount > 0)
-                                <span style="background: #fef3c7; color: #92400e; border: 1px solid #fde68a; font-size: 0.70rem; font-weight: 700; padding: 1px 6px; border-radius: 999px;">
+                                <span style="background: var(--color-warning-soft); color: var(--color-warning); border: 1px solid rgba(138, 91, 0, 0.2); font-size: 0.70rem; font-weight: 700; padding: 1.5px 7px; border-radius: 999px;">
                                     ⚡ {{ $dueTodayCount }} Due Today
                                 </span>
                             @endif
                             @if ($upcomingCount > 0)
-                                <span style="background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; font-size: 0.70rem; font-weight: 700; padding: 1px 6px; border-radius: 999px;">
-                                    🗓️ {{ $upcomingCount }} Upcoming (Next 7-12d)
+                                <span style="background: var(--color-brand-soft); color: var(--color-brand-strong); border: 1px solid rgba(47, 109, 79, 0.2); font-size: 0.70rem; font-weight: 700; padding: 1.5px 7px; border-radius: 999px;">
+                                    🗓️ Upcoming ({{ $upcomingCount }})
                                 </span>
                             @endif
                         </div>
 
-                        <p style="margin: 0; font-size: 0.80rem; color: #475569; line-height: 1.35;">
+                        <p style="margin: 0; font-size: 0.80rem; color: var(--color-muted); line-height: 1.35;">
                             @if ($totalDue > 0)
-                                <strong>Action Required:</strong> You have <strong>{{ $totalDue }} order(s)</strong> that need to be shipped today to ensure on-time delivery before the customer's birthday (Lead time: 6 days).
+                                <strong>Action Required:</strong> You have <strong>{{ $totalDue }} order(s)</strong> that need to be shipped today to ensure on-time delivery for birthdays, anniversaries & occasions (Lead time: 6 days).
                             @else
-                                All current birthday orders are on schedule. <strong>{{ $upcomingCount }} order(s)</strong> will enter the 6-day dispatch window soon.
+                                All current occasion delivery orders are on schedule. <strong>{{ $upcomingCount }} order(s)</strong> will enter the 6-day dispatch window soon.
                             @endif
                         </p>
                     </div>
@@ -131,7 +132,7 @@
                     <button type="button" onclick="toggleDobDrawer()" class="btn" style="
                         height: 30px;
                         padding: 0 10px;
-                        background: #fff;
+                        background: var(--color-surface);
                         border: 1px solid var(--color-border);
                         font-weight: 600;
                         font-size: 0.80rem;
@@ -145,7 +146,7 @@
                         <span id="dob-toggle-text">Quick View & Ship ({{ count($birthdayAlerts['all_orders']) }})</span>
                     </button>
 
-                    <a href="{{ route('orders.index', ['dob_filter' => 'due_soon']) }}" class="btn btn-primary" style="
+                    <a href="{{ route('orders.index', ['target_date_filter' => 'due_soon']) }}" class="btn btn-primary" style="
                         height: 30px;
                         padding: 0 12px;
                         font-weight: 600;
@@ -163,7 +164,7 @@
             </div>
 
             {{-- ── Quick Select & Bulk Shipment Section inside Banner ── --}}
-            <div id="dob-orders-drawer" style="display: none; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(0,0,0,0.08);">
+            <div id="dob-orders-drawer" style="display: none; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(179, 38, 30, 0.12);">
                 <form id="dob-bulk-shipment-form" method="GET" action="{{ route('orders.bulk-shipment') }}">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 8px;">
                         <div style="font-size: 0.80rem; font-weight: 600; color: var(--color-text);">
@@ -175,12 +176,10 @@
                                 font-size: 0.78rem;
                                 font-weight: 700;
                                 padding: 0 12px;
-                                border-radius: 5px;
+                                border-radius: 6px;
                                 display: inline-flex;
                                 align-items: center;
                                 gap: 5px;
-                                background: #16a34a;
-                                border-color: #15803d;
                             " disabled>
                                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13" rx="1"/><path d="M16 8h4l3 3v5h-7V8Z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
                                 <span>Create Shipment (<span id="dob-selected-count">0</span>)</span>
@@ -188,17 +187,17 @@
                         </div>
                     </div>
 
-                    <div style="max-height: 280px; overflow-y: auto; border: 1px solid var(--color-border); border-radius: 8px; background: #fff;">
+                    <div style="max-height: 280px; overflow-y: auto; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface);">
                         <table style="width: 100%; border-collapse: collapse; font-size: 0.84rem;">
                             <thead style="background: var(--color-surface-alt, #f8fafc); position: sticky; top: 0; z-index: 10; border-bottom: 1px solid var(--color-border);">
                                 <tr>
                                     <th style="padding: 5px 8px; width: 32px; text-align: center;">
-                                        <input type="checkbox" id="dob-select-all" onchange="toggleSelectAllDob(this)" title="Select all unbooked orders">
+                                        <input type="checkbox" id="dob-select-all" onchange="toggleSelectAllDob(this)" title="Select all unbooked orders" style="accent-color: var(--color-brand);">
                                     </th>
                                     <th style="padding: 5px 8px; text-align: left; font-size: 0.75rem; text-transform: uppercase;">Order Number</th>
                                     <th style="padding: 5px 8px; text-align: left; font-size: 0.75rem; text-transform: uppercase;">Customer</th>
                                     <th style="padding: 5px 8px; text-align: left; font-size: 0.75rem; text-transform: uppercase;">Project</th>
-                                    <th style="padding: 5px 8px; text-align: left; font-size: 0.75rem; text-transform: uppercase;">Customer DOB</th>
+                                    <th style="padding: 5px 8px; text-align: left; font-size: 0.75rem; text-transform: uppercase;">Occasion / Target Date</th>
                                     <th style="padding: 5px 8px; text-align: left; font-size: 0.75rem; text-transform: uppercase;">Dispatch Status</th>
                                     <th style="padding: 5px 8px; text-align: right; font-size: 0.75rem; text-transform: uppercase; width: 80px;">Action</th>
                                 </tr>
@@ -207,15 +206,21 @@
                                 @foreach($birthdayAlerts['all_orders'] as $bOrder)
                                     @php
                                         $isBooked = in_array(strtolower($bOrder['shipment_status'] ?? ''), ['booked', 'manifested', 'in_transit', 'delivered']);
-                                        $dobCarbon = !empty($bOrder['dob']) ? \Carbon\Carbon::parse($bOrder['dob']) : null;
-                                        $daysRemaining = $dobCarbon ? (int) now()->startOfDay()->diffInDays($dobCarbon->copy()->startOfDay(), false) : null;
+                                        $targetDateVal = $bOrder['target_date'] ?? $bOrder['dob'] ?? null;
+                                        $targetCarbon = !empty($targetDateVal) ? \Carbon\Carbon::parse($targetDateVal) : null;
+                                        $daysRemaining = $targetCarbon ? (int) now()->startOfDay()->diffInDays($targetCarbon->copy()->startOfDay(), false) : null;
                                         $isOverdue = $daysRemaining !== null && $daysRemaining <= 0;
                                         $isDueToday = $daysRemaining !== null && $daysRemaining === 6;
                                         $isDueSoon = $daysRemaining !== null && $daysRemaining > 0 && $daysRemaining <= 6;
+                                        $occCtx = $bOrder['occasion_context'] ?? [
+                                            'icon' => '🎯',
+                                            'label' => 'Target Delivery',
+                                            'color' => 'var(--color-brand)',
+                                        ];
                                     @endphp
                                     <tr style="border-bottom: 1px solid var(--color-border); {{ $isBooked ? 'opacity: 0.6;' : '' }}">
                                         <td style="padding: 4px 8px; text-align: center; vertical-align: middle;">
-                                            <input type="checkbox" class="dob-order-cb" name="ids[]" value="{{ $bOrder['id'] }}" onchange="updateDobSelection()" {{ $isBooked ? 'disabled' : '' }}>
+                                            <input type="checkbox" class="dob-order-cb" name="ids[]" value="{{ $bOrder['id'] }}" onchange="updateDobSelection()" {{ $isBooked ? 'disabled' : '' }} style="accent-color: var(--color-brand);">
                                         </td>
                                         <td style="padding: 4px 8px; vertical-align: middle;">
                                             <a href="{{ route('orders.show', $bOrder['id']) }}" style="font-weight: 700; font-family: 'IBM Plex Mono', monospace; color: var(--color-brand); text-decoration: none; font-size: 0.84rem;">
@@ -226,20 +231,28 @@
                                             {{ $bOrder['customer_name'] }}
                                         </td>
                                         <td style="padding: 4px 8px; color: var(--color-muted); vertical-align: middle; font-size: 0.84rem;">
-                                            {{ $bOrder['project']['name'] ?? '—' }}
+                                            {{ $bOrder['project_name'] ?? '—' }}
                                         </td>
-                                        <td style="padding: 4px 8px; font-family: 'IBM Plex Mono', monospace; font-weight: 600; color: var(--color-text); vertical-align: middle; font-size: 0.84rem;">
-                                            {{ $dobCarbon ? $dobCarbon->format('d M Y') : '—' }}
+                                        <td style="padding: 4px 8px; vertical-align: middle; font-size: 0.84rem;">
+                                            <div style="display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: var(--color-text);">
+                                                <span>{{ $occCtx['icon'] ?? '🎯' }}</span>
+                                                <span>{{ $targetCarbon ? $targetCarbon->format('d M Y') : '—' }}</span>
+                                            </div>
+                                            @if(!empty($occCtx['label']) && $occCtx['label'] !== 'Target Delivery')
+                                                <div style="font-size: 0.70rem; color: {{ $occCtx['color'] ?? 'var(--color-muted)' }}; font-weight: 600; margin-top: 1px;">
+                                                    {{ $occCtx['label'] }}
+                                                </div>
+                                            @endif
                                         </td>
                                         <td style="padding: 4px 8px; vertical-align: middle;">
                                             @if($isOverdue)
                                                 <span class="badge badge-danger" style="font-size: 0.72rem;">Overdue</span>
                                             @elseif($isDueToday)
-                                                <span class="badge badge-warning" style="font-size: 0.72rem;">Ship Today (6d)</span>
+                                                <span class="badge badge-warning" style="font-size: 0.72rem;">⚡ Ship Today (6d)</span>
                                             @elseif($isDueSoon)
-                                                <span class="badge badge-warning" style="font-size: 0.72rem;">{{ $daysRemaining }}d to DOB</span>
+                                                <span class="badge badge-warning" style="font-size: 0.72rem;">⚡ {{ $daysRemaining }}d left</span>
                                             @else
-                                                <span class="badge badge-info" style="font-size: 0.72rem;">{{ $daysRemaining }}d left</span>
+                                                <span class="badge badge-success" style="font-size: 0.72rem;">🗓️ {{ $daysRemaining }}d left</span>
                                             @endif
                                             <span style="font-size: 0.74rem; color: var(--color-muted); margin-left: 4px;">
                                                 ({{ ucfirst(str_replace('_', ' ', $bOrder['shipment_status'])) }})
@@ -247,7 +260,7 @@
                                         </td>
                                         <td style="padding: 4px 8px; text-align: right; vertical-align: middle;">
                                             @if(!$isBooked)
-                                                <a href="{{ route('orders.bulk-shipment', ['ids' => [$bOrder['id']]]) }}" class="btn" style="padding: 1px 6px; font-size: 0.75rem; height: 23px; display: inline-flex; align-items: center; background: #2563eb; color: #fff; border: none; border-radius: 4px; text-decoration: none;">
+                                                <a href="{{ route('orders.bulk-shipment', ['ids' => [$bOrder['id']]]) }}" class="btn btn-primary" style="padding: 1px 8px; font-size: 0.75rem; height: 23px; display: inline-flex; align-items: center; border-radius: 4px; text-decoration: none;">
                                                     Ship Now
                                                 </a>
                                             @else

@@ -107,13 +107,13 @@ final class DashboardService implements DashboardServiceInterface
 
         $orders = Order::query()
             ->with(['project'])
-            ->whereNotNull('dob')
+            ->whereNotNull('target_date')
             ->where(function ($q) {
                 $q->whereNull('shipment_status')
                     ->orWhereNotIn('shipment_status', ['shipped', 'delivered', 'cancelled', 'rto', 'RTO']);
             })
-            ->whereDate('dob', '<=', $targetAlertDate->toDateString())
-            ->orderBy('dob', 'asc')
+            ->whereDate('target_date', '<=', $targetAlertDate->toDateString())
+            ->orderBy('target_date', 'asc')
             ->get();
 
         $overdueOrders = [];
@@ -121,11 +121,12 @@ final class DashboardService implements DashboardServiceInterface
         $upcomingOrders = [];
 
         foreach ($orders as $order) {
-            $dob = $order->dob ? $order->dob->copy()->startOfDay() : null;
-            if (! $dob) {
+            $targetDate = $order->effective_target_date ? $order->effective_target_date->copy()->startOfDay() : null;
+            if (! $targetDate) {
                 continue;
             }
             $shipByDate = $order->ship_by_date ? $order->ship_by_date->copy()->startOfDay() : null;
+            $occasion = $order->occasion_context;
 
             $itemData = [
                 'id' => $order->id,
@@ -133,11 +134,16 @@ final class DashboardService implements DashboardServiceInterface
                 'customer_name' => $order->customer_name,
                 'customer_phone' => $order->customer_phone,
                 'project_name' => $order->project?->name ?? '—',
-                'dob' => $dob->format('Y-m-d'),
-                'dob_formatted' => $dob->format('d M Y'),
+                'target_date' => $targetDate->format('Y-m-d'),
+                'target_date_formatted' => $targetDate->format('d M Y'),
+                'dob' => $targetDate->format('Y-m-d'),
+                'dob_formatted' => $targetDate->format('d M Y'),
                 'ship_by_date' => $shipByDate ? $shipByDate->format('Y-m-d') : '',
                 'ship_by_formatted' => $shipByDate ? $shipByDate->format('d M Y') : '',
-                'days_until_dob' => (int) $today->diffInDays($dob, false),
+                'days_until_target_date' => (int) $today->diffInDays($targetDate, false),
+                'days_until_dob' => (int) $today->diffInDays($targetDate, false),
+                'occasion' => $order->project?->occasion ?: null,
+                'occasion_context' => $occasion,
                 'status' => $order->status,
                 'shipment_status' => $order->shipment_status ?: 'not_booked',
                 'city' => $order->extracted_city,
@@ -145,13 +151,13 @@ final class DashboardService implements DashboardServiceInterface
                 'dispatch_status' => 'normal',
             ];
 
-            if ($dob->isPast() && ! $dob->isToday()) {
+            if ($targetDate->isPast() && ! $targetDate->isToday()) {
                 $itemData['dispatch_status'] = 'overdue';
                 $overdueOrders[] = $itemData;
             } elseif ($shipByDate && $shipByDate->isPast() && ! $shipByDate->isToday()) {
                 $itemData['dispatch_status'] = 'overdue';
                 $overdueOrders[] = $itemData;
-            } elseif (($shipByDate && $shipByDate->isToday()) || ($dob->diffInDays($today, false) >= 0 && $dob->diffInDays($today, false) <= $leadDays)) {
+            } elseif (($shipByDate && $shipByDate->isToday()) || ($targetDate->diffInDays($today, false) >= 0 && $targetDate->diffInDays($today, false) <= $leadDays)) {
                 $itemData['dispatch_status'] = 'due_today';
                 $dueTodayOrders[] = $itemData;
             } else {

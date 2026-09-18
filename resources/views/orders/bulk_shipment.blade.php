@@ -119,6 +119,21 @@
                                 <div style="font-size: 0.74rem; color: var(--color-muted);">
                                     Project: {{ optional($order->project)->name ?: '—' }}
                                 </div>
+                                @if($order->effective_target_date)
+                                    @php
+                                        $targetDate = $order->effective_target_date;
+                                        $occ = $order->occasion_context;
+                                        $dispatchStatus = $order->target_dispatch_status;
+                                        $statusPrefix = match($dispatchStatus) {
+                                            'overdue'   => 'Overdue: ',
+                                            'due_today' => '⚡ Ship Today: ',
+                                            default     => '',
+                                        };
+                                    @endphp
+                                    <div style="font-size: 0.70rem; margin-top: 2px; font-weight: 600; color: {{ $occ['color'] }};" title="{{ $occ['label'] }}: {{ $targetDate->format('d M Y') }} | Lead time: 6 days">
+                                        {{ $occ['icon'] }} {{ $statusPrefix }}{{ $targetDate->format('d M') }} (Ship: {{ $order->ship_by_date?->format('d M') }})
+                                    </div>
+                                @endif
                             </td>
                             <td style="vertical-align: middle; padding: 4px 8px;">
                                 <div style="font-weight: 600; font-size: 0.84rem; color: var(--color-text);">

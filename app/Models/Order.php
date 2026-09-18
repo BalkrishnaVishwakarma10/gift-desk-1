@@ -32,6 +32,7 @@ final class Order extends Model
         'customer_phone',
         'alternate_phone',
         'order_date',
+        'target_date',
         'dob',
         'status',
         'printing_status',
@@ -74,6 +75,7 @@ final class Order extends Model
     {
         return [
             'order_date' => 'date',
+            'target_date' => 'date',
             'dob' => 'date',
             'is_stuck' => 'boolean',
             'stuck_detected_at' => 'datetime',
@@ -90,30 +92,65 @@ final class Order extends Model
         ];
     }
 
+    public function getDobAttribute(): ?Carbon
+    {
+        $val = $this->attributes['target_date'] ?? $this->attributes['dob'] ?? null;
+        if (! $val) {
+            return null;
+        }
+
+        return $val instanceof Carbon ? $val : Carbon::parse($val);
+    }
+
+    public function setDobAttribute($value): void
+    {
+        if ($value instanceof \DateTimeInterface) {
+            $this->attributes['target_date'] = $value->format('Y-m-d');
+        } elseif (is_string($value) && trim($value) !== '') {
+            $this->attributes['target_date'] = OrderService::normalizeTargetDate($value) ?: $value;
+        } else {
+            $this->attributes['target_date'] = $value;
+        }
+    }
+
+    public function getEffectiveTargetDateAttribute(): ?Carbon
+    {
+        return $this->target_date ?? $this->dob;
+    }
+
     public function getShipByDateAttribute(): ?Carbon
     {
-        return $this->dob ? $this->dob->copy()->subDays(6) : null;
+        $target = $this->effective_target_date;
+
+        return $target ? $target->copy()->subDays(6) : null;
+    }
+
+    public function getDaysUntilTargetDateAttribute(): ?int
+    {
+        $target = $this->effective_target_date;
+        if (! $target) {
+            return null;
+        }
+
+        return (int) now()->startOfDay()->diffInDays($target->copy()->startOfDay(), false);
     }
 
     public function getDaysUntilDobAttribute(): ?int
     {
-        if (! $this->dob) {
-            return null;
-        }
-
-        return (int) now()->startOfDay()->diffInDays($this->dob->startOfDay(), false);
+        return $this->days_until_target_date;
     }
 
-    public function getDobDispatchStatusAttribute(): ?string
+    public function getTargetDispatchStatusAttribute(): ?string
     {
-        if (! $this->dob) {
+        $target = $this->effective_target_date;
+        if (! $target) {
             return null;
         }
         $today = now()->startOfDay();
-        $dob = $this->dob->copy()->startOfDay();
+        $targetDay = $target->copy()->startOfDay();
         $shipByDate = $this->ship_by_date?->copy()->startOfDay();
 
-        if ($dob->isPast() && ! $dob->isToday()) {
+        if ($targetDay->isPast() && ! $targetDay->isToday()) {
             return 'overdue';
         }
         if ($shipByDate && $shipByDate->isPast() && ! $shipByDate->isToday()) {
@@ -122,14 +159,83 @@ final class Order extends Model
         if ($shipByDate && $shipByDate->isToday()) {
             return 'due_today';
         }
-        if ($dob->diffInDays($today, false) >= 0 && $dob->diffInDays($today, false) <= 6) {
+        if ($targetDay->diffInDays($today, false) >= 0 && $targetDay->diffInDays($today, false) <= 6) {
             return 'due_today';
         }
-        if ($dob->isFuture() && $dob->diffInDays($today, false) <= 12) {
+        if ($targetDay->isFuture() && $targetDay->diffInDays($today, false) <= 12) {
             return 'upcoming';
         }
 
         return 'normal';
+    }
+
+    public function getDobDispatchStatusAttribute(): ?string
+    {
+        return $this->target_dispatch_status;
+    }
+
+    public function getOccasionContextAttribute(): array
+    {
+        $occasion = trim((string) ($this->project?->occasion ?? ''));
+        $lower = strtolower($occasion);
+
+        if (str_contains($lower, 'birth') || str_contains($lower, 'bday')) {
+            return [
+                'type' => 'birthday',
+                'label' => $occasion ?: 'Birthday',
+                'short_label' => 'Birthday',
+                'icon' => '🎂',
+                'badge_class' => 'badge-birthday',
+                'color' => '#b3261e',
+                'bg' => 'var(--color-danger-soft)',
+            ];
+        }
+
+        if (str_contains($lower, 'anniversary') || str_contains($lower, 'work') || str_contains($lower, 'joining') || str_contains($lower, 'doj')) {
+            return [
+                'type' => 'anniversary',
+                'label' => $occasion ?: 'Work Anniversary',
+                'short_label' => 'Anniversary',
+                'icon' => '🎉',
+                'badge_class' => 'badge-anniversary',
+                'color' => '#1d4ed8',
+                'bg' => 'var(--color-info-soft)',
+            ];
+        }
+
+        if (str_contains($lower, 'diwali') || str_contains($lower, 'festival') || str_contains($lower, 'new year') || str_contains($lower, 'christmas') || str_contains($lower, 'eid') || str_contains($lower, 'holi')) {
+            return [
+                'type' => 'festival',
+                'label' => $occasion ?: 'Festival',
+                'short_label' => 'Festival',
+                'icon' => '🪔',
+                'badge_class' => 'badge-festival',
+                'color' => '#8a5b00',
+                'bg' => 'var(--color-warning-soft)',
+            ];
+        }
+
+        if (! empty($occasion)) {
+            return [
+                'type' => 'custom',
+                'label' => $occasion,
+                'short_label' => $occasion,
+                'icon' => '🎁',
+                'badge_class' => 'badge-custom-occasion',
+                'color' => '#2f6d4f',
+                'bg' => 'var(--color-brand-soft)',
+            ];
+        }
+
+        return [
+            'type' => 'target',
+            'label' => 'Target Delivery',
+            'short_label' => 'Target',
+            'icon' => '🎯',
+            'badge_class' => 'badge-target-date',
+            'color' => '#2f6d4f',
+            'bg' => 'var(--color-brand-soft)',
+        ];
     }
 
     public function getManifestedAtDateAttribute(): ?Carbon
@@ -186,14 +292,19 @@ final class Order extends Model
         return max(0, (int) $manifestDate->startOfDay()->diffInDays(now()->startOfDay(), false));
     }
 
-    public function scopeDueForBirthdayShipping(Builder $query, int $leadDays = 6): Builder
+    public function scopeDueForTargetDateShipping(Builder $query, int $leadDays = 6): Builder
     {
-        return $query->whereNotNull('dob')
+        return $query->whereNotNull('target_date')
             ->where(function ($q) {
                 $q->whereNull('shipment_status')
                     ->orWhereNotIn('shipment_status', ['shipped', 'delivered', 'cancelled', 'rto', 'RTO']);
             })
-            ->whereDate('dob', '<=', now()->addDays($leadDays)->toDateString());
+            ->whereDate('target_date', '<=', now()->addDays($leadDays)->toDateString());
+    }
+
+    public function scopeDueForBirthdayShipping(Builder $query, int $leadDays = 6): Builder
+    {
+        return $this->scopeDueForTargetDateShipping($query, $leadDays);
     }
 
     protected static function booted(): void
@@ -210,15 +321,16 @@ final class Order extends Model
                 $order->shipping_address = $order->formatted_shipping_address;
             }
 
-            if (! empty($order->dob)) {
-                $rawDob = is_string($order->dob)
-                    ? $order->dob
-                    : ($order->dob instanceof \DateTimeInterface ? $order->dob->format('Y-m-d') : null);
+            $rawTarget = ! empty($order->target_date) ? $order->target_date : (! empty($order->dob) ? $order->dob : null);
+            if (! empty($rawTarget)) {
+                $targetStr = is_string($rawTarget)
+                    ? $rawTarget
+                    : ($rawTarget instanceof \DateTimeInterface ? $rawTarget->format('Y-m-d') : null);
 
-                if ($rawDob) {
-                    $normalized = OrderService::normalizeTargetDate($rawDob);
+                if ($targetStr) {
+                    $normalized = OrderService::normalizeTargetDate($targetStr);
                     if ($normalized) {
-                        $order->dob = $normalized;
+                        $order->target_date = $normalized;
                     }
                 }
             }
