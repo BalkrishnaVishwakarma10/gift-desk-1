@@ -229,16 +229,19 @@
                     </select>
                 </label>
 
-                {{-- DOB / Birthday Filter --}}
+                {{-- Target Date / Dispatch Due Filter --}}
+                @php
+                    $activeTargetFilter = request('target_date_filter', request('dob_filter'));
+                @endphp
                 <label style="flex: 1; min-width: 125px; max-width: 165px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
-                    <span>DOB / Target Date</span>
-                    <select name="dob_filter" style="width: 100%; height: 30px; padding: 0 20px 0 8px; border-radius: 5px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 6px center; background-size: 11px;">
+                    <span>Target Date / Due</span>
+                    <select name="target_date_filter" style="width: 100%; height: 30px; padding: 0 20px 0 8px; border-radius: 5px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 6px center; background-size: 11px;">
                         <option value="">All Orders</option>
-                        <option value="due_soon"  {{ request('dob_filter') === 'due_soon'  ? 'selected' : '' }}>Due for Shipping (6d)</option>
-                        <option value="overdue"   {{ request('dob_filter') === 'overdue'   ? 'selected' : '' }}>Overdue Dispatch</option>
-                        <option value="due_today" {{ request('dob_filter') === 'due_today' ? 'selected' : '' }}>Ship Today</option>
-                        <option value="upcoming"  {{ request('dob_filter') === 'upcoming'  ? 'selected' : '' }}>Upcoming (7-12d)</option>
-                        <option value="all_dob"   {{ request('dob_filter') === 'all_dob'   ? 'selected' : '' }}>Has DOB Set</option>
+                        <option value="due_soon"  {{ $activeTargetFilter === 'due_soon'  ? 'selected' : '' }}>Due for Shipping (6d)</option>
+                        <option value="overdue"   {{ $activeTargetFilter === 'overdue'   ? 'selected' : '' }}>Overdue Dispatch</option>
+                        <option value="due_today" {{ $activeTargetFilter === 'due_today' ? 'selected' : '' }}>Ship Today</option>
+                        <option value="upcoming"  {{ $activeTargetFilter === 'upcoming'  ? 'selected' : '' }}>Upcoming (7-12d)</option>
+                        <option value="all_target_dates" {{ in_array($activeTargetFilter, ['all_target_dates', 'all_dob'], true) ? 'selected' : '' }}>Has Target Date Set</option>
                     </select>
                 </label>
 
@@ -259,7 +262,7 @@
             </div>
 
             {{-- Active filter pills --}}
-            @if(request('search') || request('project_name') || request('printing_status') || request('shipment_status') || request('dob_filter'))
+            @if(request('search') || request('project_name') || request('printing_status') || request('shipment_status') || request('target_date_filter') || request('dob_filter'))
                 <div style="display:flex;align-items:center;justify-content:space-between;margin-top:12px;flex-wrap:wrap;gap:8px;">
                     <div style="display:flex;flex-wrap:wrap;gap:6px;">
                         @if(request('search'))
@@ -274,8 +277,8 @@
                         @if(request('shipment_status'))
                             <span class="filter-active-pill">Shipment: {{ request('shipment_status') === 'not_booked' ? 'Pending' : (request('shipment_status') === 'no_movement' ? 'No Movement' : str_replace('_',' ',request('shipment_status'))) }}</span>
                         @endif
-                        @if(request('dob_filter'))
-                            <span class="filter-active-pill">DOB: {{ str_replace('_',' ',request('dob_filter')) }}</span>
+                        @if(request('target_date_filter') || request('dob_filter'))
+                            <span class="filter-active-pill">Target Date: {{ str_replace('_',' ',request('target_date_filter', request('dob_filter'))) }}</span>
                         @endif
                     </div>
                 </div>
@@ -764,18 +767,28 @@
                             @else
                                 <div class="shipment-suggestion" data-order-id="{{ $order->id }}" style="font-size:0.70rem; line-height:1.2;">
                                     <button type="button" onclick="getSingleSuggestion({{ $order->id }}, this)" style="background:none; border:none; color:var(--color-brand); font-size:0.80rem; font-weight:700; text-decoration:underline; cursor:pointer; padding:0; line-height:1.2;">Get Suggestion</button>
-                                    @if($order->dob)
+                                    @php
+                                        $targetDate = $order->effective_target_date;
+                                    @endphp
+                                    @if($targetDate)
                                         @php
-                                            $dispatchStatus = $order->dob_dispatch_status;
-                                            $dobBadgeStyle = match($dispatchStatus) {
-                                                'overdue'   => 'background:#fee2e2; color:#991b1b; border:1px solid #fecaca;',
-                                                'due_today' => 'background:#fef3c7; color:#92400e; border:1px solid #fde68a;',
-                                                default     => 'background:#f0fdf4; color:#166534; border:1px solid #bbf7d0;',
+                                            $occ = $order->occasion_context;
+                                            $dispatchStatus = $order->target_dispatch_status;
+                                            $targetBadgeStyle = match($dispatchStatus) {
+                                                'overdue'   => 'background:var(--color-danger-soft); color:var(--color-danger); border:1px solid rgba(179,38,30,0.25);',
+                                                'due_today' => 'background:var(--color-warning-soft); color:var(--color-warning); border:1px solid rgba(138,91,0,0.25);',
+                                                'upcoming'  => 'background:var(--color-brand-soft); color:var(--color-brand-strong); border:1px solid rgba(47,109,79,0.25);',
+                                                default     => 'background:var(--color-brand-soft); color:var(--color-brand-strong); border:1px solid rgba(47,109,79,0.25);',
+                                            };
+                                            $statusPrefix = match($dispatchStatus) {
+                                                'overdue'   => 'Overdue: ',
+                                                'due_today' => '⚡ Ship Today: ',
+                                                default     => '',
                                             };
                                         @endphp
                                         <div class="dob-alert-badge" style="margin-top:2px;">
-                                            <span style="display:inline-flex; align-items:center; gap:3px; font-size:0.67rem; font-weight:700; padding:1px 5px; border-radius:3px; {{ $dobBadgeStyle }}" title="Customer Birthday: {{ $order->dob->format('d M Y') }} | Target dispatch: {{ $order->ship_by_date?->format('d M Y') }} (6 days before)">
-                                                DOB: {{ $order->dob->format('d M') }} (Ship: {{ $order->ship_by_date?->format('d M') }})
+                                            <span style="display:inline-flex; align-items:center; gap:3px; font-size:0.67rem; font-weight:700; padding:1px 5px; border-radius:3px; {{ $targetBadgeStyle }}" title="{{ $occ['label'] }}: {{ $targetDate->format('d M Y') }} | Target dispatch: {{ $order->ship_by_date?->format('d M Y') }} (6 days before)">
+                                                {{ $occ['icon'] }} {{ $statusPrefix }}{{ $targetDate->format('d M') }} (Ship: {{ $order->ship_by_date?->format('d M') }})
                                             </span>
                                         </div>
                                     @endif

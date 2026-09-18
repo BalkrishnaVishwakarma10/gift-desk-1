@@ -28,11 +28,52 @@ final class OrderDobAndBirthdayAlertTest extends TestCase
         $this->user = User::factory()->create();
         $this->project = Project::factory()->create([
             'name' => 'Gift Desk Birthday Project',
+            'occasion' => 'Birthday Gifting',
             'amount' => 500.00,
         ]);
     }
 
-    public function test_it_creates_an_order_with_dob(): void
+    public function test_it_creates_an_order_with_target_date(): void
+    {
+        $targetDate = now()->addDays(10)->toDateString();
+
+        $response = $this->actingAs($this->user)->post(route('orders.store'), [
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-TARGET-001',
+            'customer_name' => 'Alice Birthday',
+            'customer_phone' => '9876543210',
+            'order_date' => now()->toDateString(),
+            'target_date' => $targetDate,
+            'status' => 'pending',
+            'shipment_status' => 'not_booked',
+            'length' => 10.0,
+            'width' => 10.0,
+            'height' => 10.0,
+            'weight' => 250.0,
+            'amount' => 500.0,
+            'items' => [
+                [
+                    'product_name' => 'Birthday Plant',
+                    'quantity' => 1,
+                    'unit_price' => 500.0,
+                    'line_total' => 500.0,
+                ],
+            ],
+        ]);
+
+        $response->assertRedirect(route('orders.index'));
+
+        $order = Order::where('order_number', 'ORD-TARGET-001')->firstOrFail();
+        $this->assertEquals($targetDate, $order->target_date?->format('Y-m-d'));
+        $this->assertEquals($targetDate, $order->dob?->format('Y-m-d'));
+        $this->assertNotNull($order->ship_by_date);
+        $this->assertEquals(
+            Carbon::parse($targetDate)->subDays(6)->toDateString(),
+            $order->ship_by_date->toDateString()
+        );
+    }
+
+    public function test_it_creates_an_order_with_dob_for_backward_compatibility(): void
     {
         $dobDate = now()->addDays(10)->toDateString();
 
@@ -63,6 +104,7 @@ final class OrderDobAndBirthdayAlertTest extends TestCase
         $response->assertRedirect(route('orders.index'));
 
         $order = Order::where('order_number', 'ORD-DOB-001')->firstOrFail();
+        $this->assertEquals($dobDate, $order->target_date?->format('Y-m-d'));
         $this->assertEquals($dobDate, $order->dob?->format('Y-m-d'));
         $this->assertNotNull($order->ship_by_date);
         $this->assertEquals(
@@ -71,24 +113,24 @@ final class OrderDobAndBirthdayAlertTest extends TestCase
         );
     }
 
-    public function test_it_updates_an_order_dob(): void
+    public function test_it_updates_an_order_target_date(): void
     {
         $order = Order::factory()->create([
             'project_id' => $this->project->id,
-            'order_number' => 'ORD-DOB-002',
-            'dob' => null,
+            'order_number' => 'ORD-TARGET-002',
+            'target_date' => null,
             'weight' => 200.0,
         ]);
 
-        $newDob = now()->addDays(5)->toDateString();
+        $newDate = now()->addDays(5)->toDateString();
 
         $response = $this->actingAs($this->user)->put(route('orders.update', $order), [
             'project_id' => $this->project->id,
-            'order_number' => 'ORD-DOB-002',
+            'order_number' => 'ORD-TARGET-002',
             'customer_name' => $order->customer_name,
             'customer_phone' => '9876543210',
             'order_date' => $order->order_date->toDateString(),
-            'dob' => $newDob,
+            'target_date' => $newDate,
             'status' => 'pending',
             'shipment_status' => 'not_booked',
             'length' => 10.0,
@@ -109,19 +151,20 @@ final class OrderDobAndBirthdayAlertTest extends TestCase
         $response->assertRedirect(route('orders.index'));
 
         $order->refresh();
-        $this->assertEquals($newDob, $order->dob?->format('Y-m-d'));
+        $this->assertEquals($newDate, $order->target_date?->format('Y-m-d'));
+        $this->assertEquals($newDate, $order->dob?->format('Y-m-d'));
     }
 
-    public function test_it_imports_csv_with_dob_column(): void
+    public function test_it_imports_csv_with_target_date_and_dob_columns(): void
     {
-        $dobFuture = now()->addDays(8)->format('Y-m-d');
+        $targetFuture = now()->addDays(8)->format('Y-m-d');
         $csvContent = implode("\n", [
-            'order_number,customer_name,customer_phone,shipping_address,city,pincode,order_date,dob,weight',
-            "ORD-CSV-DOB-1,Birthday User 1,9876543210,123 Street,Mumbai,400001,2026-09-12,{$dobFuture},250",
-            'ORD-CSV-DOB-2,Birthday User 2,9876543211,456 Avenue,Pune,411001,2026-09-12,,300',
+            'order_number,customer_name,customer_phone,shipping_address,city,pincode,order_date,target_date,weight',
+            "ORD-CSV-TGT-1,Target User 1,9876543210,123 Street,Mumbai,400001,2026-09-12,{$targetFuture},250",
+            'ORD-CSV-TGT-2,Target User 2,9876543211,456 Avenue,Pune,411001,2026-09-12,,300',
         ]);
 
-        $file = UploadedFile::fake()->createWithContent('orders_dob.csv', $csvContent);
+        $file = UploadedFile::fake()->createWithContent('orders_target_date.csv', $csvContent);
 
         $response = $this->actingAs($this->user)->post(route('orders.import'), [
             'project_id' => $this->project->id,
@@ -130,38 +173,61 @@ final class OrderDobAndBirthdayAlertTest extends TestCase
 
         $response->assertRedirect();
 
-        $order1 = Order::where('order_number', 'ORD-CSV-DOB-1')->firstOrFail();
-        $this->assertEquals($dobFuture, $order1->dob?->format('Y-m-d'));
+        $order1 = Order::where('order_number', 'ORD-CSV-TGT-1')->firstOrFail();
+        $this->assertEquals($targetFuture, $order1->target_date?->format('Y-m-d'));
 
-        $order2 = Order::where('order_number', 'ORD-CSV-DOB-2')->firstOrFail();
-        $this->assertNull($order2->dob);
+        $order2 = Order::where('order_number', 'ORD-CSV-TGT-2')->firstOrFail();
+        $this->assertNull($order2->target_date);
     }
 
-    public function test_dashboard_service_computes_birthday_dispatch_alerts_correctly(): void
+    public function test_occasion_context_detection(): void
     {
-        // 1. Overdue order (DOB was yesterday)
+        $bdayProject = Project::factory()->create(['occasion' => 'Birthday Gifting']);
+        $bdayOrder = Order::factory()->create(['project_id' => $bdayProject->id, 'target_date' => now()->addDays(3)->toDateString(), 'weight' => 200]);
+        $this->assertEquals('birthday', $bdayOrder->occasion_context['type']);
+        $this->assertEquals('🎂', $bdayOrder->occasion_context['icon']);
+
+        $annivProject = Project::factory()->create(['occasion' => 'Work Anniversary Celebration']);
+        $annivOrder = Order::factory()->create(['project_id' => $annivProject->id, 'target_date' => now()->addDays(3)->toDateString(), 'weight' => 200]);
+        $this->assertEquals('anniversary', $annivOrder->occasion_context['type']);
+        $this->assertEquals('🎉', $annivOrder->occasion_context['icon']);
+
+        $diwaliProject = Project::factory()->create(['occasion' => 'Diwali Gifting']);
+        $diwaliOrder = Order::factory()->create(['project_id' => $diwaliProject->id, 'target_date' => now()->addDays(3)->toDateString(), 'weight' => 200]);
+        $this->assertEquals('festival', $diwaliOrder->occasion_context['type']);
+        $this->assertEquals('🪔', $diwaliOrder->occasion_context['icon']);
+
+        $customProject = Project::factory()->create(['occasion' => 'Annual Gala']);
+        $customOrder = Order::factory()->create(['project_id' => $customProject->id, 'target_date' => now()->addDays(3)->toDateString(), 'weight' => 200]);
+        $this->assertEquals('custom', $customOrder->occasion_context['type']);
+        $this->assertEquals('🎁', $customOrder->occasion_context['icon']);
+    }
+
+    public function test_dashboard_service_computes_target_date_dispatch_alerts_correctly(): void
+    {
+        // 1. Overdue order (Target date was yesterday)
         Order::factory()->create([
             'project_id' => $this->project->id,
             'order_number' => 'ORD-ALERT-OVERDUE',
-            'dob' => now()->subDay()->toDateString(),
+            'target_date' => now()->subDay()->toDateString(),
             'shipment_status' => 'not_booked',
             'weight' => 200,
         ]);
 
-        // 2. Due today order (DOB is 6 days from today, so ship-by is today!)
+        // 2. Due today order (Target date is 6 days from today, so ship-by is today!)
         Order::factory()->create([
             'project_id' => $this->project->id,
             'order_number' => 'ORD-ALERT-DUE-TODAY',
-            'dob' => now()->addDays(6)->toDateString(),
+            'target_date' => now()->addDays(6)->toDateString(),
             'shipment_status' => 'ready_for_packing',
             'weight' => 200,
         ]);
 
-        // 3. Upcoming order (DOB is 10 days away, so ship-by is in 4 days)
+        // 3. Upcoming order (Target date is 10 days away, so ship-by is in 4 days)
         Order::factory()->create([
             'project_id' => $this->project->id,
             'order_number' => 'ORD-ALERT-UPCOMING',
-            'dob' => now()->addDays(10)->toDateString(),
+            'target_date' => now()->addDays(10)->toDateString(),
             'shipment_status' => 'not_booked',
             'weight' => 200,
         ]);
@@ -170,7 +236,7 @@ final class OrderDobAndBirthdayAlertTest extends TestCase
         Order::factory()->create([
             'project_id' => $this->project->id,
             'order_number' => 'ORD-ALERT-DELIVERED',
-            'dob' => now()->addDays(3)->toDateString(),
+            'target_date' => now()->addDays(3)->toDateString(),
             'shipment_status' => 'delivered',
             'weight' => 200,
         ]);
@@ -185,14 +251,14 @@ final class OrderDobAndBirthdayAlertTest extends TestCase
         $this->assertEquals(3, $alerts['total_actionable']);
     }
 
-    public function test_dashboard_page_renders_birthday_dispatch_alert_strip(): void
+    public function test_dashboard_page_renders_target_date_dispatch_alert_strip(): void
     {
-        // Create an urgent birthday order
+        // Create an urgent occasion order
         Order::factory()->create([
             'project_id' => $this->project->id,
             'order_number' => 'ORD-URGENT-BDAY',
             'customer_name' => 'Charlie Cake',
-            'dob' => now()->addDays(6)->toDateString(),
+            'target_date' => now()->addDays(6)->toDateString(),
             'shipment_status' => 'not_booked',
             'weight' => 250,
         ]);
@@ -200,7 +266,7 @@ final class OrderDobAndBirthdayAlertTest extends TestCase
         $response = $this->actingAs($this->user)->get(route('dashboard'));
 
         $response->assertOk();
-        $response->assertSee('Birthday / Customer DOB Dispatch Alerts');
+        $response->assertSee('Target Delivery & Event Dispatch Alerts', false);
         $response->assertSee('ORD-URGENT-BDAY');
         $response->assertSee('Charlie Cake');
         $response->assertSee('Due Today');
@@ -252,24 +318,24 @@ final class OrderDobAndBirthdayAlertTest extends TestCase
         $response->assertRedirect();
 
         $order1 = Order::where('order_number', 'ORD-CSV-DOJ-1')->firstOrFail();
-        $this->assertEquals(sprintf('%04d-09-14', $currentYear), $order1->dob?->format('Y-m-d'));
+        $this->assertEquals(sprintf('%04d-09-14', $currentYear), $order1->target_date?->format('Y-m-d'));
 
         $order2 = Order::where('order_number', 'ORD-CSV-DOJ-2')->firstOrFail();
-        $this->assertEquals(sprintf('%04d-09-04', $currentYear), $order2->dob?->format('Y-m-d'));
+        $this->assertEquals(sprintf('%04d-09-04', $currentYear), $order2->target_date?->format('Y-m-d'));
 
         $order3 = Order::where('order_number', 'ORD-CSV-DOJ-3')->firstOrFail();
-        $this->assertEquals(sprintf('%04d-09-08', $currentYear), $order3->dob?->format('Y-m-d'));
+        $this->assertEquals(sprintf('%04d-09-08', $currentYear), $order3->target_date?->format('Y-m-d'));
 
         $order4 = Order::where('order_number', 'ORD-CSV-DOJ-4')->firstOrFail();
-        $this->assertEquals(sprintf('%04d-09-29', $currentYear), $order4->dob?->format('Y-m-d'));
+        $this->assertEquals(sprintf('%04d-09-29', $currentYear), $order4->target_date?->format('Y-m-d'));
     }
 
-    public function test_orders_index_filters_by_due_dob_orders(): void
+    public function test_orders_index_filters_by_due_target_date_orders(): void
     {
         $dueOrder = Order::factory()->create([
             'project_id' => $this->project->id,
             'order_number' => 'ORD-DUE-FILTER-1',
-            'dob' => now()->addDays(4)->toDateString(), // <= 6 days, due
+            'target_date' => now()->addDays(4)->toDateString(), // <= 6 days, due
             'shipment_status' => 'not_booked',
             'weight' => 200,
         ]);
@@ -277,12 +343,12 @@ final class OrderDobAndBirthdayAlertTest extends TestCase
         $farOrder = Order::factory()->create([
             'project_id' => $this->project->id,
             'order_number' => 'ORD-FAR-FILTER-2',
-            'dob' => now()->addDays(20)->toDateString(), // > 6 days
+            'target_date' => now()->addDays(20)->toDateString(), // > 6 days
             'shipment_status' => 'not_booked',
             'weight' => 200,
         ]);
 
-        $response = $this->actingAs($this->user)->get(route('orders.index', ['dob_filter' => 'due_soon']));
+        $response = $this->actingAs($this->user)->get(route('orders.index', ['target_date_filter' => 'due_soon']));
 
         $response->assertOk();
         $response->assertSee('ORD-DUE-FILTER-1');

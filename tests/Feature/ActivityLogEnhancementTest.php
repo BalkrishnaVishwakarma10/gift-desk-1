@@ -278,4 +278,66 @@ final class ActivityLogEnhancementTest extends TestCase
         $this->assertStringContainsString('Deleted 3 orders', $log->summary);
         $this->assertSame('3 Orders', $log->record_identifier);
     }
+
+    public function test_create_activity_log_contains_entity_metadata_and_empty_formatted_changes(): void
+    {
+        ActivityLog::query()->truncate();
+
+        $project = Project::query()->create([
+            'name' => 'Brand New Alpha Project',
+            'code' => 'PRJ-ALPHA-100',
+            'client_name' => 'Alpha Inc',
+            'status' => 'active',
+            'amount' => 1200.00,
+        ]);
+
+        $log = ActivityLog::query()->where('module', 'projects')->where('action', 'create')->firstOrFail();
+
+        $this->assertSame($project->id, $log->metadata['project_id']);
+        $this->assertSame('PRJ-ALPHA-100', $log->metadata['code']);
+        $this->assertSame('Brand New Alpha Project', $log->metadata['record_name']);
+        $this->assertEmpty($log->formatted_changes);
+    }
+
+    public function test_order_shipment_booking_audit_log_captures_shipping_status_courier_and_awb(): void
+    {
+        ActivityLog::query()->truncate();
+
+        $order = Order::query()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-SHIP-99',
+            'customer_name' => 'Shipment Test Customer',
+            'customer_phone' => '9876543210',
+            'shipping_address' => 'Shipping Street 12',
+            'city' => 'Mumbai',
+            'pincode' => '400001',
+            'order_date' => '2026-09-12',
+            'status' => 'pending',
+            'shipment_status' => 'not_booked',
+        ]);
+
+        ActivityLog::query()->truncate();
+
+        // Update order to booked with courier and AWB
+        $order->update([
+            'shipment_status' => 'booked',
+            'courier_name' => 'Shree Maruti',
+            'awb_number' => '26016784406729',
+        ]);
+
+        $log = ActivityLog::query()->where('module', 'orders')->where('action', 'booking')->firstOrFail();
+
+        $this->assertSame('booked', $log->metadata['shipment_status']);
+        $this->assertSame('Shree Maruti', $log->metadata['courier_name']);
+        $this->assertSame('26016784406729', $log->metadata['awb_number']);
+        $this->assertSame($order->id, $log->metadata['order_id']);
+
+        // Verify index view renders the modal shipping status and courier awb placeholders
+        $response = $this->actingAs($this->user)->get(route('activity-logs.index'));
+        $response->assertStatus(200);
+        $response->assertSee('detail-shipping-status-wrap', false);
+        $response->assertSee('detail-courier-awb-wrap', false);
+        $response->assertSee('Shipping Status');
+        $response->assertSee('Courier & AWB', false);
+    }
 }
