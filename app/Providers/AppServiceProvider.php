@@ -99,13 +99,41 @@ final class AppServiceProvider extends ServiceProvider
                         $model instanceof Setting => $model->key,
                         default => (string) $model->getKey(),
                     };
+                    $meta = [
+                        'id' => $model->getKey(),
+                        'record_id' => $model->getKey(),
+                        'record_name' => $recordName,
+                    ];
+                    if ($model instanceof Project) {
+                        $meta['project_id'] = $model->id;
+                        $meta['code'] = $model->code;
+                    } elseif ($model instanceof Order) {
+                        $meta['order_id'] = $model->id;
+                        $meta['project_id'] = $model->project_id;
+                        $meta['order_number'] = $model->order_number;
+                        if (! empty($model->shipment_status)) {
+                            $meta['shipment_status'] = $model->shipment_status;
+                        }
+                        if (! empty($model->courier_name)) {
+                            $meta['courier_name'] = $model->courier_name;
+                        }
+                        if (! empty($model->awb_number)) {
+                            $meta['awb_number'] = $model->awb_number;
+                        }
+                    } elseif ($model instanceof ShipmentLog) {
+                        $meta['order_id'] = $model->order_id;
+                        $meta['shipment_status'] = $model->shipment_status;
+                        $meta['courier_name'] = $model->courier_name;
+                        $meta['awb_number'] = $model->tracking_number;
+                    }
+
                     $logger->record(
                         module: $module,
                         action: 'create',
                         previousValue: [],
                         newValue: $attributes,
                         status: 'success',
-                        metadata: ['id' => $model->getKey(), 'record_name' => $recordName]
+                        metadata: $meta
                     );
                 });
 
@@ -183,13 +211,41 @@ final class AppServiceProvider extends ServiceProvider
                         default => (string) $model->getKey(),
                     };
 
+                    $meta = [
+                        'id' => $model->getKey(),
+                        'record_id' => $model->getKey(),
+                        'record_name' => $recordName,
+                    ];
+                    if ($model instanceof Project) {
+                        $meta['project_id'] = $model->id;
+                        $meta['code'] = $model->code;
+                    } elseif ($model instanceof Order) {
+                        $meta['order_id'] = $model->id;
+                        $meta['project_id'] = $model->project_id;
+                        $meta['order_number'] = $model->order_number;
+                        if (! empty($model->shipment_status)) {
+                            $meta['shipment_status'] = $model->shipment_status;
+                        }
+                        if (! empty($model->courier_name)) {
+                            $meta['courier_name'] = $model->courier_name;
+                        }
+                        if (! empty($model->awb_number)) {
+                            $meta['awb_number'] = $model->awb_number;
+                        }
+                    } elseif ($model instanceof ShipmentLog) {
+                        $meta['order_id'] = $model->order_id;
+                        $meta['shipment_status'] = $model->shipment_status;
+                        $meta['courier_name'] = $model->courier_name;
+                        $meta['awb_number'] = $model->tracking_number;
+                    }
+
                     $logger->record(
                         module: $module,
                         action: $action,
                         previousValue: $previous,
                         newValue: $new,
                         status: 'success',
-                        metadata: ['id' => $model->getKey(), 'record_name' => $recordName]
+                        metadata: $meta
                     );
                 });
 
