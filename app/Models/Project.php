@@ -7,6 +7,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 final class Project extends Model
@@ -77,7 +78,7 @@ final class Project extends Model
         $list = [];
         if (is_array($this->plant_items) && count($this->plant_items) > 0) {
             foreach ($this->plant_items as $item) {
-                if (!empty($item['name'])) {
+                if (! empty($item['name'])) {
                     $list[] = [
                         'category' => 'plants_name',
                         'name' => $item['name'],
@@ -85,7 +86,7 @@ final class Project extends Model
                     ];
                 }
             }
-        } elseif (!empty($this->product_name)) {
+        } elseif (! empty($this->product_name)) {
             $names = array_map('trim', explode(',', $this->product_name));
             foreach ($names as $n) {
                 if ($n !== '') {
@@ -94,19 +95,19 @@ final class Project extends Model
             }
         }
 
-        if (!empty($this->box_pack_size)) {
-            $list[] = ['category' => 'box_pack_size', 'name' => 'Box Pack Size', 'quantity' => (int)$this->box_pack_size];
+        if (! empty($this->box_pack_size)) {
+            $list[] = ['category' => 'box_pack_size', 'name' => 'Box Pack Size', 'quantity' => (int) $this->box_pack_size];
         }
-        if (!empty($this->pot_type)) {
+        if (! empty($this->pot_type)) {
             $list[] = ['category' => 'pot_type', 'name' => $this->pot_type, 'quantity' => 1];
         }
-        if (!empty($this->pot_size)) {
+        if (! empty($this->pot_size)) {
             $list[] = ['category' => 'pot_size', 'name' => $this->pot_size, 'quantity' => 1];
         }
-        if (!empty($this->box_type)) {
+        if (! empty($this->box_type)) {
             $list[] = ['category' => 'master_box_type', 'name' => $this->box_type, 'quantity' => 1];
         }
-        if (!empty($this->sub_box_type)) {
+        if (! empty($this->sub_box_type)) {
             $list[] = ['category' => 'sub_box_type', 'name' => $this->sub_box_type, 'quantity' => 1];
         }
         if (is_array($this->branding)) {
@@ -118,7 +119,7 @@ final class Project extends Model
         return $list;
     }
 
-    public function fulfillment(): \Illuminate\Database\Eloquent\Relations\HasOne
+    public function fulfillment(): HasOne
     {
         return $this->hasOne(ProjectFulfillment::class);
     }
@@ -137,13 +138,14 @@ final class Project extends Model
         $fulfillment = $this->fulfillment()->first();
         if ($fulfillment !== null) {
             $this->setRelation('fulfillment', $fulfillment);
+
             return $fulfillment;
         }
 
         $orderCount = $this->orders()->count();
         $effectiveCount = $orderCount > 0 ? $orderCount : max(0, (int) ($this->order_quantity ?? 0));
         $packSize = max(1, (int) ($this->box_pack_size ?? 1));
-        
+
         $targetPlants = 0;
         if (is_array($this->plant_items) && count($this->plant_items) > 0) {
             foreach ($this->plant_items as $pItem) {
@@ -164,19 +166,19 @@ final class Project extends Model
         }
 
         $fulfillment = $this->fulfillment()->create([
-            'target_plants_count'   => $targetPlants,
+            'target_plants_count' => $targetPlants,
             'purchased_plants_count' => 0,
-            'pot_type'              => $this->pot_type,
-            'pot_size'              => $this->pot_size,
-            'pot_color'             => 'Standard',
-            'target_pots_count'     => $targetPots,
-            'purchased_pots_count'  => 0,
-            'box_type'              => $this->box_type,
-            'sub_box_type'          => $this->sub_box_type,
-            'target_boxes_count'    => $targetBoxes,
+            'pot_type' => $this->pot_type,
+            'pot_size' => $this->pot_size,
+            'pot_color' => 'Standard',
+            'target_pots_count' => $targetPots,
+            'purchased_pots_count' => 0,
+            'box_type' => $this->box_type,
+            'sub_box_type' => $this->sub_box_type,
+            'target_boxes_count' => $targetBoxes,
             'purchased_boxes_count' => 0,
-            'branding_status'       => $brandingStatus,
-            'fulfillment_status'    => 'planning',
+            'branding_status' => $brandingStatus,
+            'fulfillment_status' => 'planning',
         ]);
 
         $this->setRelation('fulfillment', $fulfillment);
@@ -184,4 +186,3 @@ final class Project extends Model
         return $fulfillment;
     }
 }
-

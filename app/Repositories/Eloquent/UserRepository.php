@@ -26,8 +26,8 @@ final class UserRepository implements UserRepositoryInterface
         return User::query()
             ->when($term !== '', static function ($query) use ($term): void {
                 $query->where(function ($inner) use ($term): void {
-                    $inner->where('name', 'like', '%' . $term . '%')
-                        ->orWhere('email', 'like', '%' . $term . '%');
+                    $inner->where('name', 'like', '%'.$term.'%')
+                        ->orWhere('email', 'like', '%'.$term.'%');
                 });
             })
             ->latest()

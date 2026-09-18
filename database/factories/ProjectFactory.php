@@ -19,7 +19,7 @@ final class ProjectFactory extends Factory
         $start = $this->faker->dateTimeBetween('-6 months', '-1 month');
 
         return [
-            'name' => $this->faker->company() . ' ' . $this->faker->randomElement(['Orders', 'Fulfilment', 'Retail', 'Wholesale']),
+            'name' => $this->faker->company().' '.$this->faker->randomElement(['Orders', 'Fulfilment', 'Retail', 'Wholesale']),
             'code' => strtoupper($this->faker->unique()->bothify('PRJ-###??')),
             'client_name' => $this->faker->company(),
             'client_email' => $this->faker->companyEmail(),

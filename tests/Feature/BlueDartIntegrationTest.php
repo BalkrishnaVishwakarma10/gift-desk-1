@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
-use App\Models\User;
 use App\Models\Order;
 use App\Models\Project;
 use App\Models\Setting;
+use App\Models\User;
+use App\Services\BlueDartService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -21,16 +23,16 @@ final class BlueDartIntegrationTest extends TestCase
     {
         parent::setUp();
         Setting::setValue('courier_partners', json_encode([[
-            'id'           => 'bd-uuid-1234',
-            'name'         => 'Blue Dart',
+            'id' => 'bd-uuid-1234',
+            'name' => 'Blue Dart',
             'api_base_url' => 'https://apigateway-uat.bluedart.com',
-            'public_key'   => 'test-client-id',
-            'private_key'  => 'test-client-secret',
-            'client_code'  => 'BOM00001',
-            'username'     => 'test-login-id',
-            'password'     => 'test-license-key',
+            'public_key' => 'test-client-id',
+            'private_key' => 'test-client-secret',
+            'client_code' => 'BOM00001',
+            'username' => 'test-login-id',
+            'password' => 'test-license-key',
             'warehouse_id' => 'WH-TEST',
-            'is_active'    => true,
+            'is_active' => true,
         ]]), 'courier');
     }
 
@@ -48,11 +50,11 @@ final class BlueDartIntegrationTest extends TestCase
 
         $response = $this->actingAs($user)->post(route('courier-settings.test'), [
             'api_base_url' => 'https://apigateway-uat.bluedart.com',
-            'public_key'   => 'test-client-id',
-            'private_key'  => 'test-client-secret',
-            'client_code'  => 'BOM00001',
-            'username'     => 'test-login-id',
-            'password'     => 'test-license-key',
+            'public_key' => 'test-client-id',
+            'private_key' => 'test-client-secret',
+            'client_code' => 'BOM00001',
+            'username' => 'test-login-id',
+            'password' => 'test-license-key',
         ]);
 
         $response->assertJson([
@@ -100,8 +102,8 @@ final class BlueDartIntegrationTest extends TestCase
                     'ExpectedDateDelivery' => '2026-08-22',
                     'ExpectedDatePOD' => '2026-08-22',
                     'ServiceCenter' => 'MUM',
-                    'IsError' => 'false'
-                ]
+                    'IsError' => 'false',
+                ],
             ], 200),
         ]);
 
@@ -113,10 +115,10 @@ final class BlueDartIntegrationTest extends TestCase
                     'width' => 10,
                     'height' => 10,
                     'weight' => 500,
-                    'pincode' => '400057'
-                ]
+                    'pincode' => '400057',
+                ],
             ],
-            'courier'  => 'Blue Dart',
+            'courier' => 'Blue Dart',
         ]);
 
         $response->assertStatus(200);
@@ -169,8 +171,8 @@ final class BlueDartIntegrationTest extends TestCase
                     'ExpectedDateDelivery' => '2026-08-22',
                     'ExpectedDatePOD' => '2026-08-22',
                     'ServiceCenter' => 'MUM',
-                    'IsError' => 'false'
-                ]
+                    'IsError' => 'false',
+                ],
             ], 200),
         ]);
 
@@ -222,20 +224,20 @@ final class BlueDartIntegrationTest extends TestCase
 
         // Overwrite standard setting with custom bluedart configuration fields
         Setting::setValue('courier_partners', json_encode([[
-            'id'           => 'bd-uuid-1234',
+            'id' => 'bd-uuid-1234',
             'name' => 'Blue Dart',
             'api_base_url' => 'https://apigateway-uat.bluedart.com',
-            'public_key'   => 'test-client-id',
-            'private_key'  => 'test-client-secret',
-            'client_code'  => 'BOM00001',
-            'username'     => 'test-login-id',
-            'password'     => 'test-license-key',
+            'public_key' => 'test-client-id',
+            'private_key' => 'test-client-secret',
+            'client_code' => 'BOM00001',
+            'username' => 'test-login-id',
+            'password' => 'test-license-key',
             'warehouse_id' => 'WH-TEST',
-            'is_active'    => true,
-            'origin_area'  => 'PNQ',
+            'is_active' => true,
+            'origin_area' => 'PNQ',
             'product_code' => 'E',
             'sub_product_code' => 'DP',
-            'pack_type'    => 'B',
+            'pack_type' => 'B',
         ]]), 'courier');
 
         Http::fake([
@@ -252,8 +254,8 @@ final class BlueDartIntegrationTest extends TestCase
                     'ExpectedDateDelivery' => '2026-08-22',
                     'ExpectedDatePOD' => '2026-08-22',
                     'ServiceCenter' => 'MUM',
-                    'IsError' => 'false'
-                ]
+                    'IsError' => 'false',
+                ],
             ], 200),
         ]);
 
@@ -265,25 +267,29 @@ final class BlueDartIntegrationTest extends TestCase
         $response->assertStatus(200);
 
         // Check finder request body
-        Http::assertSent(function (\Illuminate\Http\Client\Request $request) {
+        Http::assertSent(function (Request $request) {
             if (str_contains($request->url(), 'GetServicesforPincodeAndProduct')) {
                 $body = $request->data();
+
                 return ($body['ProductCode'] ?? '') === 'E' &&
                        ($body['SubProductCode'] ?? '') === 'DP' &&
                        ($body['PackType'] ?? '') === 'B' &&
                        ($body['profile']['Area'] ?? '') === 'PNQ';
             }
+
             return true;
         });
 
         // Check waybill request body
-        Http::assertSent(function (\Illuminate\Http\Client\Request $request) {
+        Http::assertSent(function (Request $request) {
             if (str_contains($request->url(), 'GenerateWayBill')) {
                 $body = $request->data();
+
                 return ($body['Request']['Services']['ProductCode'] ?? '') === 'E' &&
                        ($body['Request']['Services']['SubProductCode'] ?? '') === 'DP' &&
                        ($body['Profile']['Area'] ?? '') === 'PNQ';
             }
+
             return true;
         });
     }
@@ -309,10 +315,10 @@ final class BlueDartIntegrationTest extends TestCase
 
         $partner = [
             'client_code' => 'TEST_CLIENT_CODE',
-            'gstin'       => '27AAAAA0000A1Z5',
+            'gstin' => '27AAAAA0000A1Z5',
         ];
 
-        $blueDartService = app(\App\Services\BlueDartService::class);
+        $blueDartService = app(BlueDartService::class);
         $data = $blueDartService->prepareWaybillData($partner, ['length' => 12, 'width' => 12, 'height' => 12, 'weight' => 1000], $order);
 
         $this->assertArrayHasKey('Shipper', $data);
@@ -343,10 +349,10 @@ final class BlueDartIntegrationTest extends TestCase
 
         $partner = [
             'api_base_url' => 'https://apigateway-uat.bluedart.com',
-            'client_code'  => 'BOM00001',
-            'public_key'   => 'test-client-id',
-            'private_key'  => 'test-client-secret',
-            'password'     => 'test-jwt-token-123',
+            'client_code' => 'BOM00001',
+            'public_key' => 'test-client-id',
+            'private_key' => 'test-client-secret',
+            'password' => 'test-jwt-token-123',
             'active_environment' => 'test',
         ];
 
@@ -359,7 +365,7 @@ final class BlueDartIntegrationTest extends TestCase
             ], 200),
         ]);
 
-        $blueDartService = app(\App\Services\BlueDartService::class);
+        $blueDartService = app(BlueDartService::class);
         $res = $blueDartService->generateBulkWaybills($partner, [
             ['order' => $order, 'booking' => ['length' => 10, 'width' => 10, 'height' => 10, 'weight' => 500]],
         ]);
@@ -372,10 +378,10 @@ final class BlueDartIntegrationTest extends TestCase
     {
         $partner = [
             'api_base_url' => 'https://apigateway-uat.bluedart.com',
-            'client_code'  => 'BOM00001',
-            'public_key'   => 'test-client-id',
-            'private_key'  => 'test-client-secret',
-            'password'     => 'test-jwt-token-123',
+            'client_code' => 'BOM00001',
+            'public_key' => 'test-client-id',
+            'private_key' => 'test-client-secret',
+            'password' => 'test-jwt-token-123',
             'active_environment' => 'test',
         ];
 
@@ -384,19 +390,19 @@ final class BlueDartIntegrationTest extends TestCase
             'https://apigateway-uat.bluedart.com/in/transportation/waybill/v1/UpdateEWayBill*' => Http::response([
                 'UpdateEWayBillResult' => [
                     'IsError' => false,
-                    'Status'  => ['SUCCESS'],
+                    'Status' => ['SUCCESS'],
                 ],
             ], 200),
         ]);
 
-        $blueDartService = app(\App\Services\BlueDartService::class);
+        $blueDartService = app(BlueDartService::class);
         $res = $blueDartService->updateWaybill($partner, [
-            'waybill_number'  => '76662235091',
-            'seller_gst_no'    => '27AAAAA0000A1Z5',
+            'waybill_number' => '76662235091',
+            'seller_gst_no' => '27AAAAA0000A1Z5',
             'ewaybill_number' => '121212121212',
-            'ewaybill_date'   => '2026-08-06',
-            'invoice_number'  => 'INV-10001',
-            'invoice_date'    => '2026-08-06',
+            'ewaybill_date' => '2026-08-06',
+            'invoice_number' => 'INV-10001',
+            'invoice_date' => '2026-08-06',
         ]);
 
         $this->assertTrue($res['success']);

@@ -9,9 +9,7 @@ use Illuminate\View\View;
 
 final class DashboardController extends Controller
 {
-    public function __construct(private readonly DashboardServiceInterface $dashboard)
-    {
-    }
+    public function __construct(private readonly DashboardServiceInterface $dashboard) {}
 
     public function __invoke(): View
     {
@@ -25,4 +23,3 @@ final class DashboardController extends Controller
         ]);
     }
 }
-

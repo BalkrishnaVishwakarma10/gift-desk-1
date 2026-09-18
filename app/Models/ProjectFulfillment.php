@@ -34,14 +34,14 @@ class ProjectFulfillment extends Model
     ];
 
     protected $casts = [
-        'target_plants_count'    => 'integer',
-        'purchased_plants_count'   => 'integer',
-        'target_pots_count'      => 'integer',
-        'purchased_pots_count'     => 'integer',
-        'target_boxes_count'     => 'integer',
-        'purchased_boxes_count'    => 'integer',
-        'branding_status'        => 'array',
-        'requirements_progress'  => 'array',
+        'target_plants_count' => 'integer',
+        'purchased_plants_count' => 'integer',
+        'target_pots_count' => 'integer',
+        'purchased_pots_count' => 'integer',
+        'target_boxes_count' => 'integer',
+        'purchased_boxes_count' => 'integer',
+        'branding_status' => 'array',
+        'requirements_progress' => 'array',
     ];
 
     public function project(): BelongsTo
@@ -69,6 +69,7 @@ class ProjectFulfillment extends Model
         if ($this->target_plants_count <= 0) {
             return 100;
         }
+
         return (int) min(100, round(($this->purchased_plants_count / $this->target_plants_count) * 100));
     }
 
@@ -77,6 +78,7 @@ class ProjectFulfillment extends Model
         if ($this->target_pots_count <= 0) {
             return 100;
         }
+
         return (int) min(100, round(($this->purchased_pots_count / $this->target_pots_count) * 100));
     }
 
@@ -85,6 +87,7 @@ class ProjectFulfillment extends Model
         if ($this->target_boxes_count <= 0) {
             return 100;
         }
+
         return (int) min(100, round(($this->purchased_boxes_count / $this->target_boxes_count) * 100));
     }
 }

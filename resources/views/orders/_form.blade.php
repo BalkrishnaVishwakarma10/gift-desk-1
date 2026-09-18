@@ -232,32 +232,52 @@ select.form-control:not([multiple]) {
     {{-- Card 4: Delivery & Address --}}
     <div class="form-card">
         <div class="form-card-title">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
             Delivery & Address
         </div>
-        <div class="form-grid-2" style="margin-bottom: 16px;">
+
+        <div style="display: flex; flex-direction: column; gap: 16px;">
+            {{-- Address Line 1 (Required) --}}
             <label class="form-label">
-                <span>City</span>
-                <input class="form-control @error('city') field-invalid @enderror" type="text" name="city" value="{{ old('city', $order->city ?? '') }}" placeholder="e.g. Mumbai">
-                @error('city')<small class="input-error">{{ $message }}</small>@enderror
+                <span>Address Line 1 (House/Flat No., Building, Street)<span class="req">*</span></span>
+                <input class="form-control @error('address_line1') field-invalid @enderror" type="text" name="address_line1" value="{{ old('address_line1', $order->address_line1 ?? $order->shipping_address ?? '') }}" placeholder="e.g. Flat 402, Sunshine Heights, MG Road" required>
+                @error('address_line1')<small class="input-error">{{ $message }}</small>@enderror
             </label>
 
-            <label class="form-label">
-                <span>Pincode</span>
-                <input class="form-control @error('pincode') field-invalid @enderror" type="text" name="pincode" value="{{ old('pincode', $order->pincode ?? '') }}" placeholder="e.g. 400001">
-                @error('pincode')<small class="input-error">{{ $message }}</small>@enderror
-            </label>
-        </div>
-        <div class="form-grid-2">
-            <label class="form-label">
-                <span>Shipping Address</span>
-                <textarea class="form-control @error('shipping_address') field-invalid @enderror" name="shipping_address" rows="3" placeholder="Full street address, building, landmark...">{{ old('shipping_address', $order->shipping_address ?? '') }}</textarea>
-                @error('shipping_address')<small class="input-error">{{ $message }}</small>@enderror
-            </label>
+            {{-- Address Line 2 & Landmark (Grid 2) --}}
+            <div class="form-grid-2">
+                <label class="form-label">
+                    <span>Address Line 2 (Area / Sector / Locality) <span style="font-weight: normal; color: var(--color-muted); font-size: 0.8rem;">(optional)</span></span>
+                    <input class="form-control @error('address_line2') field-invalid @enderror" type="text" name="address_line2" value="{{ old('address_line2', $order->address_line2 ?? '') }}" placeholder="e.g. Near Hiranandani Estate, Sector 4">
+                    @error('address_line2')<small class="input-error">{{ $message }}</small>@enderror
+                </label>
 
+                <label class="form-label">
+                    <span>Landmark <span style="font-weight: normal; color: var(--color-muted); font-size: 0.8rem;">(optional)</span></span>
+                    <input class="form-control @error('landmark') field-invalid @enderror" type="text" name="landmark" value="{{ old('landmark', $order->landmark ?? '') }}" placeholder="e.g. Opp. City Mall / Behind Metro Station">
+                    @error('landmark')<small class="input-error">{{ $message }}</small>@enderror
+                </label>
+            </div>
+
+            {{-- City & Pincode (Grid 2) --}}
+            <div class="form-grid-2">
+                <label class="form-label">
+                    <span>City</span>
+                    <input class="form-control @error('city') field-invalid @enderror" type="text" name="city" value="{{ old('city', $order->city ?? '') }}" placeholder="e.g. Mumbai">
+                    @error('city')<small class="input-error">{{ $message }}</small>@enderror
+                </label>
+
+                <label class="form-label">
+                    <span>Pincode</span>
+                    <input class="form-control @error('pincode') field-invalid @enderror" type="text" name="pincode" value="{{ old('pincode', $order->pincode ?? '') }}" placeholder="e.g. 400001">
+                    @error('pincode')<small class="input-error">{{ $message }}</small>@enderror
+                </label>
+            </div>
+
+            {{-- Billing Address --}}
             <label class="form-label">
-                <span>Billing Address</span>
-                <textarea class="form-control @error('billing_address') field-invalid @enderror" name="billing_address" rows="3" placeholder="Billing address if different from shipping address...">{{ old('billing_address', $order->billing_address ?? '') }}</textarea>
+                <span>Billing Address <span style="font-weight: normal; color: var(--color-muted); font-size: 0.8rem;">(optional - leave empty if same as shipping address)</span></span>
+                <textarea class="form-control @error('billing_address') field-invalid @enderror" name="billing_address" rows="2" placeholder="Billing address if different from shipping address...">{{ old('billing_address', $order->billing_address ?? '') }}</textarea>
                 @error('billing_address')<small class="input-error">{{ $message }}</small>@enderror
             </label>
         </div>

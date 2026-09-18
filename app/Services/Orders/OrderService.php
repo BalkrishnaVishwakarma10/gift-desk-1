@@ -13,6 +13,7 @@ use App\Support\Module;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
@@ -22,50 +23,52 @@ use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
-use SplFileObject;
 use RuntimeException;
+use SplFileObject;
 
 final class OrderService implements OrderServiceInterface
 {
     public const SHIPMENT_SEQUENCE = ['not_booked', 'booked', 'manifested', 'in_transit', 'delivered', 'RTO', 'cancelled'];
 
     private const HEADER_ALIASES = [
-        'order_number'     => ['order_number', 'order_no', 'order_id', 'ordernumber', 'orderno', 'order id', 'order #'],
-        'customer_name'    => ['customer_name', 'name', 'client_name', 'customername', 'customer', 'buyer_name'],
-        'customer_phone'   => ['customer_phone', 'phone', 'contact', 'mobile', 'phone_number', 'customerphone', 'contact_number', 'mobile_number', 'mobile_no', 'phone_no', 'customer_mobile', 'primary_phone', 'primary_contact'],
-        'alternate_phone'  => ['alternate_phone', 'alternate_contact', 'alternate_mobile', 'alt_phone', 'alt_contact', 'alt_mobile', 'secondary_phone', 'secondary_contact', 'alternate_number', 'alt_phone_no', 'alt_phone_number', 'customer_alternate_phone', 'customer_alt_phone', 'emergency_contact', 'alternate_no', 'alt_no', 'alternate_contact_no', 'alternate_contact_number'],
-        'customer_email'   => ['customer_email', 'email', 'customeremail', 'buyer_email'],
-        'shipping_address' => ['shipping_address', 'address', 'delivery_address', 'shippingaddress', 'address_line_1', 'address_line1', 'street_address'],
-        'billing_address'  => ['billing_address', 'billingaddress'],
-        'city'             => ['city', 'destination_city', 'shipping_city'],
-        'pincode'          => ['pincode', 'pin', 'postal_code', 'postalcode', 'zip', 'zipcode', 'zip_code', 'pin_code'],
-        'order_date'       => ['order_date', 'date', 'orderdate', 'creation_date'],
-        'dob'              => ['dob', 'date_of_birth', 'birth_date', 'birthdate', 'birthday', 'event_date', 'target_date', 'delivery_date', 'estimated_delivery_date', 'estimated_date'],
-        'length'           => ['length', 'len'],
-        'width'            => ['width', 'wid', 'breadth'],
-        'height'           => ['height', 'ht'],
-        'weight'           => ['weight', 'wt', 'weight_in_grams', 'weight_grams'],
-        'amount'           => ['amount', 'grand_total', 'subtotal', 'total', 'order_amount', 'price'],
-        'status'           => ['status', 'order_status'],
-        'notes'            => ['notes', 'note', 'remarks', 'comment'],
-        'courier_name'     => ['courier_name', 'courier'],
+        'order_number' => ['order_number', 'order_no', 'order_id', 'ordernumber', 'orderno', 'order id', 'order #'],
+        'customer_name' => ['customer_name', 'name', 'client_name', 'customername', 'customer', 'buyer_name'],
+        'customer_phone' => ['customer_phone', 'phone', 'contact', 'mobile', 'phone_number', 'customerphone', 'contact_number', 'mobile_number', 'mobile_no', 'phone_no', 'customer_mobile', 'primary_phone', 'primary_contact'],
+        'alternate_phone' => ['alternate_phone', 'alternate_contact', 'alternate_mobile', 'alt_phone', 'alt_contact', 'alt_mobile', 'secondary_phone', 'secondary_contact', 'alternate_number', 'alt_phone_no', 'alt_phone_number', 'customer_alternate_phone', 'customer_alt_phone', 'emergency_contact', 'alternate_no', 'alt_no', 'alternate_contact_no', 'alternate_contact_number'],
+        'customer_email' => ['customer_email', 'email', 'customeremail', 'buyer_email'],
+        'shipping_address' => ['shipping_address', 'address', 'delivery_address', 'shippingaddress', 'full_address', 'full_shipping_address'],
+        'address_line1' => ['address_line1', 'address_1', 'address1', 'address_line_1', 'addr1', 'street_address_1', 'street_address', 'shipping_address_line1', 'shipping_address_1', 'address_line_one', 'address_line'],
+        'address_line2' => ['address_line2', 'address_2', 'address2', 'address_line_2', 'addr2', 'street_address_2', 'shipping_address_line2', 'shipping_address_2', 'address_line_two'],
+        'landmark' => ['landmark', 'land_mark', 'near_by', 'nearby', 'shipping_landmark'],
+        'billing_address' => ['billing_address', 'billingaddress'],
+        'city' => ['city', 'destination_city', 'shipping_city'],
+        'pincode' => ['pincode', 'pin', 'postal_code', 'postalcode', 'zip', 'zipcode', 'zip_code', 'pin_code'],
+        'order_date' => ['order_date', 'date', 'orderdate', 'creation_date'],
+        'dob' => ['dob', 'date_of_birth', 'birth_date', 'birthdate', 'birthday', 'doj', 'date_of_joining', 'joining_date', 'joiningdate', 'date of joining', 'date of birth', 'anniversary', 'work_anniversary', 'work anniversary', 'anniversary_date', 'event_date', 'eventdate', 'event date', 'target_date', 'targetdate', 'target date', 'delivery_date', 'estimated_delivery_date', 'estimated_date'],
+        'length' => ['length', 'len'],
+        'width' => ['width', 'wid', 'breadth'],
+        'height' => ['height', 'ht'],
+        'weight' => ['weight', 'wt', 'weight_in_grams', 'weight_grams'],
+        'amount' => ['amount', 'grand_total', 'subtotal', 'total', 'order_amount', 'price'],
+        'status' => ['status', 'order_status'],
+        'notes' => ['notes', 'note', 'remarks', 'comment'],
+        'courier_name' => ['courier_name', 'courier'],
     ];
 
     private const REQUIRED_CANONICAL_HEADERS = [
-        'order_number'     => 'Order Number',
-        'customer_name'    => 'Customer Name',
-        'customer_phone'   => 'Contact / Phone',
-        'shipping_address' => 'Shipping Address',
-        'city'             => 'City',
-        'pincode'          => 'Pincode',
-        'order_date'       => 'Order Date',
+        'order_number' => 'Order Number',
+        'customer_name' => 'Customer Name',
+        'customer_phone' => 'Contact / Phone',
+        'address_line1' => 'Address Line 1',
+        'city' => 'City',
+        'pincode' => 'Pincode',
+        'order_date' => 'Order Date',
     ];
 
     public function __construct(
         private readonly OrderRepositoryInterface $orders,
         private readonly ActivityLogger $activityLogger
-    ) {
-    }
+    ) {}
 
     public function paginate(array $filters = [], int $perPage = 50): LengthAwarePaginator
     {
@@ -77,9 +80,9 @@ final class OrderService implements OrderServiceInterface
         $itemsData = $data['items'] ?? [];
         unset($data['items']);
 
-        $order = \Illuminate\Support\Facades\DB::transaction(function () use ($data, $itemsData) {
+        $order = DB::transaction(function () use ($data, $itemsData) {
             $order = $this->orders->create($data);
-            if (!empty($itemsData)) {
+            if (! empty($itemsData)) {
                 foreach ($itemsData as $item) {
                     $itemAmount = $order->amount > 0 ? $order->amount : ($order->project->amount ?? 0.00);
                     if ($itemAmount > 0 && empty($item['unit_price'])) {
@@ -92,13 +95,14 @@ final class OrderService implements OrderServiceInterface
                 foreach ($order->resolvePlantItems() as $pItem) {
                     $order->items()->create([
                         'product_name' => $pItem['product_name'],
-                        'sku'          => $pItem['sku'],
-                        'quantity'     => $pItem['quantity'],
-                        'unit_price'   => $pItem['unit_price'],
-                        'line_total'   => $pItem['line_total'],
+                        'sku' => $pItem['sku'],
+                        'quantity' => $pItem['quantity'],
+                        'unit_price' => $pItem['unit_price'],
+                        'line_total' => $pItem['line_total'],
                     ]);
                 }
             }
+
             return $order;
         });
 
@@ -111,7 +115,7 @@ final class OrderService implements OrderServiceInterface
         $itemsData = $data['items'] ?? [];
         unset($data['items']);
 
-        $updated = \Illuminate\Support\Facades\DB::transaction(function () use ($order, $data, $itemsData) {
+        $updated = DB::transaction(function () use ($order, $data, $itemsData) {
             $updated = $this->orders->update($order, $data);
             $updated->items()->delete();
             foreach ($itemsData as $item) {
@@ -122,6 +126,7 @@ final class OrderService implements OrderServiceInterface
                 }
                 $updated->items()->create($item);
             }
+
             return $updated;
         });
 
@@ -154,7 +159,7 @@ final class OrderService implements OrderServiceInterface
                 metadata: [
                     'deleted_count' => $deleted,
                     'order_numbers' => array_slice($orderNumbers, 0, 10),
-                    'summary'       => "Deleted {$deleted} orders" . (!empty($orderNumbers) ? " (" . implode(', ', array_slice($orderNumbers, 0, 5)) . (count($orderNumbers) > 5 ? '...' : '') . ")" : ""),
+                    'summary' => "Deleted {$deleted} orders".(! empty($orderNumbers) ? ' ('.implode(', ', array_slice($orderNumbers, 0, 5)).(count($orderNumbers) > 5 ? '...' : '').')' : ''),
                 ]
             );
         }
@@ -183,6 +188,7 @@ final class OrderService implements OrderServiceInterface
             if ($index === 0) {
                 $rawHeaders = array_map(static function ($header): string {
                     $normalized = strtolower(trim((string) $header));
+
                     return ltrim($normalized, "\xEF\xBB\xBF");
                 }, $row);
 
@@ -196,13 +202,19 @@ final class OrderService implements OrderServiceInterface
                 $missingHeaders = [];
                 foreach (self::REQUIRED_CANONICAL_HEADERS as $canonKey => $humanLabel) {
                     if (! in_array($canonKey, $headers, true)) {
+                        if ($canonKey === 'address_line1' && in_array('shipping_address', $headers, true)) {
+                            continue;
+                        }
+                        if ($canonKey === 'shipping_address' && in_array('address_line1', $headers, true)) {
+                            continue;
+                        }
                         $missingHeaders[] = $canonKey;
                     }
                 }
 
                 if (! empty($missingHeaders)) {
                     throw ValidationException::withMessages([
-                        'csv_file' => 'The CSV file must contain the following required column(s): ' . implode(', ', $missingHeaders) . '.',
+                        'csv_file' => 'The CSV file must contain the following required column(s): '.implode(', ', $missingHeaders).'.',
                     ]);
                 }
 
@@ -269,12 +281,39 @@ final class OrderService implements OrderServiceInterface
                 $mapped['alternate_phone'] = null;
             }
 
-            // 4. Shipping Address (Required)
+            // 4. Shipping Address & Structured Lines (Required)
+            $addressLine1 = $mapped['address_line1'] ?? null;
+            $addressLine2 = $mapped['address_line2'] ?? null;
+            $landmark = $mapped['landmark'] ?? null;
             $shippingAddress = $mapped['shipping_address'] ?? null;
-            if ($shippingAddress === null || trim((string) $shippingAddress) === '') {
+
+            if (($shippingAddress === null || trim((string) $shippingAddress) === '') &&
+                ($addressLine1 === null || trim((string) $addressLine1) === '')) {
                 $rowErrors[] = 'Shipping address is required.';
             } else {
-                $mapped['shipping_address'] = trim((string) $shippingAddress);
+                if ($addressLine1 !== null && trim((string) $addressLine1) !== '') {
+                    $mapped['address_line1'] = trim((string) $addressLine1);
+                }
+                if ($addressLine2 !== null && trim((string) $addressLine2) !== '') {
+                    $mapped['address_line2'] = trim((string) $addressLine2);
+                }
+                if ($landmark !== null && trim((string) $landmark) !== '') {
+                    $mapped['landmark'] = trim((string) $landmark);
+                }
+
+                if ($shippingAddress !== null && trim((string) $shippingAddress) !== '') {
+                    $mapped['shipping_address'] = trim((string) $shippingAddress);
+                    if (empty($mapped['address_line1'])) {
+                        $mapped['address_line1'] = trim((string) $shippingAddress);
+                    }
+                } else {
+                    $parts = array_filter([
+                        $mapped['address_line1'] ?? null,
+                        $mapped['address_line2'] ?? null,
+                        ! empty($mapped['landmark']) ? 'Landmark: '.$mapped['landmark'] : null,
+                    ]);
+                    $mapped['shipping_address'] = implode(', ', $parts);
+                }
             }
 
             // 5. City (Required)
@@ -311,12 +350,12 @@ final class OrderService implements OrderServiceInterface
                 }
             }
 
-            // 7.1 DOB (Optional, valid date format if provided)
+            // 7.1 Target Date (DOB / DOJ / Anniversary) (Optional, day & month normalized to current year)
             $rawDob = $mapped['dob'] ?? null;
             if ($rawDob !== null && trim((string) $rawDob) !== '') {
-                $parsedDob = $this->parseAndValidateDate((string) $rawDob);
+                $parsedDob = self::normalizeTargetDate((string) $rawDob);
                 if ($parsedDob === null) {
-                    $rowErrors[] = "DOB '{$rawDob}' is invalid (expected format: YYYY-MM-DD, DD-MM-YYYY, or DD/MM/YYYY).";
+                    $rowErrors[] = "Target date / DOB / DOJ '{$rawDob}' is invalid (expected format: DD-MM-YYYY, DD/MM/YYYY, D-M-YY, or YYYY-MM-DD).";
                     $mapped['dob'] = null;
                 } else {
                     $mapped['dob'] = $parsedDob;
@@ -327,7 +366,7 @@ final class OrderService implements OrderServiceInterface
 
             // 8. Dimensions & Weight (Length/Width/Height optional >= 0; Weight optional but must be > 100 if provided)
             $mapped['length'] = $this->parseOptionalDecimal($mapped['length'] ?? null, 'length', $rowErrors);
-            $mapped['width']  = $this->parseOptionalDecimal($mapped['width'] ?? null, 'width', $rowErrors);
+            $mapped['width'] = $this->parseOptionalDecimal($mapped['width'] ?? null, 'width', $rowErrors);
             $mapped['height'] = $this->parseOptionalDecimal($mapped['height'] ?? null, 'height', $rowErrors);
 
             $rawWeight = $mapped['weight'] ?? null;
@@ -370,9 +409,9 @@ final class OrderService implements OrderServiceInterface
 
             if (! empty($rowErrors)) {
                 $allRowErrors[] = [
-                    'row'          => $csvLineNumber,
+                    'row' => $csvLineNumber,
                     'order_number' => $mapped['order_number'] ?? "Row #{$csvLineNumber}",
-                    'errors'       => $rowErrors,
+                    'errors' => $rowErrors,
                 ];
             } else {
                 $rows->push($mapped);
@@ -499,6 +538,115 @@ final class OrderService implements OrderServiceInterface
         return null;
     }
 
+    /**
+     * Parses a target event date (DOB, DOJ, Anniversary) and normalizes it to the current year.
+     * Focuses on day and month, forcing the year to the current active year (e.g. 2026).
+     */
+    public static function normalizeTargetDate(?string $value, ?int $targetYear = null): ?string
+    {
+        if ($value === null || trim($value) === '') {
+            return null;
+        }
+
+        $trimmed = trim($value);
+        $targetYear = $targetYear ?? (int) now()->year;
+
+        $day = null;
+        $month = null;
+
+        $formats = [
+            'd-m-Y',
+            'd/m/Y',
+            'd.m.Y',
+            'j-n-Y',
+            'j/n/Y',
+            'j.n.Y',
+            'd-m-y',
+            'd/m/y',
+            'd.m.y',
+            'j-n-y',
+            'j/n/y',
+            'j.n.y',
+            'Y-m-d',
+            'Y/m/d',
+            'Y.m.d',
+            'm/d/Y',
+            'm-d-Y',
+            'm/d/y',
+            'm-d-y',
+            'd-M-Y',
+            'd-M-y',
+            'd M Y',
+            'd M y',
+            'd-F-Y',
+            'd F Y',
+            'Y-m-d H:i:s',
+            'd-m-Y H:i:s',
+            'd/m/Y H:i:s',
+        ];
+
+        foreach ($formats as $format) {
+            try {
+                $d = Carbon::createFromFormat($format, $trimmed);
+                if ($d !== false) {
+                    $day = (int) $d->day;
+                    $month = (int) $d->month;
+                    break;
+                }
+            } catch (\Throwable) {
+                // Try next format
+            }
+        }
+
+        // Fallback regex matching for D-M-Y / D/M/Y / D.M.Y or Y-M-D
+        if ($day === null || $month === null) {
+            if (preg_match('/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{2,4})$/', $trimmed, $matches)) {
+                $d = (int) $matches[1];
+                $m = (int) $matches[2];
+                if ($m >= 1 && $m <= 12 && $d >= 1 && $d <= 31) {
+                    $day = $d;
+                    $month = $m;
+                }
+            } elseif (preg_match('/^(\d{4})[\/\-\.](\d{1,2})[\/\-\.](\d{1,2})$/', $trimmed, $matches)) {
+                $m = (int) $matches[2];
+                $d = (int) $matches[3];
+                if ($m >= 1 && $m <= 12 && $d >= 1 && $d <= 31) {
+                    $day = $d;
+                    $month = $m;
+                }
+            }
+        }
+
+        // Fallback to Carbon::parse
+        if ($day === null || $month === null) {
+            try {
+                $parsed = Carbon::parse($trimmed);
+                $day = (int) $parsed->day;
+                $month = (int) $parsed->month;
+            } catch (\Throwable) {
+                return null;
+            }
+        }
+
+        if ($day === null || $month === null) {
+            return null;
+        }
+
+        // Handle leap year edge case (Feb 29 on non-leap target year)
+        if ($month === 2 && $day === 29) {
+            $isLeap = Carbon::create($targetYear, 1, 1)->isLeapYear();
+            if (! $isLeap) {
+                $day = 28;
+            }
+        }
+
+        try {
+            return Carbon::create($targetYear, $month, $day)->toDateString();
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
     private function parseOptionalDecimal(?string $value, string $fieldName, array &$rowErrors): float
     {
         if ($value === null || trim((string) $value) === '') {
@@ -507,7 +655,8 @@ final class OrderService implements OrderServiceInterface
 
         $cleaned = str_replace(',', '', trim((string) $value));
         if (! is_numeric($cleaned) || (float) $cleaned < 0) {
-            $rowErrors[] = ucfirst($fieldName) . " must be a valid non-negative number.";
+            $rowErrors[] = ucfirst($fieldName).' must be a valid non-negative number.';
+
             return 0.0;
         }
 
@@ -542,12 +691,12 @@ final class OrderService implements OrderServiceInterface
             Storage::disk('local')->makeDirectory('error_imports');
         }
 
-        $destRelativePath = 'error_imports/' . $errorFileName;
+        $destRelativePath = 'error_imports/'.$errorFileName;
         $destFullPath = Storage::disk('local')->path($destRelativePath);
         $destFile = fopen($destFullPath, 'w');
 
         // Add UTF-8 BOM so Excel opens with proper encoding
-        fputs($destFile, "\xEF\xBB\xBF");
+        fwrite($destFile, "\xEF\xBB\xBF");
 
         foreach ($sourceFile as $index => $row) {
             if ($row === [null] || $row === false || $row === [''] || $row === []) {
@@ -559,6 +708,7 @@ final class OrderService implements OrderServiceInterface
                 $headers[] = 'import_error_status';
                 $headers[] = 'import_error_details';
                 fputcsv($destFile, $headers);
+
                 continue;
             }
 
@@ -598,7 +748,7 @@ final class OrderService implements OrderServiceInterface
         $sourceFile = new SplFileObject(Storage::disk('local')->path($originalPath));
         $sourceFile->setFlags(SplFileObject::READ_CSV | SplFileObject::SKIP_EMPTY | SplFileObject::DROP_NEW_LINE);
 
-        $spreadsheet = new Spreadsheet();
+        $spreadsheet = new Spreadsheet;
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Order Import Errors');
 
@@ -637,6 +787,7 @@ final class OrderService implements OrderServiceInterface
 
                 $sheet->getRowDimension($excelRow)->setRowHeight(24);
                 $excelRow++;
+
                 continue;
             }
 
@@ -671,7 +822,7 @@ final class OrderService implements OrderServiceInterface
                     ],
                     'font' => [
                         'color' => ['rgb' => '991B1B'], // Dark red text
-                        'bold'  => true,
+                        'bold' => true,
                     ],
                     'borders' => [
                         'bottom' => [
@@ -705,7 +856,7 @@ final class OrderService implements OrderServiceInterface
             Storage::disk('local')->makeDirectory('error_imports');
         }
 
-        $destRelativePath = 'error_imports/' . $errorFileName;
+        $destRelativePath = 'error_imports/'.$errorFileName;
         $destFullPath = Storage::disk('local')->path($destRelativePath);
 
         $writer = new Xlsx($spreadsheet);

@@ -22,4 +22,3 @@ interface ProjectRepositoryInterface
 
     public function allActive(): Collection;
 }
-

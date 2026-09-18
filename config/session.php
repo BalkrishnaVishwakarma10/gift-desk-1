@@ -12,7 +12,7 @@ return [
     'lottery' => [2, 100],
     'cookie' => env(
         'SESSION_COOKIE',
-        str()->slug((string) env('APP_NAME', 'plantsguru'), '_') . '_session'
+        str()->slug((string) env('APP_NAME', 'plantsguru'), '_').'_session'
     ),
     'path' => '/',
     'domain' => env('SESSION_DOMAIN'),

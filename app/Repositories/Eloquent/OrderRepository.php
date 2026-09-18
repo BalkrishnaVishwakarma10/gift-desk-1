@@ -21,7 +21,7 @@ final class OrderRepository implements OrderRepositoryInterface
         return Order::query()
             ->with(['project', 'labels', 'latestShipmentLog', 'manifest'])
             ->when($filters['project_name'] ?? null, fn ($query, $name) => $query->whereHas(
-                'project', fn ($q) => $q->where('name', 'like', '%' . $name . '%')
+                'project', fn ($q) => $q->where('name', 'like', '%'.$name.'%')
             ))
             ->when($filters['printing_status'] ?? null, function ($query, $status) {
                 $query->where('printing_status', $status);
@@ -64,9 +64,9 @@ final class OrderRepository implements OrderRepositoryInterface
             })
             ->when($filters['search'] ?? '', function ($query, string $term): void {
                 $query->where(function ($inner) use ($term): void {
-                    $inner->where('order_number', 'like', '%' . $term . '%')
-                        ->orWhere('customer_name', 'like', '%' . $term . '%')
-                        ->orWhere('customer_email', 'like', '%' . $term . '%');
+                    $inner->where('order_number', 'like', '%'.$term.'%')
+                        ->orWhere('customer_name', 'like', '%'.$term.'%')
+                        ->orWhere('customer_email', 'like', '%'.$term.'%');
                 });
             })
             ->latest('order_date')
@@ -101,4 +101,3 @@ final class OrderRepository implements OrderRepositoryInterface
         return Order::query()->with(['project', 'labels', 'latestShipmentLog'])->latest()->get();
     }
 }
-

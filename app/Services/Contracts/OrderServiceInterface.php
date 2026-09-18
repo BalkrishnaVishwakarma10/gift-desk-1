@@ -28,4 +28,3 @@ interface OrderServiceInterface
 
     public function canGenerateDocuments(Order $order): bool;
 }
-

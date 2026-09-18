@@ -11,9 +11,7 @@ use Illuminate\Http\RedirectResponse;
 
 final class PasswordController extends Controller
 {
-    public function __construct(private readonly AuthServiceInterface $authService)
-    {
-    }
+    public function __construct(private readonly AuthServiceInterface $authService) {}
 
     public function edit()
     {
@@ -31,4 +29,3 @@ final class PasswordController extends Controller
         return back()->with('status', 'password-updated');
     }
 }
-

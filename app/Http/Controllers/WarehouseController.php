@@ -10,6 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 final class WarehouseController extends Controller
@@ -27,7 +28,7 @@ final class WarehouseController extends Controller
 
         if (request()->wantsJson()) {
             return response()->json([
-                'success'    => true,
+                'success' => true,
                 'warehouses' => $warehouses,
             ]);
         }
@@ -41,29 +42,29 @@ final class WarehouseController extends Controller
     public function store(Request $request): RedirectResponse|JsonResponse
     {
         $validated = $request->validate([
-            'address_title'    => ['required', 'string', 'max:100'],
-            'name'             => ['required', 'string', 'max:100'],
-            'phone'            => ['required', 'string', 'max:10'],
-            'alternate_phone'  => ['nullable', 'string', 'max:10'],
-            'email'            => ['required', 'email', 'max:100'],
+            'address_title' => ['required', 'string', 'max:100'],
+            'name' => ['required', 'string', 'max:100'],
+            'phone' => ['required', 'string', 'max:10'],
+            'alternate_phone' => ['nullable', 'string', 'max:10'],
+            'email' => ['required', 'email', 'max:100'],
             'address_line_one' => ['required', 'string', 'max:255'],
             'address_line_two' => ['nullable', 'string', 'max:255'],
-            'pin_code'         => ['required', 'string', 'max:6'],
+            'pin_code' => ['required', 'string', 'max:6'],
         ]);
 
-        $phone = (int)preg_replace('/\D/', '', $validated['phone']);
-        $altPhone = ($validated['alternate_phone'] ?? null) ? (int)preg_replace('/\D/', '', $validated['alternate_phone']) : $phone;
-        $pincode = (int)preg_replace('/\D/', '', $validated['pin_code']);
+        $phone = (int) preg_replace('/\D/', '', $validated['phone']);
+        $altPhone = ($validated['alternate_phone'] ?? null) ? (int) preg_replace('/\D/', '', $validated['alternate_phone']) : $phone;
+        $pincode = (int) preg_replace('/\D/', '', $validated['pin_code']);
 
         $apiPayload = [
-            'address_title'    => $validated['address_title'],
-            'name'             => $validated['name'],
-            'phone'            => $phone,
-            'alternate_phone'  => $altPhone,
-            'email'            => $validated['email'],
+            'address_title' => $validated['address_title'],
+            'name' => $validated['name'],
+            'phone' => $phone,
+            'alternate_phone' => $altPhone,
+            'email' => $validated['email'],
             'address_line_one' => $validated['address_line_one'],
             'address_line_two' => $validated['address_line_two'] ?? '',
-            'pin_code'         => $pincode,
+            'pin_code' => $pincode,
         ];
 
         // Call Shipmozo create-warehouse API
@@ -71,33 +72,33 @@ final class WarehouseController extends Controller
 
         $warehouseId = $apiResult['warehouse_id'] ?? null;
 
-        if (!$warehouseId) {
+        if (! $warehouseId) {
             $isConnectionError = str_contains($apiResult['message'] ?? '', 'Connection error') || str_contains($apiResult['message'] ?? '', 'Could not resolve host');
-            if (!$isConnectionError) {
-                throw \Illuminate\Validation\ValidationException::withMessages([
+            if (! $isConnectionError) {
+                throw ValidationException::withMessages([
                     'api_error' => $apiResult['message'] ?? 'Failed to create warehouse on Shipmozo API.',
                 ]);
             }
 
             // Fallback generation of warehouse ID
             do {
-                $warehouseId = 'WH-' . 'PG' . '-' . \Illuminate\Support\Str::upper(\Illuminate\Support\Str::random(6));
+                $warehouseId = 'WH-'.'PG'.'-'.Str::upper(Str::random(6));
             } while (Warehouse::query()->where('warehouse_id', $warehouseId)->exists());
 
-            session()->flash('warning', 'Warehouse created locally. ' . $apiResult['message']);
+            session()->flash('warning', 'Warehouse created locally. '.$apiResult['message']);
         }
 
         $data = array_merge($validated, [
             'warehouse_id' => $warehouseId,
-            'user_id'      => auth()->id(),
+            'user_id' => auth()->id(),
         ]);
 
         $warehouse = Warehouse::create($data);
 
         if (request()->wantsJson()) {
             return response()->json([
-                'success'      => true,
-                'warehouse'    => $warehouse,
+                'success' => true,
+                'warehouse' => $warehouse,
                 'api_response' => $apiResult,
             ]);
         }
@@ -110,7 +111,7 @@ final class WarehouseController extends Controller
      */
     public function update(Request $request, Warehouse $warehouse): RedirectResponse|JsonResponse
     {
-        if ($warehouse->user_id !== auth()->id() && !auth()->user()?->isAdmin()) {
+        if ($warehouse->user_id !== auth()->id() && ! auth()->user()?->isAdmin()) {
             if (request()->wantsJson()) {
                 return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
             }
@@ -118,51 +119,51 @@ final class WarehouseController extends Controller
         }
 
         $validated = $request->validate([
-            'address_title'    => ['required', 'string', 'max:100'],
-            'name'             => ['required', 'string', 'max:100'],
-            'phone'            => ['required', 'string', 'max:20'],
-            'alternate_phone'  => ['nullable', 'string', 'max:20'],
-            'email'            => ['required', 'email', 'max:100'],
+            'address_title' => ['required', 'string', 'max:100'],
+            'name' => ['required', 'string', 'max:100'],
+            'phone' => ['required', 'string', 'max:20'],
+            'alternate_phone' => ['nullable', 'string', 'max:20'],
+            'email' => ['required', 'email', 'max:100'],
             'address_line_one' => ['required', 'string', 'max:255'],
             'address_line_two' => ['nullable', 'string', 'max:255'],
-            'pin_code'         => ['required', 'string', 'max:20'],
+            'pin_code' => ['required', 'string', 'max:20'],
         ]);
 
         $warehouse->update($validated);
 
-        $phone = (int)preg_replace('/\D/', '', $validated['phone']);
-        $altPhone = ($validated['alternate_phone'] ?? null) ? (int)preg_replace('/\D/', '', $validated['alternate_phone']) : $phone;
-        $pincode = (int)preg_replace('/\D/', '', $validated['pin_code']);
+        $phone = (int) preg_replace('/\D/', '', $validated['phone']);
+        $altPhone = ($validated['alternate_phone'] ?? null) ? (int) preg_replace('/\D/', '', $validated['alternate_phone']) : $phone;
+        $pincode = (int) preg_replace('/\D/', '', $validated['pin_code']);
 
         $apiPayload = [
-            'warehouse_id'     => $warehouse->warehouse_id,
-            'address_title'    => $validated['address_title'],
-            'name'             => $validated['name'],
-            'phone'            => $phone,
-            'alternate_phone'  => $altPhone,
-            'email'            => $validated['email'],
+            'warehouse_id' => $warehouse->warehouse_id,
+            'address_title' => $validated['address_title'],
+            'name' => $validated['name'],
+            'phone' => $phone,
+            'alternate_phone' => $altPhone,
+            'email' => $validated['email'],
             'address_line_one' => $validated['address_line_one'],
             'address_line_two' => $validated['address_line_two'] ?? '',
-            'pin_code'         => $pincode,
+            'pin_code' => $pincode,
         ];
 
         // Call Shipmozo order/update-warehouse API
         $apiResult = $this->warehouseService->updateWarehouseApi($apiPayload);
 
-        if (!$apiResult['success']) {
+        if (! $apiResult['success']) {
             $isConnectionError = str_contains($apiResult['message'] ?? '', 'Connection error') || str_contains($apiResult['message'] ?? '', 'Could not resolve host');
-            if (!$isConnectionError) {
-                throw \Illuminate\Validation\ValidationException::withMessages([
+            if (! $isConnectionError) {
+                throw ValidationException::withMessages([
                     'api_error' => $apiResult['message'] ?? 'Failed to update warehouse on Shipmozo API.',
                 ]);
             }
-            session()->flash('warning', 'Warehouse updated locally. ' . $apiResult['message']);
+            session()->flash('warning', 'Warehouse updated locally. '.$apiResult['message']);
         }
 
         if (request()->wantsJson()) {
             return response()->json([
-                'success'      => true,
-                'warehouse'    => $warehouse,
+                'success' => true,
+                'warehouse' => $warehouse,
                 'api_response' => $apiResult,
             ]);
         }
@@ -175,7 +176,7 @@ final class WarehouseController extends Controller
      */
     public function destroy(Warehouse $warehouse): RedirectResponse|JsonResponse
     {
-        if ($warehouse->user_id !== auth()->id() && !auth()->user()?->isAdmin()) {
+        if ($warehouse->user_id !== auth()->id() && ! auth()->user()?->isAdmin()) {
             if (request()->wantsJson()) {
                 return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
             }
@@ -203,6 +204,7 @@ final class WarehouseController extends Controller
     public function getWarehousesFromApi(): JsonResponse
     {
         $result = $this->warehouseService->getWarehousesFromApi();
+
         return response()->json($result);
     }
 
@@ -213,9 +215,9 @@ final class WarehouseController extends Controller
     {
         $apiResult = $this->warehouseService->getWarehousesFromApi();
 
-        if (!$apiResult['success']) {
-            return back()->with('warning', 'Failed to fetch warehouses from API: ' . ($apiResult['message'] ?? 'Unknown error'))
-                         ->with('tab', 'warehouses');
+        if (! $apiResult['success']) {
+            return back()->with('warning', 'Failed to fetch warehouses from API: '.($apiResult['message'] ?? 'Unknown error'))
+                ->with('tab', 'warehouses');
         }
 
         $apiWarehouses = $apiResult['data'] ?? [];
@@ -223,25 +225,25 @@ final class WarehouseController extends Controller
         $userId = auth()->id();
 
         foreach ($apiWarehouses as $item) {
-            $whId = (string)($item['id'] ?? '');
+            $whId = (string) ($item['id'] ?? '');
             if (empty($whId)) {
                 continue;
             }
 
             // Check if warehouse already exists in database matching by warehouse_id
             $exists = Warehouse::where('warehouse_id', $whId)->exists();
-            if (!$exists) {
+            if (! $exists) {
                 Warehouse::create([
-                    'warehouse_id'     => $whId,
-                    'address_title'    => $item['address_title'] ?? '',
-                    'name'             => $item['name'] ?? '',
-                    'phone'            => $item['phone'] ?? '',
-                    'alternate_phone'  => $item['alt_phone'] ?? '',
-                    'email'            => $item['email'] ?? '',
+                    'warehouse_id' => $whId,
+                    'address_title' => $item['address_title'] ?? '',
+                    'name' => $item['name'] ?? '',
+                    'phone' => $item['phone'] ?? '',
+                    'alternate_phone' => $item['alt_phone'] ?? '',
+                    'email' => $item['email'] ?? '',
                     'address_line_one' => $item['address_line_one'] ?? '',
                     'address_line_two' => $item['address_line_two'] ?? '',
-                    'pin_code'         => $item['pincode'] ?? '',
-                    'user_id'          => $userId,
+                    'pin_code' => $item['pincode'] ?? '',
+                    'user_id' => $userId,
                 ]);
                 $newCount++;
             }
@@ -252,8 +254,8 @@ final class WarehouseController extends Controller
         }
 
         return back()->with('status', 'warehouse-created')
-                     ->with('message', "Successfully imported {$newCount} warehouse(s) from API.")
-                     ->with('tab', 'warehouses');
+            ->with('message', "Successfully imported {$newCount} warehouse(s) from API.")
+            ->with('tab', 'warehouses');
     }
 
     /**
@@ -266,10 +268,10 @@ final class WarehouseController extends Controller
         $pincode = $this->warehouseService->getPickupPincode($warehouseId);
 
         return response()->json([
-            'success'        => true,
-            'warehouse_id'   => $warehouseId,
+            'success' => true,
+            'warehouse_id' => $warehouseId,
             'pickup_pincode' => $pincode,
-            'warehouse'      => $warehouse,
+            'warehouse' => $warehouse,
         ]);
     }
 
@@ -306,7 +308,7 @@ final class WarehouseController extends Controller
         }
 
         return back()->with('status', 'warehouse-updated')
-                     ->with('message', "Warehouse '{$warehouse->address_title}' has been set as default.")
-                     ->with('tab', 'warehouses');
+            ->with('message', "Warehouse '{$warehouse->address_title}' has been set as default.")
+            ->with('tab', 'warehouses');
     }
 }

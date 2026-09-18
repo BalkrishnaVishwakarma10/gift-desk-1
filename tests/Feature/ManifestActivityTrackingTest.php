@@ -19,6 +19,7 @@ final class ManifestActivityTrackingTest extends TestCase
     use RefreshDatabase;
 
     private User $user;
+
     private Project $project;
 
     protected function setUp(): void
@@ -26,16 +27,16 @@ final class ManifestActivityTrackingTest extends TestCase
         parent::setUp();
 
         $this->user = User::query()->create([
-            'name'     => 'Warehouse Manager',
-            'email'    => 'manager@plantsguru.com',
+            'name' => 'Warehouse Manager',
+            'email' => 'manager@plantsguru.com',
             'password' => Hash::make('password123'),
         ]);
 
         $this->project = Project::query()->create([
-            'name'        => 'Plantsguru Nursery',
-            'code'        => 'PG-01',
+            'name' => 'Plantsguru Nursery',
+            'code' => 'PG-01',
             'client_name' => 'Plantsguru Retail',
-            'status'      => 'active',
+            'status' => 'active',
         ]);
 
         $this->actingAs($this->user);
@@ -44,20 +45,20 @@ final class ManifestActivityTrackingTest extends TestCase
     public function test_manifest_finalize_records_activity_and_shipment_logs(): void
     {
         $order = Order::query()->create([
-            'project_id'       => $this->project->id,
-            'order_number'     => 'ORD-MNF-001',
-            'customer_name'    => 'Sunita Sharma',
-            'customer_phone'   => '9876543210',
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-MNF-001',
+            'customer_name' => 'Sunita Sharma',
+            'customer_phone' => '9876543210',
             'shipping_address' => 'Pune, Maharashtra',
-            'pincode'          => '411001',
-            'order_date'       => '2026-09-01',
-            'status'           => 'confirmed',
-            'shipment_status'  => 'manifest_pending',
-            'courier_name'     => 'Blue Dart',
-            'length'           => 10,
-            'width'            => 10,
-            'height'           => 10,
-            'weight'           => 1.0,
+            'pincode' => '411001',
+            'order_date' => '2026-09-01',
+            'status' => 'confirmed',
+            'shipment_status' => 'manifest_pending',
+            'courier_name' => 'Blue Dart',
+            'length' => 10,
+            'width' => 10,
+            'height' => 10,
+            'weight' => 1.0,
         ]);
 
         $manifestService = resolve(ManifestServiceInterface::class);
@@ -78,7 +79,7 @@ final class ManifestActivityTrackingTest extends TestCase
 
         // Check ShipmentLog
         $this->assertDatabaseHas('shipment_logs', [
-            'order_id'        => $order->id,
+            'order_id' => $order->id,
             'shipment_status' => 'manifested',
         ]);
 
@@ -91,26 +92,26 @@ final class ManifestActivityTrackingTest extends TestCase
         $response = $this->get(route('orders.show', $order));
         $response->assertStatus(200);
         $response->assertSee('Shipment Manifested');
-        $response->assertSee('Manifest #' . $manifest->id);
+        $response->assertSee('Manifest #'.$manifest->id);
     }
 
     public function test_manifest_cancellation_records_activity_and_shipment_logs(): void
     {
         $order = Order::query()->create([
-            'project_id'       => $this->project->id,
-            'order_number'     => 'ORD-MNF-002',
-            'customer_name'    => 'Rahul Verma',
-            'customer_phone'   => '9876543211',
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-MNF-002',
+            'customer_name' => 'Rahul Verma',
+            'customer_phone' => '9876543211',
             'shipping_address' => 'Mumbai, Maharashtra',
-            'pincode'          => '400001',
-            'order_date'       => '2026-09-01',
-            'status'           => 'confirmed',
-            'shipment_status'  => 'manifest_pending',
-            'courier_name'     => 'Shree Maruti',
-            'length'           => 10,
-            'width'            => 10,
-            'height'           => 10,
-            'weight'           => 1.0,
+            'pincode' => '400001',
+            'order_date' => '2026-09-01',
+            'status' => 'confirmed',
+            'shipment_status' => 'manifest_pending',
+            'courier_name' => 'Shree Maruti',
+            'length' => 10,
+            'width' => 10,
+            'height' => 10,
+            'weight' => 1.0,
         ]);
 
         $manifestService = resolve(ManifestServiceInterface::class);
@@ -125,7 +126,7 @@ final class ManifestActivityTrackingTest extends TestCase
         $this->assertNull($order->manifest_id);
 
         $this->assertDatabaseHas('shipment_logs', [
-            'order_id'        => $order->id,
+            'order_id' => $order->id,
             'shipment_status' => 'booked',
         ]);
 
@@ -135,26 +136,26 @@ final class ManifestActivityTrackingTest extends TestCase
 
         $response = $this->get(route('orders.show', $order));
         $response->assertStatus(200);
-        $response->assertSee('Manifest #' . $manifest->id . ' cancelled');
+        $response->assertSee('Manifest #'.$manifest->id.' cancelled');
     }
 
     public function test_marking_individual_order_as_manifest_pending_records_activity(): void
     {
         $order = Order::query()->create([
-            'project_id'       => $this->project->id,
-            'order_number'     => 'ORD-MNF-003',
-            'customer_name'    => 'Priya Patel',
-            'customer_phone'   => '9876543212',
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-MNF-003',
+            'customer_name' => 'Priya Patel',
+            'customer_phone' => '9876543212',
             'shipping_address' => 'Ahmedabad, Gujarat',
-            'pincode'          => '380001',
-            'order_date'       => '2026-09-01',
-            'status'           => 'confirmed',
-            'shipment_status'  => 'booked',
-            'courier_name'     => 'Shipmozo',
-            'length'           => 10,
-            'width'            => 10,
-            'height'           => 10,
-            'weight'           => 1.0,
+            'pincode' => '380001',
+            'order_date' => '2026-09-01',
+            'status' => 'confirmed',
+            'shipment_status' => 'booked',
+            'courier_name' => 'Shipmozo',
+            'length' => 10,
+            'width' => 10,
+            'height' => 10,
+            'weight' => 1.0,
         ]);
 
         $response = $this->actingAs($this->user)
@@ -165,7 +166,7 @@ final class ManifestActivityTrackingTest extends TestCase
         $this->assertSame('manifest_pending', $order->shipment_status);
 
         $this->assertDatabaseHas('shipment_logs', [
-            'order_id'        => $order->id,
+            'order_id' => $order->id,
             'shipment_status' => 'manifest_pending',
         ]);
 
@@ -181,20 +182,20 @@ final class ManifestActivityTrackingTest extends TestCase
     public function test_sequential_shipment_status_update_records_activity(): void
     {
         $order = Order::query()->create([
-            'project_id'       => $this->project->id,
-            'order_number'     => 'ORD-MNF-004',
-            'customer_name'    => 'Amit Kumar',
-            'customer_phone'   => '9876543213',
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-MNF-004',
+            'customer_name' => 'Amit Kumar',
+            'customer_phone' => '9876543213',
             'shipping_address' => 'Delhi',
-            'pincode'          => '110001',
-            'order_date'       => '2026-09-01',
-            'status'           => 'confirmed',
-            'shipment_status'  => 'manifested',
-            'courier_name'     => 'Blue Dart',
-            'length'           => 10,
-            'width'            => 10,
-            'height'           => 10,
-            'weight'           => 1.0,
+            'pincode' => '110001',
+            'order_date' => '2026-09-01',
+            'status' => 'confirmed',
+            'shipment_status' => 'manifested',
+            'courier_name' => 'Blue Dart',
+            'length' => 10,
+            'width' => 10,
+            'height' => 10,
+            'weight' => 1.0,
         ]);
 
         $shipmentService = resolve(ShipmentServiceInterface::class);
@@ -205,7 +206,7 @@ final class ManifestActivityTrackingTest extends TestCase
         $this->assertSame('in_transit', $order->shipment_status);
 
         $this->assertDatabaseHas('shipment_logs', [
-            'order_id'        => $order->id,
+            'order_id' => $order->id,
             'shipment_status' => 'in_transit',
         ]);
 
@@ -222,17 +223,17 @@ final class ManifestActivityTrackingTest extends TestCase
     public function test_can_scan_booked_order_for_manifest(): void
     {
         $order = Order::query()->create([
-            'project_id'       => $this->project->id,
-            'order_number'     => 'ORD-SCAN-001',
-            'customer_name'    => 'Ramesh Gupta',
-            'customer_phone'   => '9876543210',
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-SCAN-001',
+            'customer_name' => 'Ramesh Gupta',
+            'customer_phone' => '9876543210',
             'shipping_address' => 'Pune',
-            'pincode'          => '411001',
-            'order_date'       => '2026-09-01',
-            'status'           => 'confirmed',
-            'shipment_status'  => 'booked',
-            'courier_name'     => 'Shree Maruti',
-            'awb_number'       => 'MRTI123456',
+            'pincode' => '411001',
+            'order_date' => '2026-09-01',
+            'status' => 'confirmed',
+            'shipment_status' => 'booked',
+            'courier_name' => 'Shree Maruti',
+            'awb_number' => 'MRTI123456',
         ]);
 
         $response = $this->actingAs($this->user)->postJson(route('manifest.scan'), [
@@ -242,9 +243,9 @@ final class ManifestActivityTrackingTest extends TestCase
         $response->assertStatus(200);
         $response->assertJson([
             'success' => true,
-            'item'    => [
-                'order_number'    => 'ORD-SCAN-001',
-                'awb_number'      => 'MRTI123456',
+            'item' => [
+                'order_number' => 'ORD-SCAN-001',
+                'awb_number' => 'MRTI123456',
                 'shipment_status' => 'booked',
             ],
         ]);
@@ -253,15 +254,15 @@ final class ManifestActivityTrackingTest extends TestCase
     public function test_scan_unbooked_order_returns_error(): void
     {
         $order = Order::query()->create([
-            'project_id'       => $this->project->id,
-            'order_number'     => 'ORD-SCAN-002',
-            'customer_name'    => 'Vikas Sharma',
-            'customer_phone'   => '9876543210',
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-SCAN-002',
+            'customer_name' => 'Vikas Sharma',
+            'customer_phone' => '9876543210',
             'shipping_address' => 'Pune',
-            'pincode'          => '411001',
-            'order_date'       => '2026-09-01',
-            'status'           => 'confirmed',
-            'shipment_status'  => 'not_booked',
+            'pincode' => '411001',
+            'order_date' => '2026-09-01',
+            'status' => 'confirmed',
+            'shipment_status' => 'not_booked',
         ]);
 
         $response = $this->actingAs($this->user)->postJson(route('manifest.scan'), [
@@ -270,7 +271,7 @@ final class ManifestActivityTrackingTest extends TestCase
 
         $response->assertStatus(422);
         $response->assertJson([
-            'success'    => false,
+            'success' => false,
             'not_booked' => true,
         ]);
     }
@@ -278,17 +279,17 @@ final class ManifestActivityTrackingTest extends TestCase
     public function test_scan_already_manifested_order_returns_already_manifested_flag(): void
     {
         $order = Order::query()->create([
-            'project_id'       => $this->project->id,
-            'order_number'     => 'ORD-SCAN-003',
-            'customer_name'    => 'Deepak Singh',
-            'customer_phone'   => '9876543210',
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-SCAN-003',
+            'customer_name' => 'Deepak Singh',
+            'customer_phone' => '9876543210',
             'shipping_address' => 'Pune',
-            'pincode'          => '411001',
-            'order_date'       => '2026-09-01',
-            'status'           => 'confirmed',
-            'shipment_status'  => 'manifested',
-            'courier_name'     => 'Blue Dart',
-            'awb_number'       => 'BD987654321',
+            'pincode' => '411001',
+            'order_date' => '2026-09-01',
+            'status' => 'confirmed',
+            'shipment_status' => 'manifested',
+            'courier_name' => 'Blue Dart',
+            'awb_number' => 'BD987654321',
         ]);
 
         $response = $this->actingAs($this->user)->postJson(route('manifest.scan'), [
@@ -297,7 +298,7 @@ final class ManifestActivityTrackingTest extends TestCase
 
         $response->assertStatus(422);
         $response->assertJson([
-            'success'            => false,
+            'success' => false,
             'already_manifested' => true,
         ]);
     }

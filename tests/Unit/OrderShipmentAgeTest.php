@@ -3,9 +3,9 @@
 namespace Tests\Unit;
 
 use App\Models\Manifest;
-use App\Models\ManifestItem;
 use App\Models\Order;
 use App\Models\Project;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Tests\TestCase;
@@ -18,10 +18,10 @@ class OrderShipmentAgeTest extends TestCase
     {
         $project = Project::factory()->create();
         $order = Order::factory()->create([
-            'project_id'      => $project->id,
+            'project_id' => $project->id,
             'shipment_status' => 'booked',
-            'awb_number'      => 'AWB123456',
-            'shipped_at'      => now()->subDays(2),
+            'awb_number' => 'AWB123456',
+            'shipped_at' => now()->subDays(2),
         ]);
 
         $this->assertNull($order->shipment_age_days);
@@ -32,7 +32,7 @@ class OrderShipmentAgeTest extends TestCase
     {
         $project = Project::factory()->create();
         $order = Order::factory()->create([
-            'project_id'      => $project->id,
+            'project_id' => $project->id,
             'shipment_status' => 'manifest_pending',
         ]);
 
@@ -46,19 +46,19 @@ class OrderShipmentAgeTest extends TestCase
     {
         Carbon::setTestNow(Carbon::parse('2026-09-16 14:00:00'));
 
-        $user = \App\Models\User::factory()->create();
+        $user = User::factory()->create();
         $project = Project::factory()->create();
         $manifest = Manifest::create([
-            'project_id'    => $project->id,
-            'created_by'    => $user->id,
-            'status'        => 'manifested',
+            'project_id' => $project->id,
+            'created_by' => $user->id,
+            'status' => 'manifested',
             'manifested_at' => Carbon::parse('2026-09-16 10:00:00'),
         ]);
 
         $order = Order::factory()->create([
-            'project_id'      => $project->id,
+            'project_id' => $project->id,
             'shipment_status' => 'manifested',
-            'manifest_id'     => $manifest->id,
+            'manifest_id' => $manifest->id,
         ]);
 
         $this->assertSame(0, $order->shipment_age_days);
@@ -70,19 +70,19 @@ class OrderShipmentAgeTest extends TestCase
     {
         Carbon::setTestNow(Carbon::parse('2026-09-16 14:00:00'));
 
-        $user = \App\Models\User::factory()->create();
+        $user = User::factory()->create();
         $project = Project::factory()->create();
         $manifest = Manifest::create([
-            'project_id'    => $project->id,
-            'created_by'    => $user->id,
-            'status'        => 'manifested',
+            'project_id' => $project->id,
+            'created_by' => $user->id,
+            'status' => 'manifested',
             'manifested_at' => Carbon::parse('2026-09-15 10:00:00'),
         ]);
 
         $order = Order::factory()->create([
-            'project_id'      => $project->id,
+            'project_id' => $project->id,
             'shipment_status' => 'manifested',
-            'manifest_id'     => $manifest->id,
+            'manifest_id' => $manifest->id,
         ]);
 
         $this->assertSame(1, $order->shipment_age_days);

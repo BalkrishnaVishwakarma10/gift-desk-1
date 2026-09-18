@@ -4,13 +4,24 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Services\Logging\ActivityLogger;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\Eloquent\Prunable;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 final class ActivityLog extends Model
 {
-    use SoftDeletes;
+    use Prunable, SoftDeletes;
+
+    /**
+     * Get the prunable model query (retain only last 10 days).
+     */
+    public function prunable(): Builder
+    {
+        return self::where('created_at', '<=', now()->subDays(10));
+    }
 
     protected $fillable = [
         'user_id',
@@ -48,7 +59,7 @@ final class ActivityLog extends Model
             return (string) $this->metadata['summary'];
         }
 
-        return \App\Services\Logging\ActivityLogger::generateSummary(
+        return ActivityLogger::generateSummary(
             module: (string) $this->module,
             action: (string) $this->action,
             previousValue: is_array($this->previous_value) ? $this->previous_value : [],
@@ -64,11 +75,11 @@ final class ActivityLog extends Model
         }
 
         if (! empty($this->metadata['deleted_count'])) {
-            return $this->metadata['deleted_count'] . ' Orders';
+            return $this->metadata['deleted_count'].' Orders';
         }
 
         if (! empty($this->metadata['imported_count'])) {
-            return $this->metadata['imported_count'] . ' Orders';
+            return $this->metadata['imported_count'].' Orders';
         }
 
         $prev = is_array($this->previous_value) ? $this->previous_value : [];
@@ -76,10 +87,10 @@ final class ActivityLog extends Model
         $meta = is_array($this->metadata) ? $this->metadata : [];
 
         $identifier = match ($this->module) {
-            'orders' => $next['order_number'] ?? $prev['order_number'] ?? ($meta['order_id'] ?? $meta['record_id'] ?? null ? 'Order #' . ($meta['order_id'] ?? $meta['record_id']) : null),
+            'orders' => $next['order_number'] ?? $prev['order_number'] ?? ($meta['order_id'] ?? $meta['record_id'] ?? null ? 'Order #'.($meta['order_id'] ?? $meta['record_id']) : null),
             'projects' => $next['name'] ?? $prev['name'] ?? ($meta['project_name'] ?? null),
             'users' => $next['name'] ?? $prev['name'] ?? ($meta['user_name'] ?? $meta['email'] ?? null),
-            'manifests' => $meta['manifest_id'] ?? $meta['record_id'] ?? $next['id'] ?? $prev['id'] ?? null ? 'Manifest #' . ($meta['manifest_id'] ?? $meta['record_id'] ?? $next['id'] ?? $prev['id']) : null,
+            'manifests' => $meta['manifest_id'] ?? $meta['record_id'] ?? $next['id'] ?? $prev['id'] ?? null ? 'Manifest #'.($meta['manifest_id'] ?? $meta['record_id'] ?? $next['id'] ?? $prev['id']) : null,
             'warehouses' => $next['name'] ?? $prev['name'] ?? ($meta['warehouse_name'] ?? null),
             'settings' => $next['key'] ?? $prev['key'] ?? null,
             default => null,
@@ -91,7 +102,7 @@ final class ActivityLog extends Model
 
         $rId = $meta['record_id'] ?? $next['id'] ?? $prev['id'] ?? null;
 
-        return $rId !== null ? '#' . $rId : '—';
+        return $rId !== null ? '#'.$rId : '—';
     }
 
     /**
@@ -128,4 +139,3 @@ final class ActivityLog extends Model
         return $changes;
     }
 }
-

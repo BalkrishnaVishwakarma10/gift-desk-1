@@ -10,9 +10,7 @@ use Illuminate\View\View;
 
 final class ActivityLogController extends Controller
 {
-    public function __construct(private readonly ActivityLogServiceInterface $logs)
-    {
-    }
+    public function __construct(private readonly ActivityLogServiceInterface $logs) {}
 
     public function index(Request $request): View
     {
@@ -21,4 +19,3 @@ final class ActivityLogController extends Controller
         ]);
     }
 }
-

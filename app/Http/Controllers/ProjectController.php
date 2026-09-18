@@ -14,9 +14,7 @@ use Illuminate\View\View;
 
 final class ProjectController extends Controller
 {
-    public function __construct(private readonly ProjectServiceInterface $projects)
-    {
-    }
+    public function __construct(private readonly ProjectServiceInterface $projects) {}
 
     public function index(Request $request): View
     {
@@ -67,7 +65,7 @@ final class ProjectController extends Controller
     public function bulkDestroy(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'ids'   => ['required', 'array', 'min:1'],
+            'ids' => ['required', 'array', 'min:1'],
             'ids.*' => ['integer', 'exists:projects,id'],
         ]);
 
@@ -86,4 +84,3 @@ final class ProjectController extends Controller
             ->with('bulk_count', $deleted);
     }
 }
-

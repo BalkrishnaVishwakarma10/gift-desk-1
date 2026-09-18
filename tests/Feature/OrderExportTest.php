@@ -45,7 +45,7 @@ final class OrderExportTest extends TestCase
             'order_date' => '2026-07-01',
             'status' => 'pending',
             'shipment_status' => 'booked',
-            'length' => 10, 'width' => 10, 'height' => 10, 'weight' => 0.5
+            'length' => 10, 'width' => 10, 'height' => 10, 'weight' => 0.5,
         ]);
 
         // Order 2: Project 2, not_booked, date 2026-07-05
@@ -56,7 +56,7 @@ final class OrderExportTest extends TestCase
             'order_date' => '2026-07-05',
             'status' => 'pending',
             'shipment_status' => 'not_booked',
-            'length' => 10, 'width' => 10, 'height' => 10, 'weight' => 0.5
+            'length' => 10, 'width' => 10, 'height' => 10, 'weight' => 0.5,
         ]);
 
         // Test 1: Export all
@@ -67,7 +67,7 @@ final class OrderExportTest extends TestCase
 
         $response->assertStatus(200);
         $response->assertHeader('Content-Type', 'text/csv; charset=UTF-8');
-        
+
         $content = $response->streamedContent();
         $this->assertStringContainsString('ORD-EXPORT-1', $content);
         $this->assertStringContainsString('ORD-EXPORT-2', $content);
@@ -126,7 +126,7 @@ final class OrderExportTest extends TestCase
             'order_date' => '2026-07-01',
             'status' => 'pending',
             'shipment_status' => 'not_booked',
-            'length' => 10, 'width' => 10, 'height' => 10, 'weight' => 0.5
+            'length' => 10, 'width' => 10, 'height' => 10, 'weight' => 0.5,
         ]);
 
         $order2 = Order::query()->create([
@@ -136,7 +136,7 @@ final class OrderExportTest extends TestCase
             'order_date' => '2026-07-01',
             'status' => 'pending',
             'shipment_status' => 'not_booked',
-            'length' => 10, 'width' => 10, 'height' => 10, 'weight' => 0.5
+            'length' => 10, 'width' => 10, 'height' => 10, 'weight' => 0.5,
         ]);
 
         $order3 = Order::query()->create([
@@ -146,7 +146,7 @@ final class OrderExportTest extends TestCase
             'order_date' => '2026-07-01',
             'status' => 'pending',
             'shipment_status' => 'not_booked',
-            'length' => 10, 'width' => 10, 'height' => 10, 'weight' => 0.5
+            'length' => 10, 'width' => 10, 'height' => 10, 'weight' => 0.5,
         ]);
 
         $response = $this->actingAs($user)->post(route('orders.bulk-action'), [

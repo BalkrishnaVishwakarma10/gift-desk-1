@@ -24,20 +24,20 @@ final class ActivityLogService implements ActivityLogServiceInterface
             ->when($filters['search'] ?? '', function ($query, string $term): void {
                 $term = trim($term);
                 $query->where(function ($inner) use ($term): void {
-                    $inner->where('module', 'like', '%' . $term . '%')
-                        ->orWhere('action', 'like', '%' . $term . '%')
-                        ->orWhere('status', 'like', '%' . $term . '%')
-                        ->orWhere('ip_address', 'like', '%' . $term . '%')
-                        ->orWhere('metadata->summary', 'like', '%' . $term . '%')
-                        ->orWhere('metadata->record_name', 'like', '%' . $term . '%')
-                        ->orWhere('metadata->file_name', 'like', '%' . $term . '%')
-                        ->orWhere('metadata->project_name', 'like', '%' . $term . '%')
-                        ->orWhere('new_value->order_number', 'like', '%' . $term . '%')
-                        ->orWhere('previous_value->order_number', 'like', '%' . $term . '%')
-                        ->orWhere('new_value->name', 'like', '%' . $term . '%')
+                    $inner->where('module', 'like', '%'.$term.'%')
+                        ->orWhere('action', 'like', '%'.$term.'%')
+                        ->orWhere('status', 'like', '%'.$term.'%')
+                        ->orWhere('ip_address', 'like', '%'.$term.'%')
+                        ->orWhere('metadata->summary', 'like', '%'.$term.'%')
+                        ->orWhere('metadata->record_name', 'like', '%'.$term.'%')
+                        ->orWhere('metadata->file_name', 'like', '%'.$term.'%')
+                        ->orWhere('metadata->project_name', 'like', '%'.$term.'%')
+                        ->orWhere('new_value->order_number', 'like', '%'.$term.'%')
+                        ->orWhere('previous_value->order_number', 'like', '%'.$term.'%')
+                        ->orWhere('new_value->name', 'like', '%'.$term.'%')
                         ->orWhereHas('user', function ($u) use ($term) {
-                            $u->where('name', 'like', '%' . $term . '%')
-                              ->orWhere('email', 'like', '%' . $term . '%');
+                            $u->where('name', 'like', '%'.$term.'%')
+                                ->orWhere('email', 'like', '%'.$term.'%');
                         });
                 });
             })
@@ -46,4 +46,3 @@ final class ActivityLogService implements ActivityLogServiceInterface
             ->withQueryString();
     }
 }
-

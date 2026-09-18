@@ -20,8 +20,8 @@ final class UserController extends Controller
     {
         $users = User::query()
             ->when($request->filled('search'), fn ($q) => $q->where(function ($q) use ($request) {
-                $q->where('name', 'like', '%' . $request->search . '%')
-                  ->orWhere('email', 'like', '%' . $request->search . '%');
+                $q->where('name', 'like', '%'.$request->search.'%')
+                    ->orWhere('email', 'like', '%'.$request->search.'%');
             }))
             ->when($request->filled('role'), fn ($q) => $q->where('role', $request->role))
             ->orderByDesc('created_at')
@@ -45,18 +45,18 @@ final class UserController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'name'     => ['required', 'string', 'max:255'],
-            'email'    => ['required', 'email', 'unique:users,email'],
-            'phone'    => ['nullable', 'string', 'max:20'],
-            'role'     => ['required', 'in:admin,manager,user'],
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'unique:users,email'],
+            'phone' => ['nullable', 'string', 'max:20'],
+            'role' => ['required', 'in:admin,manager,user'],
             'password' => ['required', 'confirmed', Password::min(8)],
         ]);
 
         User::query()->create([
-            'name'     => $validated['name'],
-            'email'    => $validated['email'],
-            'phone'    => $validated['phone'] ?? null,
-            'role'     => $validated['role'],
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+            'phone' => $validated['phone'] ?? null,
+            'role' => $validated['role'],
             'password' => Hash::make($validated['password']),
         ]);
 
@@ -77,10 +77,10 @@ final class UserController extends Controller
     public function update(Request $request, User $user): RedirectResponse
     {
         $validated = $request->validate([
-            'name'  => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'unique:users,email,' . $user->id],
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'unique:users,email,'.$user->id],
             'phone' => ['nullable', 'string', 'max:20'],
-            'role'  => ['required', 'in:admin,manager,user'],
+            'role' => ['required', 'in:admin,manager,user'],
         ]);
 
         // Optionally update password

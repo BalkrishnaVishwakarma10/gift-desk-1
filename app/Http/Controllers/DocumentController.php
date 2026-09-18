@@ -10,9 +10,7 @@ use Illuminate\Http\RedirectResponse;
 
 final class DocumentController extends Controller
 {
-    public function __construct(private readonly DocumentServiceInterface $documents)
-    {
-    }
+    public function __construct(private readonly DocumentServiceInterface $documents) {}
 
     public function label(Order $order): RedirectResponse
     {
@@ -28,4 +26,3 @@ final class DocumentController extends Controller
         return back()->with('status', 'invoice-generated');
     }
 }
-
