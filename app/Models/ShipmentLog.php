@@ -27,9 +27,9 @@ final class ShipmentLog extends Model
     protected function casts(): array
     {
         return [
-            'metadata'     => 'array',
+            'metadata' => 'array',
             'awb_response' => 'array',
-            'pickup_date'  => 'date',
+            'pickup_date' => 'date',
         ];
     }
 
@@ -38,4 +38,3 @@ final class ShipmentLog extends Model
         return $this->belongsTo(Order::class);
     }
 }
-

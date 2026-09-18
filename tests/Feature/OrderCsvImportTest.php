@@ -17,6 +17,7 @@ final class OrderCsvImportTest extends TestCase
     use RefreshDatabase;
 
     private User $user;
+
     private Project $project;
 
     protected function setUp(): void
@@ -54,16 +55,16 @@ final class OrderCsvImportTest extends TestCase
         $response->assertSessionHas('status', 'orders-imported');
 
         $this->assertDatabaseHas('orders', [
-            'project_id'       => $this->project->id,
-            'order_number'     => 'ORD-1001',
-            'customer_name'    => 'Jane Doe',
-            'customer_phone'   => '9876543210',
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-1001',
+            'customer_name' => 'Jane Doe',
+            'customer_phone' => '9876543210',
             'shipping_address' => '123 Green Avenue',
-            'city'             => 'Mumbai',
-            'pincode'          => '400001',
-            'customer_email'   => 'jane@example.com',
-            'status'           => 'pending',
-            'shipment_status'  => 'not_booked',
+            'city' => 'Mumbai',
+            'pincode' => '400001',
+            'customer_email' => 'jane@example.com',
+            'status' => 'pending',
+            'shipment_status' => 'not_booked',
         ]);
     }
 
@@ -83,17 +84,17 @@ final class OrderCsvImportTest extends TestCase
         $response->assertSessionHas('status', 'orders-imported');
 
         $this->assertDatabaseHas('orders', [
-            'project_id'       => $this->project->id,
-            'order_number'     => 'ORD-NO-DIM',
-            'customer_name'    => 'John Smith',
-            'customer_phone'   => '9123456780',
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-NO-DIM',
+            'customer_name' => 'John Smith',
+            'customer_phone' => '9123456780',
             'shipping_address' => '456 Blue Road',
-            'city'             => 'Pune',
-            'pincode'          => '411001',
-            'length'           => 0,
-            'width'            => 0,
-            'height'           => 0,
-            'weight'           => 0,
+            'city' => 'Pune',
+            'pincode' => '411001',
+            'length' => 0,
+            'width' => 0,
+            'height' => 0,
+            'weight' => 0,
         ]);
 
         $order = Order::query()->where('order_number', 'ORD-NO-DIM')->firstOrFail();
@@ -213,12 +214,12 @@ final class OrderCsvImportTest extends TestCase
         $response->assertSessionHas('status', 'orders-imported');
 
         $this->assertDatabaseHas('orders', [
-            'order_number'   => 'ORD-PRE-1',
+            'order_number' => 'ORD-PRE-1',
             'customer_phone' => '9876543210',
         ]);
 
         $this->assertDatabaseHas('orders', [
-            'order_number'   => 'ORD-PRE-2',
+            'order_number' => 'ORD-PRE-2',
             'customer_phone' => '9876543211',
         ]);
 
@@ -303,12 +304,12 @@ final class OrderCsvImportTest extends TestCase
         $response->assertSessionHas('status', 'orders-imported');
 
         $this->assertDatabaseHas('orders', [
-            'order_number'   => 'ORD-REIMPORT-1',
+            'order_number' => 'ORD-REIMPORT-1',
             'customer_phone' => '9876543210',
         ]);
 
         $this->assertDatabaseHas('orders', [
-            'order_number'   => 'ORD-REIMPORT-2',
+            'order_number' => 'ORD-REIMPORT-2',
             'customer_phone' => '9876543211',
         ]);
 
@@ -332,14 +333,14 @@ final class OrderCsvImportTest extends TestCase
         $response->assertSessionHas('status', 'orders-imported');
 
         $this->assertDatabaseHas('orders', [
-            'order_number'    => 'ORD-ALT-1',
-            'customer_phone'  => '9876543210',
+            'order_number' => 'ORD-ALT-1',
+            'customer_phone' => '9876543210',
             'alternate_phone' => '9876543211',
         ]);
 
         $this->assertDatabaseHas('orders', [
-            'order_number'    => 'ORD-ALT-2',
-            'customer_phone'  => '9876543212',
+            'order_number' => 'ORD-ALT-2',
+            'customer_phone' => '9876543212',
             'alternate_phone' => null,
         ]);
     }
@@ -403,7 +404,7 @@ final class OrderCsvImportTest extends TestCase
 
         $this->assertDatabaseHas('orders', [
             'order_number' => 'ORD-VALID-WT',
-            'weight'       => 150,
+            'weight' => 150,
         ]);
     }
 

@@ -98,21 +98,21 @@ class ProjectFulfillmentTest extends TestCase
         ]);
 
         $response = $this->actingAs($user)->put(route('fulfillment.update', $project), [
-            'target_plants_count'   => 500,
+            'target_plants_count' => 500,
             'purchased_plants_count' => 300,
-            'plants_notes'          => 'Jade plants procured from nursery A',
-            'pot_type'              => 'Ceramic',
-            'pot_size'              => '5 inch',
-            'pot_color'             => 'White',
-            'target_pots_count'     => 250,
-            'purchased_pots_count'  => 200,
-            'box_type'              => 'Four Colour',
-            'sub_box_type'          => 'Gift Box',
-            'target_boxes_count'    => 250,
+            'plants_notes' => 'Jade plants procured from nursery A',
+            'pot_type' => 'Ceramic',
+            'pot_size' => '5 inch',
+            'pot_color' => 'White',
+            'target_pots_count' => 250,
+            'purchased_pots_count' => 200,
+            'box_type' => 'Four Colour',
+            'sub_box_type' => 'Gift Box',
+            'target_boxes_count' => 250,
             'purchased_boxes_count' => 250,
-            'packaging_notes'       => 'Boxes custom printed with client logo',
-            'branding_status'       => ['Custom Ribbon' => 'ready'],
-            'fulfillment_status'    => 'in_procurement',
+            'packaging_notes' => 'Boxes custom printed with client logo',
+            'branding_status' => ['Custom Ribbon' => 'ready'],
+            'fulfillment_status' => 'in_procurement',
         ]);
 
         $response->assertRedirect(route('fulfillment.show', $project));
@@ -141,13 +141,13 @@ class ProjectFulfillmentTest extends TestCase
         ]);
 
         $response = $this->actingAs($user)->post(route('fulfillment.log-procurement', $project), [
-            'category'       => 'plants',
-            'item_name'      => 'Areca Palm 6 inch',
+            'category' => 'plants',
+            'item_name' => 'Areca Palm 6 inch',
             'quantity_added' => 150,
-            'amount_per_unit'=> 12.50,
+            'amount_per_unit' => 12.50,
             'other_expenses' => 250.00,
-            'total_amount'   => 2125.00,
-            'notes'          => 'Batch 1 delivered to warehouse',
+            'total_amount' => 2125.00,
+            'notes' => 'Batch 1 delivered to warehouse',
         ]);
 
         $response->assertRedirect(route('fulfillment.show', $project));
@@ -158,9 +158,9 @@ class ProjectFulfillmentTest extends TestCase
             'category' => 'plants',
             'item_name' => 'Areca Palm 6 inch',
             'quantity_added' => 150,
-            'amount_per_unit'=> 12.50,
+            'amount_per_unit' => 12.50,
             'other_expenses' => 250.00,
-            'total_amount'   => 2125.00,
+            'total_amount' => 2125.00,
         ]);
 
         $this->assertDatabaseHas('project_fulfillments', [

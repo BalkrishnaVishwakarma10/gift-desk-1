@@ -10,7 +10,6 @@ use App\Models\Order;
 use App\Models\Setting;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Log;
 
 final class ShipmentMovementAnalyzer
 {
@@ -18,11 +17,11 @@ final class ShipmentMovementAnalyzer
      * Default threshold values.
      */
     public const DEFAULT_THRESHOLDS = [
-        'same_location_hours'        => 24,
-        'no_tracking_hours'          => 24,
-        'repeated_scan_count'        => 2,
-        'movement_loop_cycles'       => 2,
-        'overdue_delivery_days'      => 2,
+        'same_location_hours' => 24,
+        'no_tracking_hours' => 24,
+        'repeated_scan_count' => 2,
+        'movement_loop_cycles' => 2,
+        'overdue_delivery_days' => 2,
         'in_progress_stagnant_hours' => 48,
     ];
 
@@ -33,7 +32,8 @@ final class ShipmentMovementAnalyzer
     {
         $json = Setting::getValue('tracking_thresholds', null);
         if ($json) {
-            $decoded = is_array($json) ? $json : (json_decode((string)$json, true) ?: []);
+            $decoded = is_array($json) ? $json : (json_decode((string) $json, true) ?: []);
+
             return array_merge(self::DEFAULT_THRESHOLDS, $decoded);
         }
 
@@ -49,15 +49,15 @@ final class ShipmentMovementAnalyzer
         $analysis = $this->analyze($order, $rawResponse, $courierName);
 
         $order->forceFill([
-            'is_stuck'                   => $analysis['is_stuck'],
-            'stuck_reason'               => $analysis['stuck_reason'],
-            'stuck_detected_at'          => $analysis['is_stuck'] ? ($order->stuck_detected_at ?: now()) : null,
-            'current_location'           => $analysis['current_location'],
-            'last_movement_at'           => $analysis['last_movement_at'],
-            'last_tracking_at'           => $analysis['last_tracking_at'],
-            'expected_delivery_at'       => $analysis['expected_delivery_at'],
+            'is_stuck' => $analysis['is_stuck'],
+            'stuck_reason' => $analysis['stuck_reason'],
+            'stuck_detected_at' => $analysis['is_stuck'] ? ($order->stuck_detected_at ?: now()) : null,
+            'current_location' => $analysis['current_location'],
+            'last_movement_at' => $analysis['last_movement_at'],
+            'last_tracking_at' => $analysis['last_tracking_at'],
+            'expected_delivery_at' => $analysis['expected_delivery_at'],
             'normalized_shipment_status' => $analysis['normalized_status'],
-            'movement_summary'           => $analysis['summary'],
+            'movement_summary' => $analysis['summary'],
         ]);
 
         $order->save();
@@ -89,17 +89,17 @@ final class ShipmentMovementAnalyzer
         // Terminal statuses are NEVER stuck
         if ($normalizedStatus->isTerminal()) {
             return [
-                'is_stuck'               => false,
-                'stuck_reason'           => null,
-                'normalized_status'      => $normalizedStatus->value,
-                'current_location'       => $latestEvent?->location ?: $order->current_location,
-                'last_movement_at'       => $latestEvent?->eventDateTime ?: $order->last_movement_at,
-                'last_tracking_at'       => $latestEvent?->eventDateTime ?: ($order->last_tracking_at ?: now()),
-                'expected_delivery_at'   => $expectedDeliveryDate ?: $order->expected_delivery_at,
-                'summary'                => [
-                    'total_scans'        => $sortedEvents->count(),
-                    'locations'          => $sortedEvents->pluck('location')->filter()->values()->all(),
-                    'normalized_status'  => $normalizedStatus->value,
+                'is_stuck' => false,
+                'stuck_reason' => null,
+                'normalized_status' => $normalizedStatus->value,
+                'current_location' => $latestEvent?->location ?: $order->current_location,
+                'last_movement_at' => $latestEvent?->eventDateTime ?: $order->last_movement_at,
+                'last_tracking_at' => $latestEvent?->eventDateTime ?: ($order->last_tracking_at ?: now()),
+                'expected_delivery_at' => $expectedDeliveryDate ?: $order->expected_delivery_at,
+                'summary' => [
+                    'total_scans' => $sortedEvents->count(),
+                    'locations' => $sortedEvents->pluck('location')->filter()->values()->all(),
+                    'normalized_status' => $normalizedStatus->value,
                 ],
             ];
         }
@@ -121,22 +121,22 @@ final class ShipmentMovementAnalyzer
         $now = now();
 
         // 1. Condition 6: Location movement loop (e.g. Pune -> Mumbai -> Pune -> Mumbai)
-        $loop = $this->detectLocationLoop($locations->all(), (int)$thresholds['movement_loop_cycles']);
+        $loop = $this->detectLocationLoop($locations->all(), (int) $thresholds['movement_loop_cycles']);
         if ($loop) {
-            $detectionReasons[] = "Movement loop detected: " . implode(' → ', $loop);
+            $detectionReasons[] = 'Movement loop detected: '.implode(' → ', $loop);
         }
 
         // 2. Condition 2: Repeated In/Out scans at the same location
         $repeatedScans = $this->countRepeatedScansAtLocation($sortedEvents, $currentLocation);
-        if ($repeatedScans >= (int)$thresholds['repeated_scan_count']) {
-            $locText = $currentLocation ? " at {$currentLocation}" : "";
+        if ($repeatedScans >= (int) $thresholds['repeated_scan_count']) {
+            $locText = $currentLocation ? " at {$currentLocation}" : '';
             $detectionReasons[] = "Repeated IN/OUT scans{$locText} ({$repeatedScans} scans)";
         }
 
         // 3. Condition 3: Courier reports an exception / delivery attempted / delayed status for too long
         if ($normalizedStatus->isException()) {
             $statusHours = (int) max(0, $lastTrackingAt->diffInHours($now));
-            if ($statusHours >= (int)$thresholds['same_location_hours']) {
+            if ($statusHours >= (int) $thresholds['same_location_hours']) {
                 $statusLabel = str_replace('_', ' ', $normalizedStatus->value);
                 $detectionReasons[] = "Courier reported {$statusLabel} for {$statusHours} hrs";
             }
@@ -146,15 +146,15 @@ final class ShipmentMovementAnalyzer
         $eta = $expectedDeliveryDate ?: $order->expected_delivery_at;
         if ($eta && $now->greaterThan($eta)) {
             $daysOverdue = (int) max(1, $eta->startOfDay()->diffInDays($now->startOfDay()));
-            if ($daysOverdue >= (int)$thresholds['overdue_delivery_days']) {
-                $detectionReasons[] = "Expected delivery exceeded by {$daysOverdue} " . ($daysOverdue === 1 ? 'day' : 'days');
+            if ($daysOverdue >= (int) $thresholds['overdue_delivery_days']) {
+                $detectionReasons[] = "Expected delivery exceeded by {$daysOverdue} ".($daysOverdue === 1 ? 'day' : 'days');
             }
         }
 
         // 5. Condition 1: Shipment stuck at the same location beyond threshold
         if ($currentLocation && $lastMovementAt) {
             $hoursAtLocation = (int) max(0, $lastMovementAt->diffInHours($now));
-            if ($hoursAtLocation >= (int)$thresholds['same_location_hours']) {
+            if ($hoursAtLocation >= (int) $thresholds['same_location_hours']) {
                 $detectionReasons[] = "No movement at {$currentLocation} for {$hoursAtLocation} hrs";
             }
         }
@@ -162,7 +162,7 @@ final class ShipmentMovementAnalyzer
         // 6. Condition 4: No new tracking event for configured threshold
         if ($lastTrackingAt) {
             $hoursSinceLastTrack = (int) max(0, $lastTrackingAt->diffInHours($now));
-            if ($hoursSinceLastTrack >= (int)$thresholds['no_tracking_hours']) {
+            if ($hoursSinceLastTrack >= (int) $thresholds['no_tracking_hours']) {
                 $detectionReasons[] = "No tracking update for {$hoursSinceLastTrack} hrs";
             }
         }
@@ -170,31 +170,31 @@ final class ShipmentMovementAnalyzer
         // 7. Condition 3 (General In-Transit Stagnation beyond extended threshold)
         if (in_array($normalizedStatus, [NormalizedShipmentStatus::AT_HUB, NormalizedShipmentStatus::IN_TRANSIT], true)) {
             $statusHours = (int) max(0, $lastTrackingAt->diffInHours($now));
-            if ($statusHours >= (int)$thresholds['in_progress_stagnant_hours']) {
+            if ($statusHours >= (int) $thresholds['in_progress_stagnant_hours']) {
                 $statusLabel = str_replace('_', ' ', $normalizedStatus->value);
                 $detectionReasons[] = "Shipment in {$statusLabel} for {$statusHours} hrs";
             }
         }
 
-        if (!empty($detectionReasons)) {
+        if (! empty($detectionReasons)) {
             $isStuck = true;
             $stuckReason = $detectionReasons[0]; // Primary reason
         }
 
         return [
-            'is_stuck'               => $isStuck,
-            'stuck_reason'           => $stuckReason,
-            'all_reasons'            => $detectionReasons,
-            'normalized_status'      => $normalizedStatus->value,
-            'current_location'       => $currentLocation ?: null,
-            'last_movement_at'       => $lastMovementAt,
-            'last_tracking_at'       => $lastTrackingAt,
-            'expected_delivery_at'   => $eta,
-            'summary'                => [
-                'total_scans'        => $sortedEvents->count(),
-                'locations'          => $locations->all(),
-                'normalized_status'  => $normalizedStatus->value,
-                'reasons'            => $detectionReasons,
+            'is_stuck' => $isStuck,
+            'stuck_reason' => $stuckReason,
+            'all_reasons' => $detectionReasons,
+            'normalized_status' => $normalizedStatus->value,
+            'current_location' => $currentLocation ?: null,
+            'last_movement_at' => $lastMovementAt,
+            'last_tracking_at' => $lastTrackingAt,
+            'expected_delivery_at' => $eta,
+            'summary' => [
+                'total_scans' => $sortedEvents->count(),
+                'locations' => $locations->all(),
+                'normalized_status' => $normalizedStatus->value,
+                'reasons' => $detectionReasons,
             ],
         ];
     }
@@ -230,7 +230,7 @@ final class ShipmentMovementAnalyzer
         $scans = $rawResponse['scans']
             ?? ($rawResponse['ShipmentData']['Scans']['ScanDetail'] ?? ($rawResponse['ShipmentData']['Scans'] ?? []));
 
-        if (!is_array($scans)) {
+        if (! is_array($scans)) {
             return $events;
         }
 
@@ -240,14 +240,18 @@ final class ShipmentMovementAnalyzer
         }
 
         foreach ($scans as $s) {
-            if (!is_array($s)) continue;
+            if (! is_array($s)) {
+                continue;
+            }
 
-            $scanText = trim((string)($s['Scan'] ?? ''));
-            $scanDate = trim((string)($s['ScanDate'] ?? ''));
-            $scanTime = trim((string)($s['ScanTime'] ?? ''));
-            $location = trim((string)($s['ScannedLocation'] ?? ''));
+            $scanText = trim((string) ($s['Scan'] ?? ''));
+            $scanDate = trim((string) ($s['ScanDate'] ?? ''));
+            $scanTime = trim((string) ($s['ScanTime'] ?? ''));
+            $location = trim((string) ($s['ScannedLocation'] ?? ''));
 
-            if (!$scanText && !$location) continue;
+            if (! $scanText && ! $location) {
+                continue;
+            }
 
             $eventDateTime = null;
             if ($scanDate) {
@@ -288,11 +292,13 @@ final class ShipmentMovementAnalyzer
 
         if (is_array($rawEvents)) {
             foreach ($rawEvents as $ev) {
-                if (!is_array($ev)) continue;
+                if (! is_array($ev)) {
+                    continue;
+                }
 
-                $activity = trim((string)($ev['activity'] ?? ($ev['remark'] ?? ($ev['status'] ?? ($ev['event'] ?? '')))));
-                $location = trim((string)($ev['location'] ?? ($ev['city'] ?? ($ev['hub'] ?? ''))));
-                $dateStr  = trim((string)($ev['date'] ?? ($ev['datetime'] ?? ($ev['created_at'] ?? ($ev['timestamp'] ?? '')))));
+                $activity = trim((string) ($ev['activity'] ?? ($ev['remark'] ?? ($ev['status'] ?? ($ev['event'] ?? '')))));
+                $location = trim((string) ($ev['location'] ?? ($ev['city'] ?? ($ev['hub'] ?? ''))));
+                $dateStr = trim((string) ($ev['date'] ?? ($ev['datetime'] ?? ($ev['created_at'] ?? ($ev['timestamp'] ?? '')))));
 
                 $eventDateTime = null;
                 if ($dateStr) {
@@ -331,26 +337,28 @@ final class ShipmentMovementAnalyzer
 
         // v6 format: "statuses" or "events"
         $rawStatuses = $rawResponse['statuses'] ?? ($rawResponse['events'] ?? ($rawResponse['data']['statuses'] ?? []));
-        if (is_array($rawStatuses) && !empty($rawStatuses)) {
+        if (is_array($rawStatuses) && ! empty($rawStatuses)) {
             foreach ($rawStatuses as $st) {
-                if (!is_array($st)) continue;
+                if (! is_array($st)) {
+                    continue;
+                }
 
-                $statusCode  = trim((string)($st['statusCode'] ?? ($st['status'] ?? '')));
-                $location    = trim((string)($st['location'] ?? ''));
-                $description = trim((string)($st['description'] ?? ($st['status_remark'] ?? ($st['label'] ?? ''))));
-                $tsStr       = trim((string)($st['timestamp'] ?? ($st['status_date'] ?? '')));
+                $statusCode = trim((string) ($st['statusCode'] ?? ($st['status'] ?? '')));
+                $location = trim((string) ($st['location'] ?? ''));
+                $description = trim((string) ($st['description'] ?? ($st['status_remark'] ?? ($st['label'] ?? ''))));
+                $tsStr = trim((string) ($st['timestamp'] ?? ($st['status_date'] ?? '')));
 
                 $eventDateTime = null;
                 if ($tsStr) {
                     try {
-                        $eventDateTime = is_numeric($tsStr) ? Carbon::createFromTimestamp((int)$tsStr) : Carbon::parse($tsStr);
+                        $eventDateTime = is_numeric($tsStr) ? Carbon::createFromTimestamp((int) $tsStr) : Carbon::parse($tsStr);
                     } catch (\Throwable) {
                         $eventDateTime = null;
                     }
                 }
 
-                $scanType = TrackingEventDTO::detectScanType($description . ' ' . $statusCode);
-                $normalizedStatus = NormalizedShipmentStatus::fromRawStatus($statusCode . ' ' . $description, 'Shree Maruti');
+                $scanType = TrackingEventDTO::detectScanType($description.' '.$statusCode);
+                $normalizedStatus = NormalizedShipmentStatus::fromRawStatus($statusCode.' '.$description, 'Shree Maruti');
 
                 $events[] = new TrackingEventDTO(
                     shipmentId: $shipmentId,
@@ -363,6 +371,7 @@ final class ShipmentMovementAnalyzer
                     description: $description ?: $statusCode,
                 );
             }
+
             return $events;
         }
 
@@ -372,11 +381,13 @@ final class ShipmentMovementAnalyzer
             foreach ($traveling as $group) {
                 $groupList = is_array($group) && isset($group[0]) ? $group : [$group];
                 foreach ($groupList as $ev) {
-                    if (!is_array($ev)) continue;
+                    if (! is_array($ev)) {
+                        continue;
+                    }
 
-                    $to            = trim((string)($ev['to'] ?? ''));
-                    $transDateTime = trim((string)($ev['transDateTime'] ?? ''));
-                    $process       = trim((string)($ev['process'] ?? ''));
+                    $to = trim((string) ($ev['to'] ?? ''));
+                    $transDateTime = trim((string) ($ev['transDateTime'] ?? ''));
+                    $process = trim((string) ($ev['process'] ?? ''));
 
                     $eventDateTime = null;
                     if ($transDateTime) {
@@ -414,16 +425,18 @@ final class ShipmentMovementAnalyzer
 
         if (is_array($list)) {
             foreach ($list as $item) {
-                if (!is_array($item)) continue;
+                if (! is_array($item)) {
+                    continue;
+                }
 
-                $desc     = trim((string)($item['description'] ?? ($item['status'] ?? ($item['activity'] ?? ''))));
-                $location = trim((string)($item['location'] ?? ($item['city'] ?? '')));
-                $ts       = trim((string)($item['timestamp'] ?? ($item['date'] ?? ($item['datetime'] ?? ''))));
+                $desc = trim((string) ($item['description'] ?? ($item['status'] ?? ($item['activity'] ?? ''))));
+                $location = trim((string) ($item['location'] ?? ($item['city'] ?? '')));
+                $ts = trim((string) ($item['timestamp'] ?? ($item['date'] ?? ($item['datetime'] ?? ''))));
 
                 $eventDateTime = null;
                 if ($ts) {
                     try {
-                        $eventDateTime = is_numeric($ts) ? Carbon::createFromTimestamp((int)$ts) : Carbon::parse($ts);
+                        $eventDateTime = is_numeric($ts) ? Carbon::createFromTimestamp((int) $ts) : Carbon::parse($ts);
                     } catch (\Throwable) {
                         $eventDateTime = null;
                     }
@@ -472,7 +485,7 @@ final class ShipmentMovementAnalyzer
      */
     private function countRepeatedScansAtLocation(Collection $sortedEvents, string $currentLocation): int
     {
-        if (!$currentLocation || $sortedEvents->isEmpty()) {
+        if (! $currentLocation || $sortedEvents->isEmpty()) {
             return 0;
         }
 
@@ -499,8 +512,10 @@ final class ShipmentMovementAnalyzer
         // Filter out immediate identical duplicates to see meaningful path transitions
         $dedupedPath = [];
         foreach ($locations as $loc) {
-            $trimmed = trim((string)$loc);
-            if (!$trimmed) continue;
+            $trimmed = trim((string) $loc);
+            if (! $trimmed) {
+                continue;
+            }
             if (empty($dedupedPath) || strcasecmp(end($dedupedPath), $trimmed) !== 0) {
                 $dedupedPath[] = $trimmed;
             }
@@ -515,7 +530,9 @@ final class ShipmentMovementAnalyzer
         // e.g. [A, B, A, B] => pattern length 2, repeated 2 times
         for ($patternLen = 2; $patternLen <= 4; $patternLen++) {
             $requiredLen = $patternLen * $minCycles;
-            if ($n < $requiredLen) continue;
+            if ($n < $requiredLen) {
+                continue;
+            }
 
             $tail = array_slice($dedupedPath, -$requiredLen);
             $basePattern = array_slice($tail, 0, $patternLen);

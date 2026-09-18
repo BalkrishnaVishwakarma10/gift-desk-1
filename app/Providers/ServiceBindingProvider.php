@@ -18,4 +18,3 @@ final class ServiceBindingProvider extends ServiceProvider
         $this->app->bind(DocumentServiceInterface::class, DocumentService::class);
     }
 }
-

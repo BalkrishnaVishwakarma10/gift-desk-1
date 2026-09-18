@@ -17,4 +17,3 @@ interface ProjectServiceInterface
 
     public function delete(Project $project): bool;
 }
-

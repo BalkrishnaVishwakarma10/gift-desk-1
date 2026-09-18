@@ -170,16 +170,30 @@ select.form-control:not([multiple]) {
                 @endif
             </label>
 
-            <label class="form-label">
-                <span>Project Mode</span>
-                <select name="project_mode" class="form-control @error('project_mode') field-invalid @enderror">
-                    <option value="">Select Mode</option>
-                    @foreach(['Corporate Gifting' => 'Corporate Gifting', 'Custom' => 'Custom'] as $val => $lbl)
-                        <option value="{{ $val }}" @selected(old('project_mode', $project->project_mode ?? '') === $val)>{{ $lbl }}</option>
-                    @endforeach
-                </select>
+            <div class="form-label">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <span>Project Mode</span>
+                    <button type="button" id="toggle_custom_project_mode" style="background:none; border:none; color:var(--color-brand); font-size:0.75rem; font-weight:600; cursor:pointer; padding:0; display:none;" onclick="toggleProjectModeMode(false)">← Choose from list</button>
+                </div>
+                @php
+                    $modeVal = old('project_mode', $project->project_mode ?? '');
+                    $presetModes = ['Corporate Gifting', 'Birthday Gifting', 'Festival Gifting'];
+                    $isCustomMode = !empty($modeVal) && !in_array($modeVal, $presetModes, true);
+                @endphp
+                <div id="project_mode_select_wrap" style="{{ ($isCustomMode || $modeVal === 'Custom') ? 'display:none;' : 'display:block;' }}">
+                    <select id="project_mode_select" class="form-control @error('project_mode') field-invalid @enderror" onchange="handleProjectModeChange(this.value)">
+                        <option value="">Select Mode</option>
+                        @foreach($presetModes as $preset)
+                            <option value="{{ $preset }}" @selected($modeVal === $preset)>{{ $preset }}</option>
+                        @endforeach
+                        <option value="Custom" @selected($isCustomMode || $modeVal === 'Custom')>Custom (Type your own...)</option>
+                    </select>
+                </div>
+                <div id="project_mode_custom_wrap" style="{{ ($isCustomMode || $modeVal === 'Custom') ? 'display:block;' : 'display:none;' }} margin-top: 4px;">
+                    <input class="form-control @error('project_mode') field-invalid @enderror" type="text" id="project_mode_input" name="project_mode" value="{{ $modeVal }}" placeholder="Enter custom project mode...">
+                </div>
                 @error('project_mode')<small class="input-error">{{ $message }}</small>@enderror
-            </label>
+            </div>
 
             <label class="form-label">
                 <span>Status<span class="req">*</span></span>
@@ -392,16 +406,30 @@ select.form-control:not([multiple]) {
                 @error('delivery_mode')<small class="input-error">{{ $message }}</small>@enderror
             </label>
 
-            <label class="form-label">
-                <span>Occasion</span>
-                <select name="occasion" class="form-control @error('occasion') field-invalid @enderror">
-                    <option value="">Select Occasion</option>
-                    @foreach(['Diwali Gifting' => 'Diwali Gifting', 'Festival' => 'Festival', 'Corporate Event' => 'Corporate Event', 'Social' => 'Social', 'Other' => 'Other'] as $val => $lbl)
-                        <option value="{{ $val }}" @selected(old('occasion', $project->occasion ?? '') === $val)>{{ $lbl }}</option>
-                    @endforeach
-                </select>
+            <div class="form-label">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <span>Occasion</span>
+                    <button type="button" id="toggle_custom_occasion" style="background:none; border:none; color:var(--color-brand); font-size:0.75rem; font-weight:600; cursor:pointer; padding:0; display:none;" onclick="toggleOccasionMode(false)">← Choose from list</button>
+                </div>
+                @php
+                    $occVal = old('occasion', $project->occasion ?? '');
+                    $presetOccasions = ['Diwali Gifting', 'Birthday Gifting', 'Festival', 'Corporate Event', 'Social'];
+                    $isCustomOccasion = !empty($occVal) && !in_array($occVal, $presetOccasions, true);
+                @endphp
+                <div id="occasion_select_wrap" style="{{ ($isCustomOccasion || $occVal === 'Custom') ? 'display:none;' : 'display:block;' }}">
+                    <select id="occasion_select" class="form-control @error('occasion') field-invalid @enderror" onchange="handleOccasionChange(this.value)">
+                        <option value="">Select Occasion</option>
+                        @foreach($presetOccasions as $preset)
+                            <option value="{{ $preset }}" @selected($occVal === $preset)>{{ $preset }}</option>
+                        @endforeach
+                        <option value="Custom" @selected($isCustomOccasion || $occVal === 'Custom')>Custom (Type your own...)</option>
+                    </select>
+                </div>
+                <div id="occasion_custom_wrap" style="{{ ($isCustomOccasion || $occVal === 'Custom') ? 'display:block;' : 'display:none;' }} margin-top: 4px;">
+                    <input class="form-control @error('occasion') field-invalid @enderror" type="text" id="occasion_input" name="occasion" value="{{ $occVal }}" placeholder="Enter custom occasion...">
+                </div>
                 @error('occasion')<small class="input-error">{{ $message }}</small>@enderror
-            </label>
+            </div>
         </div>
     </div>
 
@@ -791,6 +819,82 @@ function autoCalcProjectValue() {
     }
 }
 
+function handleProjectModeChange(val) {
+    const customWrap = document.getElementById('project_mode_custom_wrap');
+    const selectWrap = document.getElementById('project_mode_select_wrap');
+    const input = document.getElementById('project_mode_input');
+    const toggleBtn = document.getElementById('toggle_custom_project_mode');
+
+    if (val === 'Custom') {
+        selectWrap.style.display = 'none';
+        customWrap.style.display = 'block';
+        if (toggleBtn) toggleBtn.style.display = 'inline-block';
+        if (input.value === 'Custom') input.value = '';
+        input.focus();
+    } else {
+        input.value = val;
+    }
+}
+
+function toggleProjectModeMode(toCustom) {
+    const customWrap = document.getElementById('project_mode_custom_wrap');
+    const selectWrap = document.getElementById('project_mode_select_wrap');
+    const select = document.getElementById('project_mode_select');
+    const input = document.getElementById('project_mode_input');
+    const toggleBtn = document.getElementById('toggle_custom_project_mode');
+
+    if (toCustom) {
+        selectWrap.style.display = 'none';
+        customWrap.style.display = 'block';
+        if (toggleBtn) toggleBtn.style.display = 'inline-block';
+        input.focus();
+    } else {
+        customWrap.style.display = 'none';
+        selectWrap.style.display = 'block';
+        if (toggleBtn) toggleBtn.style.display = 'none';
+        select.value = '';
+        input.value = '';
+    }
+}
+
+function handleOccasionChange(val) {
+    const customWrap = document.getElementById('occasion_custom_wrap');
+    const selectWrap = document.getElementById('occasion_select_wrap');
+    const input = document.getElementById('occasion_input');
+    const toggleBtn = document.getElementById('toggle_custom_occasion');
+
+    if (val === 'Custom') {
+        selectWrap.style.display = 'none';
+        customWrap.style.display = 'block';
+        if (toggleBtn) toggleBtn.style.display = 'inline-block';
+        if (input.value === 'Custom') input.value = '';
+        input.focus();
+    } else {
+        input.value = val;
+    }
+}
+
+function toggleOccasionMode(toCustom) {
+    const customWrap = document.getElementById('occasion_custom_wrap');
+    const selectWrap = document.getElementById('occasion_select_wrap');
+    const select = document.getElementById('occasion_select');
+    const input = document.getElementById('occasion_input');
+    const toggleBtn = document.getElementById('toggle_custom_occasion');
+
+    if (toCustom) {
+        selectWrap.style.display = 'none';
+        customWrap.style.display = 'block';
+        if (toggleBtn) toggleBtn.style.display = 'inline-block';
+        input.focus();
+    } else {
+        customWrap.style.display = 'none';
+        selectWrap.style.display = 'block';
+        if (toggleBtn) toggleBtn.style.display = 'none';
+        select.value = '';
+        input.value = '';
+    }
+}
+
 document.addEventListener('DOMContentLoaded', function() {
     onReqCategoryChange('plants_name');
     const initialData = @json($initialReqs);
@@ -802,6 +906,18 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     } else {
         updateRequirementsListState();
+    }
+
+    const modeWrap = document.getElementById('project_mode_custom_wrap');
+    const toggleModeBtn = document.getElementById('toggle_custom_project_mode');
+    if (modeWrap && modeWrap.style.display !== 'none' && toggleModeBtn) {
+        toggleModeBtn.style.display = 'inline-block';
+    }
+
+    const occWrap = document.getElementById('occasion_custom_wrap');
+    const toggleOccBtn = document.getElementById('toggle_custom_occasion');
+    if (occWrap && occWrap.style.display !== 'none' && toggleOccBtn) {
+        toggleOccBtn.style.display = 'inline-block';
     }
 });
 </script>

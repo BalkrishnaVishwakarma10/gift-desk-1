@@ -187,6 +187,11 @@
                     <span style="background: rgba(245, 158, 11, 0.12); color: #D97706; font-size: 0.82rem; font-weight: 600; padding: 6px 14px; border-radius: 20px;">
                         Used {{ $marutiAwbStats['used'] ?? 0 }}
                     </span>
+                    @if(($marutiAwbStats['cancelled'] ?? 0) > 0)
+                    <span style="background: rgba(239, 68, 68, 0.12); color: #EF4444; font-size: 0.82rem; font-weight: 600; padding: 6px 14px; border-radius: 20px;">
+                        Cancelled {{ $marutiAwbStats['cancelled'] ?? 0 }}
+                    </span>
+                    @endif
                 </div>
             </div>
 

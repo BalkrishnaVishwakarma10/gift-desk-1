@@ -19,8 +19,7 @@ final class TrackingEventDTO implements Arrayable
         public readonly ?Carbon $eventDateTime,
         public readonly string $scanType,
         public readonly string $description,
-    ) {
-    }
+    ) {}
 
     /**
      * Determine if this scan is an IN / Arrival scan.
@@ -43,7 +42,7 @@ final class TrackingEventDTO implements Arrayable
      */
     public static function detectScanType(string $text, string $rawStatus = ''): string
     {
-        $haystack = strtoupper($text . ' ' . $rawStatus);
+        $haystack = strtoupper($text.' '.$rawStatus);
 
         if (
             str_contains($haystack, 'OUTSCAN') ||
@@ -93,14 +92,14 @@ final class TrackingEventDTO implements Arrayable
     public function toArray(): array
     {
         return [
-            'shipment_id'       => $this->shipmentId,
-            'courier'           => $this->courier,
-            'raw_status'        => $this->rawStatus,
+            'shipment_id' => $this->shipmentId,
+            'courier' => $this->courier,
+            'raw_status' => $this->rawStatus,
             'normalized_status' => $this->normalizedStatus->value,
-            'location'          => $this->location,
-            'event_datetime'    => $this->eventDateTime?->toIso8601String(),
-            'scan_type'         => $this->scanType,
-            'description'       => $this->description,
+            'location' => $this->location,
+            'event_datetime' => $this->eventDateTime?->toIso8601String(),
+            'scan_type' => $this->scanType,
+            'description' => $this->description,
         ];
     }
 }

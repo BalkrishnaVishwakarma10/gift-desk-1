@@ -17,6 +17,7 @@ final class OrderDuplicateTest extends TestCase
     use RefreshDatabase;
 
     private User $user;
+
     private Project $project;
 
     protected function setUp(): void

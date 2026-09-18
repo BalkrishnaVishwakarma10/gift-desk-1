@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Models\Project;
-use App\Models\ProjectFulfillment;
-use App\Models\ProjectProcurementLog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -21,8 +19,8 @@ final class FulfillmentController extends Controller
         if ($search = $request->input('search')) {
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('code', 'like', "%{$search}%")
-                  ->orWhere('client_name', 'like', "%{$search}%");
+                    ->orWhere('code', 'like', "%{$search}%")
+                    ->orWhere('client_name', 'like', "%{$search}%");
             });
         }
 
@@ -42,18 +40,18 @@ final class FulfillmentController extends Controller
         // Summary Statistics across all projects
         $allProjects = Project::query()->with(['fulfillment', 'orders'])->get();
         $totalProjectsCount = $allProjects->count();
-        $totalTargetPlants  = 0;
+        $totalTargetPlants = 0;
         $totalPurchasedPlants = 0;
-        $totalOrdersCount   = 0;
+        $totalOrdersCount = 0;
         $totalShippedOrders = 0;
 
         foreach ($allProjects as $p) {
             $f = $p->getOrCreateFulfillment();
-            $totalTargetPlants   += $f->target_plants_count;
-            $totalPurchasedPlants  += $f->purchased_plants_count;
-            $ordersCount          = $p->orders->count();
-            $totalOrdersCount    += $ordersCount;
-            $totalShippedOrders  += $p->orders->whereIn('shipment_status', ['booked', 'manifested', 'in_transit', 'delivered'])->count();
+            $totalTargetPlants += $f->target_plants_count;
+            $totalPurchasedPlants += $f->purchased_plants_count;
+            $ordersCount = $p->orders->count();
+            $totalOrdersCount += $ordersCount;
+            $totalShippedOrders += $p->orders->whereIn('shipment_status', ['booked', 'manifested', 'in_transit', 'delivered'])->count();
         }
 
         $plantProgressPercent = $totalTargetPlants > 0 ? (int) min(100, round(($totalPurchasedPlants / $totalTargetPlants) * 100)) : 100;
@@ -78,11 +76,11 @@ final class FulfillmentController extends Controller
 
         // Calculate shipping breakdown
         $totalOrders = $project->orders->count();
-        $unbooked    = $project->orders->whereIn('shipment_status', ['not_booked', 'cancelled'])->count();
-        $booked      = $project->orders->where('shipment_status', 'booked')->count();
-        $manifested  = $project->orders->where('shipment_status', 'manifested')->count();
-        $inTransit   = $project->orders->where('shipment_status', 'in_transit')->count();
-        $delivered   = $project->orders->where('shipment_status', 'delivered')->count();
+        $unbooked = $project->orders->whereIn('shipment_status', ['not_booked', 'cancelled'])->count();
+        $booked = $project->orders->where('shipment_status', 'booked')->count();
+        $manifested = $project->orders->where('shipment_status', 'manifested')->count();
+        $inTransit = $project->orders->where('shipment_status', 'in_transit')->count();
+        $delivered = $project->orders->where('shipment_status', 'delivered')->count();
 
         return view('fulfillment.show', compact(
             'project',
@@ -99,30 +97,30 @@ final class FulfillmentController extends Controller
     public function update(Request $request, Project $project): RedirectResponse
     {
         $validated = $request->validate([
-            'target_plants_count'    => ['nullable', 'integer', 'min:0'],
-            'purchased_plants_count'  => ['nullable', 'integer', 'min:0'],
-            'plants_notes'           => ['nullable', 'string'],
-            'pot_type'               => ['nullable', 'string', 'max:100'],
-            'pot_size'               => ['nullable', 'string', 'max:100'],
-            'pot_color'              => ['nullable', 'string', 'max:100'],
-            'target_pots_count'      => ['nullable', 'integer', 'min:0'],
-            'purchased_pots_count'   => ['nullable', 'integer', 'min:0'],
-            'box_type'               => ['nullable', 'string', 'max:100'],
-            'sub_box_type'           => ['nullable', 'string', 'max:100'],
-            'target_boxes_count'     => ['nullable', 'integer', 'min:0'],
-            'purchased_boxes_count'  => ['nullable', 'integer', 'min:0'],
-            'packaging_notes'        => ['nullable', 'string'],
-            'branding_status'        => ['nullable', 'array'],
-            'requirements_progress'  => ['nullable', 'array'],
-            'fulfillment_status'     => ['required', 'string', 'in:planning,in_procurement,ready_for_dispatch,partially_shipped,completed'],
+            'target_plants_count' => ['nullable', 'integer', 'min:0'],
+            'purchased_plants_count' => ['nullable', 'integer', 'min:0'],
+            'plants_notes' => ['nullable', 'string'],
+            'pot_type' => ['nullable', 'string', 'max:100'],
+            'pot_size' => ['nullable', 'string', 'max:100'],
+            'pot_color' => ['nullable', 'string', 'max:100'],
+            'target_pots_count' => ['nullable', 'integer', 'min:0'],
+            'purchased_pots_count' => ['nullable', 'integer', 'min:0'],
+            'box_type' => ['nullable', 'string', 'max:100'],
+            'sub_box_type' => ['nullable', 'string', 'max:100'],
+            'target_boxes_count' => ['nullable', 'integer', 'min:0'],
+            'purchased_boxes_count' => ['nullable', 'integer', 'min:0'],
+            'packaging_notes' => ['nullable', 'string'],
+            'branding_status' => ['nullable', 'array'],
+            'requirements_progress' => ['nullable', 'array'],
+            'fulfillment_status' => ['required', 'string', 'in:planning,in_procurement,ready_for_dispatch,partially_shipped,completed'],
         ]);
 
         $fulfillment = $project->getOrCreateFulfillment();
 
         if (isset($validated['requirements_progress']) && is_array($validated['requirements_progress'])) {
             $plantPurchased = 0;
-            $potPurchased   = 0;
-            $boxPurchased   = 0;
+            $potPurchased = 0;
+            $boxPurchased = 0;
 
             foreach ($validated['requirements_progress'] as $idx => $reqProg) {
                 $cat = $reqProg['category'] ?? '';
@@ -156,27 +154,27 @@ final class FulfillmentController extends Controller
     public function logProcurement(Request $request, Project $project): RedirectResponse
     {
         $validated = $request->validate([
-            'category'       => ['required', 'string', 'in:plants,pots,boxes,branding'],
-            'item_name'      => ['required', 'string', 'max:255'],
+            'category' => ['required', 'string', 'in:plants,pots,boxes,branding'],
+            'item_name' => ['required', 'string', 'max:255'],
             'quantity_added' => ['required', 'integer', 'min:1'],
-            'notes'          => ['nullable', 'string', 'max:500'],
-            'amount_per_unit'=> ['nullable', 'numeric', 'min:0'],
+            'notes' => ['nullable', 'string', 'max:500'],
+            'amount_per_unit' => ['nullable', 'numeric', 'min:0'],
             'other_expenses' => ['nullable', 'numeric', 'min:0'],
-            'total_amount'   => ['nullable', 'numeric', 'min:0'],
+            'total_amount' => ['nullable', 'numeric', 'min:0'],
         ]);
 
         $fulfillment = $project->getOrCreateFulfillment();
 
         // Record log entry
         $project->procurementLogs()->create([
-            'user_id'        => Auth::id(),
-            'category'       => $validated['category'],
-            'item_name'      => $validated['item_name'],
+            'user_id' => Auth::id(),
+            'category' => $validated['category'],
+            'item_name' => $validated['item_name'],
             'quantity_added' => $validated['quantity_added'],
-            'amount_per_unit'=> $validated['amount_per_unit'] ?? 0.00,
+            'amount_per_unit' => $validated['amount_per_unit'] ?? 0.00,
             'other_expenses' => $validated['other_expenses'] ?? 0.00,
-            'total_amount'   => $validated['total_amount'] ?? 0.00,
-            'notes'          => $validated['notes'] ?? null,
+            'total_amount' => $validated['total_amount'] ?? 0.00,
+            'notes' => $validated['notes'] ?? null,
         ]);
 
         // Retrieve and update the specific item in requirements_progress JSON array
@@ -197,13 +195,13 @@ final class FulfillmentController extends Controller
         foreach ($progress as $idx => &$item) {
             if (($item['name'] ?? '') === $validated['item_name']) {
                 $item['purchased_qty'] = ($item['purchased_qty'] ?? 0) + $validated['quantity_added'];
-                $item['spend_amount']   = ($item['spend_amount'] ?? 0.0) + (float) $validated['total_amount'];
+                $item['spend_amount'] = ($item['spend_amount'] ?? 0.0) + (float) $validated['total_amount'];
                 $found = true;
                 break;
             }
         }
 
-        if (!$found) {
+        if (! $found) {
             $reqCat = 'other';
             if ($validated['category'] === 'plants') {
                 $reqCat = 'plants_name';
@@ -227,8 +225,8 @@ final class FulfillmentController extends Controller
 
         // Recalculate overall counts based on requirements_progress to keep them in sync
         $plantPurchased = 0;
-        $potPurchased   = 0;
-        $boxPurchased   = 0;
+        $potPurchased = 0;
+        $boxPurchased = 0;
 
         foreach ($progress as $item) {
             $cat = $item['category'] ?? '';
@@ -243,8 +241,8 @@ final class FulfillmentController extends Controller
         }
 
         $fulfillment->purchased_plants_count = $plantPurchased;
-        $fulfillment->purchased_pots_count   = $potPurchased;
-        $fulfillment->purchased_boxes_count  = $boxPurchased;
+        $fulfillment->purchased_pots_count = $potPurchased;
+        $fulfillment->purchased_boxes_count = $boxPurchased;
         $fulfillment->save();
 
         return redirect()->route('fulfillment.show', $project)

@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Models\MarutiAwb;
 use App\Models\Order;
-use App\Models\User;
+use App\Models\Project;
 use App\Models\Setting;
+use App\Models\User;
 use App\Services\ShreeMarutiService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -57,36 +59,36 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
             'active_environment' => 'production',
             'is_active' => '1',
             'production' => [
-                'api_base_url'    => 'https://bookingapis.innofulfill.com/shipment/clientbooking_v6',
-                'client_name'     => 'Plantsguru',
-                'client_code'     => 'SMC54321',
-                'client_ref_id'   => 'SMC54321',
+                'api_base_url' => 'https://bookingapis.innofulfill.com/shipment/clientbooking_v6',
+                'client_name' => 'Plantsguru',
+                'client_code' => 'SMC54321',
+                'client_ref_id' => 'SMC54321',
                 'secret_key_prod' => 'prod_secret_key_123',
                 'secret_key_beta' => '',
-                'user_id'         => '12345',
-                'username'        => 'new_username',
-                'password'        => 'new_password',
-                'shipment_type'   => 'Non Dox',
-                'shipping_mode'   => 'Surface',
-                'service_type'    => 'Standard',
-                'is_dp'           => '1',
-                'warehouse_id'    => '2002',
+                'user_id' => '12345',
+                'username' => 'new_username',
+                'password' => 'new_password',
+                'shipment_type' => 'Non Dox',
+                'shipping_mode' => 'Surface',
+                'service_type' => 'Standard',
+                'is_dp' => '1',
+                'warehouse_id' => '2002',
             ],
             'test' => [
-                'api_base_url'    => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
-                'client_name'     => 'Plantsguru Test',
-                'client_code'     => 'SMC54321_TEST',
-                'client_ref_id'   => 'SMC54321_TEST',
+                'api_base_url' => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
+                'client_name' => 'Plantsguru Test',
+                'client_code' => 'SMC54321_TEST',
+                'client_ref_id' => 'SMC54321_TEST',
                 'secret_key_prod' => '',
                 'secret_key_beta' => 'beta_secret_key_123',
-                'user_id'         => '12345',
-                'username'        => 'test_username',
-                'password'        => 'test_password',
-                'shipment_type'   => 'Non Dox',
-                'shipping_mode'   => 'Surface',
-                'service_type'    => 'Standard',
-                'is_dp'           => '1',
-                'warehouse_id'    => '2002',
+                'user_id' => '12345',
+                'username' => 'test_username',
+                'password' => 'test_password',
+                'shipment_type' => 'Non Dox',
+                'shipping_mode' => 'Surface',
+                'service_type' => 'Standard',
+                'is_dp' => '1',
+                'warehouse_id' => '2002',
             ],
         ]);
 
@@ -123,14 +125,14 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
             ], 200),
         ]);
 
-        $service = new ShreeMarutiService();
+        $service = new ShreeMarutiService;
         $partner = [
             'active_environment' => 'test',
             'test' => [
-                'api_base_url'    => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
-                'client_code'     => 'TEST_CLIENT',
+                'api_base_url' => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
+                'client_code' => 'TEST_CLIENT',
                 'secret_key_beta' => 'TEST_SECRET',
-                'is_dp'           => '1',
+                'is_dp' => '1',
             ],
         ];
 
@@ -140,38 +142,38 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
         $this->assertEquals('fake_auth_token_999', $auth['token']);
 
         // Create Maruti AWB in Inventory
-        \App\Models\MarutiAwb::query()->create([
+        MarutiAwb::query()->create([
             'awb_number' => 'SMCS99887766',
-            'status'     => 'available',
+            'status' => 'available',
         ]);
 
         // Create Project for Order
-        $project = \App\Models\Project::query()->create([
-            'name'           => 'Test Plant Project',
-            'client_name'    => 'Test Client',
-            'code'           => 'PRJ-999',
-            'po_number'      => 'PO-999',
-            'po_date'        => now(),
+        $project = Project::query()->create([
+            'name' => 'Test Plant Project',
+            'client_name' => 'Test Client',
+            'code' => 'PRJ-999',
+            'po_number' => 'PO-999',
+            'po_date' => now(),
             'project_amount' => 15000,
-            'status'         => 'active',
+            'status' => 'active',
         ]);
 
         // Test Waybill Generation
         $order = Order::query()->create([
-            'project_id'            => $project->id,
-            'order_number'          => 'ORD-999',
-            'order_date'            => now(),
-            'customer_name'         => 'Jane Customer',
-            'customer_phone'        => '9876543210',
-            'customer_email'        => 'jane@example.com',
-            'shipping_full_name'    => 'Jane Customer',
-            'shipping_address_line1'=> '123 Green Street',
-            'shipping_city'         => 'Mumbai',
-            'shipping_state'        => 'Maharashtra',
-            'shipping_pincode'      => '400001',
-            'amount'                => 1500,
-            'payment_method'        => 'Prepaid',
-            'status'                => 'processing',
+            'project_id' => $project->id,
+            'order_number' => 'ORD-999',
+            'order_date' => now(),
+            'customer_name' => 'Jane Customer',
+            'customer_phone' => '9876543210',
+            'customer_email' => 'jane@example.com',
+            'shipping_full_name' => 'Jane Customer',
+            'shipping_address_line1' => '123 Green Street',
+            'shipping_city' => 'Mumbai',
+            'shipping_state' => 'Maharashtra',
+            'shipping_pincode' => '400001',
+            'amount' => 1500,
+            'payment_method' => 'Prepaid',
+            'status' => 'processing',
         ]);
 
         $res = $service->generateWaybill($order, $partner);
@@ -195,25 +197,25 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
             '*/ratecalculator' => Http::response([
                 'success' => '1',
                 'message' => 'Rate calculated successfully',
-                'data'    => [
-                    'Amount'    => 120.50,
-                    'Freight'   => 100.00,
-                    'Fuel'      => 10.00,
-                    'Docket'    => 10.50,
-                    'Total'     => 120.50,
+                'data' => [
+                    'Amount' => 120.50,
+                    'Freight' => 100.00,
+                    'Fuel' => 10.00,
+                    'Docket' => 10.50,
+                    'Total' => 120.50,
                 ],
             ], 200),
         ]);
 
-        $service = new ShreeMarutiService();
+        $service = new ShreeMarutiService;
         $partner = [
             'active_environment' => 'test',
             'test' => [
-                'api_base_url'    => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
-                'client_code'     => 'TEST_CLIENT',
-                'client_ref_id'   => 'TEST_CLIENT',
+                'api_base_url' => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
+                'client_code' => 'TEST_CLIENT',
+                'client_ref_id' => 'TEST_CLIENT',
                 'secret_key_beta' => 'TEST_SECRET',
-                'is_dp'           => '1',
+                'is_dp' => '1',
             ],
         ];
 
@@ -233,18 +235,18 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
             '*/generate_label' => Http::response([
                 'success' => '1',
                 'message' => 'Label generated',
-                'data'    => [
+                'data' => [
                     'label' => 'JVBERi0xLjQKJcTl8uXr...', // mock base64 PDF
                 ],
             ], 200),
         ]);
 
-        $service = new ShreeMarutiService();
+        $service = new ShreeMarutiService;
         $partner = [
             'active_environment' => 'test',
             'test' => [
-                'api_base_url'    => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
-                'client_code'     => 'TEST_CLIENT',
+                'api_base_url' => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
+                'client_code' => 'TEST_CLIENT',
                 'secret_key_beta' => 'TEST_SECRET',
             ],
         ];
@@ -260,44 +262,44 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
             '*/client_tracking_all' => Http::response([
                 'success' => '1',
                 'message' => 'Tracking data fetched',
-                'data'    => [
+                'data' => [
                     'latest' => [
-                        'status'       => 'Delivered',
-                        'statusCode'   => 'DELIVERED',
-                        'status_date'  => '2026-09-04 12:00:00',
-                        'location'     => 'Mumbai Hub',
-                        'status_remark'=> 'Delivered to recipient',
+                        'status' => 'Delivered',
+                        'statusCode' => 'DELIVERED',
+                        'status_date' => '2026-09-04 12:00:00',
+                        'location' => 'Mumbai Hub',
+                        'status_remark' => 'Delivered to recipient',
                     ],
                     'statuses' => [
                         [
-                            'status'      => 'Order Confirmed',
-                            'statusCode'  => 'ORDER_CONFIRMED',
+                            'status' => 'Order Confirmed',
+                            'statusCode' => 'ORDER_CONFIRMED',
                             'status_date' => '2026-09-01 10:00:00',
-                            'location'    => 'Warehouse',
+                            'location' => 'Warehouse',
                         ],
                         [
-                            'status'      => 'Delivered',
-                            'statusCode'  => 'DELIVERED',
+                            'status' => 'Delivered',
+                            'statusCode' => 'DELIVERED',
                             'status_date' => '2026-09-04 12:00:00',
-                            'location'    => 'Mumbai Hub',
+                            'location' => 'Mumbai Hub',
                         ],
                     ],
                     'pod' => [
                         [
                             'receiver_name' => 'Jane Doe',
-                            'relation'      => 'Self',
+                            'relation' => 'Self',
                         ],
                     ],
                 ],
             ], 200),
         ]);
 
-        $service = new ShreeMarutiService();
+        $service = new ShreeMarutiService;
         $partner = [
             'active_environment' => 'test',
             'test' => [
-                'api_base_url'    => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
-                'client_code'     => 'TEST_CLIENT',
+                'api_base_url' => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
+                'client_code' => 'TEST_CLIENT',
             ],
         ];
 
@@ -310,59 +312,59 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
 
     public function test_it_assigns_awb_from_inventory_if_available(): void
     {
-        \App\Models\MarutiAwb::query()->create([
+        MarutiAwb::query()->create([
             'awb_number' => 'AWB-INV-12345',
-            'status'     => 'available',
+            'status' => 'available',
         ]);
 
         Http::fake([
             '*/login' => Http::response([
-                'success'   => '1',
-                'message'   => 'Success',
+                'success' => '1',
+                'message' => 'Success',
                 'AuthToken' => 'fake_auth_token_999',
             ], 200),
             '*/insertbooking' => Http::response([
                 'success' => '1',
                 'message' => 'Data successfully added.',
-                'data'    => [['TrackingNo' => 'AWB-INV-12345', 'DocumentNoRef' => 'AWB-INV-12345']],
+                'data' => [['TrackingNo' => 'AWB-INV-12345', 'DocumentNoRef' => 'AWB-INV-12345']],
             ], 200),
         ]);
 
-        $service = new ShreeMarutiService();
+        $service = new ShreeMarutiService;
         $partner = [
             'active_environment' => 'test',
-            'client_code'        => 'CLIENT123',
+            'client_code' => 'CLIENT123',
             'test' => [
-                'api_base_url'    => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
+                'api_base_url' => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
                 'secret_key_beta' => 'secret_123',
-            ]
+            ],
         ];
 
-        $project = \App\Models\Project::query()->create([
-            'name'           => 'Test Plant Project',
-            'client_name'    => 'Test Client',
-            'code'           => 'PRJ-888',
-            'po_number'      => 'PO-888',
-            'po_date'        => now(),
+        $project = Project::query()->create([
+            'name' => 'Test Plant Project',
+            'client_name' => 'Test Client',
+            'code' => 'PRJ-888',
+            'po_number' => 'PO-888',
+            'po_date' => now(),
             'project_amount' => 10000,
-            'status'         => 'active',
+            'status' => 'active',
         ]);
 
         $order = Order::query()->create([
-            'project_id'            => $project->id,
-            'order_number'          => 'ORD-888',
-            'order_date'            => now(),
-            'customer_name'         => 'John Doe',
-            'customer_phone'        => '9876543210',
-            'customer_email'        => 'john@example.com',
-            'shipping_full_name'    => 'John Doe',
-            'shipping_address_line1'=> '123 Green Street',
-            'shipping_city'         => 'Mumbai',
-            'shipping_state'        => 'Maharashtra',
-            'shipping_pincode'      => '400001',
-            'amount'                => 1500,
-            'payment_method'        => 'Prepaid',
-            'status'                => 'processing',
+            'project_id' => $project->id,
+            'order_number' => 'ORD-888',
+            'order_date' => now(),
+            'customer_name' => 'John Doe',
+            'customer_phone' => '9876543210',
+            'customer_email' => 'john@example.com',
+            'shipping_full_name' => 'John Doe',
+            'shipping_address_line1' => '123 Green Street',
+            'shipping_city' => 'Mumbai',
+            'shipping_state' => 'Maharashtra',
+            'shipping_pincode' => '400001',
+            'amount' => 1500,
+            'payment_method' => 'Prepaid',
+            'status' => 'processing',
         ]);
 
         $res = $service->generateWaybill($order, $partner);
@@ -370,7 +372,7 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
         $this->assertTrue($res['success']);
         $this->assertEquals('AWB-INV-12345', $res['awb_number']);
 
-        $awbInDb = \App\Models\MarutiAwb::where('awb_number', 'AWB-INV-12345')->first();
+        $awbInDb = MarutiAwb::where('awb_number', 'AWB-INV-12345')->first();
         $this->assertEquals('used', $awbInDb->status);
         $this->assertEquals($order->id, $awbInDb->order_id);
         $this->assertNotNull($awbInDb->assigned_at);
@@ -382,29 +384,29 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
             '*/getstatedata' => Http::response([
                 'success' => '1',
                 'message' => 'Detail successfully fetched.',
-                'data'    => [
+                'data' => [
                     'state_data' => [
                         [
-                            'StateID'   => 35,
+                            'StateID' => 35,
                             'StateName' => 'ANDAMAN AND NICOBAR',
-                            'ZoneName'  => 'SOUTH2',
+                            'ZoneName' => 'SOUTH2',
                         ],
                         [
-                            'StateID'   => 27,
+                            'StateID' => 27,
                             'StateName' => 'MAHARASHTRA',
-                            'ZoneName'  => 'WEST1',
+                            'ZoneName' => 'WEST1',
                         ],
                     ],
                 ],
             ], 200),
         ]);
 
-        $service = new ShreeMarutiService();
+        $service = new ShreeMarutiService;
         $partner = [
             'active_environment' => 'production',
             'production' => [
                 'api_base_url' => 'https://bookingapis.innofulfill.com/shipment/clientbooking_v6',
-                'client_code'  => 'TESTCODE',
+                'client_code' => 'TESTCODE',
             ],
         ];
 
@@ -415,11 +417,11 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
         $this->assertArrayHasKey(27, $map);
         $this->assertEquals([
             'StateName' => 'ANDAMAN AND NICOBAR',
-            'ZoneName'  => 'SOUTH2',
+            'ZoneName' => 'SOUTH2',
         ], $map[35]);
         $this->assertEquals([
             'StateName' => 'MAHARASHTRA',
-            'ZoneName'  => 'WEST1',
+            'ZoneName' => 'WEST1',
         ], $map[27]);
     }
 
@@ -451,5 +453,212 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
         $this->assertContains('https://bookingapis.innofulfill.com/shipment/clientbooking_v6/client_tracking_all', $endpoints);
         $this->assertContains('https://bookingapis.innofulfill.com/shipment/clientbooking_v6/getstatedata', $endpoints);
     }
-}
 
+    public function test_shree_maruti_auto_skips_already_existing_awb_and_uses_next_available(): void
+    {
+        // 1. Create two AWBs in inventory: first one is already known to Maruti API, second is fresh
+        $awb1 = MarutiAwb::query()->create([
+            'awb_number' => 'DUPLICATE-AWB-111',
+            'status' => 'available',
+        ]);
+        $awb2 = MarutiAwb::query()->create([
+            'awb_number' => 'FRESH-AWB-222',
+            'status' => 'available',
+        ]);
+
+        $callCount = 0;
+        Http::fake([
+            '*/login' => Http::response([
+                'success' => '1',
+                'AuthToken' => 'fake_token_123',
+            ], 200),
+            '*/insertbooking' => function ($request) use (&$callCount) {
+                $callCount++;
+                $data = $request->data();
+                $docRef = $data['Data'][0]['data']['DocumentNoRef'] ?? '';
+
+                if ($docRef === 'DUPLICATE-AWB-111') {
+                    // Simulate Shree Maruti error when AWB reference already exists
+                    return Http::response([
+                        'success' => '0',
+                        'message' => 'Booking with reference number DUPLICATE-AWB-111 already exist.',
+                        'data' => [
+                            [
+                                'success' => '0',
+                                'message' => 'Booking with reference number DUPLICATE-AWB-111 already exist.',
+                            ],
+                        ],
+                    ], 200);
+                }
+
+                // Second AWB succeeds
+                return Http::response([
+                    'success' => '1',
+                    'message' => 'Data successfully added.',
+                    'data' => [
+                        [
+                            'success' => '1',
+                            'message' => 'Data successfully added.',
+                            'BookingNo' => 'BK-99999',
+                        ],
+                    ],
+                ], 200);
+            },
+        ]);
+
+        $project = Project::query()->create([
+            'name' => 'Test Project',
+            'code' => 'TP1',
+            'client_name' => 'Self',
+        ]);
+
+        $order = Order::query()->create([
+            'project_id' => $project->id,
+            'order_number' => 'ORD-SKIP-TEST',
+            'order_date' => now(),
+            'customer_name' => 'Test User',
+            'customer_phone' => '9876543210',
+            'shipping_full_name' => 'Test User',
+            'shipping_address_line1' => 'Street 1',
+            'shipping_city' => 'Mumbai',
+            'shipping_state' => 'Maharashtra',
+            'shipping_pincode' => '400001',
+            'amount' => 500,
+            'payment_method' => 'Prepaid',
+            'status' => 'processing',
+        ]);
+
+        $service = new ShreeMarutiService;
+        $partner = [
+            'active_environment' => 'test',
+            'test' => [
+                'api_base_url' => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
+                'client_code' => 'TEST_CLIENT',
+                'secret_key_beta' => 'TEST_SECRET',
+            ],
+        ];
+
+        $res = $service->generateWaybill($order, $partner);
+
+        $this->assertTrue($res['success']);
+        $this->assertEquals('FRESH-AWB-222', $res['awb_number']);
+        $this->assertEquals(2, $callCount);
+
+        // AWB1 should have been marked cancelled so it is never picked again
+        $awb1->refresh();
+        $this->assertEquals('cancelled', $awb1->status);
+
+        // AWB2 should be marked used
+        $awb2->refresh();
+        $this->assertEquals('used', $awb2->status);
+        $this->assertEquals($order->id, $awb2->order_id);
+
+        $order->refresh();
+        $this->assertEquals('FRESH-AWB-222', $order->awb_number);
+        $this->assertEquals('booked', $order->shipment_status);
+    }
+
+    public function test_shree_maruti_rebooking_after_cancellation_assigns_new_awb(): void
+    {
+        $awb1 = MarutiAwb::query()->create([
+            'awb_number' => 'MARUTI-INITIAL-111',
+            'status' => 'available',
+        ]);
+        $awb2 = MarutiAwb::query()->create([
+            'awb_number' => 'MARUTI-REBOOK-222',
+            'status' => 'available',
+        ]);
+
+        $project = Project::query()->create([
+            'name' => 'Test Plant Project',
+            'code' => 'TP2',
+            'client_name' => 'Self',
+        ]);
+
+        $order = Order::query()->create([
+            'project_id' => $project->id,
+            'order_number' => 'ORD-REBOOK-123',
+            'order_date' => now(),
+            'customer_name' => 'Client One',
+            'customer_phone' => '9876543210',
+            'shipping_full_name' => 'Client One',
+            'shipping_address_line1' => 'Street 2',
+            'shipping_city' => 'Mumbai',
+            'shipping_state' => 'Maharashtra',
+            'shipping_pincode' => '400001',
+            'amount' => 600,
+            'payment_method' => 'Prepaid',
+            'status' => 'processing',
+        ]);
+
+        $service = new ShreeMarutiService;
+        $partner = [
+            'active_environment' => 'test',
+            'test' => [
+                'api_base_url' => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
+                'client_code' => 'TEST_CLIENT',
+                'secret_key_beta' => 'TEST_SECRET',
+            ],
+        ];
+
+        Http::fake([
+            '*/login' => Http::response([
+                'success' => '1',
+                'AuthToken' => 'fake_token_123',
+            ], 200),
+            '*/insertbooking' => Http::response([
+                'success' => '1',
+                'message' => 'Data successfully added.',
+                'data' => [
+                    [
+                        'success' => '1',
+                        'message' => 'Data successfully added.',
+                        'BookingNo' => 'BK-100',
+                    ],
+                ],
+            ], 200),
+            '*/cancelbooking' => Http::response([
+                'success' => '1',
+                'message' => 'Data successfully cancelled.',
+            ], 200),
+        ]);
+
+        // 1. First Booking
+        $res1 = $service->generateWaybill($order, $partner);
+        $this->assertTrue($res1['success']);
+        $this->assertEquals('MARUTI-INITIAL-111', $res1['awb_number']);
+        $awb1->refresh();
+        $this->assertEquals('used', $awb1->status);
+
+        // 2. Cancellation
+        $user = User::query()->create([
+            'name' => 'Admin Test',
+            'email' => 'admin_test@example.com',
+            'password' => Hash::make('password123'),
+        ]);
+        $cancelRes = $this->actingAs($user)->post('/api/shipments/cancel', [
+            'order_id' => $order->id,
+            'reason' => 'Customer cancelled',
+        ]);
+        $cancelRes->assertJson(['success' => true]);
+
+        $awb1->refresh();
+        $this->assertEquals('cancelled', $awb1->status);
+
+        $order->refresh();
+        $this->assertEquals('cancelled', $order->shipment_status);
+
+        // 3. Re-create Booking
+        $res2 = $service->generateWaybill($order, $partner);
+        $this->assertTrue($res2['success']);
+        $this->assertEquals('MARUTI-REBOOK-222', $res2['awb_number']);
+
+        $awb2->refresh();
+        $this->assertEquals('used', $awb2->status);
+        $this->assertEquals($order->id, $awb2->order_id);
+
+        $order->refresh();
+        $this->assertEquals('MARUTI-REBOOK-222', $order->awb_number);
+        $this->assertEquals('booked', $order->shipment_status);
+    }
+}

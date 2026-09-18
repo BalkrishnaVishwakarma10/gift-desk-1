@@ -7,8 +7,9 @@ namespace App\Services\Manifest;
 use App\Models\Manifest;
 use App\Models\ManifestItem;
 use App\Models\Order;
-use App\Models\ShipmentStatus;
 use App\Models\ShipmentLog;
+use App\Models\ShipmentStatus;
+use App\Models\User;
 use App\Services\Contracts\ManifestServiceInterface;
 use App\Services\Logging\ActivityLogger;
 use App\Support\Module;
@@ -16,9 +17,7 @@ use Illuminate\Validation\ValidationException;
 
 final class ManifestService implements ManifestServiceInterface
 {
-    public function __construct(private readonly ActivityLogger $activityLogger)
-    {
-    }
+    public function __construct(private readonly ActivityLogger $activityLogger) {}
 
     /**
      * Create a new draft manifest for the given project.
@@ -27,8 +26,8 @@ final class ManifestService implements ManifestServiceInterface
     {
         return Manifest::query()->create([
             'project_id' => $projectId,
-            'created_by' => auth()->id() ?? \App\Models\User::query()->first()?->id ?? 1,
-            'status'     => 'pending',
+            'created_by' => auth()->id() ?? User::query()->first()?->id ?? 1,
+            'status' => 'pending',
         ]);
     }
 
@@ -43,10 +42,10 @@ final class ManifestService implements ManifestServiceInterface
             ->where('project_id', $manifest->project_id)
             ->where(function ($q) use ($awb) {
                 $q->where('order_number', $awb)
-                  ->orWhere('awb_number', $awb)
-                  ->orWhereHas('shipmentLogs', function ($sl) use ($awb) {
-                      $sl->where('tracking_number', $awb);
-                  });
+                    ->orWhere('awb_number', $awb)
+                    ->orWhereHas('shipmentLogs', function ($sl) use ($awb) {
+                        $sl->where('tracking_number', $awb);
+                    });
             })
             ->first();
 
@@ -62,7 +61,7 @@ final class ManifestService implements ManifestServiceInterface
             ]);
         }
 
-        if (!in_array($order->shipment_status, ['booked', 'manifest_pending'], true)) {
+        if (! in_array($order->shipment_status, ['booked', 'manifest_pending'], true)) {
             throw ValidationException::withMessages([
                 'awb' => "Order #{$order->order_number} must be booked before manifesting.",
             ]);
@@ -82,9 +81,9 @@ final class ManifestService implements ManifestServiceInterface
 
         $item = ManifestItem::query()->create([
             'manifest_id' => $manifest->id,
-            'order_id'    => $order->id,
-            'awb_number'  => $awb,
-            'scanned_at'  => now(),
+            'order_id' => $order->id,
+            'awb_number' => $awb,
+            'scanned_at' => now(),
         ]);
 
         return $item->load('order.project');
@@ -122,28 +121,28 @@ final class ManifestService implements ManifestServiceInterface
             // Set shipment status to manifested and record manifest_id
             $order->forceFill([
                 'shipment_status' => 'manifested',
-                'manifest_id'     => $manifest->id,
+                'manifest_id' => $manifest->id,
             ])->save();
 
             ShipmentStatus::query()->updateOrCreate(
                 ['order_id' => $order->id],
                 [
-                    'status'     => 'manifested',
+                    'status' => 'manifested',
                     'updated_by' => auth()->id(),
-                    'notes'      => "Manifested via Manifest #{$manifest->id}",
+                    'notes' => "Manifested via Manifest #{$manifest->id}",
                 ]
             );
 
             // Record ShipmentLog for order history
             ShipmentLog::create([
-                'order_id'        => $order->id,
+                'order_id' => $order->id,
                 'shipment_status' => 'manifested',
                 'tracking_number' => $order->awb_number,
-                'courier_name'    => $order->courier_name,
-                'remarks'         => "Order manifested and handed over via Manifest #{$manifest->id}",
-                'metadata'        => [
+                'courier_name' => $order->courier_name,
+                'remarks' => "Order manifested and handed over via Manifest #{$manifest->id}",
+                'metadata' => [
                     'manifest_id' => $manifest->id,
-                    'user_id'     => auth()->id(),
+                    'user_id' => auth()->id(),
                 ],
             ]);
 
@@ -155,15 +154,15 @@ final class ManifestService implements ManifestServiceInterface
                 newValue: $order->fresh()->toArray(),
                 status: 'success',
                 metadata: [
-                    'order_id'    => $order->id,
+                    'order_id' => $order->id,
                     'manifest_id' => $manifest->id,
-                    'remarks'     => "Order manifested via Manifest #{$manifest->id}",
+                    'remarks' => "Order manifested via Manifest #{$manifest->id}",
                 ]
             );
         }
 
         $manifest->forceFill([
-            'status'        => 'manifested',
+            'status' => 'manifested',
             'manifested_at' => now(),
         ])->save();
 
@@ -187,31 +186,31 @@ final class ManifestService implements ManifestServiceInterface
             $order = $item->order;
             if ($order) {
                 $before = $order->toArray();
-                
+
                 // Revert shipment status back to booked and clear manifest_id
                 $order->forceFill([
                     'shipment_status' => 'booked',
-                    'manifest_id'     => null,
+                    'manifest_id' => null,
                 ])->save();
 
                 ShipmentStatus::query()->updateOrCreate(
                     ['order_id' => $order->id],
                     [
-                        'status'     => 'booked',
+                        'status' => 'booked',
                         'updated_by' => auth()->id(),
-                        'notes'      => "Reverted to booked via cancelled Manifest #{$manifest->id}",
+                        'notes' => "Reverted to booked via cancelled Manifest #{$manifest->id}",
                     ]
                 );
 
                 ShipmentLog::create([
-                    'order_id'        => $order->id,
+                    'order_id' => $order->id,
                     'shipment_status' => 'booked',
                     'tracking_number' => $order->awb_number,
-                    'courier_name'    => $order->courier_name,
-                    'remarks'         => "Manifest #{$manifest->id} cancelled — reverted to booked",
-                    'metadata'        => [
+                    'courier_name' => $order->courier_name,
+                    'remarks' => "Manifest #{$manifest->id} cancelled — reverted to booked",
+                    'metadata' => [
                         'manifest_id' => $manifest->id,
-                        'user_id'     => auth()->id(),
+                        'user_id' => auth()->id(),
                     ],
                 ]);
 
@@ -222,9 +221,9 @@ final class ManifestService implements ManifestServiceInterface
                     newValue: $order->fresh()->toArray(),
                     status: 'success',
                     metadata: [
-                        'order_id'    => $order->id,
+                        'order_id' => $order->id,
                         'manifest_id' => $manifest->id,
-                        'remarks'     => "Manifest #{$manifest->id} cancelled — reverted to booked",
+                        'remarks' => "Manifest #{$manifest->id} cancelled — reverted to booked",
                     ]
                 );
             }
@@ -245,10 +244,10 @@ final class ManifestService implements ManifestServiceInterface
         $manifest->load('items.order', 'project', 'creator');
 
         return [
-            'manifest'    => $manifest,
-            'project'     => $manifest->project,
-            'creator'     => $manifest->creator,
-            'items'       => $manifest->items,
+            'manifest' => $manifest,
+            'project' => $manifest->project,
+            'creator' => $manifest->creator,
+            'items' => $manifest->items,
             'total_count' => $manifest->items->count(),
         ];
     }

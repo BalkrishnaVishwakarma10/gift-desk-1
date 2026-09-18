@@ -4,22 +4,23 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
-use App\Http\Controllers\Controller;
+use App\Models\MarutiAwb;
 use App\Models\Setting;
+use App\Models\Warehouse;
 use App\Services\BlueDartService;
+use App\Services\ShreeMarutiService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
-use Illuminate\Support\Facades\Log;
 
 final class CourierSettingsController extends Controller
 {
-    public function __construct(private readonly BlueDartService $blueDart)
-    {
-    }
+    public function __construct(private readonly BlueDartService $blueDart) {}
+
     private function getDefaultApis(): array
     {
         return [
@@ -38,7 +39,7 @@ final class CourierSettingsController extends Controller
             ['id' => '13', 'name' => 'Track-Order API', 'method' => 'GET', 'endpoint' => '/track-order', 'description' => 'Retrieve live tracking status by AWB number.'],
             ['id' => '14', 'name' => 'Create-Warehouse API', 'method' => 'POST', 'endpoint' => '/create-warehouse', 'description' => 'Create a pickup warehouse location.'],
             ['id' => '15', 'name' => 'Update-Warehouse API', 'method' => 'POST', 'endpoint' => '/order/update-warehouse', 'description' => 'Update warehouse details for a specific order.'],
-            ['id' => '16', 'name' => 'Get-Warehouses API', 'method' => 'GET', 'endpoint' => '/get-warehouses', 'description' => 'Retrieve a list of all active warehouses.']
+            ['id' => '16', 'name' => 'Get-Warehouses API', 'method' => 'GET', 'endpoint' => '/get-warehouses', 'description' => 'Retrieve a list of all active warehouses.'],
         ];
     }
 
@@ -121,7 +122,7 @@ final class CourierSettingsController extends Controller
                         'warehouse_id' => '',
                         'client_code' => '',
                         'username' => '',
-                        'password' => ''
+                        'password' => '',
                     ],
                     'test' => [
                         'api_base_url' => 'https://sandbox.shipping-api.com/app/api/v1',
@@ -130,9 +131,9 @@ final class CourierSettingsController extends Controller
                         'warehouse_id' => '',
                         'client_code' => '',
                         'username' => '',
-                        'password' => ''
+                        'password' => '',
                     ],
-                    'apis' => $this->getDefaultApis()
+                    'apis' => $this->getDefaultApis(),
                 ],
                 [
                     'id' => 'maruti-uuid-123',
@@ -155,7 +156,7 @@ final class CourierSettingsController extends Controller
                         'is_dp' => '0',
                         'warehouse_id' => '',
                         'public_key' => '',
-                        'private_key' => ''
+                        'private_key' => '',
                     ],
                     'test' => [
                         'api_base_url' => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
@@ -173,9 +174,9 @@ final class CourierSettingsController extends Controller
                         'is_dp' => '0',
                         'warehouse_id' => '',
                         'public_key' => '',
-                        'private_key' => ''
+                        'private_key' => '',
                     ],
-                    'apis' => $this->getShreeMarutiDefaultApis()
+                    'apis' => $this->getShreeMarutiDefaultApis(),
                 ],
 
                 [
@@ -217,8 +218,8 @@ final class CourierSettingsController extends Controller
                         'sub_product_code' => '',
                         'pack_type' => '',
                     ],
-                    'apis' => $this->getDefaultApis()
-                ]
+                    'apis' => $this->getDefaultApis(),
+                ],
             ];
             $this->savePartners($partners);
         }
@@ -232,8 +233,9 @@ final class CourierSettingsController extends Controller
                     break;
                 }
             }
-            if (!$isAllowed) {
+            if (! $isAllowed) {
                 $migrated = true;
+
                 continue;
             }
 
@@ -248,7 +250,7 @@ final class CourierSettingsController extends Controller
 
             // Ensure apis list is set and partner-specific
             $isMaruti = (stripos($p['name'] ?? '', 'maruti') !== false || stripos($p['name'] ?? '', 'shree') !== false);
-            if (!isset($p['apis'])) {
+            if (! isset($p['apis'])) {
                 $p['apis'] = $isMaruti ? $this->getShreeMarutiDefaultApis() : $this->getDefaultApis();
                 $migrated = true;
             } elseif ($isMaruti) {
@@ -260,14 +262,14 @@ final class CourierSettingsController extends Controller
                         break;
                     }
                 }
-                if (!$hasV6Apis) {
+                if (! $hasV6Apis) {
                     $p['apis'] = $this->getShreeMarutiDefaultApis();
                     $migrated = true;
                 }
             }
 
             // Migrate flat configuration to production/test environment storage
-            if (!isset($p['production']) || !isset($p['test'])) {
+            if (! isset($p['production']) || ! isset($p['test'])) {
                 $migrated = true;
                 $activeEnv = $p['active_environment'] ?? 'production';
                 $flatData = [
@@ -324,19 +326,19 @@ final class CourierSettingsController extends Controller
             }
 
             if (stripos($p['name'] ?? '', 'maruti') !== false || stripos($p['name'] ?? '', 'shree') !== false) {
-                if (!isset($p['production']['fuel_surcharge'])) {
+                if (! isset($p['production']['fuel_surcharge'])) {
                     $p['production']['fuel_surcharge'] = '0';
                     $migrated = true;
                 }
-                if (!isset($p['production']['gst_percentage'])) {
+                if (! isset($p['production']['gst_percentage'])) {
                     $p['production']['gst_percentage'] = '18';
                     $migrated = true;
                 }
-                if (!isset($p['test']['fuel_surcharge'])) {
+                if (! isset($p['test']['fuel_surcharge'])) {
                     $p['test']['fuel_surcharge'] = '0';
                     $migrated = true;
                 }
-                if (!isset($p['test']['gst_percentage'])) {
+                if (! isset($p['test']['gst_percentage'])) {
                     $p['test']['gst_percentage'] = '18';
                     $migrated = true;
                 }
@@ -347,7 +349,7 @@ final class CourierSettingsController extends Controller
 
         // Check if any of the three couriers are missing
         $namesInFiltered = array_column($filtered, 'name');
-        if (!in_array('Shipmozo', $namesInFiltered)) {
+        if (! in_array('Shipmozo', $namesInFiltered)) {
             $filtered[] = [
                 'id' => 'shipmozo-uuid-123',
                 'name' => 'Shipmozo',
@@ -355,12 +357,12 @@ final class CourierSettingsController extends Controller
                 'active_environment' => 'test',
                 'production' => ['api_base_url' => 'https://shipping-api.com/app/api/v1', 'public_key' => '', 'private_key' => '', 'warehouse_id' => '', 'client_code' => '', 'username' => '', 'password' => ''],
                 'test' => ['api_base_url' => 'https://sandbox.shipping-api.com/app/api/v1', 'public_key' => '', 'private_key' => '', 'warehouse_id' => '', 'client_code' => '', 'username' => '', 'password' => ''],
-                'apis' => $this->getDefaultApis()
+                'apis' => $this->getDefaultApis(),
             ];
             $migrated = true;
         }
 
-        if (!in_array('Shree Maruti', $namesInFiltered)) {
+        if (! in_array('Shree Maruti', $namesInFiltered)) {
             $filtered[] = [
                 'id' => 'maruti-uuid-123',
                 'name' => 'Shree Maruti',
@@ -382,7 +384,7 @@ final class CourierSettingsController extends Controller
                     'is_dp' => '0',
                     'warehouse_id' => '',
                     'public_key' => '',
-                    'private_key' => ''
+                    'private_key' => '',
                 ],
                 'test' => [
                     'api_base_url' => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
@@ -400,13 +402,13 @@ final class CourierSettingsController extends Controller
                     'is_dp' => '0',
                     'warehouse_id' => '',
                     'public_key' => '',
-                    'private_key' => ''
+                    'private_key' => '',
                 ],
-                'apis' => $this->getShreeMarutiDefaultApis()
+                'apis' => $this->getShreeMarutiDefaultApis(),
             ];
             $migrated = true;
         }
-        if (!in_array('Bluedart', $namesInFiltered)) {
+        if (! in_array('Bluedart', $namesInFiltered)) {
             $filtered[] = [
                 'id' => 'bluedart-uuid-123',
                 'name' => 'Bluedart',
@@ -414,7 +416,7 @@ final class CourierSettingsController extends Controller
                 'active_environment' => 'test',
                 'production' => ['api_base_url' => 'https://apigateway.bluedart.com', 'public_key' => '', 'private_key' => '', 'client_code' => '', 'login_id' => '', 'licence_key' => '', 'tracking_licence_key' => '', 'api_type' => 'S', 'warehouse_id' => '', 'username' => '', 'password' => ''],
                 'test' => ['api_base_url' => 'https://apigateway-uat.bluedart.com', 'public_key' => '', 'private_key' => '', 'client_code' => '', 'login_id' => '', 'licence_key' => '', 'tracking_licence_key' => '', 'api_type' => 'S', 'warehouse_id' => '', 'username' => '', 'password' => ''],
-                'apis' => $this->getDefaultApis()
+                'apis' => $this->getDefaultApis(),
             ];
             $migrated = true;
         }
@@ -433,17 +435,19 @@ final class CourierSettingsController extends Controller
 
     public function edit(): View
     {
-        $totalAwbs     = \App\Models\MarutiAwb::count();
-        $availableAwbs = \App\Models\MarutiAwb::where('status', 'available')->count();
-        $usedAwbs      = \App\Models\MarutiAwb::where('status', 'used')->count();
+        $totalAwbs = MarutiAwb::count();
+        $availableAwbs = MarutiAwb::where('status', 'available')->count();
+        $usedAwbs = MarutiAwb::where('status', 'used')->count();
+        $cancelledAwbs = MarutiAwb::where('status', 'cancelled')->count();
 
         return view('courier-settings.edit', [
-            'partners'       => $this->getPartners(),
-            'warehouses'     => \App\Models\Warehouse::query()->where('user_id', auth()->id())->orderBy('name')->get(),
+            'partners' => $this->getPartners(),
+            'warehouses' => Warehouse::query()->where('user_id', auth()->id())->orderBy('name')->get(),
             'marutiAwbStats' => [
-                'total'     => $totalAwbs,
+                'total' => $totalAwbs,
                 'available' => $availableAwbs,
-                'used'      => $usedAwbs,
+                'used' => $usedAwbs,
+                'cancelled' => $cancelledAwbs,
             ],
         ]);
     }
@@ -451,31 +455,31 @@ final class CourierSettingsController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'name'         => ['required', 'string', 'max:100'],
+            'name' => ['required', 'string', 'max:100'],
             'api_base_url' => ['required', 'url'],
-            'public_key'   => ['nullable', 'string'],
-            'private_key'  => ['nullable', 'string'],
-            'client_code'  => ['nullable', 'string'],
-            'username'     => ['nullable', 'string'],
-            'password'     => ['nullable', 'string'],
+            'public_key' => ['nullable', 'string'],
+            'private_key' => ['nullable', 'string'],
+            'client_code' => ['nullable', 'string'],
+            'username' => ['nullable', 'string'],
+            'password' => ['nullable', 'string'],
             'warehouse_id' => ['nullable', 'string'],
         ]);
 
         $partners = $this->getPartners();
-        
+
         $newPartner = [
-            'id'           => Str::uuid()->toString(),
-            'name'         => $validated['name'],
+            'id' => Str::uuid()->toString(),
+            'name' => $validated['name'],
             'api_base_url' => rtrim($validated['api_base_url'], '/'),
-            'public_key'   => $validated['public_key'] ?? '',
-            'private_key'  => $validated['private_key'] ?? '',
-            'client_code'  => $validated['client_code'] ?? '',
-            'username'     => $validated['username'] ?? '',
-            'password'     => $validated['password'] ?? '',
+            'public_key' => $validated['public_key'] ?? '',
+            'private_key' => $validated['private_key'] ?? '',
+            'client_code' => $validated['client_code'] ?? '',
+            'username' => $validated['username'] ?? '',
+            'password' => $validated['password'] ?? '',
             'warehouse_id' => $validated['warehouse_id'] ?? '',
-            'is_active'    => isset($request->is_active),
-            'apis'         => (stripos($validated['name'], 'maruti') !== false || stripos($validated['name'], 'shree') !== false) 
-                ? $this->getShreeMarutiDefaultApis() 
+            'is_active' => isset($request->is_active),
+            'apis' => (stripos($validated['name'], 'maruti') !== false || stripos($validated['name'], 'shree') !== false)
+                ? $this->getShreeMarutiDefaultApis()
                 : $this->getDefaultApis(),
         ];
 
@@ -489,84 +493,84 @@ final class CourierSettingsController extends Controller
     {
         $validated = $request->validate([
             'active_environment' => ['required', 'string', 'in:production,test'],
-            
+
             'production' => ['required', 'array'],
             'production.api_base_url' => ['required', 'url'],
-            'production.public_key'   => ['nullable', 'string'],
-            'production.private_key'  => ['nullable', 'string'],
-            'production.client_name'  => ['nullable', 'string'],
-            'production.client_code'  => ['nullable', 'string'],
-            'production.client_ref_id'=> ['nullable', 'string'],
+            'production.public_key' => ['nullable', 'string'],
+            'production.private_key' => ['nullable', 'string'],
+            'production.client_name' => ['nullable', 'string'],
+            'production.client_code' => ['nullable', 'string'],
+            'production.client_ref_id' => ['nullable', 'string'],
             'production.secret_key_prod' => ['nullable', 'string'],
             'production.secret_key_beta' => ['nullable', 'string'],
-            'production.user_id'      => ['nullable', 'string'],
-            'production.username'     => ['nullable', 'string'],
-            'production.password'     => ['nullable', 'string'],
-            'production.shipment_type'=> ['nullable', 'string'],
-            'production.shipping_mode'=> ['nullable', 'string'],
+            'production.user_id' => ['nullable', 'string'],
+            'production.username' => ['nullable', 'string'],
+            'production.password' => ['nullable', 'string'],
+            'production.shipment_type' => ['nullable', 'string'],
+            'production.shipping_mode' => ['nullable', 'string'],
             'production.service_type' => ['nullable', 'string'],
-            'production.is_dp'        => ['nullable', 'string'],
+            'production.is_dp' => ['nullable', 'string'],
             'production.warehouse_id' => ['nullable', 'string'],
-            'production.login_id'     => ['nullable', 'string'],
-            'production.licence_key'  => ['nullable', 'string'],
+            'production.login_id' => ['nullable', 'string'],
+            'production.licence_key' => ['nullable', 'string'],
             'production.tracking_licence_key' => ['nullable', 'string'],
-            'production.api_type'     => ['nullable', 'string'],
-            'production.origin_area'  => ['nullable', 'string'],
+            'production.api_type' => ['nullable', 'string'],
+            'production.origin_area' => ['nullable', 'string'],
             'production.product_code' => ['nullable', 'string'],
             'production.sub_product_code' => ['nullable', 'string'],
-            'production.pack_type'    => ['nullable', 'string'],
+            'production.pack_type' => ['nullable', 'string'],
             'production.diesel_price' => ['nullable', 'numeric'],
-            'production.docket_fee'   => ['nullable', 'numeric'],
+            'production.docket_fee' => ['nullable', 'numeric'],
             'production.volumetric_divisor' => ['nullable', 'numeric'],
-            'production.min_weight'   => ['nullable', 'numeric'],
+            'production.min_weight' => ['nullable', 'numeric'],
             'production.min_base_freight' => ['nullable', 'numeric'],
-            'production.ras_rate'     => ['nullable', 'numeric'],
-            'production.rvp_fee'      => ['nullable', 'numeric'],
-            'production.zone1_rate'   => ['nullable', 'numeric'],
-            'production.zone2_rate'   => ['nullable', 'numeric'],
-            'production.zone3_rate'   => ['nullable', 'numeric'],
-            'production.zone4_rate'   => ['nullable', 'numeric'],
-            'production.zone5_rate'   => ['nullable', 'numeric'],
+            'production.ras_rate' => ['nullable', 'numeric'],
+            'production.rvp_fee' => ['nullable', 'numeric'],
+            'production.zone1_rate' => ['nullable', 'numeric'],
+            'production.zone2_rate' => ['nullable', 'numeric'],
+            'production.zone3_rate' => ['nullable', 'numeric'],
+            'production.zone4_rate' => ['nullable', 'numeric'],
+            'production.zone5_rate' => ['nullable', 'numeric'],
             'production.fuel_surcharge' => ['nullable', 'numeric'],
             'production.gst_percentage' => ['nullable', 'numeric'],
-            
+
             'test' => ['required', 'array'],
             'test.api_base_url' => ['required', 'url'],
-            'test.public_key'   => ['nullable', 'string'],
-            'test.private_key'  => ['nullable', 'string'],
-            'test.client_name'  => ['nullable', 'string'],
-            'test.client_code'  => ['nullable', 'string'],
-            'test.client_ref_id'=> ['nullable', 'string'],
+            'test.public_key' => ['nullable', 'string'],
+            'test.private_key' => ['nullable', 'string'],
+            'test.client_name' => ['nullable', 'string'],
+            'test.client_code' => ['nullable', 'string'],
+            'test.client_ref_id' => ['nullable', 'string'],
             'test.secret_key_prod' => ['nullable', 'string'],
             'test.secret_key_beta' => ['nullable', 'string'],
-            'test.user_id'      => ['nullable', 'string'],
-            'test.username'     => ['nullable', 'string'],
-            'test.password'     => ['nullable', 'string'],
-            'test.shipment_type'=> ['nullable', 'string'],
-            'test.shipping_mode'=> ['nullable', 'string'],
+            'test.user_id' => ['nullable', 'string'],
+            'test.username' => ['nullable', 'string'],
+            'test.password' => ['nullable', 'string'],
+            'test.shipment_type' => ['nullable', 'string'],
+            'test.shipping_mode' => ['nullable', 'string'],
             'test.service_type' => ['nullable', 'string'],
-            'test.is_dp'        => ['nullable', 'string'],
+            'test.is_dp' => ['nullable', 'string'],
             'test.warehouse_id' => ['nullable', 'string'],
-            'test.login_id'     => ['nullable', 'string'],
-            'test.licence_key'  => ['nullable', 'string'],
+            'test.login_id' => ['nullable', 'string'],
+            'test.licence_key' => ['nullable', 'string'],
             'test.tracking_licence_key' => ['nullable', 'string'],
-            'test.api_type'     => ['nullable', 'string'],
-            'test.origin_area'  => ['nullable', 'string'],
+            'test.api_type' => ['nullable', 'string'],
+            'test.origin_area' => ['nullable', 'string'],
             'test.product_code' => ['nullable', 'string'],
             'test.sub_product_code' => ['nullable', 'string'],
-            'test.pack_type'    => ['nullable', 'string'],
+            'test.pack_type' => ['nullable', 'string'],
             'test.diesel_price' => ['nullable', 'numeric'],
-            'test.docket_fee'   => ['nullable', 'numeric'],
+            'test.docket_fee' => ['nullable', 'numeric'],
             'test.volumetric_divisor' => ['nullable', 'numeric'],
-            'test.min_weight'   => ['nullable', 'numeric'],
+            'test.min_weight' => ['nullable', 'numeric'],
             'test.min_base_freight' => ['nullable', 'numeric'],
-            'test.ras_rate'     => ['nullable', 'numeric'],
-            'test.rvp_fee'      => ['nullable', 'numeric'],
-            'test.zone1_rate'   => ['nullable', 'numeric'],
-            'test.zone2_rate'   => ['nullable', 'numeric'],
-            'test.zone3_rate'   => ['nullable', 'numeric'],
-            'test.zone4_rate'   => ['nullable', 'numeric'],
-            'test.zone5_rate'   => ['nullable', 'numeric'],
+            'test.ras_rate' => ['nullable', 'numeric'],
+            'test.rvp_fee' => ['nullable', 'numeric'],
+            'test.zone1_rate' => ['nullable', 'numeric'],
+            'test.zone2_rate' => ['nullable', 'numeric'],
+            'test.zone3_rate' => ['nullable', 'numeric'],
+            'test.zone4_rate' => ['nullable', 'numeric'],
+            'test.zone5_rate' => ['nullable', 'numeric'],
             'test.fuel_surcharge' => ['nullable', 'numeric'],
             'test.gst_percentage' => ['nullable', 'numeric'],
         ]);
@@ -579,13 +583,13 @@ final class CourierSettingsController extends Controller
             if ($p['id'] === $id) {
                 $p['is_active'] = $isActive;
                 $p['active_environment'] = $validated['active_environment'];
-                
+
                 $p['production'] = $validated['production'];
                 $p['production']['api_base_url'] = rtrim($validated['production']['api_base_url'], '/');
-                
+
                 $p['test'] = $validated['test'];
                 $p['test']['api_base_url'] = rtrim($validated['test']['api_base_url'], '/');
-                
+
                 $found = true;
             }
         }
@@ -608,7 +612,7 @@ final class CourierSettingsController extends Controller
     public function destroy(string $id): RedirectResponse
     {
         $partners = $this->getPartners();
-        $partners = array_filter($partners, fn($p) => $p['id'] !== $id);
+        $partners = array_filter($partners, fn ($p) => $p['id'] !== $id);
         $this->savePartners($partners);
 
         return redirect()->route('courier-settings.edit')->with('status', 'partner-deleted');
@@ -619,7 +623,7 @@ final class CourierSettingsController extends Controller
         $partners = $this->getPartners();
         foreach ($partners as &$p) {
             if ($p['id'] === $id) {
-                $p['is_active'] = !$p['is_active'];
+                $p['is_active'] = ! $p['is_active'];
             }
         }
         $this->savePartners($partners);
@@ -630,9 +634,9 @@ final class CourierSettingsController extends Controller
     public function addApi(Request $request, string $partnerId): RedirectResponse
     {
         $validated = $request->validate([
-            'name'        => ['required', 'string', 'max:100'],
-            'method'      => ['required', 'string', 'in:GET,POST,PUT,DELETE,PATCH'],
-            'endpoint'    => ['required', 'string', 'max:255'],
+            'name' => ['required', 'string', 'max:100'],
+            'method' => ['required', 'string', 'in:GET,POST,PUT,DELETE,PATCH'],
+            'endpoint' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
         ]);
 
@@ -640,10 +644,10 @@ final class CourierSettingsController extends Controller
         foreach ($partners as &$p) {
             if ($p['id'] === $partnerId) {
                 $p['apis'][] = [
-                    'id'          => Str::uuid()->toString(),
-                    'name'        => $validated['name'],
-                    'method'      => $validated['method'],
-                    'endpoint'    => $validated['endpoint'],
+                    'id' => Str::uuid()->toString(),
+                    'name' => $validated['name'],
+                    'method' => $validated['method'],
+                    'endpoint' => $validated['endpoint'],
                     'description' => $validated['description'] ?? '',
                 ];
             }
@@ -660,7 +664,7 @@ final class CourierSettingsController extends Controller
         $partners = $this->getPartners();
         foreach ($partners as &$p) {
             if ($p['id'] === $partnerId) {
-                $p['apis'] = array_filter($p['apis'], fn($api) => $api['id'] !== $apiId);
+                $p['apis'] = array_filter($p['apis'], fn ($api) => $api['id'] !== $apiId);
             }
         }
         $this->savePartners($partners);
@@ -673,15 +677,15 @@ final class CourierSettingsController extends Controller
     public function testConnection(Request $request): JsonResponse
     {
         $partnerName = strtolower(trim($request->input('name', '')));
-        $isBlueDart  = ($partnerName === 'bluedart' || str_contains($partnerName, 'blue'));
+        $isBlueDart = ($partnerName === 'bluedart' || str_contains($partnerName, 'blue'));
 
         $validated = $request->validate([
             'api_base_url' => [$isBlueDart ? 'nullable' : 'required', 'nullable', 'url'],
-            'public_key'   => ['nullable', 'string'],
-            'private_key'  => ['nullable', 'string'],
-            'client_code'  => ['nullable', 'string'],
-            'username'     => ['nullable', 'string'],
-            'password'     => ['nullable', 'string'],
+            'public_key' => ['nullable', 'string'],
+            'private_key' => ['nullable', 'string'],
+            'client_code' => ['nullable', 'string'],
+            'username' => ['nullable', 'string'],
+            'password' => ['nullable', 'string'],
             'secret_key_prod' => ['nullable', 'string'],
             'secret_key_beta' => ['nullable', 'string'],
             'active_environment' => ['nullable', 'string'],
@@ -698,19 +702,18 @@ final class CourierSettingsController extends Controller
         if (stripos($baseUrl, 'innofulfill.com') !== false || stripos($baseUrl, 'sevasetu.in') !== false || stripos($request->input('name', ''), 'maruti') !== false) {
             $activeEnv = $request->input('active_environment', 'test');
 
-
-            $clientCode = $request->input('client_code') 
-                ?: ($request->input("{$activeEnv}.client_code") 
-                ?: ($request->input('test.client_code') 
-                ?: ($request->input('production.client_code') 
+            $clientCode = $request->input('client_code')
+                ?: ($request->input("{$activeEnv}.client_code")
+                ?: ($request->input('test.client_code')
+                ?: ($request->input('production.client_code')
                 ?: $request->input('public_key'))));
 
-            $secretKey = $request->input('secret_key_beta') 
-                ?: ($request->input('secret_key_prod') 
-                ?: ($request->input("{$activeEnv}.secret_key_beta") 
-                ?: ($request->input("{$activeEnv}.secret_key_prod") 
-                ?: ($request->input('test.secret_key_beta') 
-                ?: ($request->input('production.secret_key_prod') 
+            $secretKey = $request->input('secret_key_beta')
+                ?: ($request->input('secret_key_prod')
+                ?: ($request->input("{$activeEnv}.secret_key_beta")
+                ?: ($request->input("{$activeEnv}.secret_key_prod")
+                ?: ($request->input('test.secret_key_beta')
+                ?: ($request->input('production.secret_key_prod')
                 ?: $request->input('private_key'))))));
 
             $username = $request->input('username')
@@ -726,34 +729,34 @@ final class CourierSettingsController extends Controller
             $partnerConfig = [
                 'active_environment' => $activeEnv,
                 $activeEnv => [
-                    'api_base_url'    => $baseUrl,
-                    'client_code'     => $clientCode,
+                    'api_base_url' => $baseUrl,
+                    'client_code' => $clientCode,
                     'secret_key_beta' => $secretKey,
                     'secret_key_prod' => $secretKey,
-                    'username'        => $username,
-                    'password'        => $password,
+                    'username' => $username,
+                    'password' => $password,
                 ],
             ];
 
-            $marutiService = resolve(\App\Services\ShreeMarutiService::class);
+            $marutiService = resolve(ShreeMarutiService::class);
             $authRes = $marutiService->authenticate($partnerConfig);
 
             if ($authRes['success']) {
                 return response()->json([
                     'success' => true,
-                    'message' => 'Shree Maruti Login Connection successful! ' . ($authRes['message'] ?? 'Token generated successfully.'),
+                    'message' => 'Shree Maruti Login Connection successful! '.($authRes['message'] ?? 'Token generated successfully.'),
                 ]);
             }
 
             return response()->json([
                 'success' => false,
-                'message' => 'Shree Maruti Authentication Failed: ' . ($authRes['message'] ?? 'Invalid parameters or credentials.'),
+                'message' => 'Shree Maruti Authentication Failed: '.($authRes['message'] ?? 'Invalid parameters or credentials.'),
             ]);
         }
 
         // Check if this is Blue Dart (by name or by base URL domain)
         if ($isBlueDart || stripos($baseUrl, 'bluedart.com') !== false) {
-            $clientId     = $validated['public_key']  ?? '';
+            $clientId = $validated['public_key'] ?? '';
             $clientSecret = $validated['private_key'] ?? '';
 
             if (empty($clientId)) {
@@ -771,7 +774,7 @@ final class CourierSettingsController extends Controller
 
             // Build a minimal partner array and delegate to BlueDartService
             $partnerForTest = array_merge($validated, [
-                'id'               => $validated['id'] ?? 'test',
+                'id' => $validated['id'] ?? 'test',
                 'active_environment' => $validated['active_environment'] ?? $request->input('active_environment') ?? 'test',
             ]);
 
@@ -783,7 +786,7 @@ final class CourierSettingsController extends Controller
             if ($token) {
                 return response()->json([
                     'success' => true,
-                    'token'   => $token,
+                    'token' => $token,
                     'message' => 'Blue Dart JWT Token generated successfully! Token is valid for 24 hours.',
                 ]);
             }
@@ -798,13 +801,13 @@ final class CourierSettingsController extends Controller
         if (str_contains($baseUrl, 'api.shipmozo.com')) {
             $baseUrl = 'https://shipping-api.com/app/api/v1';
         }
-        $url = rtrim($baseUrl, '/') . '/info';
+        $url = rtrim($baseUrl, '/').'/info';
 
         try {
             $response = Http::withoutVerifying()
                 ->withOptions(['curl' => [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4]])
                 ->withHeaders([
-                    'public-key'  => $validated['public_key'] ?? '',
+                    'public-key' => $validated['public_key'] ?? '',
                     'private-key' => $validated['private_key'] ?? '',
                 ])->timeout(15)->get($url);
 
@@ -813,23 +816,24 @@ final class CourierSettingsController extends Controller
                 if (isset($data['result']) && $data['result'] == '1') {
                     return response()->json([
                         'success' => true,
-                        'message' => 'Connection successful! ' . ($data['message'] ?? '') . ' Info: ' . ($data['data']['Info'] ?? ''),
+                        'message' => 'Connection successful! '.($data['message'] ?? '').' Info: '.($data['data']['Info'] ?? ''),
                     ]);
                 }
+
                 return response()->json([
                     'success' => false,
-                    'message' => 'API returned failure: ' . ($data['message'] ?? 'Unknown error'),
+                    'message' => 'API returned failure: '.($data['message'] ?? 'Unknown error'),
                 ]);
             }
 
             return response()->json([
                 'success' => false,
-                'message' => 'API server returned status code ' . $response->status(),
+                'message' => 'API server returned status code '.$response->status(),
             ]);
         } catch (\Throwable $e) {
             return response()->json([
                 'success' => false,
-                'message' => 'Connection failed: ' . $e->getMessage(),
+                'message' => 'Connection failed: '.$e->getMessage(),
             ]);
         }
     }
@@ -844,7 +848,7 @@ final class CourierSettingsController extends Controller
         $path = $file->getRealPath();
 
         $handle = fopen($path, 'r');
-        if (!$handle) {
+        if (! $handle) {
             return back()->with('error', 'Failed to open uploaded CSV file.');
         }
 
@@ -865,7 +869,9 @@ final class CourierSettingsController extends Controller
         $now = now();
 
         while (($row = fgetcsv($handle)) !== false) {
-            if (!isset($row[$awbIndex])) continue;
+            if (! isset($row[$awbIndex])) {
+                continue;
+            }
             $val = trim($row[$awbIndex]);
             if (empty($val) || in_array(strtolower($val), ['awb', 'awb number', 'tracking', 'tracking_number'], true)) {
                 continue;
@@ -882,20 +888,20 @@ final class CourierSettingsController extends Controller
         }
 
         // Per requirement: "Uploading a new sheet replaces all existing Maruti AWBs."
-        \App\Models\MarutiAwb::where('status', 'available')->delete();
+        MarutiAwb::where('status', 'available')->delete();
 
         $rows = [];
         foreach ($awbsToInsert as $awbNum) {
             $rows[] = [
-                'awb_number'  => $awbNum,
-                'status'      => 'available',
-                'created_at'  => $now,
-                'updated_at'  => $now,
+                'awb_number' => $awbNum,
+                'status' => 'available',
+                'created_at' => $now,
+                'updated_at' => $now,
             ];
         }
 
         foreach (array_chunk($rows, 500) as $chunk) {
-            \App\Models\MarutiAwb::insertOrIgnore($chunk);
+            MarutiAwb::insertOrIgnore($chunk);
         }
 
         $insertedCount = count($rows);
@@ -906,7 +912,7 @@ final class CourierSettingsController extends Controller
     public function downloadSampleMarutiAwbCsv()
     {
         $headers = [
-            'Content-Type'        => 'text/csv',
+            'Content-Type' => 'text/csv',
             'Content-Disposition' => 'attachment; filename="maruti_awb_sample.csv"',
         ];
 
@@ -927,7 +933,7 @@ final class CourierSettingsController extends Controller
     public function exportMarutiAwbs()
     {
         $headers = [
-            'Content-Type'        => 'text/csv',
+            'Content-Type' => 'text/csv',
             'Content-Disposition' => 'attachment; filename="maruti_awb_inventory.csv"',
         ];
 
@@ -935,7 +941,7 @@ final class CourierSettingsController extends Controller
             $file = fopen('php://output', 'w');
             fputcsv($file, ['AWB Number', 'Status', 'Order Number', 'Assigned At', 'Created At']);
 
-            \App\Models\MarutiAwb::with('order')->chunk(1000, function ($items) use ($file) {
+            MarutiAwb::with('order')->chunk(1000, function ($items) use ($file) {
                 foreach ($items as $item) {
                     fputcsv($file, [
                         $item->awb_number,

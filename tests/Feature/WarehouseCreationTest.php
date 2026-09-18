@@ -32,7 +32,7 @@ final class WarehouseCreationTest extends TestCase
             'address_line_one' => 'Street 10',
             'address_line_two' => 'Pune',
             'pin_code' => '411048',
-            'user_id' => $user->id
+            'user_id' => $user->id,
         ]);
 
         $user->warehouse = $warehouse->warehouse_id;
@@ -50,9 +50,9 @@ final class WarehouseCreationTest extends TestCase
     {
         Http::fake([
             '*/create-warehouse*' => Http::response([
-                'result'  => '1',
+                'result' => '1',
                 'message' => 'Created',
-                'data'    => ['warehouse_id' => 'WH-MA-123456'],
+                'data' => ['warehouse_id' => 'WH-MA-123456'],
             ], 200),
         ]);
 
@@ -91,9 +91,9 @@ final class WarehouseCreationTest extends TestCase
     {
         Http::fake([
             '*/order/update-warehouse*' => Http::response([
-                'result'  => '1',
+                'result' => '1',
                 'message' => 'Updated',
-                'data'    => ['warehouse_id' => 'WH-MH-X1Y2Z3'],
+                'data' => ['warehouse_id' => 'WH-MH-X1Y2Z3'],
             ], 200),
         ]);
 
@@ -112,7 +112,7 @@ final class WarehouseCreationTest extends TestCase
             'address_line_one' => 'Street 10',
             'address_line_two' => 'Pune',
             'pin_code' => '411048',
-            'user_id' => $user->id
+            'user_id' => $user->id,
         ]);
 
         $response = $this->actingAs($user)->put(route('warehouses.update', 'WH-MH-X1Y2Z3'), [
@@ -199,9 +199,9 @@ final class WarehouseCreationTest extends TestCase
     {
         Http::fake([
             '*/get-warehouses*' => Http::response([
-                'result'  => '1',
+                'result' => '1',
                 'message' => 'Success',
-                'data'    => [
+                'data' => [
                     [
                         'id' => 130216,
                         'default' => 'YES',
@@ -217,7 +217,7 @@ final class WarehouseCreationTest extends TestCase
                         'state' => 'Maharashtra',
                         'country' => 'India',
                         'status' => 'ACTIVE',
-                    ]
+                    ],
                 ],
             ], 200),
         ]);
@@ -245,9 +245,9 @@ final class WarehouseCreationTest extends TestCase
     {
         Http::fake([
             '*/get-warehouses*' => Http::response([
-                'result'  => '1',
+                'result' => '1',
                 'message' => 'Success',
-                'data'    => [
+                'data' => [
                     [
                         'id' => 130216,
                         'default' => 'YES',
@@ -263,7 +263,7 @@ final class WarehouseCreationTest extends TestCase
                         'state' => 'Maharashtra',
                         'country' => 'India',
                         'status' => 'ACTIVE',
-                    ]
+                    ],
                 ],
             ], 200),
         ]);
@@ -295,33 +295,33 @@ final class WarehouseCreationTest extends TestCase
     public function test_it_allows_setting_default_warehouse(): void
     {
         $user = User::query()->create([
-            'name'     => 'John Doe',
-            'email'    => 'john@example.com',
+            'name' => 'John Doe',
+            'email' => 'john@example.com',
             'password' => Hash::make('password123'),
         ]);
 
         $wh1 = Warehouse::query()->create([
-            'warehouse_id'     => 'WH-PUNE-01',
-            'address_title'    => 'Pune Hub',
-            'name'             => 'Hub Manager',
-            'phone'            => '9876543210',
-            'email'            => 'pune@example.com',
+            'warehouse_id' => 'WH-PUNE-01',
+            'address_title' => 'Pune Hub',
+            'name' => 'Hub Manager',
+            'phone' => '9876543210',
+            'email' => 'pune@example.com',
             'address_line_one' => 'Gat 123',
-            'pin_code'         => '411028',
-            'user_id'          => $user->id,
-            'is_default'       => true,
+            'pin_code' => '411028',
+            'user_id' => $user->id,
+            'is_default' => true,
         ]);
 
         $wh2 = Warehouse::query()->create([
-            'warehouse_id'     => 'WH-MUMBAI-02',
-            'address_title'    => 'Mumbai Hub',
-            'name'             => 'Hub Manager',
-            'phone'            => '9876543211',
-            'email'            => 'mumbai@example.com',
+            'warehouse_id' => 'WH-MUMBAI-02',
+            'address_title' => 'Mumbai Hub',
+            'name' => 'Hub Manager',
+            'phone' => '9876543211',
+            'email' => 'mumbai@example.com',
             'address_line_one' => 'Andheri East',
-            'pin_code'         => '400069',
-            'user_id'          => $user->id,
-            'is_default'       => false,
+            'pin_code' => '400069',
+            'user_id' => $user->id,
+            'is_default' => false,
         ]);
 
         $response = $this->actingAs($user)->post(route('warehouses.set-default', $wh2->warehouse_id));
@@ -333,8 +333,8 @@ final class WarehouseCreationTest extends TestCase
         $wh2->refresh();
         $user->refresh();
 
-        $this->assertFalse((bool)$wh1->is_default);
-        $this->assertTrue((bool)$wh2->is_default);
+        $this->assertFalse((bool) $wh1->is_default);
+        $this->assertTrue((bool) $wh2->is_default);
         $this->assertEquals('WH-MUMBAI-02', $user->warehouse);
     }
 }

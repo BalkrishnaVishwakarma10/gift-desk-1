@@ -10,4 +10,3 @@ interface ActivityLogServiceInterface
 {
     public function paginate(array $filters = [], int $perPage = 20): LengthAwarePaginator;
 }
-

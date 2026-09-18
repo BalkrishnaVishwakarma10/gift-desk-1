@@ -1,4 +1,6 @@
-<?php declare(strict_types=1);
+<?php
+
+declare(strict_types=1);
 
 namespace App\Services;
 
@@ -20,15 +22,24 @@ class BlueDartService
 {
     // ─── Endpoint paths ──────────────────────────────────────────────────────
     private const PATH_TOKEN = '/in/transportation/token/v1/login';
+
     private const PATH_SERVICEABILITY = '/in/transportation/finder/v1/GetServicesforPincodeAndProduct';
+
     private const PATH_TRANSIT_TIME = '/in/transportation/transit/v1/GetDomesticTransitTimeForPinCodeandProduct';
+
     private const PATH_GENERATE_WAYBILL = '/in/transportation/waybill/v1/GenerateWayBill';
+
     private const PATH_IMPORT_DATA = '/in/transportation/waybill/v1/ImportData';
+
     private const PATH_CANCEL_WAYBILL = '/in/transportation/waybill/v1/CancelWaybill';
+
     private const PATH_UPDATE_EWAYBILL = '/in/transportation/waybill/v1/UpdateEWayBill';
+
     private const PATH_TRACKING = '/in/transportation/tracking/v1';
+
     // ─── Base URLs ────────────────────────────────────────────────────────────
     private const BASE_PRODUCTION = 'https://apigateway.bluedart.com';
+
     private const BASE_UAT = 'https://apigateway-uat.bluedart.com';
 
     // ─── Helpers ──────────────────────────────────────────────────────────────
@@ -39,10 +50,11 @@ class BlueDartService
     private function baseUrl(array $partner): string
     {
         $stored = rtrim($partner['api_base_url'] ?? '', '/');
-        if (!empty($stored)) {
+        if (! empty($stored)) {
             return $stored;
         }
         $env = $partner['active_environment'] ?? 'test';
+
         return $env === 'production' ? self::BASE_PRODUCTION : self::BASE_UAT;
     }
 
@@ -82,6 +94,7 @@ class BlueDartService
         }
 
         $exp = $payload['exp'] ?? 0;
+
         // Consider expired if it expires within the next 60 seconds
         return $exp <= (time() + 60);
     }
@@ -93,10 +106,10 @@ class BlueDartService
     public function getToken(array $partner): ?string
     {
         $env = $partner['active_environment'] ?? 'production';
-        $cacheKey = 'bluedart_token_' . ($partner['id'] ?? 'default') . '_' . $env;
+        $cacheKey = 'bluedart_token_'.($partner['id'] ?? 'default').'_'.$env;
 
         $cached = Cache::get($cacheKey);
-        if ($cached && !$this->isTokenExpired($cached)) {
+        if ($cached && ! $this->isTokenExpired($cached)) {
             return $cached;
         }
 
@@ -105,18 +118,19 @@ class BlueDartService
         $storedJwt = $partner['password'] ?? '';
 
         // If the stored JWT is still valid, seed cache and use it
-        if (!empty($storedJwt) && !$this->isTokenExpired($storedJwt)) {
+        if (! empty($storedJwt) && ! $this->isTokenExpired($storedJwt)) {
             Cache::put($cacheKey, $storedJwt, now()->addHours(23));
+
             return $storedJwt;
         }
 
         // Cannot refresh without credentials
         if (empty($clientId) || empty($clientSecret)) {
-            return !empty($storedJwt) ? $storedJwt : null;
+            return ! empty($storedJwt) ? $storedJwt : null;
         }
 
-        $url = $this->baseUrl($partner) . self::PATH_TOKEN;
-        Log::info('[BlueDart] Token generation URL: ' . $url);
+        $url = $this->baseUrl($partner).self::PATH_TOKEN;
+        Log::info('[BlueDart] Token generation URL: '.$url);
 
         try {
             $request = Http::withoutVerifying()
@@ -131,10 +145,11 @@ class BlueDartService
 
             if ($response->successful()) {
                 $data = $response->json();
-                if (!empty($data['JWTToken'])) {
+                if (! empty($data['JWTToken'])) {
                     $token = $data['JWTToken'];
                     Cache::put($cacheKey, $token, now()->addHours(23));
-                    Log::info('[BlueDart] Token generated successfully: ' . $token);
+                    Log::info('[BlueDart] Token generated successfully: '.$token);
+
                     return $token;
                 } else {
                     Log::warning('[BlueDart] Token response successful but missing JWTToken field.', [
@@ -149,10 +164,10 @@ class BlueDartService
                 ]);
             }
         } catch (\Throwable $e) {
-            Log::error('[BlueDart] Token error: ' . $e->getMessage());
+            Log::error('[BlueDart] Token error: '.$e->getMessage());
         }
 
-        return !empty($storedJwt) ? $storedJwt : null;
+        return ! empty($storedJwt) ? $storedJwt : null;
     }
 
     // ─── 2. Serviceability Check ──────────────────────────────────────────────
@@ -171,18 +186,19 @@ class BlueDartService
     ): bool {
         $token = $this->getToken($partner);
         $isUat = ($partner['active_environment'] ?? 'production') === 'test';
-        if (!$token) {
-            Log::warning('[BlueDart] checkServiceability: no token available for partner ' . ($partner['id'] ?? 'unknown'));
+        if (! $token) {
+            Log::warning('[BlueDart] checkServiceability: no token available for partner '.($partner['id'] ?? 'unknown'));
+
             return false;
         }
 
-        $url = $this->baseUrl($partner) . self::PATH_SERVICEABILITY;
+        $url = $this->baseUrl($partner).self::PATH_SERVICEABILITY;
 
         Log::info('[BlueDart] Base URL', ['url' => $url]);
 
-        $pCode = (!empty($partner['product_code'])) ? $partner['product_code'] : $productCode;
-        $subPCode = (!empty($partner['sub_product_code'])) ? $partner['sub_product_code'] : $subProductCode;
-        $pType = (!empty($partner['pack_type'])) ? $partner['pack_type'] : $packType;
+        $pCode = (! empty($partner['product_code'])) ? $partner['product_code'] : $productCode;
+        $subPCode = (! empty($partner['sub_product_code'])) ? $partner['sub_product_code'] : $subProductCode;
+        $pType = (! empty($partner['pack_type'])) ? $partner['pack_type'] : $packType;
 
         Log::info('Product Code: ', ['pCode' => $pCode]);
         Log::info('Sub Product Code: ', ['subPCode' => $subPCode]);
@@ -211,8 +227,9 @@ class BlueDartService
             ]);
 
             $body = $response->body();
-            if (!$response->successful() || str_contains($body, 'UserDoesNotExists')) {
+            if (! $response->successful() || str_contains($body, 'UserDoesNotExists')) {
                 Log::info('[BlueDart] checkServiceability: User does not exist.');
+
                 return false;
             }
 
@@ -225,10 +242,11 @@ class BlueDartService
                 $isErrorBool = filter_var($isError, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
                 if ($isErrorBool === false || ($isErrorBool === null && in_array($isError, [0, '0', '', null], true))) {
                     Log::info('[BlueDart] Serviceability: IsError=false → serviceable', ['pincode' => $pincode]);
+
                     return true;
                 }
                 // IsError is truthy — check ErrorMessage for details
-                Log::warning('[BlueDart] Serviceability: IsError=' . var_export($isError, true), [
+                Log::warning('[BlueDart] Serviceability: IsError='.var_export($isError, true), [
                     'pincode' => $pincode,
                     'message' => $data['ErrorMessage'] ?? 'n/a',
                 ]);
@@ -238,7 +256,7 @@ class BlueDartService
             $resultKey = 'GetServicesforPincodeAndProductResult';
             $ref = $data[$resultKey] ?? [];
 
-            if (!empty($ref)) {
+            if (! empty($ref)) {
                 $isError = isset($ref['IsError']) ? filter_var($ref['IsError'], FILTER_VALIDATE_BOOLEAN) : false;
                 $deliveryService = trim((string) ($ref['DeliveryService'] ?? ''));
                 $pickupService = trim((string) ($ref['PickupService'] ?? ''));
@@ -248,8 +266,9 @@ class BlueDartService
                         'pincode' => $pincode,
                         'IsError' => $isError,
                         'DeliveryService' => $deliveryService,
-                        'PickupService' => $pickupService
+                        'PickupService' => $pickupService,
                     ]);
+
                     return false;
                 }
 
@@ -258,17 +277,19 @@ class BlueDartService
                         'pincode' => $pincode,
                         'IsError' => $isError,
                         'DeliveryService' => $deliveryService,
-                        'PickupService' => $pickupService
+                        'PickupService' => $pickupService,
                     ]);
+
                     return true;
                 }
 
                 // Has a pincode service center code → serviceable
-                if (!empty($ref['PincodeServiceCenterCode'])) {
+                if (! empty($ref['PincodeServiceCenterCode'])) {
                     Log::info('[BlueDart] Serviceability: PincodeServiceCenterCode present → serviceable', [
                         'pincode' => $pincode,
                         'code' => $ref['PincodeServiceCenterCode'],
                     ]);
+
                     return true;
                 }
             }
@@ -276,10 +297,11 @@ class BlueDartService
             // ── Strategy 3: Error message empty = serviceable ────────────────
             if (array_key_exists('ErrorMessage', $data) && empty($data['ErrorMessage'])) {
                 Log::info('[BlueDart] Serviceability: empty ErrorMessage → serviceable', ['pincode' => $pincode]);
+
                 return true;
             }
         } catch (\Throwable $e) {
-            Log::error('[BlueDart] Serviceability error: ' . $e->getMessage());
+            Log::error('[BlueDart] Serviceability error: '.$e->getMessage());
         }
 
         return false;
@@ -292,7 +314,7 @@ class BlueDartService
      *
      * Endpoint: POST /in/transportation/transit/v1/GetDomesticTransitTimeForPinCodeandProduct
      *
-     * @return array|null  ['expected_delivery' => '...', 'area' => '...', 'service_center' => '...']
+     * @return array|null ['expected_delivery' => '...', 'area' => '...', 'service_center' => '...']
      */
     public function getTransitTime(
         array $partner,
@@ -303,19 +325,20 @@ class BlueDartService
     ): ?array {
         $token = $this->getToken($partner);
         $isUat = ($partner['active_environment'] ?? 'production') === 'test';
-        if (!$token) {
+        if (! $token) {
             Log::warning('[BlueDart] Transit Time: JWT token not found.');
+
             return null;
         }
 
-        $url = $this->baseUrl($partner) . self::PATH_TRANSIT_TIME;
+        $url = $this->baseUrl($partner).self::PATH_TRANSIT_TIME;
 
-        $pCode = (!empty($partner['product_code'])) ? $partner['product_code'] : $productCode;
-        $subPCode = (!empty($partner['sub_product_code'])) ? $partner['sub_product_code'] : $subProductCode;
+        $pCode = (! empty($partner['product_code'])) ? $partner['product_code'] : $productCode;
+        $subPCode = (! empty($partner['sub_product_code'])) ? $partner['sub_product_code'] : $subProductCode;
 
         try {
             $milliseconds = time() * 1000;
-            $wcfDate = '/Date(' . $milliseconds . ')/';
+            $wcfDate = '/Date('.$milliseconds.')/';
 
             $response = Http::withoutVerifying()
                 ->withHeaders([
@@ -329,7 +352,7 @@ class BlueDartService
                     'pProductCode' => $pCode,
                     'pSubProductCode' => $subPCode,
                     'pPudate' => $wcfDate,
-                    'pPickupTime' => now()->format('H') . ':00',
+                    'pPickupTime' => now()->format('H').':00',
                     'profile' => $this->profile($partner, 'S'),
                 ]);
 
@@ -339,8 +362,9 @@ class BlueDartService
             ]);
 
             $body = $response->body();
-            if (!$response->successful() || str_contains($body, 'UserDoesNotExists')) {
+            if (! $response->successful() || str_contains($body, 'UserDoesNotExists')) {
                 Log::info('[BlueDart] Transit Time: User does not exist.');
+
                 return null;
             }
 
@@ -349,7 +373,7 @@ class BlueDartService
                 Log::info('[BlueDart] Transit Time Parsed JSON', $data);
                 $ref = $data['GetDomesticTransitTimeForPinCodeandProductResult'] ?? [];
 
-                if (!empty($ref)) {
+                if (! empty($ref)) {
                     $isError = isset($ref['IsError']) ? filter_var($ref['IsError'], FILTER_VALIDATE_BOOLEAN) : false;
                     $errorMessage = trim((string) ($ref['ErrorMessage'] ?? ''));
                     $expectedDelivery = $ref['ExpectedDateDelivery'] ?? null;
@@ -370,6 +394,7 @@ class BlueDartService
                             'ExpectedDatePOD' => $expectedPOD,
                             'ServiceCenter' => $serviceCenter,
                         ]);
+
                         return null;
                     }
 
@@ -382,7 +407,7 @@ class BlueDartService
                 }
             }
         } catch (\Throwable $e) {
-            Log::error('[BlueDart] Transit time error: ' . $e->getMessage());
+            Log::error('[BlueDart] Transit time error: '.$e->getMessage());
         }
 
         return null;
@@ -397,19 +422,17 @@ class BlueDartService
      *
      * @param  array  $partner  — Active courier partner settings
      * @param  array  $booking  — ['weight', 'length', 'width', 'height', 'pincode', 'product_code']
-     * @param  \App\Models\Order  $order
-     * @param  \App\Models\Warehouse|null  $warehouse
-     * @return array  ['success', 'awb', 'label_pdf_content', 'raw_response', 'message']
+     * @return array ['success', 'awb', 'label_pdf_content', 'raw_response', 'message']
      */
     public function generateWaybill(
         array $partner,
         array $booking,
-        \App\Models\Order $order,
-        ?\App\Models\Warehouse $warehouse = null
+        Order $order,
+        ?Warehouse $warehouse = null
     ): array {
         $token = $this->getToken($partner);
         $isUat = ($partner['active_environment'] ?? 'production') === 'test';
-        if (!$token) {
+        if (! $token) {
             return [
                 'success' => false,
                 'message' => 'Failed to generate Blue Dart JWT token. Please refresh token in Courier Settings.',
@@ -418,7 +441,8 @@ class BlueDartService
 
         if ($isUat) {
             Log::info('[BlueDart] generateWaybill: UAT fallback mock (no token).');
-            $mockAwb = '777' . mt_rand(10000000, 99999999);
+            $mockAwb = '777'.mt_rand(10000000, 99999999);
+
             return [
                 'success' => true,
                 'awb' => $mockAwb,
@@ -430,7 +454,7 @@ class BlueDartService
             ];
         }
 
-        $url = $this->baseUrl($partner) . self::PATH_GENERATE_WAYBILL;
+        $url = $this->baseUrl($partner).self::PATH_GENERATE_WAYBILL;
 
         $waybillRequest = $this->prepareWaybillData($partner, $booking, $order, $warehouse);
 
@@ -455,21 +479,23 @@ class BlueDartService
                 // Unwrap nested result if present
                 $data = $raw['GenerateWayBillResult'] ?? $raw;
 
-                if (!empty($data['IsError']) && $data['IsError'] === true) {
+                if (! empty($data['IsError']) && $data['IsError'] === true) {
                     $info = $data['Status'][0]['StatusInformation']
                         ?? $data['StatusInformation']
                         ?? json_encode($data);
+
                     return [
                         'success' => false,
-                        'message' => 'Blue Dart Error: ' . $info,
+                        'message' => 'Blue Dart Error: '.$info,
                         'raw_response' => $raw,
                     ];
                 }
 
-                if (!empty($data['AWBNo'])) {
-                    $labelPdf = !empty($data['AWBPrintContent'])
+                if (! empty($data['AWBNo'])) {
+                    $labelPdf = ! empty($data['AWBPrintContent'])
                         ? base64_decode($data['AWBPrintContent'])
                         : null;
+
                     return [
                         'success' => true,
                         'awb' => $data['AWBNo'],
@@ -484,14 +510,15 @@ class BlueDartService
 
             return [
                 'success' => false,
-                'message' => 'Blue Dart gateway returned HTTP ' . $response->status() . ': ' . $response->body(),
+                'message' => 'Blue Dart gateway returned HTTP '.$response->status().': '.$response->body(),
                 'raw_response' => $raw,
             ];
         } catch (\Throwable $e) {
-            Log::error('[BlueDart] GenerateWayBill exception: ' . $e->getMessage());
+            Log::error('[BlueDart] GenerateWayBill exception: '.$e->getMessage());
+
             return [
                 'success' => false,
-                'message' => 'Connection error: ' . $e->getMessage(),
+                'message' => 'Connection error: '.$e->getMessage(),
             ];
         }
     }
@@ -499,11 +526,7 @@ class BlueDartService
     /**
      * Prepare a single WayBillGenerationRequest object array for an order (used for single & bulk waybill generation).
      *
-     * @param  array                     $partner
-     * @param  array                     $booking    ['pincode', 'length', 'width', 'height', 'weight', 'product_code', 'sub_product_code']
-     * @param  \App\Models\Order         $order
-     * @param  \App\Models\Warehouse|null $warehouse
-     * @return array
+     * @param  array  $booking  ['pincode', 'length', 'width', 'height', 'weight', 'product_code', 'sub_product_code']
      */
     public function prepareWaybillData(
         array $partner,
@@ -512,7 +535,7 @@ class BlueDartService
         ?Warehouse $warehouse = null
     ): array {
         // ── Shipper (our warehouse) ─────────────────────────────────────────
-        $shipperName = $warehouse?->name ?? config('app.name') . ' Warehouse';
+        $shipperName = $warehouse?->name ?? config('app.name').' Warehouse';
         $shipperAddr1 = $warehouse ? substr($warehouse->address_street ?? '', 0, 35) : '';
         $shipperAddr2 = $warehouse ? substr($warehouse->address_optional ?? '', 0, 35) : '';
         $shipperPincode = $warehouse?->address_pincode ?? '412201';
@@ -524,9 +547,15 @@ class BlueDartService
         $pincode = $booking['pincode'] ?? $order->extracted_pincode ?? $order->pincode;
         $city = $order->extracted_city ?? $order->city ?? '';
         $custName = substr($order->customer_name ?? '', 0, 35);
-        $custAddr1 = substr($order->shipping_address ?? '', 0, 35);
-        $custAddr2 = substr($order->shipping_address ?? '', 35, 35);
-        $custAddr3 = substr($order->shipping_address ?? '', 70, 35);
+        if (! empty($order->address_line1)) {
+            $custAddr1 = substr($order->address_line1, 0, 35);
+            $custAddr2 = substr($order->address_line2 ?? '', 0, 35);
+            $custAddr3 = substr($order->landmark ?? '', 0, 35);
+        } else {
+            $custAddr1 = substr($order->shipping_address ?? '', 0, 35);
+            $custAddr2 = substr($order->shipping_address ?? '', 35, 35);
+            $custAddr3 = substr($order->shipping_address ?? '', 70, 35);
+        }
         $custPhone = preg_replace('/\D/', '', $order->customer_phone ?? '');
 
         // ── Dimensions (cm) ────────────────────────────────────────────────
@@ -540,8 +569,8 @@ class BlueDartService
         $subProductCode = $partner['sub_product_code'] ?? '';
         // ── Pickup schedule ────────────────────────────────────────────────
         $milliseconds = time() * 1000;
-        $pickupDate = '/Date(' . $milliseconds . ')/';
-        $pickupTime = now()->format('H') . '00';
+        $pickupDate = '/Date('.$milliseconds.')/';
+        $pickupTime = now()->format('H').'00';
 
         $itemCount = (isset($order->items) && method_exists($order->items, 'count')) ? max(1, $order->items->count()) : 1;
 
@@ -608,8 +637,8 @@ class BlueDartService
      * Endpoint: POST /in/transportation/waybill/v1/ImportData
      *
      * @param  array  $partner  — Active courier partner settings
-     * @param  array  $items    — Array of items, each having ['order' => Order, 'booking' => array, 'warehouse' => ?Warehouse] or pre-built request arrays
-     * @return array  ['success', 'results', 'raw_response', 'message']
+     * @param  array  $items  — Array of items, each having ['order' => Order, 'booking' => array, 'warehouse' => ?Warehouse] or pre-built request arrays
+     * @return array ['success', 'results', 'raw_response', 'message']
      */
     public function generateBulkWaybills(
         array $partner,
@@ -618,14 +647,14 @@ class BlueDartService
         $token = $this->getToken($partner);
         $isUat = ($partner['active_environment'] ?? 'test') === 'test' || app()->environment('testing');
 
-        if (!$token) {
+        if (! $token) {
             return [
                 'success' => false,
                 'message' => 'Failed to generate Blue Dart JWT token. Please refresh token in Courier Settings.',
             ];
         }
 
-        $url = $this->baseUrl($partner) . self::PATH_IMPORT_DATA;
+        $url = $this->baseUrl($partner).self::PATH_IMPORT_DATA;
 
         $requestObjects = [];
         foreach ($items as $item) {
@@ -647,7 +676,7 @@ class BlueDartService
             ],
         ];
 
-        Log::info('[BlueDart] generateBulkWaybills: Sending bulk waybill request to URL: ' . $url, [
+        Log::info('[BlueDart] generateBulkWaybills: Sending bulk waybill request to URL: '.$url, [
             'count' => count($requestObjects),
         ]);
 
@@ -670,6 +699,7 @@ class BlueDartService
 
             if ($response->successful()) {
                 $data = $raw['ImportDataResult'] ?? $raw['ImportData'] ?? $raw;
+
                 return [
                     'success' => true,
                     'results' => $data,
@@ -680,14 +710,15 @@ class BlueDartService
 
             return [
                 'success' => false,
-                'message' => 'Blue Dart bulk import error HTTP ' . $response->status(),
+                'message' => 'Blue Dart bulk import error HTTP '.$response->status(),
                 'raw_response' => $raw,
             ];
         } catch (\Throwable $e) {
-            Log::error('[BlueDart] generateBulkWaybills exception: ' . $e->getMessage());
+            Log::error('[BlueDart] generateBulkWaybills exception: '.$e->getMessage());
+
             return [
                 'success' => false,
-                'message' => 'Blue Dart bulk import exception: ' . $e->getMessage(),
+                'message' => 'Blue Dart bulk import exception: '.$e->getMessage(),
             ];
         }
     }
@@ -707,14 +738,14 @@ class BlueDartService
         string $reason = 'Cancelled by merchant'
     ): array {
         $token = $this->getToken($partner);
-        if (!$token) {
+        if (! $token) {
             return [
                 'success' => false,
                 'message' => 'Failed to authenticate with Blue Dart. Please refresh token.',
             ];
         }
 
-        $url = $this->baseUrl($partner) . self::PATH_CANCEL_WAYBILL;
+        $url = $this->baseUrl($partner).self::PATH_CANCEL_WAYBILL;
 
         try {
             $response = Http::withoutVerifying()
@@ -740,31 +771,32 @@ class BlueDartService
                 $isError = $data['IsError'] ?? false;
                 $status = $data['Status'] ?? $data['StatusDescription'] ?? 'Unknown';
 
-                if (!$isError) {
+                if (! $isError) {
                     return [
                         'success' => true,
-                        'message' => 'Waybill ' . $awb . ' cancelled successfully.',
+                        'message' => 'Waybill '.$awb.' cancelled successfully.',
                         'raw_response' => $raw,
                     ];
                 }
 
                 return [
                     'success' => false,
-                    'message' => 'Blue Dart cancellation failed: ' . $status,
+                    'message' => 'Blue Dart cancellation failed: '.$status,
                     'raw_response' => $raw,
                 ];
             }
 
             return [
                 'success' => false,
-                'message' => 'Blue Dart gateway error HTTP ' . $response->status(),
+                'message' => 'Blue Dart gateway error HTTP '.$response->status(),
                 'raw_response' => $raw,
             ];
         } catch (\Throwable $e) {
-            Log::error('[BlueDart] CancelWaybill exception: ' . $e->getMessage());
+            Log::error('[BlueDart] CancelWaybill exception: '.$e->getMessage());
+
             return [
                 'success' => false,
-                'message' => 'Connection error: ' . $e->getMessage(),
+                'message' => 'Connection error: '.$e->getMessage(),
             ];
         }
     }
@@ -776,48 +808,48 @@ class BlueDartService
      *
      * Endpoint: POST /in/transportation/waybill/v1/UpdateEWayBill
      *
-     * @param array $partner Partner configuration and environment settings
-     * @param array $data EwayBillRequest fields:
-     *                    - waybill_number / Waybillnumber (string, 12 digits)
-     *                    - seller_gst_no / SellerGSTNo (string, 15 chars)
-     *                    - ewaybill_number / eWaybillNumber (int/string, 12 digits)
-     *                    - ewaybill_date / eWaybillDate (string/Date)
-     *                    - invoice_number / InvoiceNumber (string, max 20 chars)
-     *                    - invoice_date / InvoiceDate (string/Date)
+     * @param  array  $partner  Partner configuration and environment settings
+     * @param  array  $data  EwayBillRequest fields:
+     *                       - waybill_number / Waybillnumber (string, 12 digits)
+     *                       - seller_gst_no / SellerGSTNo (string, 15 chars)
+     *                       - ewaybill_number / eWaybillNumber (int/string, 12 digits)
+     *                       - ewaybill_date / eWaybillDate (string/Date)
+     *                       - invoice_number / InvoiceNumber (string, max 20 chars)
+     *                       - invoice_date / InvoiceDate (string/Date)
      * @return array ['success' => bool, 'message' => string, 'raw_response' => array]
      */
     public function updateWaybill(array $partner, array $data): array
     {
         $token = $this->getToken($partner);
-        if (!$token) {
+        if (! $token) {
             return [
                 'success' => false,
                 'message' => 'Failed to generate Blue Dart JWT token. Please refresh token in Courier Settings.',
             ];
         }
 
-        $waybillNumber  = (string)($data['waybill_number'] ?? $data['Waybillnumber'] ?? $data['waybill_no'] ?? '');
-        $sellerGstNo    = (string)($data['seller_gst_no'] ?? $data['SellerGSTNo'] ?? '');
-        $ewaybillNumber = (string)($data['ewaybill_number'] ?? $data['eWaybillNumber'] ?? $data['ewaybill_no'] ?? '');
-        $ewaybillDate   = $this->formatBlueDartDate($data['ewaybill_date'] ?? $data['eWaybillDate'] ?? null);
-        $invoiceNumber  = (string)($data['invoice_number'] ?? $data['InvoiceNumber'] ?? $data['invoice_no'] ?? '');
-        $invoiceDate    = $this->formatBlueDartDate($data['invoice_date'] ?? $data['InvoiceDate'] ?? null);
+        $waybillNumber = (string) ($data['waybill_number'] ?? $data['Waybillnumber'] ?? $data['waybill_no'] ?? '');
+        $sellerGstNo = (string) ($data['seller_gst_no'] ?? $data['SellerGSTNo'] ?? '');
+        $ewaybillNumber = (string) ($data['ewaybill_number'] ?? $data['eWaybillNumber'] ?? $data['ewaybill_no'] ?? '');
+        $ewaybillDate = $this->formatBlueDartDate($data['ewaybill_date'] ?? $data['eWaybillDate'] ?? null);
+        $invoiceNumber = (string) ($data['invoice_number'] ?? $data['InvoiceNumber'] ?? $data['invoice_no'] ?? '');
+        $invoiceDate = $this->formatBlueDartDate($data['invoice_date'] ?? $data['InvoiceDate'] ?? null);
 
-        $url = $this->baseUrl($partner) . self::PATH_UPDATE_EWAYBILL;
+        $url = $this->baseUrl($partner).self::PATH_UPDATE_EWAYBILL;
 
         $payload = [
             'Request' => [
-                'Waybillnumber'  => $waybillNumber,
-                'SellerGSTNo'    => $sellerGstNo,
+                'Waybillnumber' => $waybillNumber,
+                'SellerGSTNo' => $sellerGstNo,
                 'eWaybillNumber' => $ewaybillNumber,
-                'eWaybillDate'   => $ewaybillDate,
-                'InvoiceNumber'  => $invoiceNumber,
-                'InvoiceDate'    => $invoiceDate,
+                'eWaybillDate' => $ewaybillDate,
+                'InvoiceNumber' => $invoiceNumber,
+                'InvoiceDate' => $invoiceDate,
             ],
             'Profile' => $this->profile($partner, 'S'),
         ];
 
-        Log::info("[BlueDart] UpdateEWayBill Request: URL: {$url}, Payload: " . json_encode($payload));
+        Log::info("[BlueDart] UpdateEWayBill Request: URL: {$url}, Payload: ".json_encode($payload));
 
         try {
             $response = Http::withoutVerifying()
@@ -831,45 +863,46 @@ class BlueDartService
             $raw = $response->json() ?? [];
             $dataResponse = $raw['UpdateEWayBillResult'] ?? $raw['UpdateWaybillResult'] ?? $raw;
 
-            if ($response->successful() && !empty($raw)) {
+            if ($response->successful() && ! empty($raw)) {
                 $isError = $dataResponse['IsError'] ?? false;
                 $statusList = $dataResponse['Status'] ?? [];
 
-                if (!$isError) {
+                if (! $isError) {
                     return [
-                        'success'      => true,
-                        'message'      => 'E-Waybill updated successfully for Waybill #' . $waybillNumber,
+                        'success' => true,
+                        'message' => 'E-Waybill updated successfully for Waybill #'.$waybillNumber,
                         'raw_response' => $raw,
                     ];
                 }
 
                 $errorMsg = 'Blue Dart update waybill failed.';
-                if (!empty($statusList)) {
+                if (! empty($statusList)) {
                     if (is_array($statusList)) {
-                        $statuses = array_map(fn($s) => is_array($s) ? ($s['StatusInformation'] ?? json_encode($s)) : (string)$s, $statusList);
-                        $errorMsg .= ' ' . implode(', ', $statuses);
+                        $statuses = array_map(fn ($s) => is_array($s) ? ($s['StatusInformation'] ?? json_encode($s)) : (string) $s, $statusList);
+                        $errorMsg .= ' '.implode(', ', $statuses);
                     } else {
-                        $errorMsg .= ' ' . (string)$statusList;
+                        $errorMsg .= ' '.(string) $statusList;
                     }
                 }
 
                 return [
-                    'success'      => false,
-                    'message'      => $errorMsg,
+                    'success' => false,
+                    'message' => $errorMsg,
                     'raw_response' => $raw,
                 ];
             }
 
             return [
-                'success'      => false,
-                'message'      => 'Blue Dart gateway error HTTP ' . $response->status(),
+                'success' => false,
+                'message' => 'Blue Dart gateway error HTTP '.$response->status(),
                 'raw_response' => $raw,
             ];
         } catch (\Throwable $e) {
-            Log::error('[BlueDart] UpdateEWayBill exception: ' . $e->getMessage());
+            Log::error('[BlueDart] UpdateEWayBill exception: '.$e->getMessage());
+
             return [
                 'success' => false,
-                'message' => 'Connection error: ' . $e->getMessage(),
+                'message' => 'Connection error: '.$e->getMessage(),
             ];
         }
     }
@@ -888,19 +921,20 @@ class BlueDartService
     private function formatBlueDartDate(mixed $date): string
     {
         if (empty($date)) {
-            return '/Date(' . (time() * 1000) . ')/';
+            return '/Date('.(time() * 1000).')/';
         }
         if (is_string($date) && str_contains($date, '/Date(')) {
             return $date;
         }
         if ($date instanceof \DateTimeInterface) {
-            return '/Date(' . ($date->getTimestamp() * 1000) . ')/';
+            return '/Date('.($date->getTimestamp() * 1000).')/';
         }
-        $timestamp = is_numeric($date) ? (int)$date : strtotime((string)$date);
-        if (!$timestamp) {
+        $timestamp = is_numeric($date) ? (int) $date : strtotime((string) $date);
+        if (! $timestamp) {
             $timestamp = time();
         }
-        return '/Date(' . ($timestamp * 1000) . ')/';
+
+        return '/Date('.($timestamp * 1000).')/';
     }
 
     // ─── 6. Track Shipment ────────────────────────────────────────────────────
@@ -917,49 +951,51 @@ class BlueDartService
         Log::info('[BlueDart] trackShipment: Initiating tracking request.', ['awb' => $awb]);
 
         $token = $this->getToken($partner);
-        if (!$token) {
+        if (! $token) {
             Log::warning('[BlueDart] trackShipment: Authentication failed (no token).', ['awb' => $awb]);
+
             return [
                 'success' => false,
                 'message' => 'Failed to authenticate with Blue Dart.',
             ];
         }
 
-        $loginId    = $partner['login_id'];
+        $loginId = $partner['login_id'];
         $licenceKey = $partner['tracking_licence_key'];
 
         if (empty($loginId) || empty($licenceKey)) {
             Log::warning('[BlueDart] trackShipment: Login ID or Tracking Licence Key missing.', ['awb' => $awb]);
+
             return [
                 'success' => false,
                 'message' => 'Tracking Login ID or Licence Key not found.',
             ];
         }
 
-        $url = $this->baseUrl($partner) . self::PATH_TRACKING;
+        $url = $this->baseUrl($partner).self::PATH_TRACKING;
 
         $queryParams = [
             'handler' => 'tnt',
-            'action'  => 'custawbquery',
+            'action' => 'custawbquery',
             'loginid' => $loginId,
-            'awb'     => 'awb',
+            'awb' => 'awb',
             'numbers' => $awb,
-            'format'  => 'json',
-            'lickey'  => $licenceKey,
-            'verno'   => '1',
-            'scan'    => '1',
+            'format' => 'json',
+            'lickey' => $licenceKey,
+            'verno' => '1',
+            'scan' => '1',
         ];
 
         Log::info('[BlueDart] trackShipment: Sending GET request.', [
-            'url'    => $url,
-            'awb'    => $awb,
+            'url' => $url,
+            'awb' => $awb,
             'params' => $queryParams,
         ]);
 
         try {
             $response = Http::withoutVerifying()
                 ->withHeaders([
-                    'JWTToken'     => $token,
+                    'JWTToken' => $token,
                     'Content-Type' => 'application/json',
                 ])
                 ->timeout(15)
@@ -967,24 +1003,25 @@ class BlueDartService
 
             Log::info('[BlueDart] trackShipment: Response received.', [
                 'status_code' => $response->status(),
-                'body'        => $response->body(),
+                'body' => $response->body(),
             ]);
 
             $raw = $response->json() ?? [];
 
-            if ($response->successful() && !empty($raw)) {
+            if ($response->successful() && ! empty($raw)) {
                 return $this->parseTrackingResponse($raw, $awb, true);
             }
 
             return [
                 'success' => false,
-                'message' => 'Blue Dart tracking returned HTTP ' . $response->status(),
+                'message' => 'Blue Dart tracking returned HTTP '.$response->status(),
             ];
         } catch (\Throwable $e) {
             Log::error('[BlueDart] trackShipment: Exception occurred.', ['error' => $e->getMessage(), 'awb' => $awb]);
+
             return [
                 'success' => false,
-                'message' => 'Connection error: ' . $e->getMessage(),
+                'message' => 'Connection error: '.$e->getMessage(),
             ];
         }
     }
@@ -1002,7 +1039,7 @@ class BlueDartService
             $shipmentData = $shipmentData[0];
         }
 
-        $topStatus = trim((string)($shipmentData['Status'] ?? ''));
+        $topStatus = trim((string) ($shipmentData['Status'] ?? ''));
         $scans = [];
         $seenScanKeys = [];
 
@@ -1026,14 +1063,18 @@ class BlueDartService
                 $rawScans = [$rawScans];
             }
             foreach ($rawScans as $scan) {
-                if (!is_array($scan)) continue;
+                if (! is_array($scan)) {
+                    continue;
+                }
 
-                $scanText = trim((string)($scan['Scan'] ?? ''));
-                $scanDate = trim((string)($scan['ScanDate'] ?? ''));
-                $scanTime = trim((string)($scan['ScanTime'] ?? ''));
-                $location = trim((string)($scan['ScannedLocation'] ?? ''));
+                $scanText = trim((string) ($scan['Scan'] ?? ''));
+                $scanDate = trim((string) ($scan['ScanDate'] ?? ''));
+                $scanTime = trim((string) ($scan['ScanTime'] ?? ''));
+                $location = trim((string) ($scan['ScannedLocation'] ?? ''));
 
-                if (!$scanText && !$scanDate && !$location) continue;
+                if (! $scanText && ! $scanDate && ! $location) {
+                    continue;
+                }
 
                 // Deduplication key: ignore duplicate scan data
                 $dedupKey = md5(strtolower("{$scanText}|{$scanDate}|{$scanTime}|{$location}"));
@@ -1043,18 +1084,18 @@ class BlueDartService
                 $seenScanKeys[$dedupKey] = true;
 
                 $scans[] = [
-                    'Scan'            => $scanText,
-                    'ScanDate'        => $scanDate,
-                    'ScanTime'        => $scanTime,
+                    'Scan' => $scanText,
+                    'ScanDate' => $scanDate,
+                    'ScanTime' => $scanTime,
                     'ScannedLocation' => $location,
                 ];
             }
         }
 
         // 3. If top-level <Status> is NOT delivered, determine status from scans
-        if (!$isDelivered) {
-            if (!empty($scans)) {
-                $latestScanText = trim((string)($scans[0]['Scan'] ?? ''));
+        if (! $isDelivered) {
+            if (! empty($scans)) {
+                $latestScanText = trim((string) ($scans[0]['Scan'] ?? ''));
                 if ($latestScanText) {
                     $rawStatus = $latestScanText;
                     $upperScan = strtoupper($latestScanText);
@@ -1085,22 +1126,22 @@ class BlueDartService
             }
         }
 
-        $isSuccess = $httpSuccessful && (!empty($topStatus) || !empty($scans) || !empty($raw));
+        $isSuccess = $httpSuccessful && (! empty($topStatus) || ! empty($scans) || ! empty($raw));
 
         return [
-            'success'           => $isSuccess,
-            'awb'               => $awb,
-            'status'            => $statusStr,
-            'raw_status'        => $rawStatus,
-            'origin'            => $shipmentData['Origin'] ?? '',
-            'destination'       => $shipmentData['Destination'] ?? '',
-            'pickup_date'       => $shipmentData['PickUpDate'] ?? '',
+            'success' => $isSuccess,
+            'awb' => $awb,
+            'status' => $statusStr,
+            'raw_status' => $rawStatus,
+            'origin' => $shipmentData['Origin'] ?? '',
+            'destination' => $shipmentData['Destination'] ?? '',
+            'pickup_date' => $shipmentData['PickUpDate'] ?? '',
             'expected_delivery' => $shipmentData['ExpectedDeliveryDate'] ?? ($shipmentData['ExpectedDateDelivery'] ?? ''),
-            'receiver'          => $shipmentData['ReceivedBy'] ?? '',
-            'scans'             => $scans,
-            'events'            => $scans,
-            'data'              => $raw,
-            'raw_response'      => $raw,
+            'receiver' => $shipmentData['ReceivedBy'] ?? '',
+            'scans' => $scans,
+            'events' => $scans,
+            'data' => $raw,
+            'raw_response' => $raw,
         ];
     }
 
@@ -1142,10 +1183,10 @@ class BlueDartService
     ): array {
         // 1. Resolve States & Regions
         if (empty($originState)) {
-            $originState = \App\Models\Order::getStateFromPincode($pickupPincode);
+            $originState = Order::getStateFromPincode($pickupPincode);
         }
         if (empty($destState)) {
-            $destState = \App\Models\Order::getStateFromPincode($deliveryPincode);
+            $destState = Order::getStateFromPincode($deliveryPincode);
         }
 
         $originRegion = $this->getRegionFromState($originState);

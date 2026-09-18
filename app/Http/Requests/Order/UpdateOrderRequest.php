@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Order;
 
+use App\Services\Orders\OrderService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -16,8 +17,26 @@ final class UpdateOrderRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        $addressLine1 = $this->address_line1 ? trim((string) $this->address_line1) : null;
+        $addressLine2 = $this->address_line2 ? trim((string) $this->address_line2) : null;
+        $landmark = $this->landmark ? trim((string) $this->landmark) : null;
+        $shippingAddress = $this->shipping_address ? trim((string) $this->shipping_address) : null;
+
+        if ($addressLine1 && ! $shippingAddress) {
+            $parts = array_filter([$addressLine1, $addressLine2, $landmark ? 'Landmark: '.$landmark : null]);
+            $shippingAddress = implode(', ', $parts);
+        }
+
+        $rawDob = $this->dob ? trim((string) $this->dob) : null;
+        $dob = $rawDob ? (OrderService::normalizeTargetDate($rawDob) ?: $rawDob) : null;
+
         $this->merge([
             'shipping_cost' => 0.00,
+            'dob' => $dob,
+            'address_line1' => $addressLine1,
+            'address_line2' => $addressLine2,
+            'landmark' => $landmark,
+            'shipping_address' => $shippingAddress,
         ]);
     }
 
@@ -40,6 +59,9 @@ final class UpdateOrderRequest extends FormRequest
             'status' => ['sometimes', 'required', 'in:pending,confirmed,cancelled,completed'],
             'shipment_status' => ['sometimes', 'required', 'in:not_booked,booked,manifested,in_transit,delivered,RTO,cancelled'],
             'courier_name' => ['nullable', 'string', 'max:255'],
+            'address_line1' => ['nullable', 'string', 'max:255'],
+            'address_line2' => ['nullable', 'string', 'max:255'],
+            'landmark' => ['nullable', 'string', 'max:255'],
             'shipping_address' => ['nullable', 'string'],
             'billing_address' => ['nullable', 'string'],
             'notes' => ['nullable', 'string'],
@@ -87,4 +109,3 @@ final class UpdateOrderRequest extends FormRequest
         ];
     }
 }
-

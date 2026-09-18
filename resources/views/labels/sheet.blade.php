@@ -55,6 +55,9 @@
         .badge-status.is-printed {
             background: rgba(34, 197, 94, 0.2); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.4);
         }
+        .badge-status.is-downloaded {
+            background: rgba(99, 102, 241, 0.2); color: #818cf8; border: 1px solid rgba(99, 102, 241, 0.4);
+        }
 
         /* Floating confirmation banner */
         .print-confirm-banner {
@@ -612,15 +615,22 @@
             @if($mode === 'print_labels')
                 🖨 Print Shipping Labels
             @else
-                ⬇ Download / Print Shipping Labels
+                ⬇ Download Shipping Labels
             @endif
         </h1>
         <span class="info">{{ count($orders) }} label(s)</span>
         @php
             $allAlreadyPrinted = $orders->isNotEmpty() && $orders->every(fn($o) => $o->printing_status === 'printed');
+            $allAlreadyDownloaded = $orders->isNotEmpty() && $orders->every(fn($o) => in_array($o->printing_status, ['downloaded', 'printed']));
         @endphp
-        <span id="header-status-badge" class="badge-status {{ $allAlreadyPrinted ? 'is-printed' : '' }}">
-            {{ $allAlreadyPrinted ? '✓ All Printed' : 'Generated' }}
+        <span id="header-status-badge" class="badge-status {{ $allAlreadyPrinted ? 'is-printed' : ($allAlreadyDownloaded ? 'is-downloaded' : '') }}">
+            @if($allAlreadyPrinted)
+                ✓ All Printed
+            @elseif($allAlreadyDownloaded)
+                ✓ Downloaded
+            @else
+                Generated
+            @endif
         </span>
         <a class="btn-back" href="javascript:window.close()">✕ Close</a>
         <button type="button" class="btn-print" onclick="triggerPrint()">
@@ -654,7 +664,18 @@
                         <div class="header-ship-to">
                             <div class="ship-title">Ship to:</div>
                             <div class="ship-name">{{ $order->customer_name }}</div>
-                            @if($order->shipping_address)
+                            @if($order->address_line1)
+                                <div>{{ $order->address_line1 }}</div>
+                                @if($order->address_line2)
+                                    <div>{{ $order->address_line2 }}</div>
+                                @endif
+                                @if($order->landmark)
+                                    <div>Landmark: {{ $order->landmark }}</div>
+                                @endif
+                                @if($order->city || $order->pincode)
+                                    <div>{{ $order->city ? $order->city : '' }}{{ ($order->city && $order->pincode) ? ' - ' : '' }}{{ $order->pincode ? $order->pincode : '' }}</div>
+                                @endif
+                            @elseif($order->shipping_address)
                                 <div>{{ $order->shipping_address }}</div>
                             @endif
                             @if($order->customer_phone)
@@ -836,6 +857,37 @@
                 }, 600);
             }
         });
+        @elseif($mode === 'download_labels')
+        window.addEventListener('load', function() {
+            // Auto mark status as downloaded on download load
+            fetch(markPrintedUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken
+                },
+                body: JSON.stringify({ ids: orderIds, status: 'downloaded' })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    const badge = document.getElementById('header-status-badge');
+                    if (badge && !badge.classList.contains('is-printed')) {
+                        badge.textContent = '✓ Downloaded';
+                        badge.classList.add('is-downloaded');
+                    }
+                    if (window.opener && !window.opener.closed) {
+                        try {
+                            window.opener.postMessage({ type: 'LABELS_DOWNLOADED', ids: orderIds }, '*');
+                        } catch (e) {
+                            console.log('Could not post message to parent:', e);
+                        }
+                    }
+                }
+            })
+            .catch(() => {});
+        });
         @endif
 
         function confirmPrintStatus(confirmed) {
@@ -859,7 +911,7 @@
                     'Accept': 'application/json',
                     'X-CSRF-TOKEN': csrfToken
                 },
-                body: JSON.stringify({ ids: orderIds })
+                body: JSON.stringify({ ids: orderIds, status: 'printed' })
             })
             .then(res => res.json())
             .then(data => {
@@ -868,6 +920,7 @@
                     const badge = document.getElementById('header-status-badge');
                     if (badge) {
                         badge.textContent = '✓ All Printed';
+                        badge.classList.remove('is-downloaded');
                         badge.classList.add('is-printed');
                     }
                     if (btn) {

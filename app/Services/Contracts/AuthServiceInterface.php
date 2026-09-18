@@ -16,4 +16,3 @@ interface AuthServiceInterface
 
     public function updatePassword(User $user, string $currentPassword, string $newPassword): void;
 }
-

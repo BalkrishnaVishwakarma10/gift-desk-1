@@ -24,4 +24,3 @@ interface OrderRepositoryInterface
 
     public function all(): Collection;
 }
-

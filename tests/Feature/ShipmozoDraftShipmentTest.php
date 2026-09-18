@@ -7,9 +7,12 @@ namespace Tests\Feature;
 use App\Models\Order;
 use App\Models\Project;
 use App\Models\ShipmentLog;
+use App\Models\User;
 use App\Models\Warehouse;
 use App\Services\ShipmozoService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -19,68 +22,68 @@ class ShipmozoDraftShipmentTest extends TestCase
 
     public function test_it_saves_draft_shipment_and_avoids_duplicate_push_order_on_retry(): void
     {
-        $user = \App\Models\User::query()->create([
-            'name'     => 'John Doe',
-            'email'    => 'john@example.com',
-            'password' => \Illuminate\Support\Facades\Hash::make('password123'),
+        $user = User::query()->create([
+            'name' => 'John Doe',
+            'email' => 'john@example.com',
+            'password' => Hash::make('password123'),
         ]);
 
         $project = Project::query()->create([
-            'name'        => 'Plantsguru project',
-            'code'        => 'PG',
+            'name' => 'Plantsguru project',
+            'code' => 'PG',
             'client_name' => 'Self',
         ]);
 
         $order = Order::query()->create([
-            'project_id'      => $project->id,
-            'order_number'    => 'ORD-DRAFT-999',
-            'customer_name'   => 'John Doe',
-            'customer_email'  => 'john@example.com',
-            'customer_phone'  => '9876543210',
-            'order_date'      => now(),
-            'shipping_address'=> '123 Test St, Pune, MH, 411001',
-            'pincode'         => '411001',
-            'weight'          => 500,
-            'length'          => 10,
-            'width'           => 10,
-            'height'          => 10,
-            'amount'          => 1500,
+            'project_id' => $project->id,
+            'order_number' => 'ORD-DRAFT-999',
+            'customer_name' => 'John Doe',
+            'customer_email' => 'john@example.com',
+            'customer_phone' => '9876543210',
+            'order_date' => now(),
+            'shipping_address' => '123 Test St, Pune, MH, 411001',
+            'pincode' => '411001',
+            'weight' => 500,
+            'length' => 10,
+            'width' => 10,
+            'height' => 10,
+            'amount' => 1500,
             'shipment_status' => 'not_booked',
         ]);
 
         $partner = [
-            'name'                => 'Shipmozo',
-            'active_environment'  => 'test',
-            'api_base_url'        => 'https://api.shipmozo.com/v1',
-            'public_key'          => 'mock_pub_key',
-            'private_key'         => 'mock_priv_key',
-            'warehouse_id'        => '1',
+            'name' => 'Shipmozo',
+            'active_environment' => 'test',
+            'api_base_url' => 'https://api.shipmozo.com/v1',
+            'public_key' => 'mock_pub_key',
+            'private_key' => 'mock_priv_key',
+            'warehouse_id' => '1',
         ];
 
         $bookingParams = [
             'courier_name' => 'Xpressbees',
-            'pincode'      => '411001',
-            'weight'       => 500,
-            'length'       => 10,
-            'width'        => 10,
-            'height'       => 10,
+            'pincode' => '411001',
+            'weight' => 500,
+            'length' => 10,
+            'width' => 10,
+            'height' => 10,
         ];
 
         // Mock Shipmozo API responses using Http::sequence() for assign-courier
         Http::fake([
             '*/push-order*' => Http::response([
-                'result'  => '1',
+                'result' => '1',
                 'message' => 'Success',
-                'data'    => [
-                    'Info'         => 'Order Pushed Successfully',
-                    'order_id'     => 'SHIP-SM-888',
+                'data' => [
+                    'Info' => 'Order Pushed Successfully',
+                    'order_id' => 'SHIP-SM-888',
                     'reference_id' => 'REF-SM-12345',
                 ],
             ], 200),
             '*/rate-calculator*' => Http::response([
                 'result' => '1',
-                'data'   => [
-                    ['id' => 42, 'name' => 'Xpressbees', 'total_charges' => 120]
+                'data' => [
+                    ['id' => 42, 'name' => 'Xpressbees', 'total_charges' => 120],
                 ],
             ], 200),
             '*/assign-courier*' => Http::sequence()
@@ -88,13 +91,13 @@ class ShipmozoDraftShipmentTest extends TestCase
                 ->push(['result' => '1', 'message' => 'Courier Assigned Successfully'], 200),
             '*/schedule-pickup*' => Http::response([
                 'result' => '1',
-                'data'   => [
+                'data' => [
                     'awb_number' => 'AWB-SM-998877',
                 ],
             ], 200),
         ]);
 
-        $service = new ShipmozoService();
+        $service = new ShipmozoService;
         $result = $service->generateWaybill($partner, $bookingParams, $order);
 
         // Verify attempt 1 failed with assign-courier error
@@ -117,21 +120,21 @@ class ShipmozoDraftShipmentTest extends TestCase
 
         // Create Warehouse record for pincode lookup
         Warehouse::query()->create([
-            'warehouse_id'      => '1',
-            'address_title'     => 'Custom Hub',
-            'name'              => 'Hub Operator',
-            'phone'             => '9876543210',
-            'email'             => 'operator@gmail.com',
-            'address_line_one'  => 'Street 10',
-            'pin_code'          => '411001',
-            'user_id'           => $user->id
+            'warehouse_id' => '1',
+            'address_title' => 'Custom Hub',
+            'name' => 'Hub Operator',
+            'phone' => '9876543210',
+            'email' => 'operator@gmail.com',
+            'address_line_one' => 'Street 10',
+            'pin_code' => '411001',
+            'user_id' => $user->id,
         ]);
 
         // 2nd Attempt (Retry): Re-uses ship_id and reference_id, skips Push Order API, sends ship_id in Assign Courier payload
         $retryResult = $service->generateWaybill($partner, $bookingParams, $order);
 
         // Verify retry succeeded
-        $this->assertTrue($retryResult['success'], 'Retry failed with message: ' . ($retryResult['message'] ?? ''));
+        $this->assertTrue($retryResult['success'], 'Retry failed with message: '.($retryResult['message'] ?? ''));
         $this->assertEquals('AWB-SM-998877', $retryResult['awb']);
 
         // Verify order shipment_status transitioned from draft to booked
@@ -141,18 +144,20 @@ class ShipmozoDraftShipmentTest extends TestCase
         $this->assertEquals('REF-SM-12345', $order->reference_id);
 
         // Verify assign-courier payload sent ship_id (SHIP-SM-888)
-        Http::assertSent(function (\Illuminate\Http\Client\Request $request) {
+        Http::assertSent(function (Request $request) {
             if (str_contains($request->url(), 'assign-courier')) {
                 return $request['order_id'] === 'SHIP-SM-888' && $request['courier_id'] == 42;
             }
+
             return true;
         });
 
         // Verify schedule-pickup payload sent ship_id (SHIP-SM-888)
-        Http::assertSent(function (\Illuminate\Http\Client\Request $request) {
+        Http::assertSent(function (Request $request) {
             if (str_contains($request->url(), 'schedule-pickup')) {
                 return $request['order_id'] === 'SHIP-SM-888';
             }
+
             return true;
         });
     }

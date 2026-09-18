@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Models\Manifest;
 use App\Models\Order;
 use App\Models\Project;
 use App\Models\User;
@@ -77,8 +78,8 @@ final class OrderPackagingAndDocumentsTest extends TestCase
         $labelFiles = Storage::disk('local')->allFiles('documents/labels');
         $invoiceFiles = Storage::disk('local')->allFiles('documents/invoices');
 
-        $this->assertNotEmpty(array_filter($labelFiles, static fn (string $path): bool => str_starts_with($path, 'documents/labels/' . $order->order_number . '-')));
-        $this->assertNotEmpty(array_filter($invoiceFiles, static fn (string $path): bool => str_starts_with($path, 'documents/invoices/' . $order->order_number . '-')));
+        $this->assertNotEmpty(array_filter($labelFiles, static fn (string $path): bool => str_starts_with($path, 'documents/labels/'.$order->order_number.'-')));
+        $this->assertNotEmpty(array_filter($invoiceFiles, static fn (string $path): bool => str_starts_with($path, 'documents/invoices/'.$order->order_number.'-')));
     }
 
     public function test_opening_label_sheet_keeps_status_as_generated(): void
@@ -171,42 +172,42 @@ final class OrderPackagingAndDocumentsTest extends TestCase
             'status' => 'active',
         ]);
 
-        $manifestToday = \App\Models\Manifest::create([
-            'project_id'    => $project->id,
-            'created_by'    => $user->id,
-            'status'        => 'manifested',
+        $manifestToday = Manifest::create([
+            'project_id' => $project->id,
+            'created_by' => $user->id,
+            'status' => 'manifested',
             'manifested_at' => Carbon::parse('2026-09-16 10:00:00'),
         ]);
 
-        $manifestYesterday = \App\Models\Manifest::create([
-            'project_id'    => $project->id,
-            'created_by'    => $user->id,
-            'status'        => 'manifested',
+        $manifestYesterday = Manifest::create([
+            'project_id' => $project->id,
+            'created_by' => $user->id,
+            'status' => 'manifested',
             'manifested_at' => Carbon::parse('2026-09-15 10:00:00'),
         ]);
 
         // 1. Manifested today -> displays "Today"
         $orderToday = $this->makeOrder([
-            'project_id'      => $project->id,
-            'order_number'    => 'ORD-TODAY',
+            'project_id' => $project->id,
+            'order_number' => 'ORD-TODAY',
             'shipment_status' => 'manifested',
-            'manifest_id'     => $manifestToday->id,
+            'manifest_id' => $manifestToday->id,
         ]);
 
         // 2. Manifested yesterday -> displays "1 Day"
         $orderYesterday = $this->makeOrder([
-            'project_id'      => $project->id,
-            'order_number'    => 'ORD-YESTERDAY',
+            'project_id' => $project->id,
+            'order_number' => 'ORD-YESTERDAY',
             'shipment_status' => 'manifested',
-            'manifest_id'     => $manifestYesterday->id,
+            'manifest_id' => $manifestYesterday->id,
         ]);
 
         // 3. Booked order -> displays "—"
         $orderBooked = $this->makeOrder([
-            'project_id'      => $project->id,
-            'order_number'    => 'ORD-BOOKED',
+            'project_id' => $project->id,
+            'order_number' => 'ORD-BOOKED',
             'shipment_status' => 'booked',
-            'awb_number'      => 'AWB-BOOKED-123',
+            'awb_number' => 'AWB-BOOKED-123',
         ]);
 
         $response = $this->actingAs($user)->get(route('orders.index'));
@@ -226,15 +227,15 @@ final class OrderPackagingAndDocumentsTest extends TestCase
     private function makeOrder(array $overrides = []): Order
     {
         $project = Project::query()->create([
-            'name' => 'Spring Collection ' . fake()->unique()->numberBetween(1000, 9999),
-            'code' => 'SP-' . fake()->unique()->numberBetween(1000, 999999),
+            'name' => 'Spring Collection '.fake()->unique()->numberBetween(1000, 9999),
+            'code' => 'SP-'.fake()->unique()->numberBetween(1000, 999999),
             'client_name' => 'Acme Stores',
             'status' => 'active',
         ]);
 
         return Order::query()->create(array_merge([
             'project_id' => $project->id,
-            'order_number' => 'ORD-' . fake()->unique()->numberBetween(1000, 9999),
+            'order_number' => 'ORD-'.fake()->unique()->numberBetween(1000, 9999),
             'customer_name' => 'Jane Doe',
             'order_date' => now()->toDateString(),
             'status' => 'pending',

@@ -1,5 +1,7 @@
 <?php
 
+use App\Models\User;
+
 return [
     'defaults' => [
         'guard' => 'web',
@@ -18,7 +20,7 @@ return [
     'providers' => [
         'users' => [
             'driver' => 'eloquent',
-            'model' => App\Models\User::class,
+            'model' => User::class,
         ],
     ],
     'passwords' => [
@@ -32,5 +34,3 @@ return [
     'password_timeout' => 10800,
     'admin_registration_secret' => env('ADMIN_REGISTRATION_SECRET', 'pg-admin-setup-key-2026'),
 ];
-
-

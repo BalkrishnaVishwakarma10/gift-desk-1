@@ -4,11 +4,20 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Services\BlueDartService;
+use App\Services\Orders\OrderService;
+use App\Services\ShipmozoService;
+use App\Services\ShreeMarutiService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 
 final class Order extends Model
 {
@@ -42,6 +51,9 @@ final class Order extends Model
         'shipment_id',
         'manifest_id',
         'shipping_address',
+        'address_line1',
+        'address_line2',
+        'landmark',
         'billing_address',
         'notes',
         'shipping_cost',
@@ -78,32 +90,33 @@ final class Order extends Model
         ];
     }
 
-    public function getShipByDateAttribute(): ?\Illuminate\Support\Carbon
+    public function getShipByDateAttribute(): ?Carbon
     {
         return $this->dob ? $this->dob->copy()->subDays(6) : null;
     }
 
     public function getDaysUntilDobAttribute(): ?int
     {
-        if (!$this->dob) {
+        if (! $this->dob) {
             return null;
         }
+
         return (int) now()->startOfDay()->diffInDays($this->dob->startOfDay(), false);
     }
 
     public function getDobDispatchStatusAttribute(): ?string
     {
-        if (!$this->dob) {
+        if (! $this->dob) {
             return null;
         }
         $today = now()->startOfDay();
         $dob = $this->dob->copy()->startOfDay();
         $shipByDate = $this->ship_by_date?->copy()->startOfDay();
 
-        if ($dob->isPast() && !$dob->isToday()) {
+        if ($dob->isPast() && ! $dob->isToday()) {
             return 'overdue';
         }
-        if ($shipByDate && $shipByDate->isPast() && !$shipByDate->isToday()) {
+        if ($shipByDate && $shipByDate->isPast() && ! $shipByDate->isToday()) {
             return 'overdue';
         }
         if ($shipByDate && $shipByDate->isToday()) {
@@ -115,45 +128,50 @@ final class Order extends Model
         if ($dob->isFuture() && $dob->diffInDays($today, false) <= 12) {
             return 'upcoming';
         }
+
         return 'normal';
     }
 
-    public function getManifestedAtDateAttribute(): ?\Illuminate\Support\Carbon
+    public function getManifestedAtDateAttribute(): ?Carbon
     {
         $status = strtolower((string) ($this->shipment_status ?? ''));
-        if (!in_array($status, ['manifested', 'in_transit', 'delivered', 'shipped', 'rto'], true)) {
+        if (! in_array($status, ['manifested', 'in_transit', 'delivered', 'shipped', 'rto'], true)) {
             return null;
         }
 
         if ($this->manifest && ($this->manifest->manifested_at || $this->manifest->created_at)) {
             $date = $this->manifest->manifested_at ?? $this->manifest->created_at;
-            return $date instanceof \Illuminate\Support\Carbon ? $date : \Illuminate\Support\Carbon::parse($date);
+
+            return $date instanceof Carbon ? $date : Carbon::parse($date);
         }
 
         if ($this->manifestItem) {
             if ($this->manifestItem->manifest && ($this->manifestItem->manifest->manifested_at || $this->manifestItem->manifest->created_at)) {
                 $date = $this->manifestItem->manifest->manifested_at ?? $this->manifestItem->manifest->created_at;
-                return $date instanceof \Illuminate\Support\Carbon ? $date : \Illuminate\Support\Carbon::parse($date);
+
+                return $date instanceof Carbon ? $date : Carbon::parse($date);
             }
             if ($this->manifestItem->scanned_at || $this->manifestItem->created_at) {
                 $date = $this->manifestItem->scanned_at ?? $this->manifestItem->created_at;
-                return $date instanceof \Illuminate\Support\Carbon ? $date : \Illuminate\Support\Carbon::parse($date);
+
+                return $date instanceof Carbon ? $date : Carbon::parse($date);
             }
         }
 
         if ($this->shipped_at) {
-            return $this->shipped_at instanceof \Illuminate\Support\Carbon
+            return $this->shipped_at instanceof Carbon
                 ? $this->shipped_at
-                : \Illuminate\Support\Carbon::parse($this->shipped_at);
+                : Carbon::parse($this->shipped_at);
         }
 
         if ($this->latest_shipment_log?->created_at) {
             $date = $this->latest_shipment_log->created_at;
-            return $date instanceof \Illuminate\Support\Carbon ? $date : \Illuminate\Support\Carbon::parse($date);
+
+            return $date instanceof Carbon ? $date : Carbon::parse($date);
         }
 
         return $this->updated_at
-            ? ($this->updated_at instanceof \Illuminate\Support\Carbon ? $this->updated_at : \Illuminate\Support\Carbon::parse($this->updated_at))
+            ? ($this->updated_at instanceof Carbon ? $this->updated_at : Carbon::parse($this->updated_at))
             : null;
     }
 
@@ -161,33 +179,80 @@ final class Order extends Model
     {
         $manifestDate = $this->manifested_at_date;
 
-        if (!$manifestDate) {
+        if (! $manifestDate) {
             return null;
         }
 
         return max(0, (int) $manifestDate->startOfDay()->diffInDays(now()->startOfDay(), false));
     }
 
-    public function scopeDueForBirthdayShipping(\Illuminate\Database\Eloquent\Builder $query, int $leadDays = 6): \Illuminate\Database\Eloquent\Builder
+    public function scopeDueForBirthdayShipping(Builder $query, int $leadDays = 6): Builder
     {
         return $query->whereNotNull('dob')
             ->where(function ($q) {
                 $q->whereNull('shipment_status')
-                  ->orWhereNotIn('shipment_status', ['shipped', 'delivered', 'cancelled', 'rto', 'RTO']);
+                    ->orWhereNotIn('shipment_status', ['shipped', 'delivered', 'cancelled', 'rto', 'RTO']);
             })
             ->whereDate('dob', '<=', now()->addDays($leadDays)->toDateString());
     }
 
     protected static function booted(): void
     {
-        static::saving(function (Order $order) {
+        self::saving(function (Order $order) {
             if (($order->amount <= 0 || empty($order->amount)) && $order->project_id) {
-                $project = $order->project ?? \App\Models\Project::find($order->project_id);
+                $project = $order->project ?? Project::find($order->project_id);
                 if ($project && $project->amount > 0) {
                     $order->amount = $project->amount;
                 }
             }
+
+            if (! empty($order->address_line1) && empty($order->shipping_address)) {
+                $order->shipping_address = $order->formatted_shipping_address;
+            }
+
+            if (! empty($order->dob)) {
+                $rawDob = is_string($order->dob)
+                    ? $order->dob
+                    : ($order->dob instanceof \DateTimeInterface ? $order->dob->format('Y-m-d') : null);
+
+                if ($rawDob) {
+                    $normalized = OrderService::normalizeTargetDate($rawDob);
+                    if ($normalized) {
+                        $order->dob = $normalized;
+                    }
+                }
+            }
         });
+    }
+
+    public function getFormattedShippingAddressAttribute(): string
+    {
+        if (! empty($this->address_line1)) {
+            $parts = array_filter([
+                trim((string) $this->address_line1),
+                ! empty($this->address_line2) ? trim((string) $this->address_line2) : null,
+                ! empty($this->landmark) ? 'Landmark: '.trim((string) $this->landmark) : null,
+            ]);
+
+            return implode(', ', $parts);
+        }
+
+        return (string) ($this->shipping_address ?? '');
+    }
+
+    public function getFullAddressAttribute(): string
+    {
+        $base = $this->formatted_shipping_address;
+        $city = trim($this->extracted_city ?? $this->city ?? '');
+        $pincode = trim($this->extracted_pincode ?? $this->pincode ?? '');
+
+        $parts = array_filter([
+            $base ?: null,
+            $city ?: null,
+            $pincode ?: null,
+        ]);
+
+        return implode(', ', $parts);
     }
 
     public function project(): BelongsTo
@@ -220,7 +285,7 @@ final class Order extends Model
         return $this->hasMany(ManifestItem::class);
     }
 
-    public function manifestItem(): \Illuminate\Database\Eloquent\Relations\HasOne
+    public function manifestItem(): HasOne
     {
         return $this->hasOne(ManifestItem::class)->latestOfMany();
     }
@@ -241,13 +306,13 @@ final class Order extends Model
         $pincode = trim($this->pincode ?? '');
 
         if ($city !== '' && $pincode !== '') {
-            return $city . ' - ' . $pincode;
+            return $city.' - '.$pincode;
         }
 
         // Fallback: extract from shipping address
         $address = $this->shipping_address;
         if (empty($address)) {
-            return ($city ?: '') . ($pincode ? ' - ' . $pincode : '') ?: '—';
+            return ($city ?: '').($pincode ? ' - '.$pincode : '') ?: '—';
         }
 
         // Extract pincode (look for 6 digit number)
@@ -264,13 +329,13 @@ final class Order extends Model
                     $line = trim(str_replace($pincode, '', $line));
                     $line = trim($line, ' -');
                 }
-                
+
                 $states = ['maharashtra', 'gujarat', 'karnataka', 'haryana', 'punjab', 'rajasthan', 'uttar pradesh', 'madhya pradesh', 'tamil nadu', 'kerala', 'andhra pradesh', 'telangana', 'west bengal', 'bihar', 'odisha', 'delhi', 'goa', 'assam', 'india', 'state', 'pin', 'code'];
                 if (in_array(strtolower($line), $states)) {
                     continue;
                 }
 
-                if (!empty($line) && !preg_match('/^\d+$/', $line) && strlen($line) < 30) {
+                if (! empty($line) && ! preg_match('/^\d+$/', $line) && strlen($line) < 30) {
                     $city = $line;
                     break;
                 }
@@ -278,17 +343,18 @@ final class Order extends Model
         }
 
         if ($city !== '' && $pincode !== '') {
-            return $city . ' - ' . $pincode;
+            return $city.' - '.$pincode;
         }
-        return ($city ?: '') . ($pincode ? ' - ' . $pincode : '') ?: '—';
+
+        return ($city ?: '').($pincode ? ' - '.$pincode : '') ?: '—';
     }
 
-    public function latestShipmentLog(): \Illuminate\Database\Eloquent\Relations\HasOne
+    public function latestShipmentLog(): HasOne
     {
         return $this->hasOne(ShipmentLog::class)->latestOfMany();
     }
 
-    public function getLatestShipmentLogAttribute(): ?\App\Models\ShipmentLog
+    public function getLatestShipmentLogAttribute(): ?ShipmentLog
     {
         if ($this->relationLoaded('latestShipmentLog')) {
             return $this->getRelation('latestShipmentLog');
@@ -296,17 +362,18 @@ final class Order extends Model
         if ($this->relationLoaded('shipmentLogs')) {
             return $this->shipmentLogs->sortByDesc('id')->first();
         }
+
         return $this->latestShipmentLog()->first();
     }
 
     public function getTrackingUrlAttribute(?string $value): string
     {
-        if (!empty($value)) {
+        if (! empty($value)) {
             return $value;
         }
 
         $latestLog = $this->latest_shipment_log;
-        if (!$latestLog || !in_array($latestLog->shipment_status, ['booked', 'manifested'], true) || empty($latestLog->tracking_number)) {
+        if (! $latestLog || ! in_array($latestLog->shipment_status, ['booked', 'manifested'], true) || empty($latestLog->tracking_number)) {
             return '#';
         }
 
@@ -327,7 +394,7 @@ final class Order extends Model
 
     public function getAwbNumberAttribute(?string $value): ?string
     {
-        if (!empty($value)) {
+        if (! empty($value)) {
             return $value;
         }
 
@@ -335,25 +402,27 @@ final class Order extends Model
         if ($latestLog && in_array($latestLog->shipment_status, ['booked', 'manifested', 'in_transit'], true)) {
             return $latestLog->tracking_number;
         }
+
         return null;
     }
 
     public function getExtractedPincodeAttribute(): string
     {
         $pincode = trim($this->pincode ?? '');
-        if (!empty($pincode)) {
+        if (! empty($pincode)) {
             return $pincode;
         }
         if (preg_match('/\b\d{6}\b/', $this->shipping_address ?? '', $matches)) {
             return $matches[0];
         }
+
         return '';
     }
 
     public function getExtractedCityAttribute(): string
     {
         $city = trim($this->city ?? '');
-        if (!empty($city)) {
+        if (! empty($city)) {
             return $city;
         }
         // Extract city from shipping address
@@ -369,10 +438,11 @@ final class Order extends Model
                 $line = str_replace($pincode, '', $line);
             }
             $line = trim($line, " \t\n\r\0\x0B-,");
-            if (!empty($line) && strlen($line) > 2 && !preg_match('/\d/', $line)) {
+            if (! empty($line) && strlen($line) > 2 && ! preg_match('/\d/', $line)) {
                 return $line;
             }
         }
+
         return '—';
     }
 
@@ -388,16 +458,16 @@ final class Order extends Model
         }
 
         $pincode = $this->extracted_pincode;
-        if (!$pincode || !preg_match('/^\d{6}$/', $pincode)) {
+        if (! $pincode || ! preg_match('/^\d{6}$/', $pincode)) {
             return 'Not Available';
         }
 
         $settingsHash = md5(Setting::getValue('courier_partners', '[]'));
         $cacheKey = "order_suggestion_{$this->id}_{$pincode}_{$weight}_{$length}_{$width}_{$height}_{$settingsHash}";
 
-        return \Illuminate\Support\Facades\Cache::remember($cacheKey, 86400, function () use ($length, $width, $height, $weight, $pincode) {
+        return Cache::remember($cacheKey, 86400, function () use ($length, $width, $height, $weight, $pincode) {
             // Resolve origin warehouse
-            $warehouse = \App\Models\Warehouse::query()->orderBy('name')->first();
+            $warehouse = Warehouse::query()->orderBy('name')->first();
             $pickupPincode = $warehouse->pincode ?? '412201';
             $originState = $warehouse->state ?? 'Maharashtra';
             $originCity = $warehouse->city ?? 'Pune';
@@ -423,7 +493,7 @@ final class Order extends Model
             // 1. Blue Dart Calculation
             if ($bluedartPartner) {
                 try {
-                    $bluedartService = resolve(\App\Services\BlueDartService::class);
+                    $bluedartService = resolve(BlueDartService::class);
                     $res = $bluedartService->calculateRate(
                         $bluedartPartner,
                         $pickupPincode,
@@ -451,18 +521,18 @@ final class Order extends Model
                         $options[] = [
                             'name' => 'Bluedart',
                             'rate' => $res['rate'],
-                            'eta'  => $bluedartEta
+                            'eta' => $bluedartEta,
                         ];
                     }
                 } catch (\Throwable $e) {
-                    \Illuminate\Support\Facades\Log::warning('[Suggestion] Bluedart calculation failed: ' . $e->getMessage());
+                    Log::warning('[Suggestion] Bluedart calculation failed: '.$e->getMessage());
                 }
             }
 
             // 2. Shipmozo Calculation
             if ($shipmozoPartner) {
                 try {
-                    $shipmozoService = resolve(\App\Services\ShipmozoService::class);
+                    $shipmozoService = resolve(ShipmozoService::class);
                     $res = $shipmozoService->calculateRate(
                         $shipmozoPartner,
                         $pickupPincode,
@@ -481,11 +551,11 @@ final class Order extends Model
                         $options[] = [
                             'name' => 'Shipmozo',
                             'rate' => $res['rate'],
-                            'eta'  => $res['eta'] ?? '3-5 days'
+                            'eta' => $res['eta'] ?? '3-5 days',
                         ];
                     }
                 } catch (\Throwable $e) {
-                    \Illuminate\Support\Facades\Log::warning('[Suggestion] Shipmozo calculation failed: ' . $e->getMessage());
+                    Log::warning('[Suggestion] Shipmozo calculation failed: '.$e->getMessage());
                 }
             }
 
@@ -496,30 +566,30 @@ final class Order extends Model
             // 3. Shree Maruti Calculation
             if ($marutiPartner && ($marutiPartner['is_active'] ?? false)) {
                 try {
-                    $marutiService = resolve(\App\Services\ShreeMarutiService::class);
+                    $marutiService = resolve(ShreeMarutiService::class);
                     $env = $marutiPartner['active_environment'] ?? 'production';
                     $envConfig = $marutiPartner[$env] ?? $marutiPartner['production'] ?? [];
                     $activeMaruti = array_merge($marutiPartner, $envConfig, [
-                        'id'   => $marutiPartner['id'] ?? '',
+                        'id' => $marutiPartner['id'] ?? '',
                         'name' => $marutiPartner['name'] ?? '',
                     ]);
                     $authRes = $marutiService->authenticate($activeMaruti);
-                    if ($authRes['success'] && !empty($authRes['token'])) {
+                    if ($authRes['success'] && ! empty($authRes['token'])) {
                         $rateRes = $marutiService->calculateRate($activeMaruti, $authRes['token'], [
                             'from_pincode' => $pickupPincode,
-                            'to_pincode'   => $deliveryPincode,
+                            'to_pincode' => $deliveryPincode,
                             'weight_grams' => $weight,
                         ]);
                         if ($rateRes && ($rateRes['success'] ?? false) && floatval($rateRes['rate'] ?? 0) > 0) {
                             $options[] = [
                                 'name' => 'Shree Maruti',
                                 'rate' => floatval($rateRes['rate']),
-                                'eta'  => '3-4 days'
+                                'eta' => '3-4 days',
                             ];
                         }
                     }
                 } catch (\Throwable $e) {
-                    \Illuminate\Support\Facades\Log::warning('[Suggestion] Shree Maruti calculation failed: ' . $e->getMessage());
+                    Log::warning('[Suggestion] Shree Maruti calculation failed: '.$e->getMessage());
                 }
             }
 
@@ -533,8 +603,8 @@ final class Order extends Model
             });
 
             $best = $options[0];
-            
-            return '<span style="font-weight:600; font-size:0.79rem;">' . $best['name'] . '</span><br><span class="muted" style="font-size:0.75rem;">₹' . number_format($best['rate'], 2) . ' | ' . ($best['eta'] !== 'None' ? 'ETA ' . $best['eta'] : 'ETA None') . '</span>';
+
+            return '<span style="font-weight:600; font-size:0.79rem;">'.$best['name'].'</span><br><span class="muted" style="font-size:0.75rem;">₹'.number_format($best['rate'], 2).' | '.($best['eta'] !== 'None' ? 'ETA '.$best['eta'] : 'ETA None').'</span>';
         });
     }
 
@@ -567,15 +637,16 @@ final class Order extends Model
         if (substr(trim($pincode), 0, 3) === '737') {
             return 'Sikkim';
         }
+
         return $mappings[$prefix] ?? 'Unknown';
     }
 
     public function getExtractedStateAttribute(): string
     {
         $address = strtolower($this->shipping_address ?? '');
-        if (!empty($address)) {
+        if (! empty($address)) {
             $statesList = [
-                'maharashtra', 'gujarat', 'karnataka', 'haryana', 'punjab', 'rajasthan', 'uttar pradesh', 'uttarpradesh', 'uttarakhand', 'madhya pradesh', 'madhyapradesh', 'tamil nadu', 'tamilnadu', 'kerala', 'andhra pradesh', 'andhrapradesh', 'telangana', 'west bengal', 'westbengal', 'bihar', 'jharkhand', 'odisha', 'orissa', 'delhi', 'goa', 'assam', 'sikkim', 'nagaland', 'mizoram', 'manipur', 'meghalaya', 'tripura', 'arunachal', 'jammu', 'kashmir', 'ladakh'
+                'maharashtra', 'gujarat', 'karnataka', 'haryana', 'punjab', 'rajasthan', 'uttar pradesh', 'uttarpradesh', 'uttarakhand', 'madhya pradesh', 'madhyapradesh', 'tamil nadu', 'tamilnadu', 'kerala', 'andhra pradesh', 'andhrapradesh', 'telangana', 'west bengal', 'westbengal', 'bihar', 'jharkhand', 'odisha', 'orissa', 'delhi', 'goa', 'assam', 'sikkim', 'nagaland', 'mizoram', 'manipur', 'meghalaya', 'tripura', 'arunachal', 'jammu', 'kashmir', 'ladakh',
             ];
             foreach ($statesList as $state) {
                 if (str_contains($address, $state)) {
@@ -583,6 +654,7 @@ final class Order extends Model
                 }
             }
         }
+
         return self::getStateFromPincode($this->extracted_pincode);
     }
 
@@ -607,7 +679,7 @@ final class Order extends Model
                     $name = trim((string) ($pItem['name'] ?? ''));
                     if ($name !== '') {
                         $plantCandidates[] = [
-                            'name'     => $name,
+                            'name' => $name,
                             'quantity' => max(0, (int) ($pItem['quantity'] ?? 0)),
                         ];
                     }
@@ -617,9 +689,9 @@ final class Order extends Model
             // Fallback: check project_requirements for category === 'plants_name'
             if (empty($plantCandidates) && is_array($project->project_requirements)) {
                 foreach ($project->project_requirements as $req) {
-                    if (($req['category'] ?? '') === 'plants_name' && !empty(trim((string) ($req['name'] ?? '')))) {
+                    if (($req['category'] ?? '') === 'plants_name' && ! empty(trim((string) ($req['name'] ?? '')))) {
                         $plantCandidates[] = [
-                            'name'     => trim((string) $req['name']),
+                            'name' => trim((string) $req['name']),
                             'quantity' => max(0, (int) ($req['quantity'] ?? 0)),
                         ];
                     }
@@ -627,7 +699,7 @@ final class Order extends Model
             }
 
             // Fallback: check product_name (comma separated)
-            if (empty($plantCandidates) && !empty($project->product_name)) {
+            if (empty($plantCandidates) && ! empty($project->product_name)) {
                 $names = array_map('trim', explode(',', $project->product_name));
                 foreach ($names as $n) {
                     if ($n !== '') {
@@ -647,9 +719,9 @@ final class Order extends Model
                     $name = trim((string) ($item->product_name ?? ''));
                     if ($name !== '' && $name !== '—' && $name !== '-') {
                         $plantCandidates[] = [
-                            'id'       => $item->id,
-                            'name'     => $item->product_name,
-                            'sku'      => $item->sku,
+                            'id' => $item->id,
+                            'name' => $item->product_name,
+                            'sku' => $item->sku,
                             'quantity' => (int) $item->quantity,
                         ];
                     }
@@ -660,7 +732,7 @@ final class Order extends Model
         // If still empty, use fallback
         if (empty($plantCandidates)) {
             $plantCandidates[] = [
-                'name'     => $project?->product_name ?: 'Plant Item',
+                'name' => $project?->product_name ?: 'Plant Item',
                 'quantity' => 0,
             ];
         }
@@ -673,18 +745,18 @@ final class Order extends Model
         foreach ($plantCandidates as $idx => $candidate) {
             $qty = $packSize;
 
-            $sku = !empty($candidate['sku'])
+            $sku = ! empty($candidate['sku'])
                 ? $candidate['sku']
-                : (($project?->code ? $project->code : 'PLT') . '-0' . ($idx + 1));
+                : (($project?->code ? $project->code : 'PLT').'-0'.($idx + 1));
 
             $items[] = [
-                'id'           => $candidate['id'] ?? ($idx + 1),
+                'id' => $candidate['id'] ?? ($idx + 1),
                 'product_name' => $candidate['name'],
-                'sku'          => $sku,
-                'quantity'     => $qty,
-                'max_qty'      => $qty,
-                'unit_price'   => 0.0,
-                'line_total'   => 0.0,
+                'sku' => $sku,
+                'quantity' => $qty,
+                'max_qty' => $qty,
+                'unit_price' => 0.0,
+                'line_total' => 0.0,
             ];
             $totalAllocatedQty += $qty;
         }
@@ -708,4 +780,3 @@ final class Order extends Model
         return $items;
     }
 }
-

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
-use Illuminate\Console\Command;
 use App\Models\Order;
 use App\Services\Contracts\ShipmentServiceInterface;
+use Illuminate\Console\Command;
 
 final class SyncShipmentStatuses extends Command
 {
@@ -41,6 +41,7 @@ final class SyncShipmentStatuses extends Command
 
         if ($totalCount === 0) {
             $this->info('No shipments to check.');
+
             return self::SUCCESS;
         }
 
@@ -64,11 +65,12 @@ final class SyncShipmentStatuses extends Command
                     $this->warn("-> [Alert] No Movement / Stuck detected: {$fresh->stuck_reason}");
                 }
             } catch (\Throwable $e) {
-                $this->error("-> Error checking order #{$order->order_number}: " . $e->getMessage());
+                $this->error("-> Error checking order #{$order->order_number}: ".$e->getMessage());
             }
         }
 
         $this->info("Sync complete. Updated {$updated} order shipment statuses.");
+
         return self::SUCCESS;
     }
 }

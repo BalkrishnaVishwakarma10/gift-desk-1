@@ -18,4 +18,3 @@ interface DashboardServiceInterface
 
     public function birthdayAlerts(int $leadDays = 6): array;
 }
-

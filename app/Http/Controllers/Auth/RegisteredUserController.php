@@ -12,9 +12,7 @@ use Illuminate\Support\Facades\Auth;
 
 final class RegisteredUserController extends Controller
 {
-    public function __construct(private readonly AuthServiceInterface $authService)
-    {
-    }
+    public function __construct(private readonly AuthServiceInterface $authService) {}
 
     public function create()
     {
@@ -29,4 +27,3 @@ final class RegisteredUserController extends Controller
         return redirect()->route('dashboard');
     }
 }
-
