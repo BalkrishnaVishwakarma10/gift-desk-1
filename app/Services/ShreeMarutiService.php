@@ -57,7 +57,7 @@ final class ShreeMarutiService
             : ($config['secret_key_beta'] ?? ($config['private_key'] ?? ''));
 
         $config['fuel_surcharge'] = floatval($config['fuel_surcharge'] ?? 0);
-        $config['gst_percentage'] = floatval($config['gst_percentage'] ?? 18);
+        $config['gst_percentage'] = floatval($config['gst_percentage'] ?? 0);
 
         return $config;
     }
@@ -1248,7 +1248,7 @@ final class ShreeMarutiService
 
         return [
             'DocumentNoRef' => (string) $docRefNo,
-            'OrderNo' => (string) $order->id,
+            // 'OrderNo' => (string) $order->id,
             'PickupPincode' => (string) ($bookingParams['pickup_pincode'] ?? '412201'),
             'ToPincode' => (string) ($order->pincode ?? $bookingParams['pincode'] ?? ''),
             'CodBooking' => (string) $isCod,
@@ -1262,10 +1262,10 @@ final class ShreeMarutiService
             'ReceiverCity' => (string) ($order->city ?: ''),
             'ReceiverState' => $receiverState,
             'Area' => (string) ($order->city ?: ''),
-            'ReceiverMobile' => (string) ($order->customer_phone ?: '9999999999'),
+            'ReceiverMobile' => (string) ($order->customer_phone ?: ''),
             'ReceiverEmail' => (string) ($order->customer_email ?: ''),
-            'Content' => 'Plants / Gifts',
-            'Remarks' => 'Handle with care',
+            'Content' => 'Pots',
+            'Remarks' => 'Booked by GiftDesk - ' . ($order->order_number ?: (string) $order->id),
         ];
     }
 }
