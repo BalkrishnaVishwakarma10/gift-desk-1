@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace App\Services\Project;
 
 use App\Contracts\Repositories\ProjectRepositoryInterface;
+use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Project;
 use App\Services\Contracts\ProjectServiceInterface;
 use App\Services\Logging\ActivityLogger;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 final class ProjectService implements ProjectServiceInterface
@@ -45,6 +48,25 @@ final class ProjectService implements ProjectServiceInterface
 
         $before = $project->toArray();
         $updated = $this->projects->update($project, $data);
+
+        if (array_key_exists('amount', $data)) {
+            $newAmount = (float) $data['amount'];
+
+            // Sync new amount to all orders belonging to this project
+            Order::query()
+                ->where('project_id', $project->id)
+                ->update(['amount' => $newAmount]);
+
+            $orderIds = Order::query()->where('project_id', $project->id)->pluck('id');
+            if ($orderIds->isNotEmpty()) {
+                OrderItem::query()
+                    ->whereIn('order_id', $orderIds)
+                    ->update([
+                        'unit_price' => $newAmount,
+                        'line_total' => DB::raw("quantity * {$newAmount}"),
+                    ]);
+            }
+        }
 
         return $updated;
     }

@@ -777,7 +777,7 @@
             msgEl.textContent = message;
             submitBtn.textContent = confirmText;
             cancelBtn.textContent = cancelText;
-            currentCallback = callback;
+            currentCallback = callback || (currentOptions && (currentOptions.onConfirm || currentOptions.callback));
 
             if (showInput) {
                 inputContainer.style.display = 'block';
