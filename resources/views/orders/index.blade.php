@@ -1418,6 +1418,7 @@
     window.submitBulk = function (action, confirmNeeded = false) {
         const checked = getChecked();
         if (checked.length === 0) return;
+        const ids = checked.map(cb => cb.value);
 
         if (action === 'create_shipment' && checked.length >= 1) {
             const hasBooked = checked.some(cb => {
@@ -1449,7 +1450,7 @@
                 return;
             }
 
-            const idsQuery = checked.map(cb => 'ids[]=' + cb.value).join('&');
+            const idsQuery = ids.map(id => 'ids[]=' + id).join('&');
             window.location.href = '{{ url("/orders/bulk-shipment") }}?' + idsQuery + '&from=orders';
             return;
         }
@@ -1512,15 +1513,19 @@
             bulkForm.submit();
         };
 
-        if (confirmPrompt || action === 'delete') {
+        if (confirmNeeded || action === 'delete') {
+            const isDanger = action === 'delete';
+            const title = isDanger ? 'Delete Orders' : 'Confirm Bulk Action';
+            const confirmText = isDanger ? 'Delete' : 'Yes, Proceed';
             if (typeof window.customConfirm === 'function') {
                 window.customConfirm({
-                    title: 'Confirm Bulk Action',
+                    title: title,
                     message: msg,
-                    confirmText: 'Yes, Proceed',
+                    confirmText: confirmText,
                     cancelText: 'Cancel',
+                    isDanger: isDanger,
                     onConfirm: doSubmit
-                });
+                }, doSubmit);
             } else if (confirm(msg)) {
                 doSubmit();
             }

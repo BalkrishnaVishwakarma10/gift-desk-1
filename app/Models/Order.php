@@ -92,6 +92,21 @@ final class Order extends Model
         ];
     }
 
+    public function getAmountAttribute($value): float
+    {
+        $val = (float) $value;
+        if ($val > 0) {
+            return $val;
+        }
+
+        $projectAmount = (float) ($this->project?->amount ?? 0);
+        if ($projectAmount > 0) {
+            return $projectAmount;
+        }
+
+        return $val;
+    }
+
     public function getDobAttribute(): ?Carbon
     {
         $val = $this->attributes['target_date'] ?? $this->attributes['dob'] ?? null;
