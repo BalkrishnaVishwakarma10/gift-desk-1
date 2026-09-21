@@ -495,17 +495,21 @@ final class Order extends Model
 
     public function getTrackingUrlAttribute(?string $value): string
     {
-        if (! empty($value)) {
+        $awb = trim((string) ($this->attributes['awb_number'] ?? $this->awb_number ?? ''));
+        if (empty($awb)) {
+            $latestLog = $this->latest_shipment_log;
+            $awb = trim((string) ($latestLog?->tracking_number ?? ''));
+        }
+
+        if (empty($awb)) {
+            return (! empty($value) && $value !== '#') ? $value : '#';
+        }
+
+        if (! empty($value) && filter_var($value, FILTER_VALIDATE_URL) && ! in_array(rtrim($value, '/'), ['#', 'https://tracking.shreemaruti.com', 'https://www.shreemaruticourier.com', 'https://shipmozo.com', 'https://www.bluedart.com'], true)) {
             return $value;
         }
 
-        $latestLog = $this->latest_shipment_log;
-        if (! $latestLog || ! in_array($latestLog->shipment_status, ['booked', 'manifested'], true) || empty($latestLog->tracking_number)) {
-            return '#';
-        }
-
-        $awb = trim($latestLog->tracking_number);
-        $courier = strtolower(trim($latestLog->courier_name ?? ''));
+        $courier = strtolower(trim((string) ($this->attributes['courier_name'] ?? $this->courier_name ?? $this->latest_shipment_log?->courier_name ?? '')));
         if (str_contains($courier, 'maruti') || str_contains($courier, 'shree')) {
             return "https://www.shreemaruticourier.com/track-consignment/?consignment_no={$awb}";
         }
@@ -526,7 +530,7 @@ final class Order extends Model
         }
 
         $latestLog = $this->latest_shipment_log;
-        if ($latestLog && in_array($latestLog->shipment_status, ['booked', 'manifested', 'in_transit'], true)) {
+        if ($latestLog && ! empty($latestLog->tracking_number)) {
             return $latestLog->tracking_number;
         }
 

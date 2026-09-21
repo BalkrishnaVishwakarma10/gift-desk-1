@@ -30,6 +30,8 @@ final class OrderRepository implements OrderRepositoryInterface
                 if ($status === 'no_movement' || $status === 'stuck') {
                     $query->where('is_stuck', true)
                         ->whereNotIn('shipment_status', ['delivered', 'cancelled', 'rto', 'RTO']);
+                } elseif (in_array(strtolower($status), ['ofd', 'ndr', 'rto'], true)) {
+                    $query->whereIn('shipment_status', [strtolower($status), strtoupper($status)]);
                 } else {
                     $query->where('shipment_status', $status);
                 }

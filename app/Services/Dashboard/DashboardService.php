@@ -60,6 +60,8 @@ final class DashboardService implements DashboardServiceInterface
                     'manifest_pending' => 'Manifest Pending',
                     'manifested' => 'Manifested',
                     'in_transit' => 'In Transit',
+                    'ofd' => 'OFD (Out for Delivery)',
+                    'ndr' => 'NDR (Non-Delivery Report)',
                     'shipped' => 'Shipped',
                     'delivered' => 'Delivered',
                     'rto' => 'RTO',

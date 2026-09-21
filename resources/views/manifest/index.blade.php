@@ -222,17 +222,23 @@
                         </td>
                         <td>
                             @php
-                                $statusCls = match($order->shipment_status) {
+                                $normalizedStatus = strtolower((string)($order->shipment_status ?? ''));
+                                $statusCls = match($normalizedStatus) {
                                     'booked', 'manifest_pending' => 'badge-warning',
-                                    'manifested'                 => 'badge-success',
-                                    'in_transit'                 => 'badge-info',
-                                    'delivered'                  => 'badge-success',
-                                    'cancelled'                  => 'badge-danger',
+                                    'manifested', 'delivered'    => 'badge-success',
+                                    'in_transit', 'ofd'          => 'badge-info',
+                                    'ndr', 'cancelled', 'rto'    => 'badge-danger',
                                     default                      => 'badge-warning',
                                 };
-                                $statusText = in_array($order->shipment_status, ['booked', 'manifest_pending']) ? 'Pending' : ucfirst($order->shipment_status);
+                                $statusText = match($normalizedStatus) {
+                                    'booked', 'manifest_pending' => 'Pending',
+                                    'ofd' => 'OFD (Out for Delivery)',
+                                    'ndr' => 'NDR (Non-Delivery Report)',
+                                    'rto' => 'RTO',
+                                    default => ucfirst(str_replace('_', ' ', (string)$order->shipment_status))
+                                };
                             @endphp
-                            <span class="badge {{ $statusCls }}">{{ str_replace('_', ' ', $statusText) }}</span>
+                            <span class="badge {{ $statusCls }}">{{ $statusText }}</span>
                         </td>
                         <td class="muted">
                             {{ $order->latest_shipment_log ? $order->latest_shipment_log->created_at->format('d M Y, H:i') : $order->updated_at->format('d M Y, H:i') }}
