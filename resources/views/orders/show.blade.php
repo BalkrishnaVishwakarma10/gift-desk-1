@@ -111,7 +111,7 @@
                 default                             => 'badge-warning',
             };
             $displayShipmentStatus = match($normalizedStatus) {
-                'ofd' => 'OFD (Out for Delivery)',
+                'ofd' => 'Out for Delivery',
                 'ndr' => 'NDR (Non-Delivery Report)',
                 'rto' => 'RTO',
                 default => str_replace('_', ' ', (string)$order->shipment_status)
@@ -372,7 +372,7 @@
         <h3 style="margin-top:0; margin-bottom:16px; border-bottom:1px solid var(--color-border); padding-bottom:8px; display:flex; align-items:center; justify-content:space-between;">
             <div style="display:flex; align-items:center; gap:8px;">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                <span>Timeline (Order Activity History)</span>
+                <span>{{ $order->shipment_status && !in_array($order->shipment_status, ['not_booked', null]) ? 'Shipment Timeline' : 'Timeline (Order Activity History)' }}</span>
             </div>
             <span style="font-size:0.78rem; font-weight:600; color:var(--color-muted);">
                 {{ count($timeline) }} recorded event(s)
@@ -380,35 +380,49 @@
         </h3>
 
         @if(count($timeline) > 0)
-            <div style="position: relative; padding-left: 24px; display: flex; flex-direction: column; gap: 18px; margin-top: 12px;">
+            <div style="position: relative; padding-left: 32px; display: flex; flex-direction: column; gap: 20px; margin-top: 16px;">
                 {{-- Vertical Line --}}
-                <div style="position: absolute; left: 8px; top: 6px; bottom: 6px; width: 2px; background: var(--color-border);"></div>
+                <div style="position: absolute; left: 7px; top: 8px; bottom: 8px; width: 2px; background: #e2e8f0;"></div>
 
                 @foreach($timeline as $event)
                     @php
-                        $bulletBg = match($event['status']) {
-                            'success' => '#10b981',
-                            'danger'  => '#ef4444',
-                            'info'    => '#3b82f6',
-                            default   => '#6b7280',
-                        };
+                        $eventLabel = $event['label'] ?? $event['action'] ?? 'Tracking Event';
+                        $eventLocation = $event['location'] ?? '';
+                        $eventDesc = $event['description'] ?? $event['details'] ?? '';
+                        $eventDate = $event['date'] ?? null;
                     @endphp
-                    <div style="position: relative; display: flex; flex-direction: column; gap: 4px;">
-                        {{-- Bullet Dot --}}
-                        <div style="position: absolute; left: -24px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: #ffffff; border: 2px solid {{ $bulletBg }}; z-index: 2;"></div>
-
-                        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px;">
-                            <strong style="font-size: 0.92rem; color: var(--color-text);">{{ $event['action'] }}</strong>
-                            <span style="font-size: 0.78rem; color: var(--color-muted);">{{ $event['date'] ? $event['date']->format('d M Y, h:i A') : '—' }}</span>
+                    <div style="position: relative; display: flex; flex-direction: column; gap: 3px;">
+                        {{-- Bullet Dot (Outer circle with inner dot) --}}
+                        <div style="position: absolute; left: -32px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: #f8fafc; border: 2px solid #94a3b8; display: flex; align-items: center; justify-content: center; z-index: 2;">
+                            <div style="width: 6px; height: 6px; border-radius: 50%; background: #475569;"></div>
                         </div>
 
-                        <div style="font-size: 0.78rem; color: var(--color-muted);">
-                            <span>By: </span><strong style="color: var(--color-text);">{{ $event['user'] }}</strong>
-                        </div>
+                        {{-- Event Heading --}}
+                        <strong style="font-size: 0.95rem; font-weight: 700; color: var(--color-text, #1e293b); line-height: 1.3;">
+                            {{ $eventLabel }}
+                        </strong>
 
-                        @if($event['details'])
-                            <div style="margin-top: 4px; padding: 8px 12px; border-radius: 6px; background: var(--color-surface-alt, #f8fafc); border: 1px solid var(--color-border); font-size: 0.82rem; color: var(--color-text); line-height: 1.4;">
-                                {{ $event['details'] }}
+                        {{-- Location --}}
+                        @if(!empty($eventLocation))
+                            <div style="font-size: 0.85rem; color: #475569; line-height: 1.45;">
+                                Location: {{ $eventLocation }}
+                            </div>
+                        @endif
+
+                        {{-- Note --}}
+                        @if(!empty($eventDesc))
+                            <div style="font-size: 0.85rem; color: #475569; line-height: 1.45; word-break: break-word;">
+                                Note: {{ $eventDesc }}
+                            </div>
+                        @endif
+
+                        {{-- Time --}}
+                        @if($eventDate)
+                            @php
+                                $carbonDate = $eventDate instanceof \Carbon\Carbon ? $eventDate : \Carbon\Carbon::parse($eventDate);
+                            @endphp
+                            <div style="font-size: 0.82rem; color: #64748b; line-height: 1.45;">
+                                Time: {{ $carbonDate->format('d M Y | h:i:s A') }}
                             </div>
                         @endif
                     </div>

@@ -232,7 +232,7 @@
                                 };
                                 $statusText = match($normalizedStatus) {
                                     'booked', 'manifest_pending' => 'Pending',
-                                    'ofd' => 'OFD (Out for Delivery)',
+                                    'ofd' => 'Out for Delivery',
                                     'ndr' => 'NDR (Non-Delivery Report)',
                                     'rto' => 'RTO',
                                     default => ucfirst(str_replace('_', ' ', (string)$order->shipment_status))

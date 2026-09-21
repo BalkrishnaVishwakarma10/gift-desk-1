@@ -222,7 +222,7 @@
                         <option value="booked"           {{ request('shipment_status') === 'booked'           ? 'selected' : '' }}>Booked</option>
                         <option value="manifested"       {{ request('shipment_status') === 'manifested'       ? 'selected' : '' }}>Manifested</option>
                         <option value="in_transit"       {{ request('shipment_status') === 'in_transit'       ? 'selected' : '' }}>In Transit</option>
-                        <option value="ofd"              {{ in_array(request('shipment_status'), ['ofd', 'OFD'], true) ? 'selected' : '' }}>OFD</option>
+                        <option value="ofd"              {{ in_array(request('shipment_status'), ['ofd', 'OFD'], true) ? 'selected' : '' }}>Out for Delivery</option>
                         <option value="delivered"        {{ request('shipment_status') === 'delivered'        ? 'selected' : '' }}>Delivered</option>
                         <option value="ndr"              {{ in_array(request('shipment_status'), ['ndr', 'NDR'], true) ? 'selected' : '' }}>NDR</option>
                         <option value="RTO"              {{ in_array(request('shipment_status'), ['RTO', 'rto'], true) ? 'selected' : '' }}>RTO</option>
@@ -276,7 +276,7 @@
                             <span class="filter-active-pill">Label: {{ str_replace('_',' ',request('printing_status')) }}</span>
                         @endif
                         @if(request('shipment_status'))
-                            <span class="filter-active-pill">Shipment: {{ request('shipment_status') === 'not_booked' ? 'Pending' : (request('shipment_status') === 'no_movement' ? 'No Movement' : (in_array(request('shipment_status'), ['ofd', 'OFD'], true) ? 'OFD (Out for Delivery)' : (in_array(request('shipment_status'), ['ndr', 'NDR'], true) ? 'NDR (Non-Delivery Report)' : str_replace('_',' ',request('shipment_status'))))) }}</span>
+                            <span class="filter-active-pill">Shipment: {{ request('shipment_status') === 'not_booked' ? 'Pending' : (request('shipment_status') === 'no_movement' ? 'No Movement' : (in_array(request('shipment_status'), ['ofd', 'OFD'], true) ? 'Out for Delivery' : (in_array(request('shipment_status'), ['ndr', 'NDR'], true) ? 'NDR (Non-Delivery Report)' : str_replace('_',' ',request('shipment_status'))))) }}</span>
                         @endif
                         @if(request('target_date_filter') || request('dob_filter'))
                             <span class="filter-active-pill">Target Date: {{ str_replace('_',' ',request('target_date_filter', request('dob_filter'))) }}</span>
@@ -356,7 +356,7 @@
                         <option value="manifest_pending">Manifest Pending</option>
                         <option value="manifested">Manifested</option>
                         <option value="in_transit">In Transit</option>
-                        <option value="ofd">OFD (Out for Delivery)</option>
+                        <option value="ofd">Out for Delivery</option>
                         <option value="ndr">NDR (Non-Delivery Report)</option>
                         <option value="delivered">Delivered</option>
                         <option value="RTO">RTO</option>
@@ -741,7 +741,7 @@
                                         default                             => '#6B7280'
                                     };
                                     $displayStatusText = match($normalizedStatus) {
-                                        'ofd' => 'OFD (OUT FOR DELIVERY)',
+                                        'ofd' => 'OUT FOR DELIVERY',
                                         'ndr' => 'NDR (NON-DELIVERY REPORT)',
                                         'rto' => 'RTO',
                                         default => strtoupper(str_replace('_', ' ', (string)$order->shipment_status))
@@ -812,9 +812,6 @@
                             @if($age !== null)
                                 <div style="font-family:'IBM Plex Mono',monospace; font-size:0.80rem; font-weight:700; color:var(--color-text); line-height:1.2;">
                                     {{ $age === 0 ? 'Today' : $age . ' ' . Str::plural('Day', $age) }}
-                                </div>
-                                <div class="muted" style="font-size:0.70rem; line-height:1.1; margin-top:1px;">
-                                    Manifested
                                 </div>
                             @else
                                 <div style="font-family:'IBM Plex Mono',monospace; font-size:0.80rem; font-weight:700; color:var(--color-muted);">—</div>

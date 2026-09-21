@@ -179,51 +179,174 @@ final class OrderController extends Controller
 
                 $timeline[] = [
                     'type' => 'activity',
+                    'label' => $actionText,
                     'action' => $actionText,
                     'user' => $log->user ? $log->user->name : 'System',
+                    'location' => $log->user ? $log->user->name : 'System',
+                    'timestamp' => $log->created_at?->toIso8601String(),
                     'date' => $log->created_at,
+                    'description' => $details,
                     'details' => $details,
                     'status' => 'info',
                 ];
             }
         } else {
-            // After shipment booking: show only shipment-related timeline
+            // After shipment booking: show shipment tracking events (label, timestamp, location, description)
+            $trackingEvents = [];
+
             foreach ($shipmentLogs as $log) {
-                $userId = $log->metadata['user_id'] ?? $log->metadata['booked_by'] ?? $log->metadata['cancelled_by'] ?? $log->metadata['updated_by'] ?? null;
-                $userName = $userId && $users->has($userId) ? $users->get($userId)->name : 'System';
+                $raw = $log->awb_response;
+                if (is_array($raw)) {
+                    // 1. Shree Maruti / Unified statuses format: data.statuses or statuses or events
+                    $statuses = $raw['data']['statuses']
+                        ?? $raw['statuses']
+                        ?? $raw['events']
+                        ?? ($raw['data']['data']['statuses'] ?? null);
 
-                $actionText = match ($log->shipment_status) {
-                    'booked' => 'Shipment Booked',
-                    'manifest_pending' => 'Shipment Manifest Pending',
-                    'manifested' => 'Shipment Manifested & Handed Over',
-                    'in_transit' => 'Shipment In Transit',
-                    'out_for_delivery' => 'Shipment Out for Delivery',
-                    'delivered' => 'Shipment Delivered',
-                    'RTO', 'rto' => 'Shipment Returned (RTO)',
-                    'cancelled' => 'Shipment Cancelled',
-                    default => 'Shipment Status: '.ucfirst(str_replace('_', ' ', $log->shipment_status)),
-                };
+                    if (is_array($statuses) && ! empty($statuses)) {
+                        foreach ($statuses as $st) {
+                            if (! is_array($st)) {
+                                continue;
+                            }
+                            $label = $st['label'] ?? $st['status'] ?? ($st['statusCode'] ?? 'Tracking Update');
+                            $ts = $st['timestamp'] ?? ($st['status_date'] ?? ($st['date'] ?? null));
+                            $location = $st['location'] ?? ($st['city'] ?? '');
+                            $description = $st['description'] ?? ($st['status_remark'] ?? ($st['remark'] ?? ($st['status'] ?? '')));
 
-                $details = $log->remarks;
-                if ($log->tracking_number && ! str_contains($details ?? '', $log->tracking_number)) {
-                    $details .= ($details ? ' ' : '')."(AWB: {$log->tracking_number}".($log->courier_name ? " via {$log->courier_name}" : '').')';
+                            $dateObj = null;
+                            if (! empty($ts)) {
+                                try {
+                                    $dateObj = \Carbon\Carbon::parse($ts);
+                                } catch (\Throwable) {
+                                    $dateObj = $log->created_at;
+                                }
+                            } else {
+                                $dateObj = $log->created_at;
+                            }
+
+                            $key = strtoupper((string)$label).'|'.($ts ?: ($dateObj ? $dateObj->toIso8601String() : '')).'|'.strtoupper((string)$location);
+                            if (! isset($trackingEvents[$key])) {
+                                $statusCodeUpper = strtoupper(str_replace(' ', '_', (string) ($st['statusCode'] ?? $label)));
+                                $statusBadge = match ($statusCodeUpper) {
+                                    'DELIVERED' => 'success',
+                                    'OUT_FOR_DELIVERY', 'OFD' => 'info',
+                                    'RTO', 'CANCELLED', 'UNDELIVERED', 'NDR' => 'danger',
+                                    default => 'info',
+                                };
+
+                                $trackingEvents[$key] = [
+                                    'type' => 'tracking_event',
+                                    'label' => $label,
+                                    'action' => $label,
+                                    'location' => $location,
+                                    'timestamp' => $ts,
+                                    'date' => $dateObj,
+                                    'description' => $description,
+                                    'details' => $description,
+                                    'status' => $statusBadge,
+                                    'user' => $log->courier_name ?: 'Courier',
+                                ];
+                            }
+                        }
+                    }
+
+                    // 2. BlueDart / Shipmozo scans format
+                    $scans = $raw['scans'] ?? ($raw['data']['tracking'] ?? ($raw['data']['scans'] ?? null));
+                    if (is_array($scans) && ! empty($scans)) {
+                        foreach ($scans as $scan) {
+                            if (! is_array($scan)) {
+                                continue;
+                            }
+                            $label = $scan['status'] ?? ($scan['label'] ?? ($scan['scantype'] ?? 'Scan Update'));
+                            $ts = $scan['scan_date_time'] ?? ($scan['date'] ?? ($scan['timestamp'] ?? null));
+                            $location = $scan['location'] ?? ($scan['scancity'] ?? ($scan['city'] ?? ''));
+                            $description = $scan['description'] ?? ($scan['scandetail'] ?? ($scan['remark'] ?? ($scan['activity'] ?? '')));
+
+                            $dateObj = null;
+                            if (! empty($ts)) {
+                                try {
+                                    $dateObj = \Carbon\Carbon::parse($ts);
+                                } catch (\Throwable) {
+                                    $dateObj = $log->created_at;
+                                }
+                            } else {
+                                $dateObj = $log->created_at;
+                            }
+
+                            $key = strtoupper((string)$label).'|'.($ts ?: ($dateObj ? $dateObj->toIso8601String() : '')).'|'.strtoupper((string)$location);
+                            if (! isset($trackingEvents[$key])) {
+                                $statusCodeUpper = strtoupper(str_replace(' ', '_', (string) $label));
+                                $statusBadge = match ($statusCodeUpper) {
+                                    'DELIVERED' => 'success',
+                                    'OUT_FOR_DELIVERY', 'OFD' => 'info',
+                                    'RTO', 'CANCELLED', 'UNDELIVERED', 'NDR' => 'danger',
+                                    default => 'info',
+                                };
+
+                                $trackingEvents[$key] = [
+                                    'type' => 'tracking_event',
+                                    'label' => $label,
+                                    'action' => $label,
+                                    'location' => $location,
+                                    'timestamp' => $ts,
+                                    'date' => $dateObj,
+                                    'description' => $description,
+                                    'details' => $description,
+                                    'status' => $statusBadge,
+                                    'user' => $log->courier_name ?: 'Courier',
+                                ];
+                            }
+                        }
+                    }
                 }
+            }
 
-                $statusBadge = match ($log->shipment_status) {
-                    'delivered' => 'success',
-                    'manifested', 'in_transit', 'out_for_delivery', 'booked' => 'info',
-                    'cancelled', 'RTO', 'rto' => 'danger',
-                    default => 'info',
-                };
+            if (! empty($trackingEvents)) {
+                $timeline = array_values($trackingEvents);
+            } else {
+                // Fallback to shipment logs when no external tracking events exist yet
+                foreach ($shipmentLogs as $log) {
+                    $userId = $log->metadata['user_id'] ?? $log->metadata['booked_by'] ?? $log->metadata['cancelled_by'] ?? $log->metadata['updated_by'] ?? null;
+                    $userName = $userId && $users->has($userId) ? $users->get($userId)->name : 'System';
 
-                $timeline[] = [
-                    'type' => 'shipment',
-                    'action' => $actionText,
-                    'user' => $userName,
-                    'date' => $log->created_at,
-                    'details' => $details,
-                    'status' => $statusBadge,
-                ];
+                    $actionText = match ($log->shipment_status) {
+                        'booked' => 'Shipment Booked',
+                        'manifest_pending' => 'Shipment Manifest Pending',
+                        'manifested' => 'Shipment Manifested & Handed Over',
+                        'in_transit' => 'Shipment In Transit',
+                        'out_for_delivery', 'ofd' => 'Shipment Out for Delivery',
+                        'delivered' => 'Shipment Delivered',
+                        'RTO', 'rto' => 'Shipment Returned (RTO)',
+                        'ndr' => 'Non-Delivery Report (NDR)',
+                        'cancelled' => 'Shipment Cancelled',
+                        default => 'Shipment Status: '.ucfirst(str_replace('_', ' ', (string) $log->shipment_status)),
+                    };
+
+                    $details = $log->remarks;
+                    if ($log->tracking_number && ! str_contains($details ?? '', $log->tracking_number)) {
+                        $details .= ($details ? ' ' : '')."(AWB: {$log->tracking_number}".($log->courier_name ? " via {$log->courier_name}" : '').')';
+                    }
+
+                    $statusBadge = match (strtolower((string) $log->shipment_status)) {
+                        'delivered' => 'success',
+                        'manifested', 'in_transit', 'out_for_delivery', 'ofd', 'booked' => 'info',
+                        'cancelled', 'rto', 'ndr' => 'danger',
+                        default => 'info',
+                    };
+
+                    $timeline[] = [
+                        'type' => 'shipment',
+                        'label' => $actionText,
+                        'action' => $actionText,
+                        'user' => $userName,
+                        'location' => $log->courier_name ?: ($order->city ?: 'Warehouse'),
+                        'timestamp' => $log->created_at?->toIso8601String(),
+                        'date' => $log->created_at,
+                        'description' => $details,
+                        'details' => $details,
+                        'status' => $statusBadge,
+                    ];
+                }
             }
         }
 

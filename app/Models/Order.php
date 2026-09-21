@@ -256,7 +256,7 @@ final class Order extends Model
     public function getManifestedAtDateAttribute(): ?Carbon
     {
         $status = strtolower((string) ($this->shipment_status ?? ''));
-        if (! in_array($status, ['manifested', 'in_transit', 'delivered', 'shipped', 'rto'], true)) {
+        if (! in_array($status, ['manifested', 'in_transit', 'ofd', 'ndr', 'delivered', 'shipped', 'rto'], true)) {
             return null;
         }
 
@@ -285,12 +285,125 @@ final class Order extends Model
                 : Carbon::parse($this->shipped_at);
         }
 
+        $manifestLog = $this->shipmentLogs()
+            ->whereIn('shipment_status', ['manifested', 'in_transit'])
+            ->oldest()
+            ->first();
+        if ($manifestLog?->created_at) {
+            $date = $manifestLog->created_at;
+
+            return $date instanceof Carbon ? $date : Carbon::parse($date);
+        }
+
         if ($this->latest_shipment_log?->created_at) {
             $date = $this->latest_shipment_log->created_at;
 
             return $date instanceof Carbon ? $date : Carbon::parse($date);
         }
 
+        return $this->updated_at
+            ? ($this->updated_at instanceof Carbon ? $this->updated_at : Carbon::parse($this->updated_at))
+            : null;
+    }
+
+    public function getDeliveredAtDateAttribute(): ?Carbon
+    {
+        $status = strtolower((string) ($this->shipment_status ?? ''));
+        if ($status !== 'delivered') {
+            return null;
+        }
+
+        // 1. Check shipment logs for delivered event
+        $deliveredLog = $this->shipmentLogs()
+            ->where(function ($q) {
+                $q->where('shipment_status', 'delivered')
+                    ->orWhere('remarks', 'like', '%Delivered%')
+                    ->orWhere('remarks', 'like', '%delivered%');
+            })
+            ->latest()
+            ->first();
+
+        if ($deliveredLog) {
+            $raw = $deliveredLog->awb_response;
+            if (is_array($raw)) {
+                $latestDate = $raw['data']['latest']['updatedAt'] ?? ($raw['latest']['updatedAt'] ?? null);
+                if ($latestDate) {
+                    try {
+                        return Carbon::parse($latestDate);
+                    } catch (\Throwable) {
+                    }
+                }
+
+                $statuses = $raw['data']['statuses'] ?? ($raw['statuses'] ?? ($raw['events'] ?? []));
+                if (is_array($statuses)) {
+                    foreach ($statuses as $st) {
+                        $code = strtoupper((string) ($st['statusCode'] ?? ($st['label'] ?? ($st['status'] ?? ''))));
+                        if (str_contains($code, 'DELIVERED')) {
+                            $ts = $st['timestamp'] ?? ($st['status_date'] ?? null);
+                            if ($ts) {
+                                try {
+                                    return Carbon::parse($ts);
+                                } catch (\Throwable) {
+                                }
+                            }
+                        }
+                    }
+                }
+
+                $scans = $raw['scans'] ?? ($raw['data']['tracking'] ?? ($raw['data']['scans'] ?? []));
+                if (is_array($scans)) {
+                    foreach ($scans as $scan) {
+                        $scanStatus = strtoupper((string) ($scan['status'] ?? ($scan['scandetail'] ?? ($scan['scantype'] ?? ''))));
+                        if (str_contains($scanStatus, 'DELIVERED')) {
+                            $ts = $scan['scan_date_time'] ?? ($scan['date'] ?? ($scan['timestamp'] ?? null));
+                            if ($ts) {
+                                try {
+                                    return Carbon::parse($ts);
+                                } catch (\Throwable) {
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if ($deliveredLog->created_at) {
+                return $deliveredLog->created_at instanceof Carbon
+                    ? $deliveredLog->created_at
+                    : Carbon::parse($deliveredLog->created_at);
+            }
+        }
+
+        // 2. Check latest shipment log awb_response
+        if ($this->latest_shipment_log?->awb_response) {
+            $raw = $this->latest_shipment_log->awb_response;
+            if (is_array($raw)) {
+                $statuses = $raw['data']['statuses'] ?? ($raw['statuses'] ?? ($raw['events'] ?? []));
+                if (is_array($statuses)) {
+                    foreach ($statuses as $st) {
+                        $code = strtoupper((string) ($st['statusCode'] ?? ($st['label'] ?? ($st['status'] ?? ''))));
+                        if (str_contains($code, 'DELIVERED')) {
+                            $ts = $st['timestamp'] ?? ($st['status_date'] ?? null);
+                            if ($ts) {
+                                try {
+                                    return Carbon::parse($ts);
+                                } catch (\Throwable) {
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Check last_movement_at if set
+        if ($this->last_movement_at) {
+            return $this->last_movement_at instanceof Carbon
+                ? $this->last_movement_at
+                : Carbon::parse($this->last_movement_at);
+        }
+
+        // 4. Fallback to order updated_at
         return $this->updated_at
             ? ($this->updated_at instanceof Carbon ? $this->updated_at : Carbon::parse($this->updated_at))
             : null;
@@ -304,6 +417,17 @@ final class Order extends Model
             return null;
         }
 
+        $status = strtolower((string) ($this->shipment_status ?? ''));
+
+        // When delivered: calculate age from manifest date to delivered date (stop calculating further)
+        if ($status === 'delivered') {
+            $deliveredDate = $this->delivered_at_date ?: ($this->updated_at ?: now());
+            $endDate = $deliveredDate instanceof Carbon ? $deliveredDate : Carbon::parse($deliveredDate);
+
+            return max(0, (int) $manifestDate->startOfDay()->diffInDays($endDate->startOfDay(), false));
+        }
+
+        // Before delivered (manifested, in_transit, ofd, ndr, etc.): calculate from manifest date to today
         return max(0, (int) $manifestDate->startOfDay()->diffInDays(now()->startOfDay(), false));
     }
 
