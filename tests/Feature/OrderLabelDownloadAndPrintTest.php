@@ -83,7 +83,9 @@ final class OrderLabelDownloadAndPrintTest extends TestCase
         ]);
 
         $response->assertOk();
+        $this->assertStringContainsString('text/html', (string) $response->headers->get('Content-Type'));
         $this->assertStringContainsString('attachment;', (string) $response->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('.html', (string) $response->headers->get('Content-Disposition'));
         $this->assertDatabaseHas('orders', [
             'id' => $order->id,
             'printing_status' => 'downloaded',
@@ -161,7 +163,9 @@ final class OrderLabelDownloadAndPrintTest extends TestCase
         ]);
 
         $responseDownload->assertOk();
+        $this->assertStringContainsString('text/html', (string) $responseDownload->headers->get('Content-Type'));
         $this->assertStringContainsString('attachment;', (string) $responseDownload->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('.html', (string) $responseDownload->headers->get('Content-Disposition'));
         $this->assertDatabaseHas('orders', [
             'id' => $order->id,
             'printing_status' => 'downloaded',

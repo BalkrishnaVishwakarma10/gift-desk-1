@@ -724,7 +724,7 @@
                             </div>
                             <div class="meta-row">
                                 <span class="meta-label">Dim | Wt:</span>
-                                <span class="meta-value">{{ floatval($order->length) }}x{{ floatval($order->width) }}x{{ floatval($order->height) }} cm | {{ floatval($order->weight) }} Kg</span>
+                                <span class="meta-value">{{ floatval($order->length) }}x{{ floatval($order->width) }}x{{ floatval($order->height) }} cm | {{ floatval($order->weight) }} grams</span>
                             </div>
                         </div>
                     </div>
@@ -748,19 +748,33 @@
                                 </tr>
                             </thead>
                             <tbody>
-                                @foreach($order->items as $item)
+                                @php
+                                    $displayItems = $order->items->isNotEmpty() ? $order->items : $order->resolvePlantItems();
+                                    $itemCount = count($displayItems);
+                                @endphp
+                                @foreach($displayItems as $item)
+                                    @php
+                                        $pName = is_array($item) ? ($item['product_name'] ?? 'Plant Item') : $item->product_name;
+                                        $sku = is_array($item) ? ($item['sku'] ?? '') : $item->sku;
+                                        $qty = is_array($item) ? ($item['quantity'] ?? 1) : $item->quantity;
+                                        // Ensure amount matches total order amount directly (never multiplied extra)
+                                        $itemAmount = $itemCount === 1 ? (float)$order->amount : (float)(is_array($item) ? ($item['line_total'] ?? $order->amount) : ($item->line_total ?: $order->amount));
+                                        if ($itemCount > 1 && $displayItems->sum(fn($i) => is_array($i) ? ($i['line_total'] ?? 0) : ($i->line_total ?? 0)) > $order->amount) {
+                                            $itemAmount = round(((float)$order->amount / $itemCount), 2);
+                                        }
+                                    @endphp
                                     <tr>
                                         <td style="text-align: center;">{{ $loop->iteration }}</td>
                                         <td>
-                                            <div class="product-name-sku" title="{{ $item->product_name }}">
-                                                {{ $item->product_name }}
+                                            <div class="product-name-sku" title="{{ $pName }}">
+                                                {{ $pName }}
                                             </div>
-                                            <div class="product-sku">SKU: {{ $item->sku }}</div>
+                                            <div class="product-sku">SKU: {{ $sku }}</div>
                                         </td>
-                                        <td style="text-align: right;">{{ number_format((float)$item->price, 2) }}</td>
-                                        <td style="text-align: center;">{{ $item->quantity }}</td>
+                                        <td style="text-align: right;">0.00</td>
+                                        <td style="text-align: center;">{{ $qty }}</td>
                                         <td style="text-align: center;">-</td>
-                                        <td style="text-align: right;">{{ number_format((float)$item->line_total, 2) }}</td>
+                                        <td style="text-align: right;">{{ number_format((float)$itemAmount, 2) }}</td>
                                     </tr>
                                 @endforeach
                             </tbody>
@@ -784,7 +798,6 @@
                             </div>
                             <div class="footer-bottom-row">
                                 <span style="font-style: italic;">Shipped by Plantsguru</span>
-                                <span>1 of 1</span>
                             </div>
                         </div>
                     </div>

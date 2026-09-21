@@ -165,13 +165,13 @@ enum NormalizedShipmentStatus: string
             self::RETURNED => 'RTO',
             self::CANCELLED => 'cancelled',
             self::PICKED_UP => 'manifested',
+            self::OUT_FOR_DELIVERY => 'ofd',
+            self::DELIVERY_ATTEMPTED,
+            self::UNDELIVERED => 'ndr',
             self::IN_TRANSIT,
             self::AT_HUB,
-            self::OUT_FOR_DELIVERY,
-            self::DELIVERY_ATTEMPTED,
             self::DELAYED,
-            self::EXCEPTION,
-            self::UNDELIVERED => 'in_transit',
+            self::EXCEPTION => 'in_transit',
             self::UNKNOWN => 'in_transit',
         };
     }

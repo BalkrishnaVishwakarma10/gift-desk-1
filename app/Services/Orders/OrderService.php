@@ -28,7 +28,7 @@ use SplFileObject;
 
 final class OrderService implements OrderServiceInterface
 {
-    public const SHIPMENT_SEQUENCE = ['not_booked', 'booked', 'manifested', 'in_transit', 'delivered', 'RTO', 'cancelled'];
+    public const SHIPMENT_SEQUENCE = ['not_booked', 'booked', 'manifested', 'in_transit', 'ofd', 'ndr', 'delivered', 'RTO', 'cancelled'];
 
     private const HEADER_ALIASES = [
         'order_number' => ['order_number', 'order_no', 'order_id', 'ordernumber', 'orderno', 'order id', 'order #'],

@@ -31,9 +31,9 @@ final class SyncShipmentStatuses extends Command
     {
         $this->info('Starting tracking status sync...');
 
-        // Fetch orders that are manifested or in-transit
+        // Fetch orders that are manifested, in-transit, OFD, or NDR
         $orders = Order::query()
-            ->whereIn('shipment_status', ['manifested', 'in_transit'])
+            ->whereIn('shipment_status', ['manifested', 'in_transit', 'ofd', 'ndr', 'OFD', 'NDR'])
             ->get();
 
         $totalCount = $orders->count();

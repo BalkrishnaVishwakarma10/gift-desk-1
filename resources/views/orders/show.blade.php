@@ -103,11 +103,18 @@
 
     <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
         @php
-            $shipmentStatusBadge = match($order->shipment_status) {
+            $normalizedStatus = strtolower((string)($order->shipment_status ?? ''));
+            $shipmentStatusBadge = match($normalizedStatus) {
                 'packed', 'manifested', 'delivered' => 'badge-success',
-                'shipped', 'booked', 'in_transit'   => 'badge-info',
-                'cancelled', 'RTO', 'rto'           => 'badge-danger',
+                'shipped', 'booked', 'in_transit', 'ofd' => 'badge-info',
+                'cancelled', 'rto', 'ndr'           => 'badge-danger',
                 default                             => 'badge-warning',
+            };
+            $displayShipmentStatus = match($normalizedStatus) {
+                'ofd' => 'OFD (Out for Delivery)',
+                'ndr' => 'NDR (Non-Delivery Report)',
+                'rto' => 'RTO',
+                default => str_replace('_', ' ', (string)$order->shipment_status)
             };
         @endphp
 
@@ -115,7 +122,7 @@
             Order: {{ $order->status }}
         </span>
         <span style="display: inline-flex; align-items: center; border: 1px solid var(--color-border); background: var(--color-surface-alt, #f8fafc); color: var(--color-text); border-radius: 999px; padding: 4px 12px; font-size: 0.76rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em;">
-            Shipment: {{ str_replace('_', ' ', $order->shipment_status) }}
+            Shipment: {{ $displayShipmentStatus }}
         </span>
         <span style="display: inline-flex; align-items: center; border: 1px solid var(--color-border); background: var(--color-surface-alt, #f8fafc); color: var(--color-text); border-radius: 999px; padding: 4px 12px; font-size: 0.76rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em;">
             Label: {{ str_replace('_', ' ', $order->printing_status) }}
@@ -228,7 +235,7 @@
             <div style="display:flex; justify-content:space-between; border-bottom:1px dashed var(--color-border); padding-bottom:6px; align-items:center;">
                 <span class="muted">Fulfillment Status</span>
                 <span class="badge {{ $shipmentStatusBadge }}" style="text-transform:uppercase; font-size:0.75rem; font-weight:700;">
-                    {{ str_replace('_', ' ', $order->shipment_status) }}
+                    {{ $displayShipmentStatus }}
                 </span>
             </div>
             <div style="display:flex; justify-content:space-between; border-bottom:1px dashed var(--color-border); padding-bottom:6px;">

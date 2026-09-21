@@ -201,11 +201,11 @@
                     </select>
                 </label>
 
-                {{-- Printing Status --}}
+                {{-- Label Status --}}
                 <label style="flex: 1; min-width: 105px; max-width: 135px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
-                    <span>Printing</span>
+                    <span>Label</span>
                     <select name="printing_status" style="width: 100%; height: 30px; padding: 0 20px 0 8px; border-radius: 5px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 6px center; background-size: 11px;">
-                        <option value="">All Printing</option>
+                        <option value="">All Labels</option>
                         <option value="not_printed" {{ request('printing_status') === 'not_printed' ? 'selected' : '' }}>Not Printed</option>
                         <option value="generated"   {{ request('printing_status') === 'generated'   ? 'selected' : '' }}>Generated</option>
                         <option value="downloaded"  {{ request('printing_status') === 'downloaded'  ? 'selected' : '' }}>Downloaded</option>
@@ -222,8 +222,10 @@
                         <option value="booked"           {{ request('shipment_status') === 'booked'           ? 'selected' : '' }}>Booked</option>
                         <option value="manifested"       {{ request('shipment_status') === 'manifested'       ? 'selected' : '' }}>Manifested</option>
                         <option value="in_transit"       {{ request('shipment_status') === 'in_transit'       ? 'selected' : '' }}>In Transit</option>
+                        <option value="ofd"              {{ in_array(request('shipment_status'), ['ofd', 'OFD'], true) ? 'selected' : '' }}>OFD</option>
                         <option value="delivered"        {{ request('shipment_status') === 'delivered'        ? 'selected' : '' }}>Delivered</option>
-                        <option value="RTO"              {{ request('shipment_status') === 'RTO'              ? 'selected' : '' }}>RTO</option>
+                        <option value="ndr"              {{ in_array(request('shipment_status'), ['ndr', 'NDR'], true) ? 'selected' : '' }}>NDR</option>
+                        <option value="RTO"              {{ in_array(request('shipment_status'), ['RTO', 'rto'], true) ? 'selected' : '' }}>RTO</option>
                         <option value="cancelled"        {{ request('shipment_status') === 'cancelled'        ? 'selected' : '' }}>Cancelled</option>
                         <option value="no_movement"      {{ request('shipment_status') === 'no_movement'      ? 'selected' : '' }}>No Movement</option>
                     </select>
@@ -251,7 +253,6 @@
                         Apply
                     </button>
                     <a class="btn justify-center" href="{{ route('orders.index') }}" style="min-width: 50px; white-space: nowrap; height: 30px; padding: 0 10px; display: inline-flex; align-items: center; border-radius: 5px; border: 1px solid var(--color-border); color: var(--color-text); text-decoration: none; font-size: 0.80rem; font-weight: 500; background: var(--color-surface);">Reset</a>
-                    <button type="button" class="btn btn-secondary justify-center" onclick="getAllSuggestions()" style="white-space: nowrap; height: 30px; padding: 0 11px; display: inline-flex; align-items: center; border-radius: 5px; font-size: 0.80rem; font-weight: 500;">Get Suggestions</button>
                     <button type="button" id="btn-refresh-tracking" class="btn btn-secondary justify-center" onclick="refreshTrackingStatuses()" style="white-space: nowrap; height: 30px; padding: 0 11px; display: inline-flex; align-items: center; gap: 5px; border-radius: 5px; font-size: 0.80rem; font-weight: 500;" title="Refresh tracking status for Manifested and In Transit orders">
                         <svg class="refresh-icon" xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
@@ -272,10 +273,10 @@
                             <span class="filter-active-pill">Project: {{ request('project_name') }}</span>
                         @endif
                         @if(request('printing_status'))
-                            <span class="filter-active-pill">Printing: {{ str_replace('_',' ',request('printing_status')) }}</span>
+                            <span class="filter-active-pill">Label: {{ str_replace('_',' ',request('printing_status')) }}</span>
                         @endif
                         @if(request('shipment_status'))
-                            <span class="filter-active-pill">Shipment: {{ request('shipment_status') === 'not_booked' ? 'Pending' : (request('shipment_status') === 'no_movement' ? 'No Movement' : str_replace('_',' ',request('shipment_status'))) }}</span>
+                            <span class="filter-active-pill">Shipment: {{ request('shipment_status') === 'not_booked' ? 'Pending' : (request('shipment_status') === 'no_movement' ? 'No Movement' : (in_array(request('shipment_status'), ['ofd', 'OFD'], true) ? 'OFD (Out for Delivery)' : (in_array(request('shipment_status'), ['ndr', 'NDR'], true) ? 'NDR (Non-Delivery Report)' : str_replace('_',' ',request('shipment_status'))))) }}</span>
                         @endif
                         @if(request('target_date_filter') || request('dob_filter'))
                             <span class="filter-active-pill">Target Date: {{ str_replace('_',' ',request('target_date_filter', request('dob_filter'))) }}</span>
@@ -355,6 +356,8 @@
                         <option value="manifest_pending">Manifest Pending</option>
                         <option value="manifested">Manifested</option>
                         <option value="in_transit">In Transit</option>
+                        <option value="ofd">OFD (Out for Delivery)</option>
+                        <option value="ndr">NDR (Non-Delivery Report)</option>
                         <option value="delivered">Delivered</option>
                         <option value="RTO">RTO</option>
                         <option value="cancelled">Cancelled</option>
@@ -664,7 +667,7 @@
                     <th>Order</th>
                     <th>Customer</th>
                     <th>Address</th>
-                    <th>Printing Status</th>
+                    <th>Label Status</th>
                     <th>Shipping Status</th>
                     <th>Age</th>
                     <th>Dimensions & Weight</th>
@@ -675,18 +678,12 @@
                 <tbody>
                 @forelse ($orders as $order)
                     @php
-                        $pkgCls = match($order->shipment_status) {
-                            'packed'            => 'badge-success',
-                            'shipped'           => 'badge-info',
-                            'ready_for_packing' => 'badge-warning',
-                            'not_booked'        => 'badge-warning',
-                            'booked'            => 'badge-info',
-                            'manifested'        => 'badge-success',
-                            'in_transit'        => 'badge-info',
-                            'delivered'         => 'badge-success',
-                            'RTO'               => 'badge-danger',
-                            'cancelled'         => 'badge-danger',
-                            default             => 'badge-warning',
+                        $normalizedStatus = strtolower((string)($order->shipment_status ?? ''));
+                        $pkgCls = match($normalizedStatus) {
+                            'packed', 'manifested', 'delivered' => 'badge-success',
+                            'shipped', 'booked', 'in_transit', 'ofd' => 'badge-info',
+                            'rto', 'cancelled', 'ndr'           => 'badge-danger',
+                            default                             => 'badge-warning',
                         };
                     @endphp
                     <tr data-id="{{ $order->id }}">
@@ -731,28 +728,41 @@
                                 <div class="shipment-suggestion" data-order-id="{{ $order->id }}" style="font-size:0.70rem; line-height:1.1; color:var(--color-muted);">
                                     —
                                 </div>
-                            @elseif ($order->awb_number && $order->latest_shipment_log)
+                            @elseif ($order->awb_number || $order->latest_shipment_log?->tracking_number)
                                 @php
-                                    $statusColor = match($order->shipment_status) {
+                                    $normalizedStatus = strtolower((string)($order->shipment_status ?? ''));
+                                    $statusColor = match($normalizedStatus) {
                                         'packed', 'manifested', 'delivered' => '#10B981',
                                         'shipped', 'booked', 'in_transit'   => '#3B82F6',
+                                        'ofd'                               => '#8B5CF6',
+                                        'ndr'                               => '#EC4899',
                                         'ready_for_packing', 'not_booked'   => '#F59E0B',
-                                        'RTO', 'cancelled'                  => '#EF4444',
+                                        'rto', 'cancelled'                  => '#EF4444',
                                         default                             => '#6B7280'
                                     };
+                                    $displayStatusText = match($normalizedStatus) {
+                                        'ofd' => 'OFD (OUT FOR DELIVERY)',
+                                        'ndr' => 'NDR (NON-DELIVERY REPORT)',
+                                        'rto' => 'RTO',
+                                        default => strtoupper(str_replace('_', ' ', (string)$order->shipment_status))
+                                    };
+                                    $awb = $order->awb_number ?: $order->latest_shipment_log?->tracking_number;
+                                    $courierName = $order->courier_name ?: $order->latest_shipment_log?->courier_name;
                                 @endphp
                                 <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
-                                    <div style="font-weight:700; text-transform:uppercase; font-size:0.80rem; color:{{ $statusColor }}; margin-bottom:1px; letter-spacing:0.3px;">
-                                        {{ str_replace('_', ' ', $order->shipment_status) }}
+                                    <div style="font-weight:700; font-size:0.80rem; color:{{ $statusColor }}; margin-bottom:1px; letter-spacing:0.3px;">
+                                        {{ $displayStatusText }}
                                     </div>
                                 </div>
                                 <div style="font-size:0.70rem; line-height:1.1; margin-top:1px;">
-                                    <span class="muted" style="font-weight:500;">{{ $order->latest_shipment_log->courier_name }}</span> · 
-                                    <a href="{{ $order->tracking_url }}" target="_blank" style="font-family:'IBM Plex Mono',monospace; font-weight:600; text-decoration:underline; color:var(--color-brand);" title="Track Order">
-                                        {{ $order->awb_number }}
+                                    @if($courierName)
+                                        <span class="muted" style="font-weight:500;">{{ $courierName }}</span> · 
+                                    @endif
+                                    <a href="{{ $order->tracking_url }}" target="_blank" rel="noopener noreferrer" style="font-family:'IBM Plex Mono',monospace; font-weight:600; text-decoration:underline; color:var(--color-brand);" title="Track Order">
+                                        {{ $awb }}
                                     </a>
                                 </div>
-                                @if($order->is_stuck && !in_array($order->shipment_status, ['delivered', 'cancelled', 'rto', 'RTO']))
+                                @if($order->is_stuck && !in_array($normalizedStatus, ['delivered', 'cancelled', 'rto']))
                                     <div style="margin-top:3px;">
                                         <span class="badge" style="background:#fee2e2; color:#991b1b; border:1px solid #fecaca; font-size:0.67rem; font-weight:700; padding:1px 5px; display:inline-flex; align-items:center; gap:3px; max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="⚠️ Stuck Reason: {{ $order->stuck_reason }}{{ $order->current_location ? ' | Location: ' . $order->current_location : '' }}">
                                             🚨 {{ $order->stuck_reason ?: 'Stuck / No Movement' }}
@@ -873,7 +883,7 @@
                                                 Manifest
                                             </button>
                                         @endif
-                                    @elseif (in_array($order->shipment_status, ['manifested', 'in_transit', 'delivered', 'rto', 'RTO']))
+                                    @elseif (in_array(strtolower((string)$order->shipment_status), ['manifested', 'in_transit', 'ofd', 'ndr', 'delivered', 'rto', 'cancelled']))
                                         {{-- cancel shipment --}}
                                         <button type="button" class="dropdown-item" style="display:flex; align-items:center; gap:6px; width:100%; text-align:left; border:none; background:none; padding:6px 10px; font-size:0.76rem; color:var(--color-text); cursor:pointer; transition:background 120ms ease;" onclick="cancelBooking({{ $order->id }}, '{{ route('manifest.order.cancel-booking', $order) }}')">
                                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
@@ -1302,8 +1312,8 @@
             bulkBar.classList.remove('is-visible');
         }
 
-        const bookedStatuses = ['booked', 'manifest_pending', 'manifested', 'in_transit', 'delivered'];
-        const manifestedStatuses = ['manifested', 'in_transit', 'delivered', 'rto'];
+        const bookedStatuses = ['booked', 'manifest_pending', 'manifested', 'in_transit', 'ofd', 'ndr', 'delivered'];
+        const manifestedStatuses = ['manifested', 'in_transit', 'ofd', 'ndr', 'delivered', 'rto'];
 
         // 1. Create Shipment button: Hide after booked (if any selected order is already booked)
         const hasBooked = checked.some(cb => {
@@ -1423,7 +1433,7 @@
         if (action === 'create_shipment' && checked.length >= 1) {
             const hasBooked = checked.some(cb => {
                 const status = (cb.getAttribute('data-shipment-status') || '').toLowerCase();
-                return status === 'booked' || status === 'manifested' || status === 'in_transit' || status === 'delivered';
+                return ['booked', 'manifest_pending', 'manifested', 'in_transit', 'ofd', 'ndr', 'delivered'].includes(status);
             });
 
             if (hasBooked) {

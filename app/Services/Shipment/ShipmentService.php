@@ -229,9 +229,15 @@ final class ShipmentService implements ShipmentServiceInterface
         if ($normalized === NormalizedShipmentStatus::CANCELLED) {
             return 'cancelled';
         }
+        if ($normalized === NormalizedShipmentStatus::OUT_FOR_DELIVERY) {
+            return 'ofd';
+        }
+        if ($normalized === NormalizedShipmentStatus::DELIVERY_ATTEMPTED || $normalized === NormalizedShipmentStatus::UNDELIVERED) {
+            return 'ndr';
+        }
 
         // If it's already manifested or in transit and we see some other scan event, it is in_transit
-        if (in_array($currentStatus, ['manifested', 'in_transit'], true)) {
+        if (in_array(strtolower($currentStatus), ['manifested', 'in_transit', 'ofd', 'ndr'], true)) {
             return 'in_transit';
         }
 
