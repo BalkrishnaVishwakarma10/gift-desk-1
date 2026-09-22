@@ -39,36 +39,58 @@ final class ManifestController extends Controller
      */
     public function index(Request $request): View
     {
+        $pendingStatuses = ['booked', 'manifest_pending'];
+        $manifestedStatuses = ['manifested', 'shipped', 'in_transit', 'ofd', 'ndr', 'delivered', 'rto', 'RTO', 'cancelled'];
+        $allBookedStatuses = array_merge($pendingStatuses, $manifestedStatuses);
+
         $baseQuery = Order::query()
-            ->where(function ($q) {
-                $q->whereIn('shipment_status', ['booked', 'manifest_pending', 'manifested', 'in_transit', 'delivered', 'RTO', 'cancelled'])
-                    ->orWhereNotNull('awb_number');
+            ->where(function ($q) use ($allBookedStatuses) {
+                $q->whereIn('shipment_status', $allBookedStatuses)
+                    ->orWhereNotNull('awb_number')
+                    ->orWhereNotNull('manifest_id')
+                    ->orWhereHas('manifestItem');
             })
             ->when($request->filled('project_id'), fn ($q) => $q->where('project_id', $request->project_id))
             ->when($request->filled('search'), function ($q) use ($request) {
                 $term = trim($request->search);
                 $q->where(function ($inner) use ($term) {
                     $inner->where('order_number', 'like', '%'.$term.'%')
+                        ->orWhere('awb_number', 'like', '%'.$term.'%')
+                        ->orWhere('customer_name', 'like', '%'.$term.'%')
+                        ->orWhere('customer_phone', 'like', '%'.$term.'%')
+                        ->orWhere('manifest_id', $term)
                         ->orWhereHas('shipmentLogs', function ($logQuery) use ($term) {
                             $logQuery->where('tracking_number', 'like', '%'.$term.'%');
+                        })
+                        ->orWhereHas('manifestItem', function ($itemQuery) use ($term) {
+                            $itemQuery->where('awb_number', 'like', '%'.$term.'%')
+                                ->orWhere('manifest_id', $term);
                         });
                 });
             });
 
         $counts = [
             'all' => (clone $baseQuery)->count(),
-            'pending' => (clone $baseQuery)->whereIn('shipment_status', ['booked', 'manifest_pending'])->count(),
-            'manifested' => (clone $baseQuery)->whereIn('shipment_status', ['manifested', 'in_transit', 'delivered', 'RTO', 'cancelled'])->count(),
+            'pending' => (clone $baseQuery)->whereIn('shipment_status', $pendingStatuses)->count(),
+            'manifested' => (clone $baseQuery)->where(function ($q) use ($manifestedStatuses) {
+                $q->whereIn('shipment_status', $manifestedStatuses)
+                    ->orWhereNotNull('manifest_id')
+                    ->orWhereHas('manifestItem');
+            })->count(),
         ];
 
         $orders = (clone $baseQuery)
-            ->with(['project', 'manifest', 'manifestItem.manifest', 'shipmentLogs'])
-            ->when($request->filled('status'), function ($q) use ($request) {
+            ->with(['project', 'manifest', 'manifestItem.manifest', 'shipmentLogs', 'latestShipmentLog'])
+            ->when($request->filled('status'), function ($q) use ($request, $pendingStatuses, $manifestedStatuses) {
                 $status = $request->status;
                 if ($status === 'pending') {
-                    $q->whereIn('shipment_status', ['booked', 'manifest_pending']);
+                    $q->whereIn('shipment_status', $pendingStatuses);
                 } elseif ($status === 'manifested') {
-                    $q->whereIn('shipment_status', ['manifested', 'in_transit', 'delivered', 'RTO', 'cancelled']);
+                    $q->where(function ($inner) use ($manifestedStatuses) {
+                        $inner->whereIn('shipment_status', $manifestedStatuses)
+                            ->orWhereNotNull('manifest_id')
+                            ->orWhereHas('manifestItem');
+                    });
                 }
             })
             ->orderByDesc('updated_at')

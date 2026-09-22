@@ -152,15 +152,20 @@
                     <td>{{ optional($order)->courier_name ?? '—' }}</td>
                     <td>
                         @php
-                            $cls = match($ps) {
-                                'manifested' => 'badge-success',
-                                'booked'     => 'badge-warning',
-                                default      => 'badge-warning'
+                            $normalizedStatus = strtolower((string)$ps);
+                            $cls = match($normalizedStatus) {
+                                'packed', 'manifested', 'delivered' => 'badge-success',
+                                'shipped', 'booked', 'in_transit', 'ofd' => 'badge-info',
+                                'rto', 'cancelled', 'ndr'           => 'badge-danger',
+                                default                             => 'badge-warning',
                             };
-                            $displayStatus = str_replace('_', ' ', $ps ?: '—');
-                            if ($ps === 'booked') {
-                                $displayStatus = 'Pending';
-                            }
+                            $displayStatus = match($normalizedStatus) {
+                                'booked', 'manifest_pending' => 'Pending',
+                                'ofd' => 'Out for Delivery',
+                                'ndr' => 'NDR (Non-Delivery Report)',
+                                'rto' => 'RTO',
+                                default => ucfirst(str_replace('_', ' ', (string)$ps ?: '—'))
+                            };
                         @endphp
                         <span class="badge {{ $cls }}">{{ $displayStatus }}</span>
                     </td>

@@ -302,4 +302,32 @@ final class ManifestActivityTrackingTest extends TestCase
             'already_manifested' => true,
         ]);
     }
+
+    public function test_manifest_index_renders_with_orders_and_relationships(): void
+    {
+        $order = Order::query()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-MNF-INDEX-001',
+            'customer_name' => 'Vikram Patel',
+            'customer_phone' => '9876543210',
+            'shipping_address' => 'Mumbai, Maharashtra',
+            'city' => 'Mumbai',
+            'pincode' => '400001',
+            'order_date' => '2026-09-01',
+            'status' => 'confirmed',
+            'shipment_status' => 'ofd',
+            'courier_name' => 'Blue Dart',
+            'awb_number' => 'BD123456789',
+            'shipped_at' => '2026-09-02 14:30:00',
+        ]);
+
+        $response = $this->actingAs($this->user)->get(route('manifest.index'));
+
+        $response->assertOk();
+        $response->assertSee('ORD-MNF-INDEX-001');
+        $response->assertSee('Vikram Patel');
+        $response->assertSee('Out for Delivery');
+        $response->assertSee('BD123456789');
+        $response->assertSee('02 Sep 2026, 14:30');
+    }
 }

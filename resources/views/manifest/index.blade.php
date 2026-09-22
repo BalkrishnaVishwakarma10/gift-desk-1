@@ -59,22 +59,22 @@
             position: absolute;
             right: 0;
             top: 100%;
-            margin-top: 4px;
+            margin-top: 2px;
             background: var(--color-surface);
             border: 1px solid var(--color-border);
-            border-radius: 8px;
+            border-radius: 6px;
             box-shadow: 0 8px 16px rgba(0,0,0,0.1);
             z-index: 100;
-            min-width: 170px;
+            min-width: 150px;
             overflow: hidden;
             text-align: left;
         }
         .dropdown-item {
             display: flex;
             align-items: center;
-            gap: 8px;
-            padding: 10px 14px;
-            font-size: 0.85rem;
+            gap: 6px;
+            padding: 6px 10px;
+            font-size: 0.78rem;
             color: var(--color-text);
             text-decoration: none;
             transition: background 120ms ease;
@@ -91,6 +91,53 @@
         }
         .dropdown-item-danger:hover {
             background: var(--color-danger-soft);
+        }
+
+        /* ── Compact Minimal Table Styles ──────────────── */
+        .section-head { margin: 12px 0 8px !important; }
+        .section-head h2 { font-size: 1.0rem !important; font-weight: 700 !important; }
+        .section-head p { font-size: 0.82rem !important; }
+
+        .table-wrap table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        .table-wrap table thead th {
+            padding: 6px 8px !important;
+            font-size: 0.75rem !important;
+            font-weight: 700 !important;
+            text-transform: uppercase !important;
+            letter-spacing: 0.03em !important;
+            color: var(--color-muted) !important;
+            background: var(--color-surface-alt) !important;
+            border-bottom: 1px solid var(--color-border) !important;
+            white-space: nowrap !important;
+            vertical-align: middle !important;
+        }
+        .table-wrap table tbody td {
+            padding: 6px 8px !important;
+            font-size: 0.82rem !important;
+            vertical-align: middle !important;
+            border-bottom: 1px solid var(--color-border) !important;
+            line-height: 1.3 !important;
+        }
+        .table-wrap table tbody tr:hover {
+            background-color: rgba(0, 0, 0, 0.015);
+        }
+        .table-wrap table .badge {
+            font-size: 0.72rem !important;
+            font-weight: 600 !important;
+            padding: 1.5px 6px !important;
+            border-radius: 4px !important;
+            line-height: 1.2 !important;
+            letter-spacing: 0.01em !important;
+        }
+        .table-wrap table .order-cb {
+            width: 14px !important;
+            height: 14px !important;
+            vertical-align: middle;
+            margin: 0 auto;
+            display: block;
         }
     }
 </style>
@@ -165,107 +212,125 @@
             <table>
                 <thead>
                 <tr>
-                    <th style="width:44px;">
+                    <th style="width:34px; text-align:center;">
                         <input type="checkbox" class="order-cb" id="select-all" title="Select all on this page">
                     </th>
                     <th>Order No.</th>
-                    <th>Project</th>
-                    <th>Customer Name</th>
+                    <th>Customer</th>
+                    <th>Destination</th>
                     <th>Courier / AWB</th>
                     <th>Manifest ID</th>
                     <th>Status</th>
                     <th>Booked At</th>
-                    <th></th>
+                    <th style="width:36px;"></th>
                 </tr>
                 </thead>
                 <tbody>
                 @forelse ($orders as $order)
+                    @php
+                        $manifestObj = $order->manifest ?: $order->manifestItem?->manifest;
+                        $manifestId = $manifestObj?->id ?? $order->manifest_id;
+                        $awb = $order->awb_number ?: ($order->manifestItem?->awb_number ?: $order->latestShipmentLog?->tracking_number);
+                        $courierName = $order->courier_name ?: ($order->latestShipmentLog?->courier_name ?: '—');
+                        $rawDate = $order->shipped_at ?? ($order->latestShipmentLog?->created_at ?? $order->updated_at);
+                        $bookedDate = $rawDate ? ($rawDate instanceof \Carbon\CarbonInterface ? $rawDate : \Carbon\Carbon::parse($rawDate)) : null;
+
+                        $normalizedStatus = strtolower((string)($order->shipment_status ?? ''));
+                        $statusCls = match($normalizedStatus) {
+                            'packed', 'manifested', 'delivered' => 'badge-success',
+                            'shipped', 'booked', 'in_transit', 'ofd' => 'badge-info',
+                            'rto', 'cancelled', 'ndr'           => 'badge-danger',
+                            default                             => 'badge-warning',
+                        };
+                        $statusText = match($normalizedStatus) {
+                            'booked', 'manifest_pending' => 'Pending',
+                            'ofd' => 'Out for Delivery',
+                            'ndr' => 'NDR (Non-Delivery Report)',
+                            'rto' => 'RTO',
+                            default => ucfirst(str_replace('_', ' ', (string)$order->shipment_status))
+                        };
+                    @endphp
                     <tr data-id="{{ $order->id }}">
-                        <td>
+                        <td style="text-align:center;">
                             <input type="checkbox" class="order-cb row-cb" name="ids[]" value="{{ $order->id }}">
                         </td>
                         <td>
-                            <a href="{{ route('orders.show', [$order, 'from' => 'manifest']) }}" style="font-weight: 700; color: var(--color-text); text-decoration: none;">
-                                {{ $order->order_number }}
+                            <a href="{{ route('orders.show', [$order, 'from' => 'manifest']) }}" style="color:var(--color-text); text-decoration:none;" onmouseover="this.style.color='var(--color-brand)'" onmouseout="this.style.color='var(--color-text)'">
+                                <strong style="font-family:'IBM Plex Mono',monospace; font-size:.80rem; font-weight:700;">{{ $order->order_number }}</strong>
                             </a>
+                            <div class="muted" style="font-size:.70rem; line-height:1.1; margin-top:1px;">{{ optional($order->project)->name ?? '—' }}</div>
                         </td>
-                        <td>{{ optional($order->project)->name ?? '—' }}</td>
-                        <td>{{ $order->customer_name }}</td>
                         <td>
-                            @if ($order->awb_number)
-                                <div style="font-size: 0.82rem; line-height: 1.3;">
-                                    <span class="muted" style="font-weight: 500;">{{ $order->latest_shipment_log?->courier_name ?? $order->courier_name }}</span>
-                                    <br>
-                                    <a href="{{ $order->tracking_url }}" target="_blank" style="font-family:'IBM Plex Mono',monospace; font-weight:600; text-decoration:underline; color:var(--color-brand);" title="Track Order">
-                                        {{ $order->awb_number }}
+                            <div style="font-size:0.80rem; font-weight:700; line-height:1.2; color:var(--color-text); white-space:nowrap; max-width:140px; overflow:hidden; text-overflow:ellipsis;" title="{{ $order->customer_name }}">{{ $order->customer_name }}</div>
+                            <div class="muted" style="font-size:.70rem; line-height:1.1; margin-top:1px;">{{ $order->customer_phone ?: 'No phone' }}</div>
+                        </td>
+                        <td>
+                            <div title="{{ $order->formatted_shipping_address ?: $order->shipping_address }}">
+                                <div style="font-size:0.80rem; font-weight:700; line-height:1.2; color:var(--color-text); white-space:nowrap; max-width:130px; overflow:hidden; text-overflow:ellipsis;">{{ $order->extracted_city ?: ($order->city ?: '—') }}</div>
+                                <div style="font-size:0.70rem; color:var(--color-text-muted); line-height:1.1; margin-top:1px;">{{ $order->extracted_pincode ?: ($order->pincode ?: '—') }}</div>
+                            </div>
+                        </td>
+                        <td>
+                            @if ($awb)
+                                <div style="font-size:0.75rem; line-height:1.2;">
+                                    <div class="muted" style="font-weight:600; font-size:0.70rem; margin-bottom:1px;">{{ $courierName }}</div>
+                                    <a href="{{ $order->tracking_url }}" target="_blank" rel="noopener noreferrer" style="font-family:'IBM Plex Mono',monospace; font-weight:600; text-decoration:underline; color:var(--color-brand);" title="Track Order">
+                                        {{ $awb }}
                                     </a>
+                                    @if($order->current_location)
+                                        <div class="muted" style="font-size:0.65rem; line-height:1; margin-top:2px;" title="Current Location / Hub">
+                                            📍 {{ $order->current_location }}
+                                        </div>
+                                    @endif
                                 </div>
                             @else
                                 <span class="muted">—</span>
                             @endif
                         </td>
                         <td>
-                            @php
-                                $finalizedManifest = ($order->manifest && $order->manifest->status === 'manifested')
-                                    ? $order->manifest
-                                    : (($order->manifestItem && $order->manifestItem->manifest && $order->manifestItem->manifest->status === 'manifested')
-                                        ? $order->manifestItem->manifest
-                                        : null);
-                            @endphp
-                            @if ($finalizedManifest)
-                                <a href="{{ route('manifest.show', $finalizedManifest) }}" style="font-family:'IBM Plex Mono',monospace; font-weight:600; color:var(--color-brand); text-decoration:none;">
-                                    MFT-{{ str_pad((string)$finalizedManifest->id, 4, '0', STR_PAD_LEFT) }}
+                            @if ($manifestObj)
+                                <a href="{{ route('manifest.show', $manifestObj) }}" style="font-family:'IBM Plex Mono',monospace; font-weight:700; font-size:0.80rem; color:var(--color-brand); text-decoration:none;">
+                                    MFT-{{ str_pad((string)$manifestObj->id, 4, '0', STR_PAD_LEFT) }}
                                 </a>
+                            @elseif ($manifestId)
+                                <span style="font-family:'IBM Plex Mono',monospace; font-weight:700; font-size:0.80rem;">
+                                    MFT-{{ str_pad((string)$manifestId, 4, '0', STR_PAD_LEFT) }}
+                                </span>
                             @else
                                 <span class="muted">—</span>
                             @endif
                         </td>
                         <td>
-                            @php
-                                $normalizedStatus = strtolower((string)($order->shipment_status ?? ''));
-                                $statusCls = match($normalizedStatus) {
-                                    'booked', 'manifest_pending' => 'badge-warning',
-                                    'manifested', 'delivered'    => 'badge-success',
-                                    'in_transit', 'ofd'          => 'badge-info',
-                                    'ndr', 'cancelled', 'rto'    => 'badge-danger',
-                                    default                      => 'badge-warning',
-                                };
-                                $statusText = match($normalizedStatus) {
-                                    'booked', 'manifest_pending' => 'Pending',
-                                    'ofd' => 'Out for Delivery',
-                                    'ndr' => 'NDR (Non-Delivery Report)',
-                                    'rto' => 'RTO',
-                                    default => ucfirst(str_replace('_', ' ', (string)$order->shipment_status))
-                                };
-                            @endphp
                             <span class="badge {{ $statusCls }}">{{ $statusText }}</span>
                         </td>
-                        <td class="muted">
-                            {{ $order->latest_shipment_log ? $order->latest_shipment_log->created_at->format('d M Y, H:i') : $order->updated_at->format('d M Y, H:i') }}
+                        <td>
+                            <div style="font-size:0.75rem; color:var(--color-muted); white-space:nowrap;">
+                                {{ $bookedDate ? $bookedDate->format('d M Y, H:i') : '—' }}
+                            </div>
                         </td>
                         <td style="text-align:right;">
                             <div class="options-dropdown" style="position:relative; display:inline-block;">
-                                <button type="button" class="btn btn-icon options-trigger" style="height: 22px; width: 26px; padding: 0; font-size: 0.70rem; font-weight: bold; border-radius: 4px; cursor: pointer; background: var(--color-surface); border: 1px solid var(--color-border); color: var(--color-text); line-height: 1;" onclick="toggleOptionsDropdown(event, {{ $order->id }})">
+                                <button type="button" class="btn btn-icon options-trigger" style="padding:2px 6px; font-weight:bold; border-radius:4px; cursor:pointer; background:var(--color-surface); border:1px solid var(--color-border); color:var(--color-text); line-height:1; font-size:0.70rem; height:22px;" onclick="toggleOptionsDropdown(event, {{ $order->id }})">
                                     •••
                                 </button>
                                 <div id="options-menu-{{ $order->id }}" class="dropdown-menu">
                                     <a class="dropdown-item" href="{{ route('orders.show', [$order, 'from' => 'manifest']) }}">
-                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                                         View Order
                                     </a>
                                     @if(in_array($order->shipment_status, ['booked', 'manifest_pending']))
                                         <button type="button" class="dropdown-item" onclick="confirmAction(event, 'manifest', {{ $order->id }}, '{{ $order->order_number }}')">
-                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
                                             Manifest Handover
                                         </button>
                                         <button type="button" class="dropdown-item dropdown-item-danger" onclick="confirmAction(event, 'cancel_booking', {{ $order->id }}, '{{ $order->order_number }}')">
-                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
                                             Cancel Booking
                                         </button>
                                     @endif
-                                    @if($finalizedManifest)
-                                        <a class="dropdown-item" href="{{ route('manifest.show', $finalizedManifest) }}">
-                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z"/></svg>
+                                    @if($manifestObj)
+                                        <a class="dropdown-item" href="{{ route('manifest.show', $manifestObj) }}">
+                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z"/></svg>
                                             Print Handover
                                         </a>
                                     @endif
