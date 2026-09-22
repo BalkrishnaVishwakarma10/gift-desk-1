@@ -129,41 +129,39 @@
             line-height: 1.2 !important;
             letter-spacing: 0.01em !important;
         }
-        #orders-table .dim-input {
-            padding: 2px 5px !important;
-            font-size: 0.78rem !important;
-            height: 22px !important;
-            border-radius: 4px !important;
-            line-height: 1 !important;
-            border: 1px solid var(--color-border) !important;
-            box-sizing: border-box !important;
+        .dimensions-cell {
+            display: inline-flex;
+            align-items: center;
+            justify-content: flex-start;
+            gap: 6px;
         }
-        #orders-table .dim-input:focus {
-            outline: none !important;
-            border-color: var(--color-brand) !important;
+        .dimensions-cell .dim-values {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            font-size: 0.76rem;
+            color: var(--color-text);
+            line-height: 1.25;
         }
-        #orders-table .options-trigger {
-            padding: 2px 6px !important;
-            font-size: 0.74rem !important;
-            height: 23px !important;
-            line-height: 1 !important;
-            border-radius: 4px !important;
+        .btn-edit-dimensions {
+            background: none;
+            border: none;
+            padding: 4px;
+            border-radius: 4px;
+            color: var(--color-muted);
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 140ms ease;
         }
-        #orders-table .dropdown-item {
-            padding: 6px 10px !important;
-            font-size: 0.81rem !important;
+        .btn-edit-dimensions:hover:not(:disabled) {
+            color: var(--color-brand);
+            background: var(--color-surface-alt);
         }
-        #orders-table .dropdown-menu {
-            min-width: 150px !important;
-        }
-
-        .dim-input::-webkit-outer-spin-button,
-        .dim-input::-webkit-inner-spin-button {
-            -webkit-appearance: none;
-            margin: 0;
-        }
-        .dim-input[type=number] {
-            -moz-appearance: textfield;
+        .btn-edit-dimensions:disabled {
+            opacity: 0.35;
+            cursor: not-allowed;
         }
 
         @keyframes spin {
@@ -641,6 +639,119 @@
         </div>
     </div>
 
+    {{-- ── Edit Dimensions Modal ──────────────────────── --}}
+    <div id="edit-dimensions-modal" style="
+        display: none;
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(15, 23, 42, 0.5);
+        backdrop-filter: blur(5px);
+        -webkit-backdrop-filter: blur(5px);
+        z-index: 99999;
+        align-items: center;
+        justify-content: center;
+        opacity: 0;
+        transition: opacity 180ms ease;
+    ">
+        <div class="edit-dimensions-card" style="
+            background: var(--color-surface);
+            border: 1px solid var(--color-border);
+            border-radius: 16px;
+            box-shadow: 0 20px 50px rgba(15, 23, 42, 0.2);
+            width: 100%;
+            max-width: 440px;
+            padding: 24px;
+            transform: scale(0.95);
+            transition: transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1);
+            position: relative;
+        ">
+            {{-- Header --}}
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:18px; border-bottom:1px solid var(--color-border); padding-bottom:14px;">
+                <div>
+                    <h3 style="font-size:1.1rem; font-weight:700; color:var(--color-text); margin:0; display:flex; align-items:center; gap:8px;">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--color-brand);"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg>
+                        Edit Dimensions & Weight
+                    </h3>
+                    <div style="font-size:0.78rem; color:var(--color-muted); margin-top:2px;">
+                        Order: <strong id="modal-dim-ordernum" style="font-family:'IBM Plex Mono',monospace; color:var(--color-text);">—</strong>
+                    </div>
+                </div>
+                <button type="button" onclick="closeEditDimensionsModal()" style="background:none; border:none; color:var(--color-muted); cursor:pointer; padding:6px; border-radius:6px; display:inline-flex; align-items:center; justify-content:center; transition:background 120ms ease;" onmouseover="this.style.background='var(--color-surface-hover, rgba(0,0,0,0.05))'" onmouseout="this.style.background='none'">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+
+            <input type="hidden" id="modal-dim-order-id" value="">
+
+            {{-- Locked Banner if Booked --}}
+            <div id="modal-dim-locked-notice" style="display:none; background:rgba(239,68,68,0.08); border:1px solid rgba(239,68,68,0.25); border-radius:8px; padding:10px 12px; margin-bottom:16px; font-size:0.80rem; color:#dc2626; align-items:center; gap:8px;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                <span>This order has an active AWB. Dimensions cannot be edited.</span>
+            </div>
+
+            {{-- Inputs Grid --}}
+            <div style="display:flex; flex-direction:column; gap:14px; margin-bottom:18px;">
+                {{-- Dimensions L x W x H --}}
+                <div>
+                    <label style="display:block; font-size:0.82rem; font-weight:600; color:var(--color-text); margin-bottom:6px;">
+                        Package Dimensions (cm)
+                    </label>
+                    <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px;">
+                        <div>
+                            <span style="font-size:0.72rem; color:var(--color-muted); display:block; margin-bottom:2px;">Length (L)</span>
+                            <input type="number" step="0.01" min="0" id="modal-dim-length" class="form-control" style="width:100%; padding:7px 10px; font-size:0.85rem; border-radius:6px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text);" placeholder="L (cm)" oninput="updateModalCalculations()">
+                        </div>
+                        <div>
+                            <span style="font-size:0.72rem; color:var(--color-muted); display:block; margin-bottom:2px;">Width (W)</span>
+                            <input type="number" step="0.01" min="0" id="modal-dim-width" class="form-control" style="width:100%; padding:7px 10px; font-size:0.85rem; border-radius:6px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text);" placeholder="W (cm)" oninput="updateModalCalculations()">
+                        </div>
+                        <div>
+                            <span style="font-size:0.72rem; color:var(--color-muted); display:block; margin-bottom:2px;">Height (H)</span>
+                            <input type="number" step="0.01" min="0" id="modal-dim-height" class="form-control" style="width:100%; padding:7px 10px; font-size:0.85rem; border-radius:6px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text);" placeholder="H (cm)" oninput="updateModalCalculations()">
+                        </div>
+                    </div>
+                </div>
+
+                {{-- Dead Weight --}}
+                <div>
+                    <label style="display:block; font-size:0.82rem; font-weight:600; color:var(--color-text); margin-bottom:4px;">
+                        Dead Weight (grams)
+                    </label>
+                    <input type="number" step="1" min="0" id="modal-dim-weight" class="form-control" style="width:100%; padding:7px 10px; font-size:0.85rem; border-radius:6px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text);" placeholder="e.g. 1000 for 1kg" oninput="updateModalCalculations()">
+                    <div style="font-size:0.72rem; color:var(--color-muted); margin-top:3px;">
+                        Enter weight in grams (e.g. 1000 = 1 kg, 500 = 0.5 kg)
+                    </div>
+                </div>
+
+                {{-- Live Calculation Box --}}
+                <div style="background:var(--color-surface-alt, rgba(0,0,0,0.02)); border:1px solid var(--color-border); border-radius:8px; padding:10px 14px;">
+                    <div style="font-size:0.75rem; font-weight:700; text-transform:uppercase; letter-spacing:0.5px; color:var(--color-muted); margin-bottom:6px;">Calculated Weights</div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; font-size:0.80rem;">
+                        <div>
+                            <div style="color:var(--color-muted); font-size:0.72rem;">Dead Wt:</div>
+                            <div style="font-weight:700; color:var(--color-text); font-family:'IBM Plex Mono',monospace;" id="modal-calc-dead">0kg</div>
+                        </div>
+                        <div>
+                            <div style="color:var(--color-muted); font-size:0.72rem;">Volumetric Wt:</div>
+                            <div style="font-weight:700; color:var(--color-text); font-family:'IBM Plex Mono',monospace;" id="modal-calc-vol">0kg</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {{-- Actions --}}
+            <div style="display:flex; justify-content:flex-end; gap:10px; border-top:1px solid var(--color-border); padding-top:14px;">
+                <button type="button" class="btn" onclick="closeEditDimensionsModal()" style="padding:7px 16px; font-size:0.85rem;">Cancel</button>
+                <button type="button" class="btn btn-primary" id="modal-dim-save-btn" onclick="submitDimensionsModal()" style="padding:7px 18px; font-size:0.85rem; display:inline-flex; align-items:center; gap:6px;">
+                    <span id="modal-dim-save-text">Save Changes</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
     {{-- ── Order List ───────────────────────────────────── --}}
     <div class="section-head">
         <div>
@@ -761,19 +872,12 @@
                                     <a href="{{ $order->tracking_url }}" target="_blank" rel="noopener noreferrer" style="font-family:'IBM Plex Mono',monospace; font-weight:600; text-decoration:underline; color:var(--color-brand);" title="Track Order">
                                         {{ $awb }}
                                     </a>
-                                </div>
-                                @if($order->is_stuck && !in_array($normalizedStatus, ['delivered', 'cancelled', 'rto']))
-                                    <div style="margin-top:3px;">
-                                        <span class="badge" style="background:#fee2e2; color:#991b1b; border:1px solid #fecaca; font-size:0.67rem; font-weight:700; padding:1px 5px; display:inline-flex; align-items:center; gap:3px; max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="⚠️ Stuck Reason: {{ $order->stuck_reason }}{{ $order->current_location ? ' | Location: ' . $order->current_location : '' }}">
-                                            🚨 {{ $order->stuck_reason ?: 'Stuck / No Movement' }}
-                                        </span>
-                                    </div>
                                     @if($order->current_location)
                                         <div class="muted" style="font-size:0.65rem; line-height:1; margin-top:2px;" title="Current Location / Hub">
                                             📍 {{ $order->current_location }}
                                         </div>
                                     @endif
-                                @endif
+                                </div>
                             @else
                                 <div class="shipment-suggestion" data-order-id="{{ $order->id }}" style="font-size:0.70rem; line-height:1.2;">
                                     <button type="button" onclick="getSingleSuggestion({{ $order->id }}, this)" style="background:none; border:none; color:var(--color-brand); font-size:0.80rem; font-weight:700; text-decoration:underline; cursor:pointer; padding:0; line-height:1.2;">Get Suggestion</button>
@@ -808,30 +912,73 @@
                         <td>
                             @php
                                 $age = $order->shipment_age_days;
+                                $normStatus = strtolower((string)($order->shipment_status ?? ''));
+                                $isStuck = $order->is_stuck && !in_array($normStatus, ['delivered', 'cancelled', 'rto']);
+                                $stuckTooltip = '⚠️ Stuck Reason: ' . ($order->stuck_reason ?: 'Stuck / No Movement') . ($order->current_location ? ' | Location: ' . $order->current_location : '');
                             @endphp
-                            @if($age !== null)
-                                <div style="font-family:'IBM Plex Mono',monospace; font-size:0.80rem; font-weight:700; color:var(--color-text); line-height:1.2;">
-                                    {{ $age === 0 ? 'Today' : $age . ' ' . Str::plural('Day', $age) }}
-                                </div>
-                            @else
-                                <div style="font-family:'IBM Plex Mono',monospace; font-size:0.80rem; font-weight:700; color:var(--color-muted);">—</div>
-                            @endif
+                            <div style="display:inline-flex; align-items:center; gap:4px;">
+                                
+                                @if($age !== null)
+                                    <div style="font-family:'IBM Plex Mono',monospace; font-size:0.80rem; font-weight:700; color:var(--color-text); line-height:1.2;">
+                                        {{ $age === 0 ? 'Today' : $age . ' ' . Str::plural('Day', $age) }}
+                                    </div>
+                                @else
+                                    <div style="font-family:'IBM Plex Mono',monospace; font-size:0.80rem; font-weight:700; color:var(--color-muted);">—</div>
+                                @endif
+                                @if($isStuck)
+                                    <span style="cursor:help; font-size:0.80rem; line-height:1; display:inline-flex; align-items:center;" title="{{ $stuckTooltip }}">
+                                        🚨
+                                    </span>
+                                @endif
+                            </div>
                         </td>
                         <td>
                             @php
                                 $isBooked = !empty($order->awb_number) && $order->shipment_status !== 'cancelled';
+                                $l = floatval($order->length);
+                                $w = floatval($order->width);
+                                $h = floatval($order->height);
+                                $rawWeight = floatval($order->weight);
+                                
+                                // Dead weight (kg)
+                                $deadWtKg = $rawWeight >= 50 ? ($rawWeight / 1000) : $rawWeight;
+                                $deadWtFormatted = $deadWtKg > 0 ? (rtrim(rtrim(number_format($deadWtKg, 2), '0'), '.') . 'kg') : '0kg';
+                                
+                                // Volumetric weight (kg) = (L * W * H) / 5000
+                                $volumetricKg = ($l > 0 && $w > 0 && $h > 0) ? (($l * $w * $h) / 5000) : 0;
+                                $volFormatted = $volumetricKg > 0 ? (rtrim(rtrim(number_format($volumetricKg, 2), '0'), '.') . 'kg') : '0kg';
                             @endphp
-                            <div style="display:flex; flex-direction:column; gap:3px; max-width:145px; width:100%;" class="dimensions-editor" data-order-id="{{ $order->id }}">
-                                {{-- Weight on top row --}}
-                                <div style="width:100%;">
-                                    <input type="number" step="1" value="{{ floatval($order->weight) }}" class="dim-input dim-weight" style="padding:2px 5px; font-size:0.73rem; height:22px; border-radius:4px; border:1px solid var(--color-border); width:100%; box-sizing:border-box; background:var(--color-surface); color:var(--color-text);" onchange="saveDimensions({{ $order->id }})" title="Weight (grams)" placeholder="Weight (g)" {{ $isBooked ? 'disabled' : '' }}>
+                            <div class="dimensions-cell" id="dim-cell-{{ $order->id }}">
+                                <div class="dim-values">
+                                    <div class="dim-text-dims" style="font-weight:600; color:var(--color-text);">
+                                        {{ $l }} x {{ $w }} x {{ $h }} (cm)
+                                    </div>
+                                    <div class="dim-text-dead" style="color:var(--color-text-muted, #64748b); font-size:0.73rem;">
+                                        Weight: <span class="val" style="color:var(--color-text); font-weight:600;">{{ $deadWtFormatted }}</span>
+                                    </div>
+                                    <div class="dim-text-vol" style="color:var(--color-text-muted, #64748b); font-size:0.73rem;">
+                                        Volumetric: <span class="val" style="color:var(--color-text); font-weight:600;">{{ $volFormatted }}</span>
+                                    </div>
                                 </div>
-                                {{-- L, W, H on bottom row --}}
-                                <div style="display:flex; gap:3px; width:100%;">
-                                    <input type="number" step="0.01" value="{{ floatval($order->length) }}" class="dim-input dim-length" style="padding:2px 5px; font-size:0.73rem; height:22px; border-radius:4px; border:1px solid var(--color-border); flex:1; min-width:0; box-sizing:border-box; background:var(--color-surface); color:var(--color-text);" onchange="saveDimensions({{ $order->id }})" title="Length (cm)" placeholder="L" {{ $isBooked ? 'disabled' : '' }}>
-                                    <input type="number" step="0.01" value="{{ floatval($order->width) }}" class="dim-input dim-width" style="padding:2px 5px; font-size:0.73rem; height:22px; border-radius:4px; border:1px solid var(--color-border); flex:1; min-width:0; box-sizing:border-box; background:var(--color-surface); color:var(--color-text);" onchange="saveDimensions({{ $order->id }})" title="Width (cm)" placeholder="W" {{ $isBooked ? 'disabled' : '' }}>
-                                    <input type="number" step="0.01" value="{{ floatval($order->height) }}" class="dim-input dim-height" style="padding:2px 5px; font-size:0.73rem; height:22px; border-radius:4px; border:1px solid var(--color-border); flex:1; min-width:0; box-sizing:border-box; background:var(--color-surface); color:var(--color-text);" onchange="saveDimensions({{ $order->id }})" title="Height (cm)" placeholder="H" {{ $isBooked ? 'disabled' : '' }}>
-                                </div>
+                                @if (!$isBooked)
+                                    <div>
+                                        <button type="button" 
+                                                class="btn-edit-dimensions" 
+                                                id="dim-btn-{{ $order->id }}"
+                                                data-order-id="{{ $order->id }}"
+                                                data-length="{{ $l }}"
+                                                data-width="{{ $w }}"
+                                                data-height="{{ $h }}"
+                                                data-weight="{{ $rawWeight }}"
+                                                data-ordernum="{{ $order->order_number }}"
+                                                onclick="openEditDimensionsModal({{ $order->id }}, event)"
+                                                title="Edit Dimensions">
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                                <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path>
+                                            </svg>
+                                        </button>
+                                    </div>
+                                @endif
                             </div>
                         </td>
                         <td style="font-family:'IBM Plex Mono',monospace; font-size:.80rem; font-weight:700; white-space:nowrap;">
@@ -2069,16 +2216,117 @@
         alert("Create Shipment functionality will be configured after these changes.");
     };
 
-    window.saveDimensions = function(orderId) {
-        const editor = document.querySelector(`.dimensions-editor[data-order-id="${orderId}"]`);
-        if (!editor) return;
+    // ── Edit Dimensions Modal & Live Calculations ──────────────────────
+    function formatWeightDisplay(weightVal) {
+        const raw = parseFloat(weightVal) || 0;
+        const kg = raw >= 50 ? (raw / 1000) : raw;
+        if (kg <= 0) return '0kg';
+        return parseFloat(kg.toFixed(2)) + 'kg';
+    }
 
-        const length = editor.querySelector('.dim-length').value || 0;
-        const width = editor.querySelector('.dim-width').value || 0;
-        const height = editor.querySelector('.dim-height').value || 0;
-        const weight = editor.querySelector('.dim-weight').value || 0;
+    function formatVolumetricDisplay(l, w, h) {
+        const length = parseFloat(l) || 0;
+        const width = parseFloat(w) || 0;
+        const height = parseFloat(h) || 0;
+        if (length <= 0 || width <= 0 || height <= 0) return '0kg';
+        const volKg = (length * width * height) / 5000;
+        return parseFloat(volKg.toFixed(2)) + 'kg';
+    }
 
-        // Perform the patch call
+    window.openEditDimensionsModal = function(orderId, event) {
+        if (event) {
+            event.stopPropagation();
+        }
+        const btn = document.getElementById(`dim-btn-${orderId}`);
+        if (!btn) return;
+
+        const isBooked = btn.getAttribute('data-booked') === '1';
+        const length = btn.getAttribute('data-length') || '0';
+        const width = btn.getAttribute('data-width') || '0';
+        const height = btn.getAttribute('data-height') || '0';
+        const weight = btn.getAttribute('data-weight') || '0';
+        const orderNum = btn.getAttribute('data-ordernum') || '';
+
+        document.getElementById('modal-dim-order-id').value = orderId;
+        document.getElementById('modal-dim-ordernum').textContent = orderNum ? `#${orderNum}` : `#${orderId}`;
+        document.getElementById('modal-dim-length').value = parseFloat(length) || '';
+        document.getElementById('modal-dim-width').value = parseFloat(width) || '';
+        document.getElementById('modal-dim-height').value = parseFloat(height) || '';
+        document.getElementById('modal-dim-weight').value = parseFloat(weight) || '';
+
+        const lockedNotice = document.getElementById('modal-dim-locked-notice');
+        const saveBtn = document.getElementById('modal-dim-save-btn');
+        const inputs = [
+            document.getElementById('modal-dim-length'),
+            document.getElementById('modal-dim-width'),
+            document.getElementById('modal-dim-height'),
+            document.getElementById('modal-dim-weight')
+        ];
+
+        if (isBooked) {
+            lockedNotice.style.display = 'flex';
+            saveBtn.disabled = true;
+            saveBtn.style.opacity = '0.5';
+            inputs.forEach(inp => inp.disabled = true);
+        } else {
+            lockedNotice.style.display = 'none';
+            saveBtn.disabled = false;
+            saveBtn.style.opacity = '1';
+            inputs.forEach(inp => inp.disabled = false);
+        }
+
+        updateModalCalculations();
+
+        const modal = document.getElementById('edit-dimensions-modal');
+        const card = modal.querySelector('.edit-dimensions-card');
+        modal.style.display = 'flex';
+        requestAnimationFrame(() => {
+            modal.style.opacity = '1';
+            if (card) card.style.transform = 'scale(1)';
+            if (!isBooked) {
+                setTimeout(() => {
+                    const lInput = document.getElementById('modal-dim-length');
+                    if (lInput) lInput.focus();
+                }, 50);
+            }
+        });
+    };
+
+    window.closeEditDimensionsModal = function() {
+        const modal = document.getElementById('edit-dimensions-modal');
+        if (!modal) return;
+        const card = modal.querySelector('.edit-dimensions-card');
+        modal.style.opacity = '0';
+        if (card) card.style.transform = 'scale(0.95)';
+        setTimeout(() => {
+            modal.style.display = 'none';
+        }, 180);
+    };
+
+    window.updateModalCalculations = function() {
+        const l = parseFloat(document.getElementById('modal-dim-length').value) || 0;
+        const w = parseFloat(document.getElementById('modal-dim-width').value) || 0;
+        const h = parseFloat(document.getElementById('modal-dim-height').value) || 0;
+        const wt = parseFloat(document.getElementById('modal-dim-weight').value) || 0;
+
+        document.getElementById('modal-calc-dead').textContent = formatWeightDisplay(wt);
+        document.getElementById('modal-calc-vol').textContent = formatVolumetricDisplay(l, w, h);
+    };
+
+    window.submitDimensionsModal = function() {
+        const orderId = document.getElementById('modal-dim-order-id').value;
+        if (!orderId) return;
+
+        const length = parseFloat(document.getElementById('modal-dim-length').value) || 0;
+        const width = parseFloat(document.getElementById('modal-dim-width').value) || 0;
+        const height = parseFloat(document.getElementById('modal-dim-height').value) || 0;
+        const weight = parseFloat(document.getElementById('modal-dim-weight').value) || 0;
+
+        const saveBtn = document.getElementById('modal-dim-save-btn');
+        const saveText = document.getElementById('modal-dim-save-text');
+        saveBtn.disabled = true;
+        saveText.textContent = 'Saving...';
+
         fetch(`/orders/${orderId}/dimensions`, {
             method: 'PATCH',
             headers: {
@@ -2096,21 +2344,41 @@
         })
         .then(data => {
             if (data.success) {
-                // Flash success color briefly
-                editor.querySelectorAll('.dim-input').forEach(inp => {
-                    inp.style.borderColor = 'var(--color-success)';
-                });
-                setTimeout(() => {
-                    editor.querySelectorAll('.dim-input').forEach(inp => {
-                        inp.style.borderColor = '';
-                    });
-                }, 800);
+                // Update cell DOM
+                const cell = document.getElementById(`dim-cell-${orderId}`);
+                const btn = document.getElementById(`dim-btn-${orderId}`);
+                if (cell) {
+                    const dimsEl = cell.querySelector('.dim-text-dims');
+                    const deadEl = cell.querySelector('.dim-text-dead .val');
+                    const volEl = cell.querySelector('.dim-text-vol .val');
+
+                    if (dimsEl) dimsEl.textContent = `${length} x ${width} x ${height} (cm)`;
+                    if (deadEl) deadEl.textContent = formatWeightDisplay(weight);
+                    if (volEl) volEl.textContent = formatVolumetricDisplay(length, width, height);
+
+                    // Flash cell feedback
+                    cell.style.transition = 'background 250ms ease';
+                    cell.style.background = 'rgba(16, 185, 129, 0.15)';
+                    cell.style.borderRadius = '6px';
+                    setTimeout(() => {
+                        cell.style.background = 'transparent';
+                    }, 1000);
+                }
+
+                if (btn) {
+                    btn.setAttribute('data-length', length);
+                    btn.setAttribute('data-width', width);
+                    btn.setAttribute('data-height', height);
+                    btn.setAttribute('data-weight', weight);
+                }
 
                 // Dynamically update shipment suggestion
                 const suggestionEl = document.querySelector(`tr[data-id="${orderId}"] .shipment-suggestion`);
                 if (suggestionEl && data.suggestion) {
                     suggestionEl.innerHTML = data.suggestion;
                 }
+
+                closeEditDimensionsModal();
             }
         })
         .catch(err => {
@@ -2120,8 +2388,37 @@
                 msg += '\n' + Object.values(err.errors).flat().join('\n');
             }
             alert(msg);
+        })
+        .finally(() => {
+            saveBtn.disabled = false;
+            saveText.textContent = 'Save Changes';
         });
     };
+
+    // Backdrop click & key listener
+    document.addEventListener('DOMContentLoaded', function() {
+        const dimModal = document.getElementById('edit-dimensions-modal');
+        if (dimModal) {
+            dimModal.addEventListener('click', function(e) {
+                if (e.target === dimModal) {
+                    closeEditDimensionsModal();
+                }
+            });
+        }
+
+        // Enter key inside dimensions modal to submit
+        ['modal-dim-length', 'modal-dim-width', 'modal-dim-height', 'modal-dim-weight'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) {
+                el.addEventListener('keydown', function(e) {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        submitDimensionsModal();
+                    }
+                });
+            }
+        });
+    });
 
     window.getSingleSuggestion = function(orderId, btnEl) {
         const container = btnEl ? btnEl.closest('.shipment-suggestion') : document.querySelector(`.shipment-suggestion[data-order-id="${orderId}"]`);

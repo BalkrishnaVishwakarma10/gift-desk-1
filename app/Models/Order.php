@@ -82,6 +82,7 @@ final class Order extends Model
             'last_movement_at' => 'datetime',
             'last_tracking_at' => 'datetime',
             'expected_delivery_at' => 'datetime',
+            'shipped_at' => 'datetime',
             'movement_summary' => 'array',
             'shipping_cost' => 'decimal:2',
             'length' => 'decimal:2',
