@@ -211,6 +211,10 @@ final class ShipmentService implements ShipmentServiceInterface
                 );
 
                 return $newStatus;
+            } elseif ($order->latest_shipment_log && $rawResponse) {
+                $order->latest_shipment_log->update([
+                    'awb_response' => $rawResponse,
+                ]);
             }
         }
 

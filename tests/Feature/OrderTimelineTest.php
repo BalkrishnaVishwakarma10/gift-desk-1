@@ -130,4 +130,118 @@ final class OrderTimelineTest extends TestCase
         // Pre-booking order details changes should NOT be displayed on the post-booking shipment timeline
         $response->assertDontSee('Order Created');
     }
+
+    public function test_it_displays_courier_tracking_events_with_label_timestamp_location_and_description(): void
+    {
+        $user = User::query()->create([
+            'name' => 'Support Agent',
+            'email' => 'agent@example.com',
+            'password' => Hash::make('password123'),
+        ]);
+
+        $project = Project::query()->create([
+            'name' => 'Project Gamma',
+            'code' => 'PG-001',
+            'client_name' => 'Client G',
+            'status' => 'active',
+        ]);
+
+        $order = Order::query()->create([
+            'project_id' => $project->id,
+            'order_number' => 'ORD-TRACK-200',
+            'customer_name' => 'Navaneeth K',
+            'customer_phone' => '9590060101',
+            'shipping_address' => 'Shimoga, Karnataka',
+            'pincode' => '577202',
+            'order_date' => '2026-07-28',
+            'status' => 'delivered',
+            'shipment_status' => 'delivered',
+            'courier_name' => 'Shree Maruti',
+            'awb_number' => '26010200094361',
+            'length' => 26,
+            'width' => 30,
+            'height' => 35,
+            'weight' => 4000,
+            'amount' => 1000,
+        ]);
+
+        // Create ShipmentLog with Shree Maruti tracking response containing statuses array
+        ShipmentLog::query()->create([
+            'order_id' => $order->id,
+            'shipment_status' => 'delivered',
+            'tracking_number' => '26010200094361',
+            'courier_name' => 'Shree Maruti',
+            'remarks' => 'Live tracking status updated: Delivered',
+            'awb_response' => [
+                'success' => '1',
+                'message' => 'success',
+                'data' => [
+                    'documentNo' => '26010200094361',
+                    'latest' => [
+                        'status' => 'DELIVERED',
+                        'location' => 'DESTINATION BRANCH',
+                        'updatedAt' => '2026-07-30T10:21:12.000Z',
+                    ],
+                    'statuses' => [
+                        [
+                            'label' => 'DELIVERED',
+                            'category' => 'DELIVERED',
+                            'statusCode' => 'DELIVERED',
+                            'timestamp' => '2026-07-30T10:21:12.000Z',
+                            'location' => 'DESTINATION BRANCH',
+                            'description' => 'Order has been delivered (DESTINATION BRANCH)',
+                        ],
+                        [
+                            'label' => 'OUT FOR DELIVERY',
+                            'category' => 'OUT FOR DELIVERY',
+                            'statusCode' => 'OUT_FOR_DELIVERY',
+                            'timestamp' => '2026-07-30T07:43:14.000Z',
+                            'location' => 'DESTINATION BRANCH',
+                            'description' => 'Shipment is out for delivery (DESTINATION BRANCH)',
+                        ],
+                        [
+                            'label' => 'INSCAN AT HUB',
+                            'category' => 'IN TRANSIT',
+                            'statusCode' => 'INSCAN_AT_HUB',
+                            'timestamp' => '2026-07-29T16:39:20.000Z',
+                            'location' => 'ORIGIN HUB',
+                            'description' => 'Shipment being processed at the hub (ORIGIN HUB)',
+                        ],
+                        [
+                            'label' => 'ORDER CONFIRMED',
+                            'category' => 'ORDER CONFIRMED',
+                            'statusCode' => 'ORDER_CONFIRMED',
+                            'timestamp' => '2026-07-29T14:50:37.000Z',
+                            'location' => 'ORIGIN BRANCH',
+                            'description' => 'Order has been confirmed (ORIGIN BRANCH)',
+                        ],
+                    ],
+                ],
+            ],
+        ]);
+
+        $response = $this->actingAs($user)->get(route('orders.show', $order));
+
+        $response->assertStatus(200);
+        $response->assertViewIs('orders.show');
+        $response->assertSee('Shipment Timeline');
+        $response->assertSee('4 recorded event(s)');
+
+        // Assert all 4 event labels are rendered
+        $response->assertSee('DELIVERED');
+        $response->assertSee('OUT FOR DELIVERY');
+        $response->assertSee('INSCAN AT HUB');
+        $response->assertSee('ORDER CONFIRMED');
+
+        // Assert locations are rendered
+        $response->assertSee('DESTINATION BRANCH');
+        $response->assertSee('ORIGIN HUB');
+        $response->assertSee('ORIGIN BRANCH');
+
+        // Assert descriptions are rendered
+        $response->assertSee('Order has been delivered (DESTINATION BRANCH)');
+        $response->assertSee('Shipment is out for delivery (DESTINATION BRANCH)');
+        $response->assertSee('Shipment being processed at the hub (ORIGIN HUB)');
+        $response->assertSee('Order has been confirmed (ORIGIN BRANCH)');
+    }
 }

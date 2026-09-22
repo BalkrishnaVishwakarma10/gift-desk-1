@@ -137,7 +137,7 @@ final class ShipmentStatusEnhancementAndTrackingTest extends TestCase
         $service = resolve(DashboardService::class);
         $statusBreakdown = collect($service->shipmentStatus())->pluck('label')->all();
 
-        $this->assertContains('OFD (Out for Delivery)', $statusBreakdown);
+        $this->assertContains('Out for Delivery', $statusBreakdown);
         $this->assertContains('NDR (Non-Delivery Report)', $statusBreakdown);
     }
 
