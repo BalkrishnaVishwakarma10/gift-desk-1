@@ -1122,8 +1122,14 @@ final class OrderController extends Controller
         Request $request,
         ShipmentServiceInterface $shipmentService
     ): JsonResponse {
+        $excludedStatuses = ['pending', 'not_booked', 'draft', 'booked', 'manifest_pending'];
+
         $orders = Order::query()
-            ->whereIn('shipment_status', ['manifested', 'in_transit'])
+            ->where(function ($q) {
+                $q->whereNotNull('awb_number')
+                    ->orWhereHas('shipmentLogs', fn ($logQ) => $logQ->whereNotNull('tracking_number'));
+            })
+            ->whereNotIn('shipment_status', $excludedStatuses)
             ->get();
 
         $totalCount = $orders->count();
@@ -1133,7 +1139,7 @@ final class OrderController extends Controller
                 'success' => true,
                 'total' => 0,
                 'updated' => 0,
-                'message' => 'No manifested or in-transit orders found to refresh.',
+                'message' => 'No eligible shipment orders found to refresh.',
             ]);
         }
 
@@ -1159,7 +1165,7 @@ final class OrderController extends Controller
             'total' => $totalCount,
             'updated' => $updated,
             'errors' => $errors,
-            'message' => "Refreshed {$totalCount} manifested/in-transit order(s). {$updated} status(es) updated.",
+            'message' => "Refreshed {$totalCount} shipment order(s). {$updated} status(es) updated.",
         ]);
     }
 }

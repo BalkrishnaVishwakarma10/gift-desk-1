@@ -87,12 +87,12 @@ final class ShipmentService implements ShipmentServiceInterface
 
     public function syncTrackingStatus(Order $order): ?string
     {
-        $awb = $order->awb_number;
+        $awb = $order->awb_number ?: ($order->latest_shipment_log?->tracking_number ?? null);
         if (empty($awb)) {
             return null;
         }
 
-        $courier = strtolower(trim($order->courier_name ?? ''));
+        $courier = strtolower(trim($order->courier_name ?: ($order->latest_shipment_log?->courier_name ?? '')));
         $partner = null;
         $result = null;
 

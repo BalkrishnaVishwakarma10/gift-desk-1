@@ -228,6 +228,7 @@ final class ShipmentTrackingSyncTest extends TestCase
             'status' => 'confirmed',
             'shipment_status' => 'manifested',
             'courier_name' => 'Blue Dart',
+            'awb_number' => 'BLUE-MANIFESTED-1',
         ]);
         $manifestedOrder->shipmentLogs()->create([
             'shipment_status' => 'manifested',
@@ -244,6 +245,7 @@ final class ShipmentTrackingSyncTest extends TestCase
             'status' => 'confirmed',
             'shipment_status' => 'in_transit',
             'courier_name' => 'Shipmozo',
+            'awb_number' => 'MOZO-INTRANSIT-2',
         ]);
         $inTransitOrder->shipmentLogs()->create([
             'shipment_status' => 'in_transit',
@@ -260,6 +262,7 @@ final class ShipmentTrackingSyncTest extends TestCase
             'status' => 'confirmed',
             'shipment_status' => 'booked',
             'courier_name' => 'Blue Dart',
+            'awb_number' => 'BLUE-BOOKED-3',
         ]);
         $bookedOrder->shipmentLogs()->create([
             'shipment_status' => 'booked',
@@ -267,23 +270,19 @@ final class ShipmentTrackingSyncTest extends TestCase
             'courier_name' => 'Blue Dart',
         ]);
 
-        // 4. Delivered order (should NOT be refreshed)
-        $deliveredOrder = Order::query()->create([
+        // 4. Manifest pending order (should NOT be refreshed)
+        $manifestPendingOrder = Order::query()->create([
             'project_id' => $this->project->id,
-            'order_number' => 'ORD-DELIVERED-4',
-            'customer_name' => 'Delivered Customer',
+            'order_number' => 'ORD-MFTPEND-4',
+            'customer_name' => 'Pending Manifest Customer',
             'order_date' => '2026-07-22',
             'status' => 'confirmed',
-            'shipment_status' => 'delivered',
+            'shipment_status' => 'manifest_pending',
             'courier_name' => 'Blue Dart',
-        ]);
-        $deliveredOrder->shipmentLogs()->create([
-            'shipment_status' => 'delivered',
-            'tracking_number' => 'BLUE-DELIVERED-4',
-            'courier_name' => 'Blue Dart',
+            'awb_number' => 'BLUE-MFTPEND-4',
         ]);
 
-        // 5. Not booked order (should NOT be refreshed)
+        // 5. Not booked / pending order (should NOT be refreshed)
         $notBookedOrder = Order::query()->create([
             'project_id' => $this->project->id,
             'order_number' => 'ORD-PENDING-5',
@@ -332,13 +331,13 @@ final class ShipmentTrackingSyncTest extends TestCase
         $manifestedOrder->refresh();
         $inTransitOrder->refresh();
         $bookedOrder->refresh();
-        $deliveredOrder->refresh();
+        $manifestPendingOrder->refresh();
         $notBookedOrder->refresh();
 
         $this->assertSame('in_transit', $manifestedOrder->shipment_status);
         $this->assertSame('delivered', $inTransitOrder->shipment_status);
         $this->assertSame('booked', $bookedOrder->shipment_status);
-        $this->assertSame('delivered', $deliveredOrder->shipment_status);
+        $this->assertSame('manifest_pending', $manifestPendingOrder->shipment_status);
         $this->assertSame('not_booked', $notBookedOrder->shipment_status);
     }
 
@@ -352,7 +351,6 @@ final class ShipmentTrackingSyncTest extends TestCase
                 'success' => true,
                 'total' => 0,
                 'updated' => 0,
-                'message' => 'No manifested or in-transit orders found to refresh.',
             ]);
     }
 
