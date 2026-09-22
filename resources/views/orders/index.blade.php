@@ -251,7 +251,7 @@
                         Apply
                     </button>
                     <a class="btn justify-center" href="{{ route('orders.index') }}" style="min-width: 50px; white-space: nowrap; height: 30px; padding: 0 10px; display: inline-flex; align-items: center; border-radius: 5px; border: 1px solid var(--color-border); color: var(--color-text); text-decoration: none; font-size: 0.80rem; font-weight: 500; background: var(--color-surface);">Reset</a>
-                    <button type="button" id="btn-refresh-tracking" class="btn btn-secondary justify-center" onclick="refreshTrackingStatuses()" style="white-space: nowrap; height: 30px; padding: 0 11px; display: inline-flex; align-items: center; gap: 5px; border-radius: 5px; font-size: 0.80rem; font-weight: 500;" title="Refresh tracking status for Manifested and In Transit orders">
+                    <button type="button" id="btn-refresh-tracking" class="btn btn-secondary justify-center" onclick="refreshTrackingStatuses()" style="white-space: nowrap; height: 30px; padding: 0 11px; display: inline-flex; align-items: center; gap: 5px; border-radius: 5px; font-size: 0.80rem; font-weight: 500;" title="Refresh tracking status for all active shipments">
                         <svg class="refresh-icon" xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
                         </svg>
