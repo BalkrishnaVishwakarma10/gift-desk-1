@@ -869,7 +869,7 @@
                                     @if($courierName)
                                         <span class="muted" style="font-weight:500;">{{ $courierName }}</span> · 
                                     @endif
-                                    <a href="{{ $order->tracking_url }}" target="_blank" rel="noopener noreferrer" style="font-family:'IBM Plex Mono',monospace; font-weight:600; text-decoration:underline; color:var(--color-brand);" title="Track Order">
+                                    <a href="{{ $order->tracking_url }}" target="_blank" rel="noopener noreferrer" onclick="copyAwbToClipboard('{{ $awb }}')" style="font-family:'IBM Plex Mono',monospace; font-weight:600; text-decoration:underline; color:var(--color-brand);" title="Track Order & Copy AWB">
                                         {{ $awb }}
                                     </a>
                                     @if($order->current_location)

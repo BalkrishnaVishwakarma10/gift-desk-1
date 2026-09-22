@@ -134,10 +134,11 @@ final class OrderController extends Controller
         $users = User::all()->keyBy('id');
 
         $timeline = [];
+        $seenKeys = [];
 
-        // Before shipment booking: show order activity history (create, update, import)
-        if (! $isShipmentBooked) {
-            $activityLogs = ActivityLog::query()
+        // 1. Order Created lifecycle event
+        if ($order->created_at) {
+            $createLog = ActivityLog::query()
                 ->with(['user'])
                 ->where(function ($query) use ($order) {
                     $query->where('new_value->id', $order->id)
@@ -145,214 +146,228 @@ final class OrderController extends Controller
                         ->orWhere('metadata->order_id', $order->id)
                         ->orWhere('metadata->record_id', $order->id);
                 })
-                ->get();
+                ->whereIn('action', ['create', 'import'])
+                ->oldest()
+                ->first();
 
-            foreach ($activityLogs as $log) {
-                $actionText = match ($log->action) {
-                    'create' => 'Order Created',
-                    'update' => 'Order Details Updated',
-                    'import' => 'Order Imported',
-                    default => 'Activity: '.ucfirst(str_replace('_', ' ', $log->action)),
-                };
+            $createdDate = $createLog?->created_at ?? $order->created_at;
+            $createdUser = $createLog?->user?->name ?? 'System';
+            $createAction = $createLog && $createLog->action === 'import' ? 'Order Imported' : 'Order Created';
+            $key = 'ORDER_CREATED|'.$createdDate->toIso8601String();
+            $seenKeys[$key] = true;
 
-                $details = '';
-                if ($log->action === 'update' && is_array($log->previous_value) && is_array($log->new_value)) {
-                    $changes = [];
-                    foreach ($log->new_value as $key => $val) {
-                        if (in_array($key, ['updated_at', 'created_at'])) {
-                            continue;
-                        }
-                        $prev = $log->previous_value[$key] ?? null;
-                        if ($prev !== $val) {
-                            $keyFormatted = ucfirst(str_replace('_', ' ', $key));
-                            $prevStr = is_array($prev) ? json_encode($prev) : (string) ($prev ?? 'empty');
-                            $valStr = is_array($val) ? json_encode($val) : (string) ($val ?? '');
-                            $changes[] = "{$keyFormatted} changed from '{$prevStr}' to '{$valStr}'";
-                        }
-                    }
-                    $details = implode(', ', $changes);
-                } elseif (! empty($log->metadata['remarks'])) {
-                    $details = $log->metadata['remarks'];
-                } elseif (! empty($log->metadata['notes'])) {
-                    $details = $log->metadata['notes'];
-                }
+            $timeline[] = [
+                'type' => 'lifecycle',
+                'label' => $createAction,
+                'action' => $createAction,
+                'user' => $createdUser,
+                'location' => $order->project?->name ?: ($order->city ?: 'System'),
+                'timestamp' => $createdDate->toIso8601String(),
+                'date' => $createdDate,
+                'description' => "Order #{$order->order_number} created in system" . ($order->customer_name ? " for {$order->customer_name}" : ''),
+                'details' => "Order #{$order->order_number} created in system",
+                'status' => 'info',
+            ];
+        }
 
+        // 2. Shipment Booked event
+        $bookingLog = $shipmentLogs->first(fn ($l) => $l->shipment_status === 'booked')
+            ?? $shipmentLogs->sortBy('created_at')->first(fn ($l) => ! empty($l->tracking_number));
+
+        $hasBooking = $bookingLog !== null
+            || ! empty($order->awb_number)
+            || in_array(strtolower((string) $order->shipment_status), ['booked', 'manifest_pending', 'manifested', 'shipped', 'in_transit', 'ofd', 'ndr', 'delivered', 'rto', 'cancelled'], true);
+
+        if ($hasBooking) {
+            $bookingDate = $bookingLog?->created_at ?? ($order->shipped_at ?? $order->created_at);
+            $bookingCourier = $order->courier_name ?: ($bookingLog?->courier_name ?: 'Courier');
+            $bookingAwb = $order->awb_number ?: ($bookingLog?->tracking_number ?: '');
+            $bookingUserId = $bookingLog?->metadata['user_id'] ?? $bookingLog?->metadata['booked_by'] ?? null;
+            $bookingUser = $bookingUserId && $users->has($bookingUserId) ? $users->get($bookingUserId)->name : $bookingCourier;
+
+            $bookingDesc = "Shipment booked via {$bookingCourier}" . ($bookingAwb ? " (AWB: {$bookingAwb})" : '');
+            $key = 'SHIPMENT_BOOKED|'.($bookingDate ? $bookingDate->toIso8601String() : '');
+            if (! isset($seenKeys[$key])) {
+                $seenKeys[$key] = true;
                 $timeline[] = [
-                    'type' => 'activity',
-                    'label' => $actionText,
-                    'action' => $actionText,
-                    'user' => $log->user ? $log->user->name : 'System',
-                    'location' => $log->user ? $log->user->name : 'System',
-                    'timestamp' => $log->created_at?->toIso8601String(),
-                    'date' => $log->created_at,
-                    'description' => $details,
-                    'details' => $details,
+                    'type' => 'lifecycle',
+                    'label' => 'Shipment Booked',
+                    'action' => 'Shipment Booked',
+                    'location' => $bookingCourier,
+                    'timestamp' => $bookingDate?->toIso8601String(),
+                    'date' => $bookingDate,
+                    'description' => $bookingDesc,
+                    'details' => $bookingDesc,
                     'status' => 'info',
+                    'user' => $bookingUser,
                 ];
             }
-        } else {
-            // After shipment booking: show shipment tracking events (label, timestamp, location, description)
-            $trackingEvents = [];
+        }
 
-            foreach ($shipmentLogs as $log) {
-                $raw = $log->awb_response;
-                if (is_array($raw)) {
-                    // 1. Shree Maruti / Unified statuses format: data.statuses or statuses or events
-                    $statuses = $raw['data']['statuses']
-                        ?? $raw['statuses']
-                        ?? $raw['events']
-                        ?? ($raw['data']['data']['statuses'] ?? null);
+        // 4. Shipment Manifested event
+        $manifestObj = $order->manifest ?: $order->manifestItem?->manifest;
+        $manifestLog = $shipmentLogs->first(fn ($l) => in_array($l->shipment_status, ['manifested', 'shipped'], true));
+        $isManifested = $manifestObj !== null
+            || ! empty($order->manifest_id)
+            || $manifestLog !== null
+            || in_array(strtolower((string) $order->shipment_status), ['manifested', 'shipped', 'in_transit', 'ofd', 'ndr', 'delivered', 'rto'], true);
 
-                    if (is_array($statuses) && ! empty($statuses)) {
-                        foreach ($statuses as $st) {
-                            if (! is_array($st)) {
-                                continue;
-                            }
-                            $label = $st['label'] ?? $st['status'] ?? ($st['statusCode'] ?? 'Tracking Update');
-                            $ts = $st['timestamp'] ?? ($st['status_date'] ?? ($st['date'] ?? null));
-                            $location = $st['location'] ?? ($st['city'] ?? '');
-                            $description = $st['description'] ?? ($st['status_remark'] ?? ($st['remark'] ?? ($st['status'] ?? '')));
+        if ($isManifested) {
+            $manifestDate = $manifestObj?->manifest_date
+                ?? $manifestObj?->created_at
+                ?? ($manifestLog?->created_at ?? ($order->shipped_at ?? $order->updated_at));
 
-                            $dateObj = null;
-                            if (! empty($ts)) {
-                                try {
-                                    $dateObj = \Carbon\Carbon::parse($ts);
-                                } catch (\Throwable) {
-                                    $dateObj = $log->created_at;
-                                }
-                            } else {
-                                $dateObj = $log->created_at;
-                            }
+            $manifestCode = $manifestObj
+                ? 'MFT-'.str_pad((string) $manifestObj->id, 4, '0', STR_PAD_LEFT)
+                : ($order->manifest_id ? 'MFT-'.str_pad((string) $order->manifest_id, 4, '0', STR_PAD_LEFT) : '');
 
-                            $key = strtoupper((string)$label).'|'.($ts ?: ($dateObj ? $dateObj->toIso8601String() : '')).'|'.strtoupper((string)$location);
-                            if (! isset($trackingEvents[$key])) {
-                                $statusCodeUpper = strtoupper(str_replace(' ', '_', (string) ($st['statusCode'] ?? $label)));
-                                $statusBadge = match ($statusCodeUpper) {
-                                    'DELIVERED' => 'success',
-                                    'OUT_FOR_DELIVERY', 'OFD' => 'info',
-                                    'RTO', 'CANCELLED', 'UNDELIVERED', 'NDR' => 'danger',
-                                    default => 'info',
-                                };
+            $manifestDesc = 'Shipment manifested and handed over to courier'.($manifestCode ? " ({$manifestCode})" : '');
+            $carbonManifestDate = $manifestDate instanceof \Carbon\CarbonInterface ? $manifestDate : ($manifestDate ? \Carbon\Carbon::parse($manifestDate) : now());
 
-                                $trackingEvents[$key] = [
-                                    'type' => 'tracking_event',
-                                    'label' => $label,
-                                    'action' => $label,
-                                    'location' => $location,
-                                    'timestamp' => $ts,
-                                    'date' => $dateObj,
-                                    'description' => $description,
-                                    'details' => $description,
-                                    'status' => $statusBadge,
-                                    'user' => $log->courier_name ?: 'Courier',
-                                ];
-                            }
+            $key = 'SHIPMENT_MANIFESTED|'.($carbonManifestDate ? $carbonManifestDate->toIso8601String() : '');
+            if (! isset($seenKeys[$key])) {
+                $seenKeys[$key] = true;
+                $timeline[] = [
+                    'type' => 'lifecycle',
+                    'label' => 'Shipment Manifested',
+                    'action' => 'Shipment Manifested',
+                    'location' => 'Warehouse Handover',
+                    'timestamp' => $carbonManifestDate?->toIso8601String(),
+                    'date' => $carbonManifestDate,
+                    'description' => $manifestDesc,
+                    'details' => $manifestDesc,
+                    'status' => 'info',
+                    'user' => 'Warehouse',
+                ];
+            }
+        }
+
+        // 5. Courier Tracking Events (Scans & Updates)
+        foreach ($shipmentLogs as $log) {
+            $raw = $log->awb_response;
+            if (is_array($raw)) {
+                // 1. Shree Maruti / Unified statuses format: data.statuses or statuses or events
+                $statuses = $raw['data']['statuses']
+                    ?? $raw['statuses']
+                    ?? $raw['events']
+                    ?? ($raw['data']['data']['statuses'] ?? null);
+
+                if (is_array($statuses) && ! empty($statuses)) {
+                    foreach ($statuses as $st) {
+                        if (! is_array($st)) {
+                            continue;
                         }
-                    }
+                        $label = $st['label'] ?? $st['status'] ?? ($st['statusCode'] ?? 'Tracking Update');
+                        $ts = $st['timestamp'] ?? ($st['status_date'] ?? ($st['date'] ?? null));
+                        $location = $st['location'] ?? ($st['city'] ?? '');
+                        $description = $st['description'] ?? ($st['status_remark'] ?? ($st['remark'] ?? ($st['status'] ?? '')));
 
-                    // 2. BlueDart / Shipmozo scans format
-                    $scans = $raw['scans'] ?? ($raw['data']['tracking'] ?? ($raw['data']['scans'] ?? null));
-                    if (is_array($scans) && ! empty($scans)) {
-                        foreach ($scans as $scan) {
-                            if (! is_array($scan)) {
-                                continue;
-                            }
-                            $label = $scan['status'] ?? ($scan['label'] ?? ($scan['scantype'] ?? 'Scan Update'));
-                            $ts = $scan['scan_date_time'] ?? ($scan['date'] ?? ($scan['timestamp'] ?? null));
-                            $location = $scan['location'] ?? ($scan['scancity'] ?? ($scan['city'] ?? ''));
-                            $description = $scan['description'] ?? ($scan['scandetail'] ?? ($scan['remark'] ?? ($scan['activity'] ?? '')));
-
-                            $dateObj = null;
-                            if (! empty($ts)) {
-                                try {
-                                    $dateObj = \Carbon\Carbon::parse($ts);
-                                } catch (\Throwable) {
-                                    $dateObj = $log->created_at;
-                                }
-                            } else {
+                        $dateObj = null;
+                        if (! empty($ts)) {
+                            try {
+                                $dateObj = \Carbon\Carbon::parse($ts);
+                            } catch (\Throwable) {
                                 $dateObj = $log->created_at;
                             }
+                        } else {
+                            $dateObj = $log->created_at;
+                        }
 
-                            $key = strtoupper((string)$label).'|'.($ts ?: ($dateObj ? $dateObj->toIso8601String() : '')).'|'.strtoupper((string)$location);
-                            if (! isset($trackingEvents[$key])) {
-                                $statusCodeUpper = strtoupper(str_replace(' ', '_', (string) $label));
-                                $statusBadge = match ($statusCodeUpper) {
-                                    'DELIVERED' => 'success',
-                                    'OUT_FOR_DELIVERY', 'OFD' => 'info',
-                                    'RTO', 'CANCELLED', 'UNDELIVERED', 'NDR' => 'danger',
-                                    default => 'info',
-                                };
+                        $key = strtoupper((string) $label).'|'.($ts ?: ($dateObj ? $dateObj->toIso8601String() : '')).'|'.strtoupper((string) $location);
+                        if (! isset($seenKeys[$key])) {
+                            $seenKeys[$key] = true;
+                            $statusCodeUpper = strtoupper(str_replace(' ', '_', (string) ($st['statusCode'] ?? $label)));
+                            $statusBadge = match ($statusCodeUpper) {
+                                'DELIVERED' => 'success',
+                                'OUT_FOR_DELIVERY', 'OFD' => 'info',
+                                'RTO', 'CANCELLED', 'UNDELIVERED', 'NDR' => 'danger',
+                                default => 'info',
+                            };
 
-                                $trackingEvents[$key] = [
-                                    'type' => 'tracking_event',
-                                    'label' => $label,
-                                    'action' => $label,
-                                    'location' => $location,
-                                    'timestamp' => $ts,
-                                    'date' => $dateObj,
-                                    'description' => $description,
-                                    'details' => $description,
-                                    'status' => $statusBadge,
-                                    'user' => $log->courier_name ?: 'Courier',
-                                ];
-                            }
+                            $timeline[] = [
+                                'type' => 'tracking_event',
+                                'label' => $label,
+                                'action' => $label,
+                                'location' => $location,
+                                'timestamp' => $ts,
+                                'date' => $dateObj,
+                                'description' => $description,
+                                'details' => $description,
+                                'status' => $statusBadge,
+                                'user' => $log->courier_name ?: 'Courier',
+                            ];
                         }
                     }
                 }
-            }
 
-            if (! empty($trackingEvents)) {
-                $timeline = array_values($trackingEvents);
-            } else {
-                // Fallback to shipment logs when no external tracking events exist yet
-                foreach ($shipmentLogs as $log) {
-                    $userId = $log->metadata['user_id'] ?? $log->metadata['booked_by'] ?? $log->metadata['cancelled_by'] ?? $log->metadata['updated_by'] ?? null;
-                    $userName = $userId && $users->has($userId) ? $users->get($userId)->name : 'System';
+                // 2. BlueDart / Shipmozo scans format
+                $scans = $raw['scans'] ?? ($raw['data']['tracking'] ?? ($raw['data']['scans'] ?? null));
+                if (is_array($scans) && ! empty($scans)) {
+                    foreach ($scans as $scan) {
+                        if (! is_array($scan)) {
+                            continue;
+                        }
+                        $label = $scan['status'] ?? ($scan['label'] ?? ($scan['scantype'] ?? 'Scan Update'));
+                        $ts = $scan['scan_date_time'] ?? ($scan['date'] ?? ($scan['timestamp'] ?? null));
+                        $location = $scan['location'] ?? ($scan['scancity'] ?? ($scan['city'] ?? ''));
+                        $description = $scan['description'] ?? ($scan['scandetail'] ?? ($scan['remark'] ?? ($scan['activity'] ?? '')));
 
-                    $actionText = match ($log->shipment_status) {
-                        'booked' => 'Shipment Booked',
-                        'manifest_pending' => 'Shipment Manifest Pending',
-                        'manifested' => 'Shipment Manifested & Handed Over',
-                        'in_transit' => 'Shipment In Transit',
-                        'out_for_delivery', 'ofd' => 'Shipment Out for Delivery',
-                        'delivered' => 'Shipment Delivered',
-                        'RTO', 'rto' => 'Shipment Returned (RTO)',
-                        'ndr' => 'Non-Delivery Report (NDR)',
-                        'cancelled' => 'Shipment Cancelled',
-                        default => 'Shipment Status: '.ucfirst(str_replace('_', ' ', (string) $log->shipment_status)),
-                    };
+                        $dateObj = null;
+                        if (! empty($ts)) {
+                            try {
+                                $dateObj = \Carbon\Carbon::parse($ts);
+                            } catch (\Throwable) {
+                                $dateObj = $log->created_at;
+                            }
+                        } else {
+                            $dateObj = $log->created_at;
+                        }
 
-                    $details = $log->remarks;
-                    if ($log->tracking_number && ! str_contains($details ?? '', $log->tracking_number)) {
-                        $details .= ($details ? ' ' : '')."(AWB: {$log->tracking_number}".($log->courier_name ? " via {$log->courier_name}" : '').')';
+                        $key = strtoupper((string) $label).'|'.($ts ?: ($dateObj ? $dateObj->toIso8601String() : '')).'|'.strtoupper((string) $location);
+                        if (! isset($seenKeys[$key])) {
+                            $seenKeys[$key] = true;
+                            $statusCodeUpper = strtoupper(str_replace(' ', '_', (string) $label));
+                            $statusBadge = match ($statusCodeUpper) {
+                                'DELIVERED' => 'success',
+                                'OUT_FOR_DELIVERY', 'OFD' => 'info',
+                                'RTO', 'CANCELLED', 'UNDELIVERED', 'NDR' => 'danger',
+                                default => 'info',
+                            };
+
+                            $timeline[] = [
+                                'type' => 'tracking_event',
+                                'label' => $label,
+                                'action' => $label,
+                                'location' => $location,
+                                'timestamp' => $ts,
+                                'date' => $dateObj,
+                                'description' => $description,
+                                'details' => $description,
+                                'status' => $statusBadge,
+                                'user' => $log->courier_name ?: 'Courier',
+                            ];
+                        }
                     }
-
-                    $statusBadge = match (strtolower((string) $log->shipment_status)) {
-                        'delivered' => 'success',
-                        'manifested', 'in_transit', 'out_for_delivery', 'ofd', 'booked' => 'info',
-                        'cancelled', 'rto', 'ndr' => 'danger',
-                        default => 'info',
-                    };
-
-                    $timeline[] = [
-                        'type' => 'shipment',
-                        'label' => $actionText,
-                        'action' => $actionText,
-                        'user' => $userName,
-                        'location' => $log->courier_name ?: ($order->city ?: 'Warehouse'),
-                        'timestamp' => $log->created_at?->toIso8601String(),
-                        'date' => $log->created_at,
-                        'description' => $details,
-                        'details' => $details,
-                        'status' => $statusBadge,
-                    ];
                 }
             }
         }
 
         // Sort by date descending (latest first)
         usort($timeline, function ($a, $b) {
-            return $b['date'] <=> $a['date'];
+            $dateA = $a['date'] instanceof \Carbon\CarbonInterface ? $a['date'] : ($a['date'] ? \Carbon\Carbon::parse($a['date']) : null);
+            $dateB = $b['date'] instanceof \Carbon\CarbonInterface ? $b['date'] : ($b['date'] ? \Carbon\Carbon::parse($b['date']) : null);
+
+            if ($dateA && $dateB) {
+                return $dateB <=> $dateA;
+            }
+            if ($dateA) {
+                return -1;
+            }
+            if ($dateB) {
+                return 1;
+            }
+
+            return 0;
         });
 
         return view('orders.show', compact('order', 'timeline'));

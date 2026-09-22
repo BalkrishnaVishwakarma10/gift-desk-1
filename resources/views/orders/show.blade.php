@@ -62,7 +62,7 @@
     </form>
 
     {{-- Refresh Shipment Status Button --}}
-    @if(in_array($order->shipment_status, ['booked', 'manifest_pending', 'manifested', 'in_transit', 'delivered', 'rto', 'RTO']))
+    @if(in_array($order->shipment_status, ['manifested', 'in_transit', 'ofd', 'OFD', 'delivered', 'rto', 'RTO', 'ndr', 'NDR',]))
         <button type="button" onclick="syncOrderTrackingStatus({{ $order->id }})" class="btn" style="cursor:pointer;">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
             Refresh Status
@@ -246,9 +246,9 @@
                 <span class="muted">AWB / Tracking Number</span>
                 @if($order->awb_number)
                     <div style="display:flex; align-items:center; gap:8px;">
-                        <strong style="font-family:'IBM Plex Mono',monospace; font-size:0.92rem; color:var(--color-brand);">{{ $order->awb_number }}</strong>
+                        <strong style="font-family:'IBM Plex Mono',monospace; font-size:0.92rem; color:var(--color-brand); cursor:pointer;" onclick="copyAwbToClipboard('{{ $order->awb_number }}')" title="Click to copy AWB">{{ $order->awb_number }}</strong>
                         @if($order->tracking_url && $order->tracking_url !== '#')
-                            <a href="{{ $order->tracking_url }}" target="_blank" class="btn" style="padding:2px 8px; font-size:0.75rem; height:auto; text-decoration:none;">Track ↗</a>
+                            <a href="{{ $order->tracking_url }}" target="_blank" rel="noopener noreferrer" onclick="copyAwbToClipboard('{{ $order->awb_number }}')" class="btn" style="padding:2px 8px; font-size:0.75rem; height:auto; text-decoration:none;" title="Track Order">Track ↗</a>
                         @endif
                     </div>
                 @else
@@ -367,12 +367,12 @@
         </div>
     </div>
 
-    {{-- Card 4: Order Activity & Shipment Timeline --}}
+    {{-- Card 4: Tracking Timeline --}}
     <div class="card card-pad" style="grid-column: 1 / -1;">
         <h3 style="margin-top:0; margin-bottom:16px; border-bottom:1px solid var(--color-border); padding-bottom:8px; display:flex; align-items:center; justify-content:space-between;">
             <div style="display:flex; align-items:center; gap:8px;">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                <span>{{ $order->shipment_status && !in_array($order->shipment_status, ['not_booked', null]) ? 'Shipment Timeline' : 'Timeline (Order Activity History)' }}</span>
+                <span>Tracking Timeline</span>
             </div>
             <span style="font-size:0.78rem; font-weight:600; color:var(--color-muted);">
                 {{ count($timeline) }} recorded event(s)
