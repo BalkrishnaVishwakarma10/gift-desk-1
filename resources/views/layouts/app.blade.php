@@ -564,6 +564,39 @@
                 toast.remove();
             }, 300);
         }
+
+        window.copyAwbToClipboard = function (awb) {
+            if (!awb || awb === '—') return;
+            const cleanAwb = String(awb).trim();
+            if (!cleanAwb) return;
+
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(cleanAwb).catch(() => {
+                    fallbackCopy(cleanAwb);
+                });
+            } else {
+                fallbackCopy(cleanAwb);
+            }
+
+            function fallbackCopy(text) {
+                try {
+                    const textarea = document.createElement('textarea');
+                    textarea.value = text;
+                    textarea.style.position = 'fixed';
+                    textarea.style.left = '-9999px';
+                    textarea.style.top = '-9999px';
+                    textarea.style.opacity = '0';
+                    textarea.setAttribute('readonly', '');
+                    document.body.appendChild(textarea);
+                    textarea.select();
+                    textarea.setSelectionRange(0, 99999);
+                    document.execCommand('copy');
+                    document.body.removeChild(textarea);
+                } catch (e) {
+                    // silently ignore
+                }
+            }
+        };
     })();
 </script>
 

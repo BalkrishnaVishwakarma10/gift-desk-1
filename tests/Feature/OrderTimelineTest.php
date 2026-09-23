@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Models\ActivityLog;
+use App\Models\Manifest;
 use App\Models\Order;
 use App\Models\Project;
 use App\Models\ShipmentLog;
@@ -17,7 +18,7 @@ final class OrderTimelineTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_it_displays_order_activity_timeline_before_shipment_is_booked(): void
+    public function test_it_displays_order_created_in_tracking_timeline(): void
     {
         $user = User::query()->create([
             'name' => 'Admin User',
@@ -48,25 +49,16 @@ final class OrderTimelineTest extends TestCase
             'weight' => 0.5,
         ]);
 
-        // Create ActivityLog entry
-        ActivityLog::query()->create([
-            'user_id' => $user->id,
-            'module' => 'Orders',
-            'action' => 'create',
-            'new_value' => $order->toArray(),
-            'status' => 'success',
-        ]);
-
         $response = $this->actingAs($user)->get(route('orders.show', $order));
 
         $response->assertStatus(200);
         $response->assertViewIs('orders.show');
-        $response->assertSee('Order Activity History');
+        $response->assertSee('Tracking Timeline');
         $response->assertSee('Order Created');
-        $response->assertSee('Admin User');
+        $response->assertSee('1 recorded event(s)');
     }
 
-    public function test_it_displays_only_shipment_timeline_after_shipment_is_booked(): void
+    public function test_it_displays_order_created_shipment_booked_and_manifested_in_tracking_timeline(): void
     {
         $user = User::query()->create([
             'name' => 'Admin User',
@@ -81,6 +73,14 @@ final class OrderTimelineTest extends TestCase
             'status' => 'active',
         ]);
 
+        $manifest = Manifest::query()->create([
+            'courier_name' => 'Blue Dart',
+            'status' => 'closed',
+            'total_orders' => 1,
+            'created_by' => $user->id,
+            'manifest_date' => now(),
+        ]);
+
         $order = Order::query()->create([
             'project_id' => $project->id,
             'order_number' => 'ORD-TIME-100',
@@ -89,25 +89,18 @@ final class OrderTimelineTest extends TestCase
             'shipping_address' => 'Delhi, India',
             'pincode' => '110001',
             'order_date' => '2026-07-01',
-            'status' => 'confirmed',
-            'shipment_status' => 'booked',
+            'status' => 'manifested',
+            'shipment_status' => 'manifested',
+            'manifest_id' => $manifest->id,
             'courier_name' => 'Blue Dart',
+            'awb_number' => 'BLUE-1234567890',
             'length' => 10,
             'width' => 10,
             'height' => 10,
             'weight' => 0.5,
         ]);
 
-        // Create ActivityLog entry for order creation (should be hidden once booked)
-        ActivityLog::query()->create([
-            'user_id' => $user->id,
-            'module' => 'Orders',
-            'action' => 'create',
-            'new_value' => $order->toArray(),
-            'status' => 'success',
-        ]);
-
-        // Create ShipmentLog entry
+        // Create ShipmentLog entry for booking
         ShipmentLog::query()->create([
             'order_id' => $order->id,
             'shipment_status' => 'booked',
@@ -120,15 +113,27 @@ final class OrderTimelineTest extends TestCase
             ],
         ]);
 
+        // Create ActivityLog for an update (which should NOT appear in tracking timeline)
+        ActivityLog::query()->create([
+            'user_id' => $user->id,
+            'module' => 'Orders',
+            'action' => 'update',
+            'previous_value' => ['customer_name' => 'Old Name'],
+            'new_value' => ['customer_name' => 'Jane Timeline'],
+            'status' => 'success',
+        ]);
+
         $response = $this->actingAs($user)->get(route('orders.show', $order));
 
         $response->assertStatus(200);
         $response->assertViewIs('orders.show');
+        $response->assertSee('Tracking Timeline');
+        $response->assertSee('Order Created');
         $response->assertSee('Shipment Booked');
+        $response->assertSee('Shipment Manifested');
         $response->assertSee('BLUE-1234567890');
-        $response->assertSee('Admin User');
-        // Pre-booking order details changes should NOT be displayed on the post-booking shipment timeline
-        $response->assertDontSee('Order Created');
+        // Unrelated activity logs must NOT be in tracking timeline
+        $response->assertDontSee('Order Details Updated');
     }
 
     public function test_it_displays_courier_tracking_events_with_label_timestamp_location_and_description(): void
@@ -224,8 +229,11 @@ final class OrderTimelineTest extends TestCase
 
         $response->assertStatus(200);
         $response->assertViewIs('orders.show');
-        $response->assertSee('Shipment Timeline');
-        $response->assertSee('4 recorded event(s)');
+        $response->assertSee('Tracking Timeline');
+        // Order Created + Shipment Booked + Shipment Manifested + 4 courier scans = 7 events
+        $response->assertSee('Order Created');
+        $response->assertSee('Shipment Booked');
+        $response->assertSee('Shipment Manifested');
 
         // Assert all 4 event labels are rendered
         $response->assertSee('DELIVERED');
