@@ -51,6 +51,7 @@ final class OrderService implements OrderServiceInterface
         'height' => ['height', 'ht'],
         'weight' => ['weight', 'wt', 'weight_in_grams', 'weight_grams'],
         'amount' => ['amount', 'grand_total', 'subtotal', 'total', 'order_amount', 'price'],
+        'shipping_cost' => ['shipping_cost', 'shipping_charge', 'shipping_charges', 'freight_charge', 'freight_charges', 'freight', 'shipping', 'shipping_fee', 'shipping cost', 'shipping charge', 'shipping charges', 'courier_charge', 'courier_charges', 'courier cost', 'delivery_charge', 'delivery_charges'],
         'status' => ['status', 'order_status'],
         'notes' => ['notes', 'note', 'remarks', 'comment'],
         'courier_name' => ['courier_name', 'courier'],
@@ -403,10 +404,21 @@ final class OrderService implements OrderServiceInterface
                 $mapped['amount'] = 0.00;
             }
 
+            // 11. Shipping Cost (Optional)
+            if (isset($mapped['shipping_cost']) && $mapped['shipping_cost'] !== null && $mapped['shipping_cost'] !== '') {
+                $cleanedShippingCost = str_replace(',', '', (string) $mapped['shipping_cost']);
+                if (! is_numeric($cleanedShippingCost) || (float) $cleanedShippingCost < 0) {
+                    $rowErrors[] = 'Shipping Cost must be a valid non-negative number.';
+                } else {
+                    $mapped['shipping_cost'] = (float) $cleanedShippingCost;
+                }
+            } else {
+                $mapped['shipping_cost'] = 0.00;
+            }
+
             // Standard Defaults
             $mapped['status'] = $this->normalizeOption($mapped['status'] ?? null, ['pending', 'confirmed', 'cancelled', 'completed'], 'pending');
             $mapped['shipment_status'] = 'not_booked';
-            $mapped['shipping_cost'] = 0.00;
             $mapped['courier_name'] = $mapped['courier_name'] ?? null;
             $mapped['billing_address'] = $mapped['billing_address'] ?? $mapped['shipping_address'];
             $mapped['notes'] = $mapped['notes'] ?? null;

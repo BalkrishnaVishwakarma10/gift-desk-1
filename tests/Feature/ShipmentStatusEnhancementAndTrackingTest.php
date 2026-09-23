@@ -169,7 +169,7 @@ final class ShipmentStatusEnhancementAndTrackingTest extends TestCase
             'length' => 10, 'width' => 10, 'height' => 10, 'weight' => 500,
         ]);
 
-        $response = $this->actingAs($user)->get(route('orders.index'));
+        $response = $this->actingAs($user)->get(route('orders.index', ['search' => 'ORD-TRK-99']));
 
         $response->assertStatus(200);
         $response->assertSee('Label Status');
@@ -177,5 +177,72 @@ final class ShipmentStatusEnhancementAndTrackingTest extends TestCase
         $response->assertDontSee('All Printing');
         $response->assertSee('MARUTI7788');
         $response->assertSee('https://www.shreemaruticourier.com/track-consignment/?consignment_no=MARUTI7788', false);
+    }
+
+    public function test_all_courier_rto_statuses_are_properly_normalized_and_captured(): void
+    {
+        // Shree Maruti RTO statuses
+        $marutiStatuses = [
+            'Rto Delivered',
+            'Rto Out For Delivery',
+            'Rto Undelivered',
+            'Rto In Transit',
+            'RTO_DELIVERED',
+            'RTO_OUT_FOR_DELIVERY',
+            'RTO_UNDELIVERED',
+            'RTO_IN_TRANSIT',
+            'RTO',
+            'RTO INITIATED',
+        ];
+
+        foreach ($marutiStatuses as $raw) {
+            $normalized = NormalizedShipmentStatus::fromRawStatus($raw, 'Shree Maruti');
+            $this->assertSame(
+                NormalizedShipmentStatus::RETURNED,
+                $normalized,
+                "Failed asserting that Maruti status '{$raw}' normalizes to RETURNED"
+            );
+            $this->assertSame('RTO', $normalized->toOrderShipmentStatus());
+        }
+
+        // Shipmozo RTO statuses
+        $shipmozoStatuses = [
+            'RETURN Accepted',
+            'Dispatched for RTO',
+            'RETURN_ACCEPTED',
+            'DISPATCHED_FOR_RTO',
+            'RTO',
+            'Return to Origin',
+            'Returned to Shipper',
+        ];
+
+        foreach ($shipmozoStatuses as $raw) {
+            $normalized = NormalizedShipmentStatus::fromRawStatus($raw, 'Shipmozo');
+            $this->assertSame(
+                NormalizedShipmentStatus::RETURNED,
+                $normalized,
+                "Failed asserting that Shipmozo status '{$raw}' normalizes to RETURNED"
+            );
+            $this->assertSame('RTO', $normalized->toOrderShipmentStatus());
+        }
+
+        // Blue Dart RTO statuses
+        $blueDartStatuses = [
+            'RETURNED TO SHIPPER',
+            'RTO DELIVERED',
+            'RTO IN TRANSIT',
+            'RTO',
+            'RETURN TO ORIGIN',
+        ];
+
+        foreach ($blueDartStatuses as $raw) {
+            $normalized = NormalizedShipmentStatus::fromRawStatus($raw, 'Blue Dart');
+            $this->assertSame(
+                NormalizedShipmentStatus::RETURNED,
+                $normalized,
+                "Failed asserting that Blue Dart status '{$raw}' normalizes to RETURNED"
+            );
+            $this->assertSame('RTO', $normalized->toOrderShipmentStatus());
+        }
     }
 }

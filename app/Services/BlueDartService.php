@@ -1046,9 +1046,15 @@ class BlueDartService
         $statusStr = 'In Transit';
         $rawStatus = $topStatus;
 
-        // 1. First check if top-level <Status> is DELIVERED before processing scans
-        $isDelivered = $topStatus && str_contains(strtoupper($topStatus), 'DELIVERED');
-        if ($isDelivered) {
+        // 1. First check if top-level <Status> is RTO or DELIVERED before processing scans
+        $upperTop = strtoupper($topStatus);
+        $isRto = $topStatus && (str_contains($upperTop, 'RTO') || str_contains($upperTop, 'RETURN'));
+        $isDelivered = $topStatus && str_contains($upperTop, 'DELIVERED') && ! str_contains($upperTop, 'UNDELIVERED') && ! $isRto;
+
+        if ($isRto) {
+            $statusStr = 'RTO';
+            $rawStatus = $topStatus;
+        } elseif ($isDelivered) {
             $statusStr = 'Delivered';
             $rawStatus = $topStatus;
         }
@@ -1092,34 +1098,37 @@ class BlueDartService
             }
         }
 
-        // 3. If top-level <Status> is NOT delivered, determine status from scans
-        if (! $isDelivered) {
+        // 3. If top-level <Status> is NOT delivered or RTO, determine status from scans
+        if (! $isDelivered && ! $isRto) {
             if (! empty($scans)) {
                 $latestScanText = trim((string) ($scans[0]['Scan'] ?? ''));
                 if ($latestScanText) {
                     $rawStatus = $latestScanText;
                     $upperScan = strtoupper($latestScanText);
 
-                    if (str_contains($upperScan, 'DELIVERED')) {
+                    if (str_contains($upperScan, 'RTO') || str_contains($upperScan, 'RETURN')) {
+                        $statusStr = 'RTO';
+                    } elseif (str_contains($upperScan, 'DELIVERED') && ! str_contains($upperScan, 'UNDELIVERED')) {
                         $statusStr = 'Delivered';
                     } elseif (str_contains($upperScan, 'OUT FOR DELIVERY')) {
                         $statusStr = 'Out for Delivery';
                     } elseif (str_contains($upperScan, 'CANCEL')) {
                         $statusStr = 'Cancelled';
-                    } elseif (str_contains($upperScan, 'RTO') || str_contains($upperScan, 'RETURN') || str_contains($upperScan, 'UNDELIVERED')) {
-                        $statusStr = 'RTO';
+                    } elseif (str_contains($upperScan, 'UNDELIVERED') || str_contains($upperScan, 'DOOR CLOSED') || str_contains($upperScan, 'ATTEMPTED')) {
+                        $statusStr = 'NDR';
                     } else {
                         $statusStr = 'In Transit';
                     }
                 }
             } elseif ($topStatus) {
-                $upperTop = strtoupper($topStatus);
-                if (str_contains($upperTop, 'OUT FOR DELIVERY')) {
+                if (str_contains($upperTop, 'RTO') || str_contains($upperTop, 'RETURN')) {
+                    $statusStr = 'RTO';
+                } elseif (str_contains($upperTop, 'DELIVERED') && ! str_contains($upperTop, 'UNDELIVERED')) {
+                    $statusStr = 'Delivered';
+                } elseif (str_contains($upperTop, 'OUT FOR DELIVERY')) {
                     $statusStr = 'Out for Delivery';
                 } elseif (str_contains($upperTop, 'CANCEL')) {
                     $statusStr = 'Cancelled';
-                } elseif (str_contains($upperTop, 'RTO') || str_contains($upperTop, 'RETURN')) {
-                    $statusStr = 'RTO';
                 } else {
                     $statusStr = 'In Transit';
                 }

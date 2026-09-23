@@ -129,7 +129,7 @@ final class NoMovementShipmentTest extends TestCase
                 'statusCode' => 'UNDELIVERED',
                 'description' => 'Delivery Attempted - Customer Address Incomplete',
                 'location' => 'Delhi Branch',
-                'timestamp' => now()->subHours(36)->toIso8601String(),
+                'timestamp' => now()->subHours(40)->toIso8601String(),
             ],
         ];
 
@@ -341,7 +341,7 @@ final class NoMovementShipmentTest extends TestCase
         $this->assertFalse($results2->contains('id', $normalOrder->id));
     }
 
-    public function test_it_renders_stuck_shipment_filter_and_alert_badge_in_orders_view(): void
+    public function test_it_renders_stuck_shipment_filter_and_alert_badge_in_manifest_view(): void
     {
         $stuckOrder = Order::query()->create([
             'project_id' => $this->project->id,
@@ -365,7 +365,7 @@ final class NoMovementShipmentTest extends TestCase
         ]);
 
         $response = $this->actingAs($this->user)
-            ->get(route('orders.index', ['shipment_status' => 'no_movement']));
+            ->get(route('manifest.index', ['status' => 'no_movement']));
 
         $response->assertStatus(200);
         $response->assertSee('ORD-VIEW-STUCK-99');
@@ -504,5 +504,47 @@ final class NoMovementShipmentTest extends TestCase
         $this->assertTrue($order->is_stuck);
         $this->assertSame('Mumbai Sorting Center', $order->current_location);
         $this->assertStringContainsString('Mumbai Sorting Center', $order->stuck_reason);
+    }
+
+    public function test_updated_thresholds_same_location_36hr_and_repeated_scans_3(): void
+    {
+        $order = Order::query()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-THRESH-TEST',
+            'customer_name' => 'Threshold User',
+            'order_date' => '2026-07-20',
+            'status' => 'confirmed',
+            'shipment_status' => 'in_transit',
+            'courier_name' => 'Shipmozo',
+            'awb_number' => 'MOZO-9999',
+        ]);
+
+        // 2 repeated scans should NOT be stuck (threshold is 3)
+        $twoScans = [
+            ['activity' => 'INSCAN', 'location' => 'Pune Hub', 'date' => now()->subHours(2)->toIso8601String()],
+            ['activity' => 'OUTSCAN', 'location' => 'Pune Hub', 'date' => now()->subHours(1)->toIso8601String()],
+        ];
+
+        $analysis2 = $this->analyzer->analyze($order, [
+            'status' => 'In Transit',
+            'events' => $twoScans,
+        ], 'Shipmozo');
+
+        $this->assertFalse($analysis2['is_stuck']);
+
+        // 3 repeated scans SHOULD be stuck
+        $threeScans = [
+            ['activity' => 'INSCAN', 'location' => 'Pune Hub', 'date' => now()->subHours(3)->toIso8601String()],
+            ['activity' => 'OUTSCAN', 'location' => 'Pune Hub', 'date' => now()->subHours(2)->toIso8601String()],
+            ['activity' => 'INSCAN', 'location' => 'Pune Hub', 'date' => now()->subHours(1)->toIso8601String()],
+        ];
+
+        $analysis3 = $this->analyzer->analyze($order, [
+            'status' => 'In Transit',
+            'events' => $threeScans,
+        ], 'Shipmozo');
+
+        $this->assertTrue($analysis3['is_stuck']);
+        $this->assertStringContainsString('Repeated IN/OUT scans at Pune Hub (3 scans)', $analysis3['stuck_reason']);
     }
 }

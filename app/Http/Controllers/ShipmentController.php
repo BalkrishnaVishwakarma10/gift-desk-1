@@ -871,11 +871,14 @@ final class ShipmentController extends Controller
                         ],
                     ]);
 
+                    $rate = isset($booking['rate']) && is_numeric($booking['rate']) ? (float) $booking['rate'] : 0.0;
+
                     // Update Order details with courier info and shipment_id
                     $order->update([
                         'courier_name' => $courier,
                         'shipment_status' => 'booked',
                         'shipment_id' => $log->id,
+                        'shipping_cost' => $rate > 0 ? $rate : $order->shipping_cost,
                         'length' => $booking['length'],
                         'width' => $booking['width'],
                         'height' => $booking['height'],
@@ -1582,10 +1585,12 @@ final class ShipmentController extends Controller
                         ],
                     ]);
 
+                    $rate = isset($b['rate']) && is_numeric($b['rate']) ? (float) $b['rate'] : 0.0;
                     $order->update([
                         'courier_name' => $courier,
                         'shipment_status' => 'booked',
                         'shipment_id' => $log->id,
+                        'shipping_cost' => $rate > 0 ? $rate : $order->shipping_cost,
                         'length' => $b['length'],
                         'width' => $b['width'],
                         'height' => $b['height'],
@@ -1718,10 +1723,12 @@ final class ShipmentController extends Controller
                         ],
                     ]);
 
+                    $rate = isset($b['rate']) && is_numeric($b['rate']) ? (float) $b['rate'] : 0.0;
                     $order->update([
                         'courier_name' => $courier,
                         'shipment_status' => 'booked',
                         'shipment_id' => $log->id,
+                        'shipping_cost' => $rate > 0 ? $rate : $order->shipping_cost,
                         'length' => $b['length'],
                         'width' => $b['width'],
                         'height' => $b['height'],
@@ -1790,10 +1797,12 @@ final class ShipmentController extends Controller
                         ],
                     ]);
 
+                    $rate = isset($booking['rate']) && is_numeric($booking['rate']) ? (float) $booking['rate'] : 0.0;
                     $order->update([
                         'courier_name' => $courier,
                         'shipment_status' => 'booked',
                         'shipment_id' => $log->id,
+                        'shipping_cost' => $rate > 0 ? $rate : $order->shipping_cost,
                         'length' => $booking['length'],
                         'width' => $booking['width'],
                         'height' => $booking['height'],

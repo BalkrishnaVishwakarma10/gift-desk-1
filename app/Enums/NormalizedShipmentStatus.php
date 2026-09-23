@@ -54,9 +54,19 @@ enum NormalizedShipmentStatus: string
 
         $status = strtoupper(trim($rawStatus));
 
-        // 1. Terminal Delivered
-        if (str_contains($status, 'DELIVERED') && ! str_contains($status, 'UNDELIVERED')) {
-            return self::DELIVERED;
+        // 1. Terminal Returned / RTO (Check first so "Rto Delivered", "Rto Out For Delivery", "RETURN Accepted", "Dispatched for RTO" are never miscategorized as regular Delivered or OFD)
+        if (
+            str_contains($status, 'RTO') ||
+            str_contains($status, 'RETURN') ||
+            str_contains($status, 'RETURNED') ||
+            str_contains($status, 'RETURN_ACCEPTED') ||
+            str_contains($status, 'DISPATCHED_FOR_RTO') ||
+            str_contains($status, 'DISPATCHED FOR RTO') ||
+            str_contains($status, 'RETURN TO ORIGIN') ||
+            str_contains($status, 'RETURNED TO ORIGIN') ||
+            str_contains($status, 'RETURNED TO SHIPPER')
+        ) {
+            return self::RETURNED;
         }
 
         // 2. Terminal Cancelled
@@ -64,13 +74,9 @@ enum NormalizedShipmentStatus: string
             return self::CANCELLED;
         }
 
-        // 3. Terminal Returned / RTO
-        if (
-            str_contains($status, 'RTO') ||
-            str_contains($status, 'RETURN') ||
-            str_contains($status, 'RETURNED TO ORIGIN')
-        ) {
-            return self::RETURNED;
+        // 3. Terminal Delivered (to Customer)
+        if (str_contains($status, 'DELIVERED') && ! str_contains($status, 'UNDELIVERED')) {
+            return self::DELIVERED;
         }
 
         // 4. Out For Delivery
@@ -89,12 +95,13 @@ enum NormalizedShipmentStatus: string
             str_contains($status, 'CONSIGNEE NOT AVAILABLE') ||
             str_contains($status, 'DOOR CLOSED') ||
             str_contains($status, 'ADDRESS INCOMPLETE') ||
-            str_contains($status, 'ADDRESS ISSUE')
+            str_contains($status, 'ADDRESS ISSUE') ||
+            str_contains($status, 'CUSTOMER NOT AVAILABLE')
         ) {
             return self::DELIVERY_ATTEMPTED;
         }
 
-        if (str_contains($status, 'UNDELIVERED') || str_contains($status, 'NOT DELIVERED')) {
+        if (str_contains($status, 'UNDELIVERED') || str_contains($status, 'NOT DELIVERED') || str_contains($status, 'NDR')) {
             return self::UNDELIVERED;
         }
 

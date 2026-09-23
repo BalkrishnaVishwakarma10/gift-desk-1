@@ -214,6 +214,12 @@ final class AppServiceProvider extends ServiceProvider
                         } elseif ($status === 'cancelled') {
                             $action = 'cancel';
                         }
+                    } elseif ($model instanceof ShipmentLog) {
+                        if (array_key_exists('shipment_status', $new)) {
+                            $action = 'update_status';
+                        } else {
+                            $action = 'tracking_sync';
+                        }
                     }
 
                     $recordName = match (true) {
@@ -223,6 +229,9 @@ final class AppServiceProvider extends ServiceProvider
                         $model instanceof Manifest => 'Manifest #'.$model->id,
                         $model instanceof Warehouse => $model->name ?: $model->warehouse_id,
                         $model instanceof Setting => $model->key,
+                        $model instanceof ShipmentLog => ! empty($model->tracking_number)
+                            ? 'Shipment (AWB: '.$model->tracking_number.')'
+                            : ($model->order ? 'Order #'.$model->order->order_number : 'Shipment #'.$model->getKey()),
                         default => (string) $model->getKey(),
                     };
 

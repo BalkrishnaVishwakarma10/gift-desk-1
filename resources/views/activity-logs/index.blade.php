@@ -478,6 +478,10 @@
             }
 
             const str = String(val);
+            if (key === 'awb_response' || key === 'raw_response' || key === 'payload' || key === 'movement_summary' || (str.startsWith('{') && (str.includes('"statuses"') || str.includes('"documentNo"')))) {
+                return '<span style="font-family: monospace; font-size: 0.78rem; background: #f1f5f9; padding: 2px 8px; border-radius: 4px; color: #475569; border: 1px solid #cbd5e1;">Tracking API Payload</span>';
+            }
+
             if (key && key.includes('status')) {
                 const statusColors = {
                     'booked': '#0ea5e9', 'confirmed': '#10b981', 'pending': '#f59e0b',

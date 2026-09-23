@@ -251,12 +251,6 @@
                         Apply
                     </button>
                     <a class="btn justify-center" href="{{ route('orders.index') }}" style="min-width: 50px; white-space: nowrap; height: 30px; padding: 0 10px; display: inline-flex; align-items: center; border-radius: 5px; border: 1px solid var(--color-border); color: var(--color-text); text-decoration: none; font-size: 0.80rem; font-weight: 500; background: var(--color-surface);">Reset</a>
-                    <button type="button" id="btn-refresh-tracking" class="btn btn-secondary justify-center" onclick="refreshTrackingStatuses()" style="white-space: nowrap; height: 30px; padding: 0 11px; display: inline-flex; align-items: center; gap: 5px; border-radius: 5px; font-size: 0.80rem; font-weight: 500;" title="Refresh tracking status for all active shipments">
-                        <svg class="refresh-icon" xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
-                        </svg>
-                        <span>Refresh Tracking</span>
-                    </button>
                 </div>
             </div>
 
@@ -780,7 +774,7 @@
                     <th>Address</th>
                     <th>Label Status</th>
                     <th>Shipping Status</th>
-                    <th>Age</th>
+                    <th>Target Date</th>
                     <th>Dimensions & Weight</th>
                     <th>Total</th>
                     <th style="width:36px;"></th>
@@ -911,26 +905,46 @@
                         </td>
                         <td>
                             @php
-                                $age = $order->shipment_age_days;
-                                $normStatus = strtolower((string)($order->shipment_status ?? ''));
-                                $isStuck = $order->is_stuck && !in_array($normStatus, ['delivered', 'cancelled', 'rto']);
-                                $stuckTooltip = '⚠️ Stuck Reason: ' . ($order->stuck_reason ?: 'Stuck / No Movement') . ($order->current_location ? ' | Location: ' . $order->current_location : '');
+                                $targetDate = $order->effective_target_date;
                             @endphp
-                            <div style="display:inline-flex; align-items:center; gap:4px;">
-                                
-                                @if($age !== null)
-                                    <div style="font-family:'IBM Plex Mono',monospace; font-size:0.80rem; font-weight:700; color:var(--color-text); line-height:1.2;">
-                                        {{ $age === 0 ? 'Today' : $age . ' ' . Str::plural('Day', $age) }}
+                            @if($targetDate)
+                                @php
+                                    $occ = $order->occasion_context;
+                                    $dispatchStatus = $order->target_dispatch_status;
+                                    $targetBadgeStyle = match($dispatchStatus) {
+                                        'overdue'   => 'background:var(--color-danger-soft); color:var(--color-danger); border:1px solid rgba(179,38,30,0.25);',
+                                        'due_today' => 'background:var(--color-warning-soft); color:var(--color-warning); border:1px solid rgba(138,91,0,0.25);',
+                                        'upcoming'  => 'background:var(--color-brand-soft); color:var(--color-brand-strong); border:1px solid rgba(47,109,79,0.25);',
+                                        default     => 'background:var(--color-brand-soft); color:var(--color-brand-strong); border:1px solid rgba(47,109,79,0.25);',
+                                    };
+                                    $statusBadgeLabel = match($dispatchStatus) {
+                                        'overdue'   => 'Overdue',
+                                        'due_today' => '⚡ Ship Today',
+                                        'upcoming'  => 'Upcoming',
+                                        default     => '',
+                                    };
+                                    $shipByFormatted = $order->ship_by_date ? $order->ship_by_date->format('d M Y') : '—';
+                                    $targetTooltip = 'Target delivery before: ' . $targetDate->format('d M Y') . ($order->ship_by_date ? ' | Ship by: ' . $shipByFormatted . ' (6 days before)' : '');
+                                @endphp
+                                <div>
+                                    <div style="font-family:'IBM Plex Mono',monospace; font-size:0.80rem; font-weight:700; color:var(--color-text); line-height:1.2;" title="{{ $targetTooltip }}">
+                                        {{ $targetDate->format('d M Y') }}
                                     </div>
-                                @else
-                                    <div style="font-family:'IBM Plex Mono',monospace; font-size:0.80rem; font-weight:700; color:var(--color-muted);">—</div>
-                                @endif
-                                @if($isStuck)
-                                    <span style="cursor:help; font-size:0.80rem; line-height:1; display:inline-flex; align-items:center;" title="{{ $stuckTooltip }}">
-                                        🚨
-                                    </span>
-                                @endif
-                            </div>
+                                    @if($statusBadgeLabel)
+                                        <div style="margin-top:2px;">
+                                            <span style="display:inline-flex; align-items:center; gap:3px; font-size:0.67rem; font-weight:700; padding:1px 5px; border-radius:3px; {{ $targetBadgeStyle }}" title="{{ $targetTooltip }}">
+                                                {{ $occ['icon'] ?? '🎯' }} {{ $statusBadgeLabel }}
+                                            </span>
+                                        </div>
+                                    @elseif(!empty($occ['icon']) && ($occ['short_label'] ?? '') !== '')
+                                        <div class="muted" style="font-size:0.68rem; line-height:1.1; margin-top:2px;" title="{{ $targetTooltip }}">
+                                            {{ $occ['icon'] }} {{ $occ['short_label'] }}
+                                        </div>
+                                    @endif
+                                </div>
+                            @else
+                                <div style="font-family:'IBM Plex Mono',monospace; font-size:0.80rem; font-weight:700; color:var(--color-muted);">—</div>
+                            @endif
                         </td>
                         <td>
                             @php
@@ -2465,78 +2479,6 @@
                 .catch(() => {
                     el.innerHTML = '<span style="color: var(--color-danger); font-size: 0.8rem;">Error</span>';
                 });
-        });
-    };
-
-    window.refreshTrackingStatuses = function() {
-        const btn = document.getElementById('btn-refresh-tracking');
-        if (!btn) return;
-
-        const originalContent = btn.innerHTML;
-        btn.disabled = true;
-        btn.style.opacity = '0.7';
-        btn.style.cursor = 'not-allowed';
-        btn.innerHTML = `
-            <svg style="animation: spin 1s linear infinite;" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <line x1="12" y1="2" x2="12" y2="6"></line>
-                <line x1="12" y1="18" x2="12" y2="22"></line>
-                <line x1="4.93" y1="4.93" x2="7.76" y2="7.76"></line>
-                <line x1="16.24" y1="16.24" x2="19.07" y2="19.07"></line>
-                <line x1="2" y1="12" x2="6" y2="12"></line>
-                <line x1="18" y1="12" x2="22" y2="12"></line>
-                <line x1="4.93" y1="19.07" x2="7.76" y2="16.24"></line>
-                <line x1="16.24" y1="7.76" x2="19.07" y2="4.93"></line>
-            </svg>
-            <span>Refreshing...</span>
-        `;
-
-        fetch('{{ route("orders.refresh-tracking") }}', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': '{{ csrf_token() }}',
-                'Accept': 'application/json'
-            }
-        })
-        .then(response => {
-            if (!response.ok) {
-                return response.json().then(err => { throw new Error(err.message || 'Server error occurred'); });
-            }
-            return response.json();
-        })
-        .then(data => {
-            const msg = data.message || 'Tracking statuses refreshed successfully.';
-            if (typeof window.customAlert === 'function') {
-                window.customAlert({
-                    title: 'Tracking Refresh',
-                    message: msg,
-                    isDanger: false
-                }, function() {
-                    window.location.reload();
-                });
-            } else {
-                alert(msg);
-                window.location.reload();
-            }
-        })
-        .catch(err => {
-            console.error('Refresh tracking error:', err);
-            const errMsg = err.message || 'Failed to refresh tracking statuses.';
-            if (typeof window.customAlert === 'function') {
-                window.customAlert({
-                    title: 'Refresh Failed',
-                    message: errMsg,
-                    isDanger: true
-                });
-            } else {
-                alert(errMsg);
-            }
-        })
-        .finally(() => {
-            btn.disabled = false;
-            btn.style.opacity = '1';
-            btn.style.cursor = 'pointer';
-            btn.innerHTML = originalContent;
         });
     };
 

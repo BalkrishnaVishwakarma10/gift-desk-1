@@ -194,7 +194,7 @@ final class OrderLabelDownloadAndPrintTest extends TestCase
             'printing_status' => 'generated',
         ]);
 
-        $response = $this->actingAs($this->user)->get(route('orders.index'));
+        $response = $this->actingAs($this->user)->get(route('orders.index', ['search' => 'ORD-']));
 
         $response->assertOk();
         $response->assertSee('id="bulk-create-shipment-btn"', false);
@@ -221,8 +221,8 @@ final class OrderLabelDownloadAndPrintTest extends TestCase
             'printing_status' => 'downloaded',
         ]);
 
-        // 1. Index page
-        $responseIndex = $this->actingAs($this->user)->get(route('orders.index'));
+        // 1. Index page (filtered to downloaded labels)
+        $responseIndex = $this->actingAs($this->user)->get(route('orders.index', ['printing_status' => 'downloaded']));
         $responseIndex->assertOk();
         $responseIndex->assertSee("confirmDownloadLabels([{$orderBooked->id}])", false);
         $responseIndex->assertDontSee("confirmDownloadLabels([{$orderManifested->id}])", false);

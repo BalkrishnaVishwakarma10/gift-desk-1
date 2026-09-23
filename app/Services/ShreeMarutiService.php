@@ -855,29 +855,35 @@ final class ShreeMarutiService
 
             // Map v6 statusCode to system friendly status string
             if ($latestStatusCode) {
-                $statusStr = match ($latestStatusCode) {
-                    'DELIVERED' => 'Delivered',
-                    'OUT_FOR_DELIVERY' => 'Out for Delivery',
-                    'RTO' => 'RTO',
-                    'UNDELIVERED' => 'Undelivered',
-                    'ORDER_CONFIRMED' => 'Order Confirmed',
-                    'READY_FOR_DISPATCH' => 'Ready for Dispatch',
-                    'INSCAN_AT_HUB',
-                    'OUTSCAN_AT_HUB',
-                    'OUTSCAN_TO_CP',
-                    'INSCANNED_AT_CP' => 'In Transit',
-                    default => ucwords(strtolower(str_replace('_', ' ', $latestStatusCode))),
-                };
+                if (str_contains($latestStatusCode, 'RTO') || str_contains($latestStatusCode, 'RETURN')) {
+                    $statusStr = 'RTO';
+                } else {
+                    $statusStr = match ($latestStatusCode) {
+                        'DELIVERED' => 'Delivered',
+                        'OUT_FOR_DELIVERY' => 'Out for Delivery',
+                        'UNDELIVERED' => 'Undelivered',
+                        'ORDER_CONFIRMED' => 'Order Confirmed',
+                        'READY_FOR_DISPATCH' => 'Ready for Dispatch',
+                        'INSCAN_AT_HUB',
+                        'OUTSCAN_AT_HUB',
+                        'OUTSCAN_TO_CP',
+                        'INSCANNED_AT_CP' => 'In Transit',
+                        default => ucwords(strtolower(str_replace('_', ' ', $latestStatusCode))),
+                    };
+                }
             } elseif (! empty($normalizedEvents)) {
                 $firstEv = $normalizedEvents[0];
                 $sc = strtoupper((string) ($firstEv['statusCode'] ?? ''));
-                $statusStr = match ($sc) {
-                    'DELIVERED' => 'Delivered',
-                    'OUT_FOR_DELIVERY' => 'Out for Delivery',
-                    'RTO' => 'RTO',
-                    'UNDELIVERED' => 'Undelivered',
-                    default => 'In Transit',
-                };
+                if (str_contains($sc, 'RTO') || str_contains($sc, 'RETURN')) {
+                    $statusStr = 'RTO';
+                } else {
+                    $statusStr = match ($sc) {
+                        'DELIVERED' => 'Delivered',
+                        'OUT_FOR_DELIVERY' => 'Out for Delivery',
+                        'UNDELIVERED' => 'Undelivered',
+                        default => 'In Transit',
+                    };
+                }
             }
 
             $isSuccess = $httpSuccessful && ($rootSuccess === '1' || ! empty($normalizedEvents));
@@ -974,14 +980,14 @@ final class ShreeMarutiService
 
         if ($latestStatusName) {
             $upperStatus = strtoupper($latestStatusName);
-            if (str_contains($upperStatus, 'DELIVERED')) {
+            if (str_contains($upperStatus, 'RTO') || str_contains($upperStatus, 'RETURN')) {
+                $statusStr = 'RTO';
+            } elseif (str_contains($upperStatus, 'DELIVERED') && ! str_contains($upperStatus, 'UNDELIVERED')) {
                 $statusStr = 'Delivered';
             } elseif (str_contains($upperStatus, 'OUT FOR DELIVERY')) {
                 $statusStr = 'Out for Delivery';
             } elseif (str_contains($upperStatus, 'CANCEL')) {
                 $statusStr = 'Cancelled';
-            } elseif (str_contains($upperStatus, 'RTO') || str_contains($upperStatus, 'RETURN')) {
-                $statusStr = 'RTO';
             } else {
                 $statusStr = ucfirst(strtolower($latestStatusName));
             }

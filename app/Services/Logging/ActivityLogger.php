@@ -149,12 +149,15 @@ final class ActivityLogger
         $recordName = $metadata['record_name'] ?? null;
         if (! $recordName) {
             $recordName = match ($module) {
-                'orders' => $newValue['order_number'] ?? $previousValue['order_number'] ?? ($metadata['record_id'] ? 'Order #'.$metadata['record_id'] : null),
+                'orders' => $newValue['order_number'] ?? $previousValue['order_number'] ?? (! empty($metadata['record_id']) ? 'Order #'.$metadata['record_id'] : null),
                 'projects' => $newValue['name'] ?? $previousValue['name'] ?? null,
                 'users' => $newValue['name'] ?? $previousValue['name'] ?? null,
-                'manifests' => $metadata['record_id'] ? 'Manifest #'.$metadata['record_id'] : null,
+                'manifests' => ! empty($metadata['record_id']) ? 'Manifest #'.$metadata['record_id'] : null,
                 'warehouses' => $newValue['name'] ?? $previousValue['name'] ?? null,
                 'settings' => $newValue['key'] ?? $previousValue['key'] ?? null,
+                'shipments' => ! empty($metadata['awb_number'])
+                    ? 'Shipment (AWB: '.$metadata['awb_number'].')'
+                    : (! empty($metadata['record_id']) ? 'Shipment #'.$metadata['record_id'] : null),
                 default => null,
             };
         }
@@ -162,6 +165,8 @@ final class ActivityLogger
         $singularModule = rtrim(ucfirst($module), 's');
         if ($module === 'manifests') {
             $singularModule = 'Manifest';
+        } elseif ($module === 'shipments') {
+            $singularModule = 'Shipment';
         }
 
         return match ($action) {
@@ -175,13 +180,14 @@ final class ActivityLogger
             'delete' => isset($metadata['deleted_count']) && (int) $metadata['deleted_count'] > 1
                 ? "Deleted {$metadata['deleted_count']} {$module}".(! empty($metadata['order_numbers']) ? ' ('.implode(', ', array_slice($metadata['order_numbers'], 0, 3)).(count($metadata['order_numbers']) > 3 ? '...' : '').')' : '')
                 : "Deleted {$singularModule}".($recordName ? " '{$recordName}'" : ''),
-            'update' => self::buildUpdateSummary($singularModule, $recordName, $previousValue, $newValue),
+            'update', 'update_status' => self::buildUpdateSummary($singularModule, $recordName, $previousValue, $newValue),
             'booking' => 'Booked shipment'.($recordName ? " for {$recordName}" : ''),
             'cancel' => 'Cancelled '.($recordName ? "{$singularModule} '{$recordName}'" : $singularModule),
             'manifest' => 'Manifested '.($recordName ?: 'orders'),
             'generate_label' => 'Generated shipping label'.($recordName ? " for {$recordName}" : ''),
             'generate_invoice' => 'Generated invoice'.($recordName ? " for {$recordName}" : ''),
             'print_manifest' => 'Printed manifest'.($recordName ? " {$recordName}" : ''),
+            'tracking_sync' => 'Refreshed tracking status'.($recordName ? " for {$recordName}" : ''),
             default => ucfirst(str_replace('_', ' ', $action))." in {$singularModule}".($recordName ? " ({$recordName})" : ''),
         };
     }
@@ -189,24 +195,89 @@ final class ActivityLogger
     private static function buildUpdateSummary(string $singularModule, ?string $recordName, array $prev, array $next): string
     {
         $prefix = "Updated {$singularModule}".($recordName ? " '{$recordName}'" : '');
-        $keys = array_keys($next);
 
-        if (count($keys) === 1) {
-            $k = $keys[0];
+        // If shipment_status was changed, prioritize clean status change
+        if (array_key_exists('shipment_status', $next)) {
+            $oldStatus = ucwords(str_replace('_', ' ', (string) ($prev['shipment_status'] ?? 'None')));
+            $newStatus = ucwords(str_replace('_', ' ', (string) ($next['shipment_status'] ?? '')));
+
+            return "{$prefix}: changed Shipment Status from '{$oldStatus}' to '{$newStatus}'";
+        }
+
+        // If normalized_shipment_status was changed
+        if (array_key_exists('normalized_shipment_status', $next)) {
+            $oldStatus = ucwords(str_replace('_', ' ', (string) ($prev['normalized_shipment_status'] ?? 'None')));
+            $newStatus = ucwords(str_replace('_', ' ', (string) ($next['normalized_shipment_status'] ?? '')));
+
+            return "{$prefix}: changed Shipment Status from '{$oldStatus}' to '{$newStatus}'";
+        }
+
+        // If generic status was changed
+        if (array_key_exists('status', $next)) {
+            $oldStatus = ucwords(str_replace('_', ' ', (string) ($prev['status'] ?? 'None')));
+            $newStatus = ucwords(str_replace('_', ' ', (string) ($next['status'] ?? '')));
+
+            return "{$prefix}: changed Status from '{$oldStatus}' to '{$newStatus}'";
+        }
+
+        // Filter out noisy raw tracking payload keys from human-readable single-field description
+        $rawPayloadKeys = ['awb_response', 'raw_response', 'response_payload', 'payload', 'movement_summary', 'status_history', 'metadata', 'data'];
+        $cleanKeys = array_values(array_diff(array_keys($next), $rawPayloadKeys));
+
+        if (empty($cleanKeys)) {
+            // Only raw tracking payload or metadata was updated
+            if (array_key_exists('awb_response', $next) || $singularModule === 'Shipment') {
+                return "Refreshed tracking data for {$singularModule}".($recordName ? " '{$recordName}'" : '');
+            }
+
+            return "{$prefix}: updated details";
+        }
+
+        if (count($cleanKeys) === 1) {
+            $k = $cleanKeys[0];
             $friendlyKey = ucwords(str_replace('_', ' ', $k));
-            $oldVal = is_scalar($prev[$k] ?? null) ? (string) ($prev[$k] ?? 'empty') : 'previous value';
-            $newVal = is_scalar($next[$k] ?? null) ? (string) ($next[$k] ?? '') : 'new value';
+            $oldVal = self::formatScalarValue($prev[$k] ?? null);
+            $newVal = self::formatScalarValue($next[$k] ?? null);
 
             return "{$prefix}: changed {$friendlyKey} from '{$oldVal}' to '{$newVal}'";
         }
 
-        if (count($keys) > 1) {
-            $fieldNames = array_map(fn ($k) => ucwords(str_replace('_', ' ', $k)), array_slice($keys, 0, 3));
-            $more = count($keys) > 3 ? '...' : '';
+        if (count($cleanKeys) > 1) {
+            $fieldNames = array_map(fn ($k) => ucwords(str_replace('_', ' ', $k)), array_slice($cleanKeys, 0, 3));
+            $more = count($cleanKeys) > 3 ? '...' : '';
 
             return "{$prefix} (".implode(', ', $fieldNames)."{$more})";
         }
 
         return $prefix;
+    }
+
+    private static function formatScalarValue(mixed $val): string
+    {
+        if ($val === null || $val === '') {
+            return 'empty';
+        }
+
+        if (is_bool($val)) {
+            return $val ? 'true' : 'false';
+        }
+
+        if (is_array($val)) {
+            return 'updated data';
+        }
+
+        $str = (string) $val;
+        $trimmed = trim($str);
+
+        // If value is a JSON string
+        if (str_starts_with($trimmed, '{') || str_starts_with($trimmed, '[')) {
+            return 'updated data';
+        }
+
+        if (strlen($str) > 50) {
+            return substr($str, 0, 47).'...';
+        }
+
+        return $str;
     }
 }

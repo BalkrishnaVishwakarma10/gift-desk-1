@@ -6,6 +6,70 @@
 @push('head')
 <style type="text/tailwindcss">
     @layer components {
+        /* ── Metric Status Pills Row ───────────────────── */
+        .metric-cards-grid {
+            display: grid;
+            grid-template-columns: repeat(10, minmax(0, 1fr));
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+        @media (max-width: 1400px) {
+            .metric-cards-grid {
+                grid-template-columns: repeat(5, minmax(0, 1fr));
+            }
+        }
+        @media (max-width: 768px) {
+            .metric-cards-grid {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
+        }
+        @media (max-width: 480px) {
+            .metric-cards-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
+        .metric-pill-card {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 8px 10px;
+            background: var(--color-surface, #fff);
+            border: 1.5px solid var(--color-border, #e2e8f0);
+            border-radius: 10px;
+            text-decoration: none;
+            transition: all 160ms cubic-bezier(0.16, 1, 0.3, 1);
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+            cursor: pointer;
+            min-height: 58px;
+        }
+        .metric-pill-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+            border-color: #cbd5e1;
+        }
+        .metric-pill-card.is-active {
+            border-color: #6366f1 !important;
+            background: #f8fafc !important;
+            box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.15), 0 4px 12px rgba(99, 102, 241, 0.08);
+        }
+        .metric-pill-label {
+            font-size: 0.70rem;
+            font-weight: 700;
+            color: var(--color-muted, #64748b);
+            text-transform: capitalize;
+            letter-spacing: 0.2px;
+            line-height: 1.1;
+            margin-bottom: 3px;
+        }
+        .metric-pill-count {
+            font-size: 1.25rem;
+            font-weight: 800;
+            line-height: 1.1;
+            font-family: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+        }
+
         /* ── Bulk action bar ───────────────────────────── */
         #bulk-bar {
             @apply fixed bottom-0 left-0 right-0 z-40 flex items-center gap-3 px-6 py-4;
@@ -52,6 +116,13 @@
             accent-color: var(--color-brand);
         }
         tr.is-selected { background: var(--color-brand-soft); }
+
+        /* ── Filter active pills ───────────────────────── */
+        .filter-active-pill {
+            @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium;
+            background: var(--color-brand-soft);
+            color: var(--color-brand-strong);
+        }
 
         /* ── Action Dropdown ───────────────────────────── */
         .dropdown-menu {
@@ -144,7 +215,7 @@
 @endpush
 
 @section('page_actions')
-    <a class="btn btn-primary" href="{{ route('manifest.create') }}">
+    <a class="btn btn-primary" href="{{ route('manifest.create') }}" style="display:inline-flex; align-items:center; gap:6px;">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
         New Manifest
     </a>
@@ -152,55 +223,241 @@
 
 @section('content')
 
-    {{-- Filters --}}
-    <div class="card" style="padding: 6px 12px; margin-bottom: 8px; border: 1.5px solid var(--color-border); background: var(--color-surface); border-radius: 8px;">
-        <form method="GET" action="{{ route('manifest.index') }}" style="display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; margin: 0;">
-            {{-- Search by order/AWB no. --}}
-            <label style="flex: 1; min-width: 180px; max-width: 240px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
-                <span>Search</span>
-                <div style="position:relative;">
-                    <svg style="position:absolute;left:8px;top:50%;transform:translateY(-50%);color:var(--color-muted);pointer-events:none;" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-                    <input type="text" name="search" value="{{ request('search') }}" placeholder="Order or AWB no.…" style="width: 100%; height: 30px; padding: 0 8px 0 28px; border-radius: 5px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem;">
+    @php
+        $activeStatus = strtolower(trim((string) request('status', 'total')));
+        if (empty($activeStatus) || $activeStatus === 'all') {
+            $activeStatus = 'total';
+        }
+
+        $metricPills = [
+            [
+                'key' => 'total',
+                'label' => 'Total',
+                'count' => $counts['total'] ?? 0,
+                'color' => '#0f172a',
+                'active_bg' => '#eef2ff',
+                'active_border' => '#6366f1',
+            ],
+            [
+                'key' => 'booked',
+                'label' => 'Booked',
+                'count' => $counts['booked'] ?? 0,
+                'color' => '#2563eb',
+                'active_bg' => '#eff6ff',
+                'active_border' => '#2563eb',
+            ],
+            [
+                'key' => 'manifested',
+                'label' => 'Manifested',
+                'count' => $counts['manifested'] ?? 0,
+                'color' => '#7c3aed',
+                'active_bg' => '#f5f3ff',
+                'active_border' => '#7c3aed',
+            ],
+            [
+                'key' => 'in_transit',
+                'label' => 'In Transit',
+                'count' => $counts['in_transit'] ?? 0,
+                'color' => '#8b5cf6',
+                'active_bg' => '#f5f3ff',
+                'active_border' => '#8b5cf6',
+            ],
+            [
+                'key' => 'ofd',
+                'label' => 'OFD',
+                'count' => $counts['ofd'] ?? 0,
+                'color' => '#0284c7',
+                'active_bg' => '#f0f9ff',
+                'active_border' => '#0284c7',
+            ],
+            [
+                'key' => 'delivered',
+                'label' => 'Delivered',
+                'count' => $counts['delivered'] ?? 0,
+                'color' => '#16a34a',
+                'active_bg' => '#f0fdf4',
+                'active_border' => '#16a34a',
+            ],
+            [
+                'key' => 'ndr',
+                'label' => 'NDR',
+                'count' => $counts['ndr'] ?? 0,
+                'color' => '#ea580c',
+                'active_bg' => '#fff7ed',
+                'active_border' => '#ea580c',
+            ],
+            [
+                'key' => 'rto',
+                'label' => 'RTO',
+                'count' => $counts['rto'] ?? 0,
+                'color' => '#dc2626',
+                'active_bg' => '#fef2f2',
+                'active_border' => '#dc2626',
+            ],
+            [
+                'key' => 'cancelled',
+                'label' => 'Cancelled',
+                'count' => $counts['cancelled'] ?? 0,
+                'color' => '#475569',
+                'active_bg' => '#f8fafc',
+                'active_border' => '#475569',
+            ],
+            [
+                'key' => 'no_movement',
+                'label' => 'No Movement',
+                'count' => $counts['no_movement'] ?? 0,
+                'color' => '#b91c1c',
+                'active_bg' => '#fff1f2',
+                'active_border' => '#e11d48',
+            ],
+        ];
+    @endphp
+
+    {{-- ── 1. Top Status Summary Metric Cards Row ──────────────────────── --}}
+    <div class="metric-cards-grid">
+        @foreach ($metricPills as $pill)
+            @php
+                $isCurrentActive = ($activeStatus === $pill['key']);
+                $urlParams = request()->except(['status', 'page']);
+                if ($pill['key'] !== 'total') {
+                    $urlParams['status'] = $pill['key'];
+                }
+                $pillUrl = route('manifest.index', $urlParams);
+            @endphp
+            <a href="{{ $pillUrl }}" class="metric-pill-card {{ $isCurrentActive ? 'is-active' : '' }}" title="Filter by {{ $pill['label'] }}" @if($isCurrentActive) style="background:{{ $pill['active_bg'] }}; border-color:{{ $pill['active_border'] }};" @endif>
+                <div class="metric-pill-label">{{ $pill['label'] }}</div>
+                <div class="metric-pill-count" style="color: {{ $pill['color'] }};">
+                    {{ $pill['count'] }}
                 </div>
-            </label>
+            </a>
+        @endforeach
+    </div>
 
-            {{-- Project --}}
-            <label style="flex: 1; min-width: 140px; max-width: 200px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
-                <span>Project</span>
-                <select name="project_id" style="width: 100%; height: 30px; padding: 0 20px 0 8px; border-radius: 5px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 6px center; background-size: 11px;">
-                    <option value="">All projects</option>
-                    @foreach ($projects as $project)
-                        <option value="{{ $project->id }}" {{ request('project_id') == $project->id ? 'selected' : '' }}>
-                            {{ $project->name }}
-                        </option>
-                    @endforeach
-                </select>
-            </label>
+    {{-- ── 2. Filters & Search Section ─────────────────────────────────── --}}
+    <div class="card" style="padding: 8px 12px; margin-bottom: 10px; border: 1.5px solid var(--color-border); background: var(--color-surface); border-radius: 8px;">
+        <form method="GET" action="{{ route('manifest.index') }}" style="margin: 0;">
+            {{-- Keep active status pill filter --}}
+            @if(request('status') && request('status') !== 'total')
+                <input type="hidden" name="status" value="{{ request('status') }}">
+            @endif
 
-            {{-- Status --}}
-            <label style="flex: 1; min-width: 140px; max-width: 180px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
-                <span>Status</span>
-                <select name="status" style="width: 100%; height: 30px; padding: 0 20px 0 8px; border-radius: 5px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 6px center; background-size: 11px;">
-                    <option value="">All Statuses ({{ $counts['all'] }})</option>
-                    <option value="pending" {{ request('status') === 'pending' ? 'selected' : '' }}>Pending ({{ $counts['pending'] }})</option>
-                    <option value="manifested" {{ request('status') === 'manifested' ? 'selected' : '' }}>Manifested ({{ $counts['manifested'] }})</option>
-                </select>
-            </label>
+            <div style="display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap;">
+                {{-- Search by order/AWB/customer/MFT --}}
+                <label style="flex: 1.5; min-width: 170px; max-width: 220px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
+                    <span>Search</span>
+                    <div style="position:relative;">
+                        <svg style="position:absolute;left:8px;top:50%;transform:translateY(-50%);color:var(--color-muted);pointer-events:none;" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+                        <input type="text" name="search" value="{{ request('search') }}" placeholder="Order, AWB, Customer..." style="width: 100%; height: 30px; padding: 0 8px 0 28px; border-radius: 5px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem;">
+                    </div>
+                </label>
 
-            <div style="display: flex; gap: 5px; align-items: center;">
-                <button class="btn btn-primary" type="submit" style="height: 30px; padding: 0 12px; font-size: 0.80rem; font-weight: 600; border-radius: 5px; display: inline-flex; align-items: center; gap: 5px;">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
-                    Filter
-                </button>
-                <a class="btn" href="{{ route('manifest.index') }}" style="height: 30px; padding: 0 10px; font-size: 0.80rem; border-radius: 5px; border: 1px solid var(--color-border); color: var(--color-text); background: var(--color-surface);">Reset</a>
+                {{-- Project --}}
+                <label style="flex: 1; min-width: 130px; max-width: 170px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
+                    <span>Project</span>
+                    <select name="project_id" style="width: 100%; height: 30px; padding: 0 20px 0 8px; border-radius: 5px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 6px center; background-size: 11px;">
+                        <option value="">All Projects</option>
+                        @foreach ($projects as $project)
+                            <option value="{{ $project->id }}" {{ request('project_id') == $project->id ? 'selected' : '' }}>
+                                {{ $project->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                </label>
+
+                {{-- Courier Partner --}}
+                <label style="flex: 1; min-width: 130px; max-width: 160px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
+                    <span>Courier Partner</span>
+                    <select name="courier_name" style="width: 100%; height: 30px; padding: 0 20px 0 8px; border-radius: 5px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 6px center; background-size: 11px;">
+                        <option value="">All Couriers</option>
+                        @foreach ($couriers as $courier)
+                            <option value="{{ $courier }}" {{ request('courier_name') === $courier ? 'selected' : '' }}>
+                                {{ $courier }}
+                            </option>
+                        @endforeach
+                    </select>
+                </label>
+
+                {{-- From Date --}}
+                <label style="flex: 1; min-width: 115px; max-width: 135px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
+                    <span>From Date</span>
+                    <input type="date" name="from_date" value="{{ request('from_date') }}" style="width: 100%; height: 30px; padding: 0 8px; border-radius: 5px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem;">
+                </label>
+
+                {{-- To Date --}}
+                <label style="flex: 1; min-width: 115px; max-width: 135px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
+                    <span>To Date</span>
+                    <input type="date" name="to_date" value="{{ request('to_date') }}" style="width: 100%; height: 30px; padding: 0 8px; border-radius: 5px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem;">
+                </label>
+
+                {{-- Filter & Reset Actions --}}
+                <div style="display: flex; gap: 5px; align-items: center; margin-bottom: 1px;">
+                    <button class="btn btn-primary" type="submit" style="height: 30px; padding: 0 12px; font-size: 0.80rem; font-weight: 600; border-radius: 5px; display: inline-flex; align-items: center; gap: 5px;">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+                        Filter
+                    </button>
+                    <a class="btn" href="{{ route('manifest.index') }}" style="height: 30px; padding: 0 10px; font-size: 0.80rem; border-radius: 5px; border: 1px solid var(--color-border); color: var(--color-text); background: var(--color-surface); text-decoration: none; display: inline-flex; align-items: center;">Reset</a>
+                    <button type="button" id="btn-refresh-tracking" class="btn btn-secondary" onclick="refreshTrackingStatuses()" style="white-space: nowrap; height: 30px; padding: 0 11px; display: inline-flex; align-items: center; gap: 5px; border-radius: 5px; font-size: 0.80rem; font-weight: 500;" title="Refresh tracking status for all active shipments">
+                        <svg class="refresh-icon" xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
+                        </svg>
+                        <span>Refresh Tracking</span>
+                    </button>
+                </div>
             </div>
+
+            {{-- Active filter pills row --}}
+            @if(request('search') || request('project_id') || request('courier_name') || request('from_date') || request('to_date') || (request('status') && request('status') !== 'total'))
+                @php
+                    $matchedProject = request('project_id') ? $projects->firstWhere('id', request('project_id')) : null;
+                @endphp
+                <div style="display:flex; align-items:center; justify-content:space-between; margin-top:8px; padding-top:6px; border-top:1px dashed var(--color-border); flex-wrap:wrap; gap:6px;">
+                    <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+                        <span style="font-size:0.72rem; color:var(--color-muted); font-weight:600;">Active Filters:</span>
+                        @if(request('status') && request('status') !== 'total')
+                            <span class="filter-active-pill">
+                                Status: {{ ucwords(str_replace('_', ' ', request('status'))) }}
+                                <a href="{{ route('manifest.index', request()->except(['status', 'page'])) }}" style="color:inherit; text-decoration:none; margin-left:4px;">&times;</a>
+                            </span>
+                        @endif
+                        @if(request('search'))
+                            <span class="filter-active-pill">
+                                Search: {{ request('search') }}
+                                <a href="{{ route('manifest.index', request()->except(['search', 'page'])) }}" style="color:inherit; text-decoration:none; margin-left:4px;">&times;</a>
+                            </span>
+                        @endif
+                        @if($matchedProject)
+                            <span class="filter-active-pill">
+                                Project: {{ $matchedProject->name }}
+                                <a href="{{ route('manifest.index', request()->except(['project_id', 'page'])) }}" style="color:inherit; text-decoration:none; margin-left:4px;">&times;</a>
+                            </span>
+                        @endif
+                        @if(request('courier_name'))
+                            <span class="filter-active-pill">
+                                Courier: {{ request('courier_name') }}
+                                <a href="{{ route('manifest.index', request()->except(['courier_name', 'page'])) }}" style="color:inherit; text-decoration:none; margin-left:4px;">&times;</a>
+                            </span>
+                        @endif
+                        @if(request('from_date') || request('to_date'))
+                            <span class="filter-active-pill">
+                                Date: {{ request('from_date', 'Start') }} to {{ request('to_date', 'End') }}
+                                <a href="{{ route('manifest.index', request()->except(['from_date', 'to_date', 'page'])) }}" style="color:inherit; text-decoration:none; margin-left:4px;">&times;</a>
+                            </span>
+                        @endif
+                    </div>
+                    <!-- <a href="{{ route('manifest.index') }}" style="font-size:0.75rem; color:var(--color-brand); text-decoration:underline; font-weight:600;">Clear All Filters</a> -->
+                </div>
+            @endif
         </form>
     </div>
 
+    {{-- ── 3. Table Header & Record Count ──────────────────────────────── --}}
     <div class="section-head">
         <div>
             <h2>Booked & Manifested Shipments</h2>
             <p>{{ $orders->total() }} orders found</p>
+        </div>
+        <div id="select-info" style="display:none; font-size:.88rem; color:var(--color-muted);">
+            <span id="selected-count">0</span> selected
         </div>
     </div>
 
@@ -221,7 +478,7 @@
                     <th>Courier / AWB</th>
                     <th>Manifest ID</th>
                     <th>Status</th>
-                    <th>Booked At</th>
+                    <th>Age</th>
                     <th style="width:36px;"></th>
                 </tr>
                 </thead>
@@ -232,8 +489,6 @@
                         $manifestId = $manifestObj?->id ?? $order->manifest_id;
                         $awb = $order->awb_number ?: ($order->manifestItem?->awb_number ?: $order->latestShipmentLog?->tracking_number);
                         $courierName = $order->courier_name ?: ($order->latestShipmentLog?->courier_name ?: '—');
-                        $rawDate = $order->shipped_at ?? ($order->latestShipmentLog?->created_at ?? $order->updated_at);
-                        $bookedDate = $rawDate ? ($rawDate instanceof \Carbon\CarbonInterface ? $rawDate : \Carbon\Carbon::parse($rawDate)) : null;
 
                         $normalizedStatus = strtolower((string)($order->shipment_status ?? ''));
                         $statusCls = match($normalizedStatus) {
@@ -243,12 +498,17 @@
                             default                             => 'badge-warning',
                         };
                         $statusText = match($normalizedStatus) {
-                            'booked', 'manifest_pending' => 'Pending',
+                            'booked', 'manifest_pending' => 'Pending Handover',
                             'ofd' => 'Out for Delivery',
-                            'ndr' => 'NDR (Non-Delivery Report)',
+                            'ndr' => 'NDR',
                             'rto' => 'RTO',
+                            'in_transit' => 'In Transit',
                             default => ucfirst(str_replace('_', ' ', (string)$order->shipment_status))
                         };
+
+                        $age = $order->shipment_age_days;
+                        $isStuck = $order->is_stuck && !in_array($normalizedStatus, ['delivered', 'cancelled', 'rto']);
+                        $stuckTooltip = '⚠️ Stuck Reason: ' . ($order->stuck_reason ?: 'Stuck / No Movement') . ($order->current_location ? ' | Location: ' . $order->current_location : '');
                     @endphp
                     <tr data-id="{{ $order->id }}">
                         <td style="text-align:center;">
@@ -274,7 +534,7 @@
                             @if ($awb)
                                 <div style="font-size:0.75rem; line-height:1.2;">
                                     <div class="muted" style="font-weight:600; font-size:0.70rem; margin-bottom:1px;">{{ $courierName }}</div>
-                                    <a href="{{ $order->tracking_url }}" target="_blank" rel="noopener noreferrer" onclick="copyAwbToClipboard('{{ $awb }}')" style="font-family:'IBM Plex Mono',monospace; font-weight:600; text-decoration:underline; color:var(--color-brand);" title="Track Order & Copy AWB">
+                                    <a href="{{ $order->tracking_url }}" target="_blank" rel="noopener noreferrer" onclick="copyAwbToClipboard('{{ $awb }}')" style="font-family:'IBM Plex Mono',monospace; font-weight:600; text-decoration:underline; color:var(--color-brand);" title="Track Order">
                                         {{ $awb }}
                                     </a>
                                     @if($order->current_location)
@@ -289,7 +549,7 @@
                         </td>
                         <td>
                             @if ($manifestObj)
-                                <a href="{{ route('manifest.show', $manifestObj) }}" style="font-family:'IBM Plex Mono',monospace; font-weight:700; font-size:0.80rem; color:var(--color-brand); text-decoration:none;">
+                                <a href="{{ route('manifest.show', $manifestObj) }}" style="font-family:'IBM Plex Mono',monospace; font-weight:700; font-size:0.80rem; color:var(--color-brand); text-decoration:none;" title="View Manifest">
                                     MFT-{{ str_pad((string)$manifestObj->id, 4, '0', STR_PAD_LEFT) }}
                                 </a>
                             @elseif ($manifestId)
@@ -304,8 +564,19 @@
                             <span class="badge {{ $statusCls }}">{{ $statusText }}</span>
                         </td>
                         <td>
-                            <div style="font-size:0.75rem; color:var(--color-muted); white-space:nowrap;">
-                                {{ $bookedDate ? $bookedDate->format('d M Y, H:i') : '—' }}
+                            <div style="display:inline-flex; align-items:center; gap:4px;">
+                                @if($age !== null)
+                                    <div style="font-family:'IBM Plex Mono',monospace; font-size:0.80rem; font-weight:700; color:var(--color-text); line-height:1.2;">
+                                        {{ $age === 0 ? 'Today' : $age . ' ' . Str::plural('Day', $age) }}
+                                    </div>
+                                @else
+                                    <div style="font-family:'IBM Plex Mono',monospace; font-size:0.80rem; font-weight:700; color:var(--color-muted);">—</div>
+                                @endif
+                                @if($isStuck)
+                                    <span style="cursor:help; font-size:0.80rem; line-height:1; display:inline-flex; align-items:center;" title="{{ $stuckTooltip }}">
+                                        🚨
+                                    </span>
+                                @endif
                             </div>
                         </td>
                         <td style="text-align:right;">
@@ -340,7 +611,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="9"><div class="empty">No booked shipments found. Click "New Manifest" scanner or adjust filters.</div></td>
+                        <td colspan="9"><div class="empty">No booked shipments found matching the selected filters. Click "New Manifest" or adjust your filters above.</div></td>
                     </tr>
                 @endforelse
                 </tbody>
@@ -358,6 +629,10 @@
             <button type="button" class="bulk-btn" onclick="submitBulk('manifest')">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14M5 8a2 2 0 1 0 0-4h14a2 2 0 1 0 0 4M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8"/></svg>
                 Manifest Handover
+            </button>
+            <button type="button" class="bulk-btn" onclick="submitBulk('export_selected')">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                Export Selected
             </button>
             <button type="button" class="bulk-btn bulk-btn-danger" onclick="submitBulk('cancel_booking')">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
@@ -448,8 +723,10 @@
         bulkCount.textContent = `${total} order${total === 1 ? '' : 's'} selected`;
         bulkBar.classList.toggle('is-visible', total > 0);
 
-        selectAll.indeterminate = total > 0 && total < rowCheckboxes.length;
-        selectAll.checked = rowCheckboxes.length > 0 && total === rowCheckboxes.length;
+        if (selectAll) {
+            selectAll.indeterminate = total > 0 && total < rowCheckboxes.length;
+            selectAll.checked = rowCheckboxes.length > 0 && total === rowCheckboxes.length;
+        }
 
         // Highlight selected rows
         rowCheckboxes.forEach(cb => {
@@ -460,10 +737,12 @@
         });
     }
 
-    selectAll.addEventListener('change', function () {
-        rowCheckboxes.forEach(cb => cb.checked = this.checked);
-        updateBar();
-    });
+    if (selectAll) {
+        selectAll.addEventListener('change', function () {
+            rowCheckboxes.forEach(cb => cb.checked = this.checked);
+            updateBar();
+        });
+    }
 
     rowCheckboxes.forEach(cb => {
         cb.addEventListener('change', updateBar);
@@ -471,13 +750,19 @@
 
     window.clearSelection = function () {
         rowCheckboxes.forEach(cb => cb.checked = false);
-        selectAll.checked = false;
+        if (selectAll) selectAll.checked = false;
         updateBar();
     };
 
     window.submitBulk = function (action) {
         const checked = document.querySelectorAll('.row-cb:checked');
         if (checked.length === 0) return;
+
+        if (action === 'export_selected') {
+            bulkInput.value = action;
+            bulkForm.submit();
+            return;
+        }
         
         const actionLabel = action === 'manifest' ? 'manifest handover for' : 'cancel booking for';
         const isDanger = action === 'cancel_booking';
@@ -509,6 +794,78 @@
         document.body.style.paddingBottom = bulkBar.classList.contains('is-visible') ? '80px' : '';
     });
     observer.observe(bulkBar, { attributes: true, attributeFilter: ['class'] });
+
+    window.refreshTrackingStatuses = function() {
+        const btn = document.getElementById('btn-refresh-tracking');
+        if (!btn) return;
+
+        const originalContent = btn.innerHTML;
+        btn.disabled = true;
+        btn.style.opacity = '0.7';
+        btn.style.cursor = 'not-allowed';
+        btn.innerHTML = `
+            <svg style="animation: spin 1s linear infinite;" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="12" y1="2" x2="12" y2="6"></line>
+                <line x1="12" y1="18" x2="12" y2="22"></line>
+                <line x1="4.93" y1="4.93" x2="7.76" y2="7.76"></line>
+                <line x1="16.24" y1="16.24" x2="19.07" y2="19.07"></line>
+                <line x1="2" y1="12" x2="6" y2="12"></line>
+                <line x1="18" y1="12" x2="22" y2="12"></line>
+                <line x1="4.93" y1="19.07" x2="7.76" y2="16.24"></line>
+                <line x1="16.24" y1="7.76" x2="19.07" y2="4.93"></line>
+            </svg>
+            <span>Refreshing...</span>
+        `;
+
+        fetch('{{ route("orders.refresh-tracking") }}', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                'Accept': 'application/json'
+            }
+        })
+        .then(response => {
+            if (!response.ok) {
+                return response.json().then(err => { throw new Error(err.message || 'Server error occurred'); });
+            }
+            return response.json();
+        })
+        .then(data => {
+            const msg = data.message || 'Tracking statuses refreshed successfully.';
+            if (typeof window.customAlert === 'function') {
+                window.customAlert({
+                    title: 'Tracking Refresh',
+                    message: msg,
+                    isDanger: false
+                }, function() {
+                    window.location.reload();
+                });
+            } else {
+                alert(msg);
+                window.location.reload();
+            }
+        })
+        .catch(err => {
+            console.error('Refresh tracking error:', err);
+            const errMsg = err.message || 'Failed to refresh tracking statuses.';
+            if (typeof window.customAlert === 'function') {
+                window.customAlert({
+                    title: 'Refresh Failed',
+                    message: errMsg,
+                    isDanger: true
+                });
+            } else {
+                alert(errMsg);
+            }
+        })
+        .finally(() => {
+            btn.disabled = false;
+            btn.style.opacity = '1';
+            btn.style.cursor = 'pointer';
+            btn.innerHTML = originalContent;
+        });
+    };
 })();
 </script>
 @endpush

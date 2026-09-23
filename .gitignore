@@ -31,3 +31,5 @@ powershell.cmd
 !/storage/app/error_imports/.gitkeep
 /storage/app/public/*
 !/storage/app/public/.gitkeep
+/database/dumps/*
+

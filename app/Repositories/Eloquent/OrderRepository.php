@@ -18,8 +18,23 @@ final class OrderRepository implements OrderRepositoryInterface
 
     public function search(array $filters = [], int $perPage = 50): LengthAwarePaginator
     {
+        $hasExplicitFilter = ! empty(trim((string) ($filters['search'] ?? '')))
+            || ! empty($filters['project_name'])
+            || ! empty($filters['printing_status'])
+            || ! empty($filters['shipment_status'])
+            || ! empty($filters['target_date_filter'])
+            || ! empty($filters['dob_filter'])
+            || ! empty($filters['occasion'])
+            || ! empty($filters['movement_filter']);
+
         return Order::query()
             ->with(['project', 'labels', 'latestShipmentLog', 'manifest'])
+            ->when(! $hasExplicitFilter, function ($query) {
+                $query->where(function ($q) {
+                    $q->whereNull('shipment_status')
+                        ->orWhereIn('shipment_status', ['not_booked', 'draft', 'pending', '']);
+                });
+            })
             ->when($filters['project_name'] ?? null, fn ($query, $name) => $query->whereHas(
                 'project', fn ($q) => $q->where('name', 'like', '%'.$name.'%')
             ))
@@ -79,10 +94,23 @@ final class OrderRepository implements OrderRepositoryInterface
                 });
             })
             ->when($filters['search'] ?? '', function ($query, string $term): void {
+                $term = trim($term);
+                if ($term === '') {
+                    return;
+                }
                 $query->where(function ($inner) use ($term): void {
                     $inner->where('order_number', 'like', '%'.$term.'%')
                         ->orWhere('customer_name', 'like', '%'.$term.'%')
-                        ->orWhere('customer_email', 'like', '%'.$term.'%');
+                        ->orWhere('customer_email', 'like', '%'.$term.'%')
+                        ->orWhere('customer_phone', 'like', '%'.$term.'%')
+                        ->orWhere('alternate_phone', 'like', '%'.$term.'%')
+                        ->orWhere('awb_number', 'like', '%'.$term.'%')
+                        ->orWhere('city', 'like', '%'.$term.'%')
+                        ->orWhereHas('project', fn ($pq) => $pq->where('name', 'like', '%'.$term.'%'));
+
+                    if (is_numeric($term)) {
+                        $inner->orWhere('id', (int) $term);
+                    }
                 });
             })
             ->latest('order_date')

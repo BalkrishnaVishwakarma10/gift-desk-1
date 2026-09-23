@@ -74,6 +74,7 @@ final class OrderTimelineTest extends TestCase
         ]);
 
         $manifest = Manifest::query()->create([
+            'project_id' => $project->id,
             'courier_name' => 'Blue Dart',
             'status' => 'closed',
             'total_orders' => 1,

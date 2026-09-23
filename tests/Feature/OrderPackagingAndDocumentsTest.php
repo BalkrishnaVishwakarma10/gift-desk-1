@@ -210,7 +210,7 @@ final class OrderPackagingAndDocumentsTest extends TestCase
             'awb_number' => 'AWB-BOOKED-123',
         ]);
 
-        $response = $this->actingAs($user)->get(route('orders.index'));
+        $response = $this->actingAs($user)->get(route('manifest.index'));
 
         $response->assertOk();
         $response->assertSee('Today');

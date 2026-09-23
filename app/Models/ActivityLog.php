@@ -55,8 +55,11 @@ final class ActivityLog extends Model
 
     public function getSummaryAttribute(): string
     {
-        if (! empty($this->metadata['summary'])) {
-            return (string) $this->metadata['summary'];
+        $rawSummary = ! empty($this->metadata['summary']) ? (string) $this->metadata['summary'] : '';
+
+        // If the stored summary has a clean human-readable text without raw JSON blobs, use it
+        if (! empty($rawSummary) && ! str_contains($rawSummary, 'changed Awb Response') && ! str_contains($rawSummary, '{"') && ! str_contains($rawSummary, '{\\"') && strlen($rawSummary) < 200) {
+            return $rawSummary;
         }
 
         return ActivityLogger::generateSummary(

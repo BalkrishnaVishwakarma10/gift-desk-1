@@ -63,6 +63,7 @@ final class OrderController extends Controller
             'target_date',
             'customer_email',
             'amount',
+            'shipping_cost',
             'length',
             'width',
             'height',
@@ -85,6 +86,7 @@ final class OrderController extends Controller
             date('Y-m-d', strtotime('+10 days')),
             'johndoe@example.com',
             '250.00',
+            '50.00',
             '10.00',
             '10.00',
             '10.00',
@@ -480,6 +482,12 @@ final class OrderController extends Controller
                     foreach ($ordersQuery->lazy(200) as $order) {
                         $targetDate = $order->effective_target_date;
                         $occCtx = $order->occasion_context;
+                        $shippingCost = $order->shipping_cost > 0
+                            ? $order->shipping_cost
+                            : (isset($order->latestShipmentLog?->metadata['rate']) && is_numeric($order->latestShipmentLog->metadata['rate']) && $order->latestShipmentLog->metadata['rate'] > 0
+                                ? (float) $order->latestShipmentLog->metadata['rate']
+                                : ($order->shipping_cost ?? 0.00));
+
                         fputcsv($file, [
                             $order->order_number,
                             $order->project ? $order->project->name : 'N/A',
@@ -505,7 +513,7 @@ final class OrderController extends Controller
                             ($order->manifest_id && in_array($order->shipment_status, ['manifested', 'in_transit', 'delivered', 'rto', 'RTO'], true)) ? $order->manifest_id : 'N/A',
                             $order->awb_number ?: ($order->latest_shipment_log ? $order->latest_shipment_log->tracking_number : 'N/A'),
                             $order->amount,
-                            $order->shipping_cost,
+                            number_format((float) ($shippingCost ?? 0), 2, '.', ''),
                             $order->length,
                             $order->width,
                             $order->height,
@@ -1042,6 +1050,7 @@ final class OrderController extends Controller
             fputcsv($file, [
                 'Order Number',
                 'Project',
+                'Occasion',
                 'Customer Name',
                 'Customer Email',
                 'Customer Phone',
@@ -1053,8 +1062,8 @@ final class OrderController extends Controller
                 'City',
                 'Pincode',
                 'Order Date',
-                'DOB (Birthday)',
-                'Target Ship Date',
+                'Target Delivery Date',
+                'Ship By Date',
                 'Status',
                 'Label Status',
                 'Shipment Status',
@@ -1071,9 +1080,18 @@ final class OrderController extends Controller
             ]);
 
             foreach ($query->lazy(200) as $order) {
+                $targetDate = $order->effective_target_date ?: $order->dob;
+                $occCtx = $order->occasion_context;
+                $shippingCost = $order->shipping_cost > 0
+                    ? $order->shipping_cost
+                    : (isset($order->latestShipmentLog?->metadata['rate']) && is_numeric($order->latestShipmentLog->metadata['rate']) && $order->latestShipmentLog->metadata['rate'] > 0
+                        ? (float) $order->latestShipmentLog->metadata['rate']
+                        : ($order->shipping_cost ?? 0.00));
+
                 fputcsv($file, [
                     $order->order_number,
                     $order->project ? $order->project->name : 'N/A',
+                    $order->project?->occasion ?: ($occCtx['label'] ?? 'N/A'),
                     $order->customer_name,
                     $order->customer_email,
                     $order->customer_phone,
@@ -1085,7 +1103,7 @@ final class OrderController extends Controller
                     $order->city,
                     $order->pincode,
                     $order->order_date ? $order->order_date->format('Y-m-d') : '',
-                    $order->dob ? $order->dob->format('Y-m-d') : '',
+                    $targetDate ? $targetDate->format('Y-m-d') : '',
                     $order->ship_by_date ? $order->ship_by_date->format('Y-m-d') : '',
                     $order->status,
                     $order->printing_status,
@@ -1095,7 +1113,7 @@ final class OrderController extends Controller
                     ($order->manifest_id && in_array($order->shipment_status, ['manifested', 'in_transit', 'delivered', 'rto', 'RTO'], true)) ? $order->manifest_id : 'N/A',
                     $order->awb_number ?: ($order->latest_shipment_log ? $order->latest_shipment_log->tracking_number : 'N/A'),
                     $order->amount,
-                    $order->shipping_cost,
+                    number_format((float) ($shippingCost ?? 0), 2, '.', ''),
                     $order->length,
                     $order->width,
                     $order->height,

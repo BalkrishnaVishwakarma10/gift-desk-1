@@ -23,6 +23,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 final class ManifestController extends Controller
 {
@@ -39,67 +40,146 @@ final class ManifestController extends Controller
      */
     public function index(Request $request): View
     {
-        $pendingStatuses = ['booked', 'manifest_pending'];
-        $manifestedStatuses = ['manifested', 'shipped', 'in_transit', 'ofd', 'ndr', 'delivered', 'rto', 'RTO', 'cancelled'];
-        $allBookedStatuses = array_merge($pendingStatuses, $manifestedStatuses);
+        $allBookedStatuses = ['booked', 'manifest_pending', 'manifested', 'shipped', 'in_transit', 'ofd', 'ndr', 'delivered', 'rto', 'RTO', 'cancelled'];
 
-        $baseQuery = Order::query()
+        $baseScope = Order::query()
             ->where(function ($q) use ($allBookedStatuses) {
                 $q->whereIn('shipment_status', $allBookedStatuses)
                     ->orWhereNotNull('awb_number')
                     ->orWhereNotNull('manifest_id')
                     ->orWhereHas('manifestItem');
-            })
-            ->when($request->filled('project_id'), fn ($q) => $q->where('project_id', $request->project_id))
-            ->when($request->filled('search'), function ($q) use ($request) {
-                $term = trim($request->search);
-                $q->where(function ($inner) use ($term) {
-                    $inner->where('order_number', 'like', '%'.$term.'%')
-                        ->orWhere('awb_number', 'like', '%'.$term.'%')
-                        ->orWhere('customer_name', 'like', '%'.$term.'%')
-                        ->orWhere('customer_phone', 'like', '%'.$term.'%')
-                        ->orWhere('manifest_id', $term)
-                        ->orWhereHas('shipmentLogs', function ($logQuery) use ($term) {
-                            $logQuery->where('tracking_number', 'like', '%'.$term.'%');
-                        })
-                        ->orWhereHas('manifestItem', function ($itemQuery) use ($term) {
-                            $itemQuery->where('awb_number', 'like', '%'.$term.'%')
-                                ->orWhere('manifest_id', $term);
-                        });
-                });
             });
 
+        // Filter by project
+        if ($request->filled('project_id')) {
+            $baseScope->where('project_id', $request->project_id);
+        }
+
+        // Filter by courier name
+        if ($request->filled('courier_name')) {
+            $courier = trim((string) $request->courier_name);
+            $baseScope->where(function ($q) use ($courier) {
+                $q->where('courier_name', $courier)
+                    ->orWhereHas('latestShipmentLog', fn ($lq) => $lq->where('courier_name', $courier));
+            });
+        }
+
+        // Filter by date range (on updated_at or shipped_at)
+        if ($request->filled('from_date')) {
+            $baseScope->whereDate('updated_at', '>=', $request->from_date);
+        }
+        if ($request->filled('to_date')) {
+            $baseScope->whereDate('updated_at', '<=', $request->to_date);
+        }
+
+
+        // Search filter
+        if ($request->filled('search')) {
+            $term = trim((string) $request->search);
+            $cleanManifestId = ltrim(preg_replace('/^mft-?/i', '', $term), '0');
+            $manifestInt = is_numeric($cleanManifestId) ? (int) $cleanManifestId : null;
+
+            $baseScope->where(function ($inner) use ($term, $manifestInt) {
+                $inner->where('order_number', 'like', '%'.$term.'%')
+                    ->orWhere('awb_number', 'like', '%'.$term.'%')
+                    ->orWhere('customer_name', 'like', '%'.$term.'%')
+                    ->orWhere('customer_phone', 'like', '%'.$term.'%')
+                    ->orWhere('city', 'like', '%'.$term.'%')
+                    ->orWhere('extracted_city', 'like', '%'.$term.'%')
+                    ->orWhereHas('shipmentLogs', function ($logQuery) use ($term) {
+                        $logQuery->where('tracking_number', 'like', '%'.$term.'%');
+                    })
+                    ->orWhereHas('manifestItem', function ($itemQuery) use ($term) {
+                        $itemQuery->where('awb_number', 'like', '%'.$term.'%');
+                    });
+
+                if ($manifestInt !== null && $manifestInt > 0) {
+                    $inner->orWhere('manifest_id', $manifestInt)
+                        ->orWhereHas('manifestItem', fn ($iq) => $iq->where('manifest_id', $manifestInt));
+                }
+            });
+        }
+
+        // Calculate counts for the top status cards matching current filters (search, project, courier, date)
         $counts = [
-            'all' => (clone $baseQuery)->count(),
-            'pending' => (clone $baseQuery)->whereIn('shipment_status', $pendingStatuses)->count(),
-            'manifested' => (clone $baseQuery)->where(function ($q) use ($manifestedStatuses) {
-                $q->whereIn('shipment_status', $manifestedStatuses)
-                    ->orWhereNotNull('manifest_id')
-                    ->orWhereHas('manifestItem');
+            'total' => (clone $baseScope)->count(),
+            'booked' => (clone $baseScope)->where(function ($q) {
+                $q->whereIn('shipment_status', ['booked', 'manifest_pending'])
+                    ->whereNull('manifest_id')
+                    ->whereDoesntHave('manifestItem');
             })->count(),
+            'manifested' => (clone $baseScope)->where(function ($q) {
+                $q->whereIn('shipment_status', ['manifested', 'shipped'])
+                    ->orWhere(function ($inner) {
+                        $inner->whereNotNull('manifest_id')
+                            ->whereNotIn('shipment_status', ['in_transit', 'IN_TRANSIT', 'ofd', 'OFD', 'out_for_delivery', 'OUT_FOR_DELIVERY', 'delivered', 'DELIVERED', 'ndr', 'NDR', 'delivery_attempted', 'exception', 'delayed', 'undelivered', 'rto', 'RTO', 'returned', 'cancelled', 'CANCELLED']);
+                    })
+                    ->orWhereHas('manifestItem', function ($itemQ) {
+                        $itemQ->whereNotIn('orders.shipment_status', ['in_transit', 'IN_TRANSIT', 'ofd', 'OFD', 'out_for_delivery', 'OUT_FOR_DELIVERY', 'delivered', 'DELIVERED', 'ndr', 'NDR', 'delivery_attempted', 'exception', 'delayed', 'undelivered', 'rto', 'RTO', 'returned', 'cancelled', 'CANCELLED']);
+                    });
+            })->count(),
+            'in_transit' => (clone $baseScope)->whereIn('shipment_status', ['in_transit', 'IN_TRANSIT', 'at_hub', 'picked_up'])->count(),
+            'ofd' => (clone $baseScope)->whereIn('shipment_status', ['ofd', 'OFD', 'out_for_delivery', 'OUT_FOR_DELIVERY'])->count(),
+            'delivered' => (clone $baseScope)->whereIn('shipment_status', ['delivered', 'DELIVERED'])->count(),
+            'ndr' => (clone $baseScope)->whereIn('shipment_status', ['ndr', 'NDR', 'delivery_attempted', 'exception', 'delayed', 'undelivered'])->count(),
+            'rto' => (clone $baseScope)->whereIn('shipment_status', ['rto', 'RTO', 'returned'])->count(),
+            'cancelled' => (clone $baseScope)->whereIn('shipment_status', ['cancelled', 'CANCELLED'])->count(),
+            'no_movement' => (clone $baseScope)->where('is_stuck', true)->whereNotIn('shipment_status', ['delivered', 'DELIVERED', 'cancelled', 'CANCELLED', 'rto', 'RTO', 'returned'])->count(),
         ];
 
-        $orders = (clone $baseQuery)
+        // Apply status filter if selected
+        $ordersQuery = clone $baseScope;
+        if ($request->filled('status') && $request->status !== 'total' && $request->status !== 'all') {
+            $status = strtolower(trim((string) $request->status));
+            match ($status) {
+                'booked', 'pending' => $ordersQuery->where(function ($q) {
+                    $q->whereIn('shipment_status', ['booked', 'manifest_pending'])
+                        ->whereNull('manifest_id')
+                        ->whereDoesntHave('manifestItem');
+                }),
+                'manifested' => $ordersQuery->where(function ($q) {
+                    $q->whereIn('shipment_status', ['manifested', 'shipped'])
+                        ->orWhere(function ($inner) {
+                            $inner->whereNotNull('manifest_id')
+                                ->whereNotIn('shipment_status', ['in_transit', 'IN_TRANSIT', 'ofd', 'OFD', 'out_for_delivery', 'OUT_FOR_DELIVERY', 'delivered', 'DELIVERED', 'ndr', 'NDR', 'delivery_attempted', 'exception', 'delayed', 'undelivered', 'rto', 'RTO', 'returned', 'cancelled', 'CANCELLED']);
+                        })
+                        ->orWhereHas('manifestItem', function ($itemQ) {
+                            $itemQ->whereNotIn('orders.shipment_status', ['in_transit', 'IN_TRANSIT', 'ofd', 'OFD', 'out_for_delivery', 'OUT_FOR_DELIVERY', 'delivered', 'DELIVERED', 'ndr', 'NDR', 'delivery_attempted', 'exception', 'delayed', 'undelivered', 'rto', 'RTO', 'returned', 'cancelled', 'CANCELLED']);
+                        });
+                }),
+                'in_transit' => $ordersQuery->whereIn('shipment_status', ['in_transit', 'IN_TRANSIT', 'at_hub', 'picked_up']),
+                'ofd' => $ordersQuery->whereIn('shipment_status', ['ofd', 'OFD', 'out_for_delivery', 'OUT_FOR_DELIVERY']),
+                'delivered' => $ordersQuery->whereIn('shipment_status', ['delivered', 'DELIVERED']),
+                'ndr' => $ordersQuery->whereIn('shipment_status', ['ndr', 'NDR', 'delivery_attempted', 'exception', 'delayed', 'undelivered']),
+                'rto' => $ordersQuery->whereIn('shipment_status', ['rto', 'RTO', 'returned']),
+                'cancelled' => $ordersQuery->whereIn('shipment_status', ['cancelled', 'CANCELLED']),
+                'no_movement', 'stuck' => $ordersQuery->where('is_stuck', true)->whereNotIn('shipment_status', ['delivered', 'DELIVERED', 'cancelled', 'CANCELLED', 'rto', 'RTO', 'returned']),
+                default => null,
+            };
+        }
+
+        $orders = $ordersQuery
             ->with(['project', 'manifest', 'manifestItem.manifest', 'shipmentLogs', 'latestShipmentLog'])
-            ->when($request->filled('status'), function ($q) use ($request, $pendingStatuses, $manifestedStatuses) {
-                $status = $request->status;
-                if ($status === 'pending') {
-                    $q->whereIn('shipment_status', $pendingStatuses);
-                } elseif ($status === 'manifested') {
-                    $q->where(function ($inner) use ($manifestedStatuses) {
-                        $inner->whereIn('shipment_status', $manifestedStatuses)
-                            ->orWhereNotNull('manifest_id')
-                            ->orWhereHas('manifestItem');
-                    });
-                }
-            })
             ->orderByDesc('updated_at')
             ->paginate(15)
             ->withQueryString();
 
+        // Get list of distinct courier partners
+        $dbCouriers = Order::query()
+            ->whereNotNull('courier_name')
+            ->where('courier_name', '!=', '')
+            ->distinct()
+            ->pluck('courier_name')
+            ->filter()
+            ->values()
+            ->toArray();
+
+        $couriers = array_values(array_unique(array_merge(['Shree Maruti', 'Blue Dart', 'Shipmozo'], $dbCouriers)));
+
         return view('manifest.index', [
             'orders' => $orders,
             'projects' => Project::query()->orderBy('name')->get(),
+            'couriers' => $couriers,
             'counts' => $counts,
         ]);
     }
@@ -364,18 +444,113 @@ final class ManifestController extends Controller
     }
 
     /**
-     * Bulk actions for manifesting or cancelling bookings.
+     * Bulk actions for manifesting, cancelling bookings, or exporting selected orders.
      */
-    public function bulkAction(Request $request): RedirectResponse
+    public function bulkAction(Request $request): RedirectResponse|StreamedResponse
     {
         $validated = $request->validate([
             'ids' => ['required', 'array', 'min:1'],
             'ids.*' => ['integer', 'exists:orders,id'],
-            'bulk_action' => ['required', 'string', 'in:manifest,cancel_booking'],
+            'bulk_action' => ['required', 'string', 'in:manifest,cancel_booking,export_selected'],
         ]);
 
         $ids = $validated['ids'];
         $action = $validated['bulk_action'];
+
+        if ($action === 'export_selected') {
+            $ordersQuery = Order::query()->with(['project', 'latestShipmentLog'])->whereIn('id', $ids)->orderBy('updated_at', 'desc');
+
+            $headers = [
+                'Content-type' => 'text/csv',
+                'Content-Disposition' => 'attachment; filename=manifest_orders_export_'.date('Ymd_His').'.csv',
+                'Pragma' => 'no-cache',
+                'Cache-Control' => 'must-revalidate, post-check=0, pre-check=0',
+                'Expires' => '0',
+            ];
+
+            $callback = function () use ($ordersQuery) {
+                $file = fopen('php://output', 'w');
+                fwrite($file, "\xEF\xBB\xBF");
+                fputcsv($file, [
+                    'Order Number',
+                    'Project',
+                    'Occasion',
+                    'Customer Name',
+                    'Customer Email',
+                    'Customer Phone',
+                    'Alternate Phone',
+                    'Address Line 1',
+                    'Address Line 2',
+                    'Landmark',
+                    'Shipping Address',
+                    'City',
+                    'Pincode',
+                    'Order Date',
+                    'Target Delivery Date',
+                    'Ship By Date',
+                    'Status',
+                    'Label Status',
+                    'Shipment Status',
+                    'Courier Name',
+                    'Shipment ID',
+                    'Manifest ID',
+                    'AWB Number',
+                    'Amount',
+                    'Shipping Cost',
+                    'Length',
+                    'Width',
+                    'Height',
+                    'Weight',
+                ]);
+
+                foreach ($ordersQuery->lazy(200) as $order) {
+                    $targetDate = $order->effective_target_date ?: $order->dob;
+                    $occCtx = $order->occasion_context;
+                    $shippingCost = $order->shipping_cost > 0
+                        ? $order->shipping_cost
+                        : (isset($order->latestShipmentLog?->metadata['rate']) && is_numeric($order->latestShipmentLog->metadata['rate']) && $order->latestShipmentLog->metadata['rate'] > 0
+                            ? (float) $order->latestShipmentLog->metadata['rate']
+                            : ($order->shipping_cost ?? 0.00));
+
+                    fputcsv($file, [
+                        $order->order_number,
+                        $order->project ? $order->project->name : 'N/A',
+                        $order->project?->occasion ?: ($occCtx['label'] ?? 'N/A'),
+                        $order->customer_name,
+                        $order->customer_email,
+                        $order->customer_phone,
+                        $order->alternate_phone ?: '',
+                        $order->address_line1 ?: '',
+                        $order->address_line2 ?: '',
+                        $order->landmark ?: '',
+                        $order->formatted_shipping_address ?: $order->shipping_address ?: '',
+                        $order->city,
+                        $order->pincode,
+                        $order->order_date ? $order->order_date->format('Y-m-d') : '',
+                        $targetDate ? $targetDate->format('Y-m-d') : '',
+                        $order->ship_by_date ? $order->ship_by_date->format('Y-m-d') : '',
+                        $order->status,
+                        $order->printing_status,
+                        $order->shipment_status,
+                        $order->courier_name ?: ($order->latest_shipment_log ? $order->latest_shipment_log->courier_name : 'N/A'),
+                        $order->shipment_id ?: ($order->latest_shipment_log ? $order->latest_shipment_log->id : 'N/A'),
+                        ($order->manifest_id && in_array($order->shipment_status, ['manifested', 'in_transit', 'delivered', 'rto', 'RTO'], true)) ? $order->manifest_id : 'N/A',
+                        $order->awb_number ?: ($order->latest_shipment_log ? $order->latest_shipment_log->tracking_number : 'N/A'),
+                        $order->amount,
+                        number_format((float) ($shippingCost ?? 0), 2, '.', ''),
+                        $order->length,
+                        $order->width,
+                        $order->height,
+                        $order->weight,
+                    ]);
+                }
+
+                fclose($file);
+            };
+
+            return response()->stream($callback, 200, $headers);
+        }
+
         $successCount = 0;
         $errors = [];
 
