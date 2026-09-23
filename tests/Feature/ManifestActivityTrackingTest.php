@@ -303,8 +303,11 @@ final class ManifestActivityTrackingTest extends TestCase
         ]);
     }
 
-    public function test_manifest_index_renders_with_orders_and_relationships(): void
+    public function test_manifest_index_renders_with_manifests_and_relationships(): void
     {
+        $manifestService = resolve(ManifestServiceInterface::class);
+        $manifest = $manifestService->createDraft($this->project->id);
+
         $order = Order::query()->create([
             'project_id' => $this->project->id,
             'order_number' => 'ORD-MNF-INDEX-001',
@@ -315,19 +318,22 @@ final class ManifestActivityTrackingTest extends TestCase
             'pincode' => '400001',
             'order_date' => '2026-09-01',
             'status' => 'confirmed',
-            'shipment_status' => 'ofd',
+            'shipment_status' => 'booked',
             'courier_name' => 'Blue Dart',
             'awb_number' => 'BD123456789',
-            'shipped_at' => '2026-09-02 14:30:00',
         ]);
+
+        $manifestService->scan($manifest, $order->order_number);
+        $manifestService->finalize($manifest);
 
         $response = $this->actingAs($this->user)->get(route('manifest.index'));
 
         $response->assertOk();
-        $response->assertSee('ORD-MNF-INDEX-001');
-        $response->assertSee('Vikram Patel');
-        $response->assertSee('Out for Delivery');
-        $response->assertSee('BD123456789');
-        $response->assertSee('02 Sep 2026, 14:30');
+        $response->assertSee($manifest->formatted_id);
+        $response->assertSee('Blue Dart');
+        $response->assertSee('1 Shipment');
+        $response->assertSee('Download Handover Receipt');
+        $response->assertSee('Upload Receipt');
+        $response->assertSee('Download AWB');
     }
 }

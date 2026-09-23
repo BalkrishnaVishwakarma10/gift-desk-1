@@ -206,6 +206,7 @@ final class OrderController extends Controller
 
         // 4. Shipment Manifested event
         $manifestObj = $order->manifest ?: $order->manifestItem?->manifest;
+        $manifestIdVal = $manifestObj?->id ?? $order->manifest_id;
         $manifestLog = $shipmentLogs->first(fn ($l) => in_array($l->shipment_status, ['manifested', 'shipped'], true));
         $isManifested = $manifestObj !== null
             || ! empty($order->manifest_id)
@@ -214,14 +215,13 @@ final class OrderController extends Controller
 
         if ($isManifested) {
             $manifestDate = $manifestObj?->manifest_date
+                ?? $manifestObj?->manifested_at
                 ?? $manifestObj?->created_at
                 ?? ($manifestLog?->created_at ?? ($order->shipped_at ?? $order->updated_at));
 
-            $manifestCode = $manifestObj
-                ? 'MFT-'.str_pad((string) $manifestObj->id, 4, '0', STR_PAD_LEFT)
-                : ($order->manifest_id ? 'MFT-'.str_pad((string) $order->manifest_id, 4, '0', STR_PAD_LEFT) : '');
-
-            $manifestDesc = 'Shipment manifested and handed over to courier'.($manifestCode ? " ({$manifestCode})" : '');
+            $manifestCode = $manifestIdVal ? 'MFT-'.str_pad((string) $manifestIdVal, 4, '0', STR_PAD_LEFT) : '';
+            $manifestIdRef = $manifestIdVal ? "Manifest #{$manifestIdVal}" : '';
+            $manifestDesc = 'Shipment manifested and handed over to courier'.($manifestCode ? " ({$manifestCode}" . ($manifestIdRef ? " · {$manifestIdRef}" : '') . ")" : '');
             $carbonManifestDate = $manifestDate instanceof \Carbon\CarbonInterface ? $manifestDate : ($manifestDate ? \Carbon\Carbon::parse($manifestDate) : now());
 
             $key = 'SHIPMENT_MANIFESTED|'.($carbonManifestDate ? $carbonManifestDate->toIso8601String() : '');
@@ -242,7 +242,76 @@ final class OrderController extends Controller
             }
         }
 
-        // 5. Courier Tracking Events (Scans & Updates)
+        // 5. Internal Shipment Logs (e.g. Manifest Pending, In Transit updates, Cancellations)
+        foreach ($shipmentLogs as $log) {
+            if (empty($log->awb_response)) {
+                $logStatus = strtolower((string) $log->shipment_status);
+                $label = match ($logStatus) {
+                    'manifest_pending' => 'Shipment Manifest Pending',
+                    'in_transit' => 'Shipment In Transit',
+                    'cancelled' => 'Shipment Booking Cancelled',
+                    'manifested' => 'Shipment Manifested',
+                    'booked' => 'Shipment Booked',
+                    default => 'Shipment ' . ucwords(str_replace('_', ' ', $logStatus)),
+                };
+
+                $logDate = $log->created_at ?? now();
+                $key = 'INTERNAL_LOG_'.$log->id.'|'.$logDate->toIso8601String();
+                if (! isset($seenKeys[$key])) {
+                    $seenKeys[$key] = true;
+                    $timeline[] = [
+                        'type' => 'lifecycle',
+                        'label' => $label,
+                        'action' => $label,
+                        'location' => $log->courier_name ?: 'Warehouse',
+                        'timestamp' => $logDate->toIso8601String(),
+                        'date' => $logDate,
+                        'description' => $log->remarks ?: ($log->cancel_reason ? 'Reason: '.$log->cancel_reason : $label),
+                        'details' => $log->remarks ?: $label,
+                        'status' => match ($logStatus) {
+                            'cancelled' => 'danger',
+                            'in_transit', 'manifested' => 'success',
+                            default => 'info',
+                        },
+                        'user' => $log->courier_name ?: 'Warehouse',
+                    ];
+                }
+            }
+        }
+
+        // 6. Activity Logs for Manifest Cancellation or other special actions
+        $orderActivityLogs = ActivityLog::query()
+            ->where(function ($query) use ($order) {
+                $query->where('metadata->order_id', $order->id)
+                    ->orWhere('new_value->id', $order->id)
+                    ->orWhere('previous_value->id', $order->id);
+            })
+            ->get();
+
+        foreach ($orderActivityLogs as $actLog) {
+            if ($actLog->action === 'cancel_manifest') {
+                $manifestId = $actLog->metadata['manifest_id'] ?? null;
+                $actDesc = $actLog->metadata['remarks'] ?? ($manifestId ? "Manifest #{$manifestId} cancelled — reverted to booked" : 'Manifest cancelled');
+                $key = 'ACT_LOG_'.$actLog->id;
+                if (! isset($seenKeys[$key])) {
+                    $seenKeys[$key] = true;
+                    $timeline[] = [
+                        'type' => 'activity',
+                        'label' => 'Manifest Cancelled',
+                        'action' => 'Manifest Cancelled',
+                        'location' => 'Warehouse',
+                        'timestamp' => $actLog->created_at->toIso8601String(),
+                        'date' => $actLog->created_at,
+                        'description' => $actDesc,
+                        'details' => $actDesc,
+                        'status' => 'warning',
+                        'user' => $actLog->user?->name ?? 'User',
+                    ];
+                }
+            }
+        }
+
+        // 7. Courier Tracking Events (Scans & Updates)
         foreach ($shipmentLogs as $log) {
             $raw = $log->awb_response;
             if (is_array($raw)) {

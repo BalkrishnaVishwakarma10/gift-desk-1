@@ -10,6 +10,7 @@ use App\Models\Order;
 use App\Models\ShipmentLog;
 use App\Models\ShipmentStatus;
 use App\Models\User;
+use App\Models\Warehouse;
 use App\Services\Contracts\ManifestServiceInterface;
 use App\Services\Logging\ActivityLogger;
 use App\Support\Module;
@@ -24,8 +25,13 @@ final class ManifestService implements ManifestServiceInterface
      */
     public function createDraft(int $projectId): Manifest
     {
+        $wh = Warehouse::where('is_default', true)->first() ?? Warehouse::first();
+        $pickupLocation = $wh?->address_title ?: ($wh?->name ?: 'Plantsguru');
+
         return Manifest::query()->create([
             'project_id' => $projectId,
+            'pickup_location' => $pickupLocation,
+            'manager_name' => auth()->user()?->name ?? 'Manager',
             'created_by' => auth()->id() ?? User::query()->first()?->id ?? 1,
             'status' => 'pending',
         ]);
@@ -82,7 +88,7 @@ final class ManifestService implements ManifestServiceInterface
         $item = ManifestItem::query()->create([
             'manifest_id' => $manifest->id,
             'order_id' => $order->id,
-            'awb_number' => $awb,
+            'awb_number' => $order->awb_number ?: $awb,
             'scanned_at' => now(),
         ]);
 
@@ -161,9 +167,23 @@ final class ManifestService implements ManifestServiceInterface
             );
         }
 
+        $couriers = $items->map(function ($item) {
+            return $item->order?->courier_name ?: ($item->order?->latest_shipment_log?->courier_name ?: null);
+        })->filter()->unique();
+        $courierName = $couriers->isNotEmpty() ? $couriers->implode(', ') : ($manifest->courier_name ?? null);
+
+        $wh = Warehouse::where('is_default', true)->first() ?? Warehouse::first();
+        $pickupLocation = (! empty($manifest->pickup_location) && $manifest->pickup_location !== 'Main Warehouse')
+            ? $manifest->pickup_location
+            : ($wh?->address_title ?: ($wh?->name ?: 'Plantsguru'));
+
         $manifest->forceFill([
             'status' => 'manifested',
+            'courier_name' => $courierName,
+            'pickup_location' => $pickupLocation,
+            'manager_name' => $manifest->manager_name ?: (auth()->user()?->name ?? 'Manager'),
             'manifested_at' => now(),
+            'handover_at' => $manifest->handover_at,
         ])->save();
 
         return $manifest->fresh()->load('items.order', 'project');
