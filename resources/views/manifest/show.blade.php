@@ -37,21 +37,10 @@
             color: var(--color-muted);
         }
     }
-    @media print {
-        header.topnav, .topbar .toolbar, #print-btn { display: none !important; }
-        .content { padding: 0 !important; }
-        .card { box-shadow: none !important; }
-        body { background: white !important; }
-        .report-meta { grid-template-columns: repeat(4,1fr) !important; }
-    }
 </style>
 @endpush
 
 @section('page_actions')
-    <button class="btn" id="print-btn" onclick="window.print()">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/></svg>
-        Print / Save PDF
-    </button>
     <a class="btn" href="{{ route('manifest.index') }}">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
         Back to Manifests
@@ -178,12 +167,6 @@
             @endforelse
             </tbody>
         </table>
-    </div>
-
-    {{-- Signature block --}}
-    <div class="sig-block">
-        <div class="sig-line">Warehouse Operator Signature &amp; Name</div>
-        <div class="sig-line">Courier Representative Signature &amp; Name</div>
     </div>
 
 @endsection

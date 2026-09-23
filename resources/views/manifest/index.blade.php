@@ -319,7 +319,7 @@
                                     {{-- Option when signed receipt is uploaded --}}
                                     <a class="dropdown-item" href="{{ route('manifest.download-uploaded-receipt', $manifest) }}" style="color:#6b21a8; font-weight:600;">
                                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                                        Download Signed Receipt
+                                        Signed Receipt
                                     </a>
                                     <button type="button" class="dropdown-item" onclick="openUploadModal({{ $manifest->id }}, '{{ $manifest->formatted_id }}', '{{ addslashes($manifest->courier_name ?? '') }}')">
                                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
@@ -393,8 +393,8 @@
                     </label>
 
                     <label style="margin:0; font-size:0.75rem; font-weight:700; color:var(--color-muted); text-transform:uppercase; letter-spacing:0.02em;">
-                        <span>Phone / Vehicle No.</span>
-                        <input type="text" name="pickup_person_phone" id="modal-pickup-phone" placeholder="Contact number or vehicle" style="width:100%; height:34px; padding:0 10px; border-radius:6px; border:1px solid var(--color-border); font-size:0.82rem; margin-top:3px; box-sizing:border-box;">
+                        <span>Phone</span>
+                        <input type="text" name="pickup_person_phone" id="modal-pickup-phone" placeholder="Contact number" style="width:100%; height:34px; padding:0 10px; border-radius:6px; border:1px solid var(--color-border); font-size:0.82rem; margin-top:3px; box-sizing:border-box;">
                     </label>
                 </div>
 

@@ -12,6 +12,27 @@
     @php
         $ordersByProjectLabels = collect($ordersByProject)->pluck('label');
         $ordersByProjectValues = collect($ordersByProject)->pluck('value');
+
+        $statusColorMap = [
+            'Delivered'                 => '#10b981',
+            'In Transit'                => '#6366f1',
+            'Shipped'                   => '#6366f1',
+            'Out For Delivery'          => '#0d9488',
+            'Out for Delivery'          => '#0d9488',
+            'OFD'                       => '#0d9488',
+            'Booked'                    => '#f59e0b',
+            'Packed'                    => '#f59e0b',
+            'Manifest Pending'          => '#f59e0b',
+            'Manifested'                => '#3b82f6',
+            'Not Booked'                => '#64748b',
+            'Ready for Packing'         => '#64748b',
+            'Unbooked'                  => '#64748b',
+            'NDR'                       => '#ea580c',
+            'NDR (Non-Delivery Report)' => '#ea580c',
+            'RTO'                       => '#9333ea',
+            'Cancelled'                 => '#ef4444',
+        ];
+
         $shipmentLabels = collect($shipmentStatus)->map(function ($item) {
             $lbl = is_array($item) ? ($item['label'] ?? '') : (string) $item;
             return match (strtolower((string) $lbl)) {
@@ -24,12 +45,16 @@
                 'in_transit'        => 'In Transit',
                 'shipped'           => 'Shipped',
                 'delivered'         => 'Delivered',
+                'ofd', 'out_for_delivery', 'out for delivery' => 'Out For Delivery',
+                'ndr', 'ndr (non-delivery report)' => 'NDR',
                 'rto'               => 'RTO',
                 'cancelled'         => 'Cancelled',
                 default             => ucwords(str_replace('_', ' ', (string) $lbl)),
             };
         });
         $shipmentValues = collect($shipmentStatus)->pluck('value');
+        $shipmentColors = $shipmentLabels->map(fn($label) => $statusColorMap[$label] ?? '#64748b');
+
         $dailyOrderLabels = collect($dailyOrders)->pluck('label');
         $dailyOrderValues = collect($dailyOrders)->pluck('value');
         $dailyShipmentLabels = collect($dailyShipments)->pluck('label');
@@ -196,6 +221,7 @@
                                     </th>
                                     <th style="padding: 5px 8px; text-align: left; font-size: 0.75rem; text-transform: uppercase;">Order Number</th>
                                     <th style="padding: 5px 8px; text-align: left; font-size: 0.75rem; text-transform: uppercase;">Customer</th>
+                                    <th style="padding: 5px 8px; text-align: left; font-size: 0.75rem; text-transform: uppercase;">City</th>
                                     <th style="padding: 5px 8px; text-align: left; font-size: 0.75rem; text-transform: uppercase;">Project</th>
                                     <th style="padding: 5px 8px; text-align: left; font-size: 0.75rem; text-transform: uppercase;">Occasion / Target Date</th>
                                     <th style="padding: 5px 8px; text-align: left; font-size: 0.75rem; text-transform: uppercase;">Dispatch Status</th>
@@ -229,6 +255,9 @@
                                         </td>
                                         <td style="padding: 4px 8px; font-weight: 600; color: var(--color-text); vertical-align: middle; font-size: 0.84rem;">
                                             {{ $bOrder['customer_name'] }}
+                                        </td>
+                                        <td style="padding: 4px 8px; color: var(--color-text-muted, var(--color-muted)); vertical-align: middle; font-size: 0.84rem;">
+                                            {{ $bOrder['city'] ?: '—' }}
                                         </td>
                                         <td style="padding: 4px 8px; color: var(--color-muted); vertical-align: middle; font-size: 0.84rem;">
                                             {{ $bOrder['project_name'] ?? '—' }}
@@ -277,32 +306,31 @@
         </div>
     @endif
 
-    <section class="grid grid-3">
-        <div class="card card-pad metric">
+    <section style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px;">
+        <div class="card card-pad metric" style="padding: 12px 14px;">
             <div class="metric-label">Total Projects</div>
             <div class="metric-value">{{ $summary['total_projects'] ?? 0 }}</div>
-            <div class="metric-note">All active and archived projects</div>
+            <div class="metric-note">All active &amp; archived</div>
         </div>
-        <div class="card card-pad metric">
+        <div class="card card-pad metric" style="padding: 12px 14px;">
             <div class="metric-label">Total Orders</div>
             <div class="metric-value">{{ $summary['total_orders'] ?? 0 }}</div>
-            <div class="metric-note">Imported and manually created orders</div>
+            <div class="metric-note">All imported &amp; created</div>
         </div>
-        <div class="card card-pad metric">
+        <div class="card card-pad metric" style="padding: 12px 14px;">
             <div class="metric-label">Pending Orders</div>
             <div class="metric-value">{{ $summary['pending_orders'] ?? 0 }}</div>
-            <div class="metric-note">Waiting for packaging and review</div>
+            <div class="metric-note">Waiting for packaging</div>
         </div>
-    </section>
-
-    <section class="grid grid-4" style="margin-top: 10px;">
-        <div class="card card-pad metric">
+        <div class="card card-pad metric" style="padding: 12px 14px;">
             <div class="metric-label">Shipped Orders</div>
             <div class="metric-value">{{ $summary['shipped_orders'] ?? 0 }}</div>
+            <div class="metric-note">In transit or delivered</div>
         </div>
-        <div class="card card-pad metric">
+        <div class="card card-pad metric" style="padding: 12px 14px;">
             <div class="metric-label">Daily Shipments</div>
             <div class="metric-value">{{ collect($dailyShipments)->sum('value') }}</div>
+            <div class="metric-note">Dispatched today</div>
         </div>
     </section>
 
@@ -317,12 +345,56 @@
             <div class="chart-box"><canvas id="ordersByProjectChart"></canvas></div>
         </div>
         <div class="card card-pad">
-            <div class="section-head">
+            <div class="section-head" style="margin-bottom: 8px;">
                 <div>
                     <h2>Shipping Status</h2>
                     <p>Current work in progress across the Shipping flow.</p>
                 </div>
             </div>
+
+            {{-- Color Code Legend for Status Identification --}}
+            <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px;">
+                @foreach($shipmentStatus as $item)
+                    @php
+                        $rawLabel = is_array($item) ? ($item['label'] ?? '') : (string) $item;
+                        $count = is_array($item) ? ($item['value'] ?? 0) : 0;
+                        $formatted = match (strtolower((string) $rawLabel)) {
+                            'not_booked'        => 'Not Booked',
+                            'ready_for_packing' => 'Ready for Packing',
+                            'booked'            => 'Booked',
+                            'packed'            => 'Packed',
+                            'manifest_pending'  => 'Manifest Pending',
+                            'manifested'        => 'Manifested',
+                            'in_transit'        => 'In Transit',
+                            'shipped'           => 'Shipped',
+                            'delivered'         => 'Delivered',
+                            'ofd', 'out_for_delivery', 'out for delivery' => 'Out For Delivery',
+                            'ndr', 'ndr (non-delivery report)' => 'NDR',
+                            'rto'               => 'RTO',
+                            'cancelled'         => 'Cancelled',
+                            default             => ucwords(str_replace('_', ' ', (string) $rawLabel)),
+                        };
+                        $color = $statusColorMap[$formatted] ?? '#64748b';
+                    @endphp
+                    <div style="
+                        display: inline-flex;
+                        align-items: center;
+                        gap: 6px;
+                        padding: 3px 9px;
+                        border-radius: 6px;
+                        background: var(--color-surface, #ffffff);
+                        border: 1px solid var(--color-border);
+                        font-size: 0.74rem;
+                        font-weight: 600;
+                        color: var(--color-text);
+                    ">
+                        <span style="width: 8px; height: 8px; border-radius: 50%; background: {{ $color }}; flex-shrink: 0; display: inline-block;"></span>
+                        <span>{{ $formatted }}:</span>
+                        <strong style="color: {{ $color }}; font-family: 'IBM Plex Mono', monospace;">{{ $count }}</strong>
+                    </div>
+                @endforeach
+            </div>
+
             <div class="chart-box"><canvas id="shipmentStatusChart"></canvas></div>
         </div>
     </section>
@@ -360,22 +432,104 @@
             plugins: { legend: { display: false } }
         };
 
+        const rawProjectLabels = @json($ordersByProjectLabels);
+        const projectValues = @json($ordersByProjectValues);
+
         new Chart(document.getElementById('ordersByProjectChart'), {
             type: 'bar',
             data: {
-                labels: @json($ordersByProjectLabels),
-                datasets: [{ data: @json($ordersByProjectValues), backgroundColor: '#2f6d4f' }]
+                labels: rawProjectLabels,
+                datasets: [{
+                    label: 'Orders',
+                    data: projectValues,
+                    backgroundColor: '#2f6d4f',
+                    borderRadius: 6,
+                    maxBarThickness: 26
+                }]
             },
-            options: chartOptions
+            options: {
+                indexAxis: 'y',
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            title: function(items) {
+                                if (!items.length) return '';
+                                const idx = items[0].dataIndex;
+                                return rawProjectLabels[idx] || '';
+                            },
+                            label: function(context) {
+                                return ` ${context.raw} orders`;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        beginAtZero: true,
+                        ticks: { precision: 0 },
+                        grid: { color: 'rgba(0, 0, 0, 0.05)' }
+                    },
+                    y: {
+                        grid: { display: false },
+                        ticks: {
+                            font: { size: 11, weight: '600' },
+                            color: '#334155',
+                            autoSkip: false,
+                            callback: function(val, index) {
+                                const label = rawProjectLabels[index] || this.getLabelForValue(val) || '';
+                                return label.length > 26 ? label.slice(0, 24) + '…' : label;
+                            }
+                        }
+                    }
+                }
+            }
         });
 
         new Chart(document.getElementById('shipmentStatusChart'), {
-            type: 'doughnut',
+            type: 'bar',
             data: {
                 labels: @json($shipmentLabels),
-                datasets: [{ data: @json($shipmentValues), backgroundColor: ['#2f6d4f', '#2563eb', '#d97706', '#dc2626', '#7c3aed', '#059669', '#4b5563', '#ea580c', '#0891b2'] }]
+                datasets: [{
+                    label: 'Orders',
+                    data: @json($shipmentValues),
+                    backgroundColor: @json($shipmentColors),
+                    borderColor: @json($shipmentColors),
+                    borderWidth: 1,
+                    borderRadius: 6,
+                    maxBarThickness: 45
+                }]
             },
-            options: chartOptions
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                return ` ${context.label}: ${context.raw} orders`;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        grid: { display: false },
+                        ticks: {
+                            maxRotation: 0,
+                            minRotation: 0,
+                            font: { size: 11, weight: '600' }
+                        }
+                    },
+                    y: {
+                        beginAtZero: true,
+                        ticks: { precision: 0 }
+                    }
+                }
+            }
         });
 
         new Chart(document.getElementById('dailyOrdersChart'), {
