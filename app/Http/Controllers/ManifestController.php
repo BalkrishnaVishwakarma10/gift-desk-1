@@ -12,17 +12,24 @@ use App\Models\Project;
 use App\Models\Setting;
 use App\Models\ShipmentLog;
 use App\Models\ShipmentStatus;
+use App\Models\Warehouse;
 use App\Services\BlueDartService;
 use App\Services\Contracts\ManifestServiceInterface;
 use App\Services\Logging\ActivityLogger;
 use App\Services\ShipmozoService;
 use App\Services\ShreeMarutiService;
 use App\Support\Module;
+use Dompdf\Dompdf;
+use Dompdf\Options;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 final class ManifestController extends Controller
 {
@@ -35,72 +42,71 @@ final class ManifestController extends Controller
     ) {}
 
     /**
-     * List all booked shipment orders.
+     * List all manifests.
      */
     public function index(Request $request): View
     {
-        $pendingStatuses = ['booked', 'manifest_pending'];
-        $manifestedStatuses = ['manifested', 'shipped', 'in_transit', 'ofd', 'ndr', 'delivered', 'rto', 'RTO', 'cancelled'];
-        $allBookedStatuses = array_merge($pendingStatuses, $manifestedStatuses);
-
-        $baseQuery = Order::query()
-            ->where(function ($q) use ($allBookedStatuses) {
-                $q->whereIn('shipment_status', $allBookedStatuses)
-                    ->orWhereNotNull('awb_number')
-                    ->orWhereNotNull('manifest_id')
-                    ->orWhereHas('manifestItem');
-            })
+        $baseQuery = Manifest::query()
+            ->with(['project', 'creator', 'items.order'])
+            ->withCount('items')
             ->when($request->filled('project_id'), fn ($q) => $q->where('project_id', $request->project_id))
+            ->when($request->filled('courier'), fn ($q) => $q->where('courier_name', 'like', '%'.$request->courier.'%'))
             ->when($request->filled('search'), function ($q) use ($request) {
                 $term = trim($request->search);
-                $q->where(function ($inner) use ($term) {
-                    $inner->where('order_number', 'like', '%'.$term.'%')
-                        ->orWhere('awb_number', 'like', '%'.$term.'%')
-                        ->orWhere('customer_name', 'like', '%'.$term.'%')
-                        ->orWhere('customer_phone', 'like', '%'.$term.'%')
-                        ->orWhere('manifest_id', $term)
-                        ->orWhereHas('shipmentLogs', function ($logQuery) use ($term) {
-                            $logQuery->where('tracking_number', 'like', '%'.$term.'%');
+                $cleanId = preg_replace('/^mft-0*/i', '', $term);
+
+                $q->where(function ($inner) use ($term, $cleanId) {
+                    if (is_numeric($cleanId)) {
+                        $inner->where('id', (int) $cleanId);
+                    }
+                    $inner->orWhere('courier_name', 'like', '%'.$term.'%')
+                        ->orWhere('pickup_location', 'like', '%'.$term.'%')
+                        ->orWhere('manager_name', 'like', '%'.$term.'%')
+                        ->orWhereHas('creator', function ($userQuery) use ($term) {
+                            $userQuery->where('name', 'like', '%'.$term.'%')
+                                ->orWhere('email', 'like', '%'.$term.'%');
                         })
-                        ->orWhereHas('manifestItem', function ($itemQuery) use ($term) {
+                        ->orWhereHas('items', function ($itemQuery) use ($term) {
                             $itemQuery->where('awb_number', 'like', '%'.$term.'%')
-                                ->orWhere('manifest_id', $term);
+                                ->orWhereHas('order', function ($orderQuery) use ($term) {
+                                    $orderQuery->where('order_number', 'like', '%'.$term.'%')
+                                        ->orWhere('customer_name', 'like', '%'.$term.'%');
+                                });
                         });
                 });
             });
 
         $counts = [
             'all' => (clone $baseQuery)->count(),
-            'pending' => (clone $baseQuery)->whereIn('shipment_status', $pendingStatuses)->count(),
-            'manifested' => (clone $baseQuery)->where(function ($q) use ($manifestedStatuses) {
-                $q->whereIn('shipment_status', $manifestedStatuses)
-                    ->orWhereNotNull('manifest_id')
-                    ->orWhereHas('manifestItem');
-            })->count(),
+            'manifested' => (clone $baseQuery)->where('status', 'manifested')->count(),
+            'pending' => (clone $baseQuery)->whereIn('status', ['draft', 'pending'])->count(),
         ];
 
-        $orders = (clone $baseQuery)
-            ->with(['project', 'manifest', 'manifestItem.manifest', 'shipmentLogs', 'latestShipmentLog'])
-            ->when($request->filled('status'), function ($q) use ($request, $pendingStatuses, $manifestedStatuses) {
+        $manifests = (clone $baseQuery)
+            ->when($request->filled('status'), function ($q) use ($request) {
                 $status = $request->status;
                 if ($status === 'pending') {
-                    $q->whereIn('shipment_status', $pendingStatuses);
+                    $q->whereIn('status', ['draft', 'pending']);
                 } elseif ($status === 'manifested') {
-                    $q->where(function ($inner) use ($manifestedStatuses) {
-                        $inner->whereIn('shipment_status', $manifestedStatuses)
-                            ->orWhereNotNull('manifest_id')
-                            ->orWhereHas('manifestItem');
-                    });
+                    $q->where('status', 'manifested');
                 }
             })
-            ->orderByDesc('updated_at')
+            ->orderByDesc('id')
             ->paginate(15)
             ->withQueryString();
 
+        $courierOptions = collect(['Blue Dart', 'Shree Maruti', 'Shipmozo'])
+            ->merge(Manifest::query()->whereNotNull('courier_name')->where('courier_name', '!=', '')->pluck('courier_name'))
+            ->merge(Order::query()->whereNotNull('courier_name')->where('courier_name', '!=', '')->pluck('courier_name'))
+            ->unique()
+            ->filter()
+            ->values();
+
         return view('manifest.index', [
-            'orders' => $orders,
+            'manifests' => $manifests,
             'projects' => Project::query()->orderBy('name')->get(),
             'counts' => $counts,
+            'couriers' => $courierOptions,
         ]);
     }
 
@@ -251,6 +257,181 @@ final class ManifestController extends Controller
         $report = $this->manifestService->getReport($manifest);
 
         return view('manifest.show', $report);
+    }
+
+    /**
+     * Download the standard A4 PDF Handover Receipt for a manifest.
+     */
+    public function downloadReceipt(Manifest $manifest): Response
+    {
+        $manifest->load(['items.order.project', 'project', 'creator']);
+        $warehouse = Warehouse::where('is_default', true)->first() ?? Warehouse::first();
+
+        $options = new Options();
+        $options->set('isRemoteEnabled', true);
+        $options->set('isHtml5ParserEnabled', true);
+        $options->set('defaultFont', 'sans-serif');
+
+        $dompdf = new Dompdf($options);
+        $html = view('manifest.pdf-receipt', [
+            'manifest' => $manifest,
+            'project' => $manifest->project,
+            'creator' => $manifest->creator,
+            'items' => $manifest->items,
+            'warehouse' => $warehouse,
+        ])->render();
+
+        $dompdf->loadHtml($html);
+        $dompdf->setPaper('A4', 'portrait');
+        $dompdf->render();
+
+        $filename = "Manifest-{$manifest->formatted_id}-Handover-Receipt.pdf";
+
+        return response($dompdf->output(), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+        ]);
+    }
+
+    /**
+     * Upload signed handover receipt copy (PDF, PNG, JPG).
+     */
+    public function uploadReceipt(Request $request, Manifest $manifest): JsonResponse|RedirectResponse
+    {
+        $validated = $request->validate([
+            'receipt' => ['required', 'file', 'mimes:pdf,png,jpg,jpeg', 'max:20480'],
+            'pickup_person_name' => ['nullable', 'string', 'max:150'],
+            'pickup_person_phone' => ['nullable', 'string', 'max:50'],
+        ]);
+
+        $file = $request->file('receipt');
+        $ext = $file->getClientOriginalExtension();
+        $originalName = $file->getClientOriginalName();
+        $fileName = 'manifest_'.$manifest->id.'_signed_receipt_'.time().'.'.$ext;
+        $path = $file->storeAs('documents/manifests', $fileName, 'local');
+
+        $updateData = [
+            'signed_receipt_path' => $path,
+            'signed_receipt_name' => $originalName,
+            'signed_receipt_uploaded_at' => now(),
+        ];
+
+        if ($request->filled('pickup_person_name')) {
+            $updateData['pickup_person_name'] = $request->input('pickup_person_name');
+        }
+        if ($request->filled('pickup_person_phone')) {
+            $updateData['pickup_person_phone'] = $request->input('pickup_person_phone');
+        }
+        if (! $manifest->handover_at) {
+            $updateData['handover_at'] = now();
+        }
+
+        $manifest->update($updateData);
+        $manifest->refresh();
+
+        $this->activityLogger->record(
+            module: Module::SHIPMENTS,
+            action: 'upload_manifest_receipt',
+            newValue: [
+                'manifest_id' => $manifest->id,
+                'file_name' => $originalName,
+                'file_path' => $path,
+            ],
+            status: 'success'
+        );
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Signed handover receipt uploaded successfully.',
+                'manifest_id' => $manifest->id,
+                'download_url' => route('manifest.download-uploaded-receipt', $manifest),
+                'handover_date' => $manifest->handover_at ? $manifest->handover_at->format('d M Y') : now()->format('d M Y'),
+                'handover_time' => $manifest->handover_at ? $manifest->handover_at->format('h:i A') : now()->format('h:i A'),
+            ]);
+        }
+
+        return back()->with('status', 'receipt-uploaded');
+    }
+
+    /**
+     * Download the uploaded signed handover receipt.
+     */
+    public function downloadUploadedReceipt(Manifest $manifest): BinaryFileResponse|RedirectResponse
+    {
+        if (empty($manifest->signed_receipt_path) || ! Storage::disk('local')->exists($manifest->signed_receipt_path)) {
+            return back()->withErrors('Uploaded receipt file not found on server.');
+        }
+
+        $extension = pathinfo($manifest->signed_receipt_path, PATHINFO_EXTENSION);
+        $downloadName = $manifest->signed_receipt_name ?: "Manifest-{$manifest->formatted_id}-Signed-Receipt.{$extension}";
+
+        return response()->download(Storage::disk('local')->path($manifest->signed_receipt_path), $downloadName);
+    }
+
+    /**
+     * Download AWB CSV report for a manifest.
+     */
+    public function downloadAwb(Manifest $manifest): StreamedResponse
+    {
+        $manifest->load(['items.order.project']);
+        $filename = "Manifest-{$manifest->formatted_id}-AWB-Report.csv";
+
+        $headers = [
+            'Content-Type' => 'text/csv',
+            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+            'Pragma' => 'no-cache',
+            'Cache-Control' => 'must-revalidate, post-check=0, pre-check=0',
+            'Expires' => '0',
+        ];
+
+        $callback = function () use ($manifest): void {
+            $file = fopen('php://output', 'w');
+            // UTF-8 BOM for Excel
+            fputs($file, "\xEF\xBB\xBF");
+
+            // CSV Header Row
+            fputcsv($file, [
+                'Manifest ID',
+                'Shipment ID / Order No.',
+                'AWB Number',
+                'Courier Name',
+                'Customer Name',
+                'Destination City',
+                'Destination Pincode',
+                'Date Time',
+                'Status',
+            ]);
+
+            $items = $manifest->items;
+            foreach ($items as $item) {
+                $order = $item->order;
+                $awb = $order?->awb_number ?: ($item->awb_number ?: '');
+                $orderNo = $order?->order_number ?? '';
+                $courier = $order?->courier_name ?: ($manifest->courier_name ?: '');
+                $customer = $order?->customer_name ?? '';
+                $city = $order ? ($order->extracted_city ?: ($order->city ?: '')) : '';
+                $pincode = $order ? ($order->extracted_pincode ?: ($order->pincode ?: '')) : '';
+                $dateTime = ($item->scanned_at ?? $manifest->handover_at ?? $manifest->manifested_at ?? $manifest->created_at)->format('Y-m-d H:i:s');
+                $status = ucfirst($order?->shipment_status ?? $manifest->status ?? 'Manifested');
+
+                fputcsv($file, [
+                    $manifest->formatted_id,
+                    $orderNo,
+                    $awb,
+                    $courier,
+                    $customer,
+                    $city,
+                    $pincode,
+                    $dateTime,
+                    $status,
+                ]);
+            }
+
+            fclose($file);
+        };
+
+        return response()->stream($callback, 200, $headers);
     }
 
     /**

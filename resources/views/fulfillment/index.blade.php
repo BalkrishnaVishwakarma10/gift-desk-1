@@ -87,7 +87,7 @@
                         $potsPct = $f->pots_progress_percent;
                         $boxesPct = $f->boxes_progress_percent;
                         $ordersCount = $p->orders->count();
-                        $shippedCount = $p->orders->whereIn('shipment_status', ['booked', 'manifested', 'in_transit', 'delivered'])->count();
+                        $shippedCount = $p->orders->whereIn('shipment_status', ['booked', 'manifested', 'in_transit', 'delivered', 'ofd', 'OFD', 'ndr', 'NDR'])->count();
                         $dispatchPct = $ordersCount > 0 ? (int) round(($shippedCount / $ordersCount) * 100) : 0;
 
                         $statusBadgeClass = match($f->fulfillment_status) {

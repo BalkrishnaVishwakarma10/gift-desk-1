@@ -258,6 +258,7 @@ final class OrderDobAndBirthdayAlertTest extends TestCase
             'project_id' => $this->project->id,
             'order_number' => 'ORD-URGENT-BDAY',
             'customer_name' => 'Charlie Cake',
+            'city' => 'Bengaluru',
             'target_date' => now()->addDays(6)->toDateString(),
             'shipment_status' => 'not_booked',
             'weight' => 250,
@@ -269,6 +270,7 @@ final class OrderDobAndBirthdayAlertTest extends TestCase
         $response->assertSee('Target Delivery & Event Dispatch Alerts', false);
         $response->assertSee('ORD-URGENT-BDAY');
         $response->assertSee('Charlie Cake');
+        $response->assertSee('Bengaluru');
         $response->assertSee('Due Today');
         $response->assertSee('Create Shipment');
     }
