@@ -168,4 +168,59 @@ class ProjectFulfillmentTest extends TestCase
             'purchased_plants_count' => 150,
         ]);
     }
+
+    public function test_fulfillment_show_displays_10_status_courier_breakdown(): void
+    {
+        $user = User::query()->create([
+            'name' => 'Fulfillment Supervisor',
+            'email' => 'supervisor@plantsguru.com',
+            'password' => bcrypt('password'),
+        ]);
+
+        $project = Project::query()->create([
+            'name' => 'Ten Status Test Project',
+            'code' => 'PRJ-10STAT',
+            'client_name' => 'Multi Status Corp',
+        ]);
+
+        $statuses = [
+            'not_booked',
+            'booked',
+            'manifested',
+            'in_transit',
+            'ofd',
+            'ndr',
+            'delivered',
+            'rto',
+            'cancelled',
+        ];
+
+        foreach ($statuses as $idx => $st) {
+            Order::query()->create([
+                'project_id' => $project->id,
+                'order_number' => 'ORD-10S-' . ($idx + 1),
+                'customer_name' => 'Customer ' . ($idx + 1),
+                'order_date' => now(),
+                'status' => 'confirmed',
+                'shipment_status' => $st,
+                'amount' => 500,
+            ]);
+        }
+
+        $response = $this->actingAs($user)->get(route('fulfillment.show', $project));
+
+        $response->assertOk();
+        $response->assertSee('Courier &amp; Dispatch Overview', false);
+        $response->assertSee('Total Orders');
+        $response->assertSee('Unbooked');
+        $response->assertSee('Booked');
+        $response->assertSee('Manifested');
+        $response->assertSee('In Transit');
+        $response->assertSee('OFD');
+        $response->assertSee('NDR');
+        $response->assertSee('Delivered');
+        $response->assertSee('RTO');
+        $response->assertSee('Cancelled');
+    }
 }
+

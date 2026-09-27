@@ -95,6 +95,10 @@ Route::middleware('auth')->group(static function (): void {
     Route::post('/manifest/scan', [ManifestController::class, 'scan'])->name('manifest.scan');
     Route::post('/manifest', [ManifestController::class, 'store'])->name('manifest.store');
     Route::get('/manifest/{manifest}', [ManifestController::class, 'show'])->name('manifest.show');
+    Route::get('/manifest/{manifest}/download-receipt', [ManifestController::class, 'downloadReceipt'])->name('manifest.download-receipt');
+    Route::post('/manifest/{manifest}/upload-receipt', [ManifestController::class, 'uploadReceipt'])->name('manifest.upload-receipt');
+    Route::get('/manifest/{manifest}/download-uploaded-receipt', [ManifestController::class, 'downloadUploadedReceipt'])->name('manifest.download-uploaded-receipt');
+    Route::get('/manifest/{manifest}/download-awb', [ManifestController::class, 'downloadAwb'])->name('manifest.download-awb');
     Route::post('/manifest/order/{order}', [ManifestController::class, 'manifestIndividual']);
     Route::post('/manifest/order/{order}/manifest', [ManifestController::class, 'manifestIndividual'])->name('manifest.order.manifest');
     Route::post('/manifest/order/{order}/cancel-booking', [ManifestController::class, 'cancelBookingIndividual'])->name('manifest.order.cancel-booking');

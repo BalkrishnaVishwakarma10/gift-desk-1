@@ -51,9 +51,9 @@
                         <div style="font-size: 0.82rem; color: var(--color-text-muted); margin-top: 1px;">Client: <strong style="color: var(--color-text);">{{ $project->client_name ?: 'N/A' }}</strong> &bull; Total Orders: <strong style="color: var(--color-text);">{{ $totalOrders }}</strong></div>
                     </div>
 
-                    <div style="display: flex; align-items: center; gap: 8px;">
-                        <label style="font-size: 0.78rem; font-weight: 600; color: var(--color-text);">Current Stage:</label>
-                        <select name="fulfillment_status" style="height: 30px; padding: 0 20px 0 8px; border: 1px solid var(--color-border); border-radius: 5px; font-size: 0.80rem; font-weight: 600; background: var(--color-surface); color: var(--color-text);">
+                    <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0; white-space: nowrap;">
+                        <label style="font-size: 0.78rem; font-weight: 600; color: var(--color-text); white-space: nowrap; margin: 0; line-height: 1;">Current Stage:</label>
+                        <select name="fulfillment_status" style="height: 30px; width: 145px; padding: 0 20px 0 8px; border: 1px solid var(--color-border); border-radius: 5px; font-size: 0.78rem; font-weight: 600; background: var(--color-surface); color: var(--color-text);">
                             <option value="planning" {{ $fulfillment->fulfillment_status === 'planning' ? 'selected' : '' }}>Planning</option>
                             <option value="in_procurement" {{ $fulfillment->fulfillment_status === 'in_procurement' ? 'selected' : '' }}>In Procurement</option>
                             <option value="ready_for_dispatch" {{ $fulfillment->fulfillment_status === 'ready_for_dispatch' ? 'selected' : '' }}>Ready For Dispatch</option>
@@ -61,7 +61,7 @@
                             <option value="completed" {{ $fulfillment->fulfillment_status === 'completed' ? 'selected' : '' }}>Completed</option>
                         </select>
 
-                        <button type="submit" class="btn btn-primary" style="height: 30px; padding: 0 12px; font-weight: 600; font-size: 0.80rem;">Save Changes</button>
+                        <button type="submit" class="btn btn-primary" style="height: 30px; padding: 0 12px; font-weight: 600; font-size: 0.80rem; white-space: nowrap;">Save</button>
                     </div>
                 </div>
 
@@ -282,37 +282,62 @@
 
 
             <!-- Card 4: Courier & Shipping Progress Breakdown -->
-            <div class="card" style="padding: 24px; border-radius: 12px; border: 1.5px solid var(--color-border); background: var(--color-background-soft);">
+            <div class="card" style="padding: 20px 24px; border-radius: 12px; border: 1.5px solid var(--color-border); background: var(--color-background-soft);">
                 <div style="font-size: 1.05rem; font-weight: 700; color: var(--color-text); margin-bottom: 4px; display: flex; align-items: center; gap: 8px;">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13" rx="2" ry="2"/><path d="M16 8h4l3 3v5h-7V8Z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
-                    Courier & Dispatch Overview
+                    Courier &amp; Dispatch Overview
                 </div>
-                <div style="font-size: 0.82rem; color: var(--color-text-muted); margin-bottom: 20px;">Shipping status breakdown across all project orders.</div>
+                <div style="font-size: 0.82rem; color: var(--color-text-muted); margin-bottom: 16px;">Shipping status breakdown across all project orders. Click any status to view orders.</div>
 
-                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px;">
-                    <div id="overview-card-all" class="overview-card" onclick="filterOrders('all')" style="padding: 14px; border-radius: 8px; border: 1.5px solid var(--color-border); background: var(--color-background); text-align: center; cursor: pointer; transition: all 0.2s;">
-                        <div style="font-size: 0.75rem; font-weight: 600; color: var(--color-text-muted); text-transform: uppercase;">Total Orders</div>
-                        <div style="font-size: 1.5rem; font-weight: 700; color: var(--color-text); margin-top: 4px;">{{ $totalOrders }}</div>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); gap: 10px;">
+                    <div id="overview-card-all" class="overview-card" onclick="filterOrders('all')" style="padding: 12px 6px; border-radius: 8px; border: 1.5px solid var(--color-border); background: var(--color-background); text-align: center; cursor: pointer; transition: all 0.2s;">
+                        <div style="font-size: 0.70rem; font-weight: 700; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.02em;">Total Orders</div>
+                        <div style="font-size: 1.35rem; font-weight: 800; color: var(--color-text); margin-top: 4px; font-family: 'IBM Plex Mono', monospace;">{{ $totalOrders }}</div>
                     </div>
 
-                    <div id="overview-card-unbooked" class="overview-card" onclick="filterOrders('unbooked')" style="padding: 14px; border-radius: 8px; border: 1.5px solid var(--color-border); background: var(--color-background); text-align: center; cursor: pointer; transition: all 0.2s;">
-                        <div style="font-size: 0.75rem; font-weight: 600; color: var(--color-text-muted); text-transform: uppercase;">Unbooked</div>
-                        <div style="font-size: 1.5rem; font-weight: 700; color: #ef4444; margin-top: 4px;">{{ $unbooked }}</div>
+                    <div id="overview-card-unbooked" class="overview-card" onclick="filterOrders('unbooked')" style="padding: 12px 6px; border-radius: 8px; border: 1.5px solid var(--color-border); background: var(--color-background); text-align: center; cursor: pointer; transition: all 0.2s;">
+                        <div style="font-size: 0.70rem; font-weight: 700; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.02em;">Unbooked</div>
+                        <div style="font-size: 1.35rem; font-weight: 800; color: #64748b; margin-top: 4px; font-family: 'IBM Plex Mono', monospace;">{{ $unbooked }}</div>
                     </div>
 
-                    <div id="overview-card-booked" class="overview-card" onclick="filterOrders('booked')" style="padding: 14px; border-radius: 8px; border: 1.5px solid var(--color-border); background: var(--color-background); text-align: center; cursor: pointer; transition: all 0.2s;">
-                        <div style="font-size: 0.75rem; font-weight: 600; color: var(--color-text-muted); text-transform: uppercase;">Booked</div>
-                        <div style="font-size: 1.5rem; font-weight: 700; color: #f59e0b; margin-top: 4px;">{{ $booked }}</div>
+                    <div id="overview-card-booked" class="overview-card" onclick="filterOrders('booked')" style="padding: 12px 6px; border-radius: 8px; border: 1.5px solid var(--color-border); background: var(--color-background); text-align: center; cursor: pointer; transition: all 0.2s;">
+                        <div style="font-size: 0.70rem; font-weight: 700; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.02em;">Booked</div>
+                        <div style="font-size: 1.35rem; font-weight: 800; color: #f59e0b; margin-top: 4px; font-family: 'IBM Plex Mono', monospace;">{{ $booked }}</div>
                     </div>
 
-                    <div id="overview-card-manifested" class="overview-card" onclick="filterOrders('manifested')" style="padding: 14px; border-radius: 8px; border: 1.5px solid var(--color-border); background: var(--color-background); text-align: center; cursor: pointer; transition: all 0.2s;">
-                        <div style="font-size: 0.75rem; font-weight: 600; color: var(--color-text-muted); text-transform: uppercase;">Manifested</div>
-                        <div style="font-size: 1.5rem; font-weight: 700; color: #3b82f6; margin-top: 4px;">{{ $manifested }}</div>
+                    <div id="overview-card-manifested" class="overview-card" onclick="filterOrders('manifested')" style="padding: 12px 6px; border-radius: 8px; border: 1.5px solid var(--color-border); background: var(--color-background); text-align: center; cursor: pointer; transition: all 0.2s;">
+                        <div style="font-size: 0.70rem; font-weight: 700; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.02em;">Manifested</div>
+                        <div style="font-size: 1.35rem; font-weight: 800; color: #3b82f6; margin-top: 4px; font-family: 'IBM Plex Mono', monospace;">{{ $manifested }}</div>
                     </div>
 
-                    <div id="overview-card-shipped" class="overview-card" onclick="filterOrders('shipped')" style="padding: 14px; border-radius: 8px; border: 1.5px solid var(--color-border); background: var(--color-background); text-align: center; cursor: pointer; transition: all 0.2s;">
-                        <div style="font-size: 0.75rem; font-weight: 600; color: var(--color-text-muted); text-transform: uppercase;">In Transit / Delivered</div>
-                        <div style="font-size: 1.5rem; font-weight: 700; color: #10b981; margin-top: 4px;">{{ $inTransit + $delivered }}</div>
+                    <div id="overview-card-in_transit" class="overview-card" onclick="filterOrders('in_transit')" style="padding: 12px 6px; border-radius: 8px; border: 1.5px solid var(--color-border); background: var(--color-background); text-align: center; cursor: pointer; transition: all 0.2s;">
+                        <div style="font-size: 0.70rem; font-weight: 700; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.02em;">In Transit</div>
+                        <div style="font-size: 1.35rem; font-weight: 800; color: #6366f1; margin-top: 4px; font-family: 'IBM Plex Mono', monospace;">{{ $inTransit }}</div>
+                    </div>
+
+                    <div id="overview-card-ofd" class="overview-card" onclick="filterOrders('ofd')" style="padding: 12px 6px; border-radius: 8px; border: 1.5px solid var(--color-border); background: var(--color-background); text-align: center; cursor: pointer; transition: all 0.2s;">
+                        <div style="font-size: 0.70rem; font-weight: 700; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.02em;">OFD</div>
+                        <div style="font-size: 1.35rem; font-weight: 800; color: #0d9488; margin-top: 4px; font-family: 'IBM Plex Mono', monospace;">{{ $ofd }}</div>
+                    </div>
+
+                    <div id="overview-card-ndr" class="overview-card" onclick="filterOrders('ndr')" style="padding: 12px 6px; border-radius: 8px; border: 1.5px solid var(--color-border); background: var(--color-background); text-align: center; cursor: pointer; transition: all 0.2s;">
+                        <div style="font-size: 0.70rem; font-weight: 700; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.02em;">NDR</div>
+                        <div style="font-size: 1.35rem; font-weight: 800; color: #ea580c; margin-top: 4px; font-family: 'IBM Plex Mono', monospace;">{{ $ndr }}</div>
+                    </div>
+
+                    <div id="overview-card-delivered" class="overview-card" onclick="filterOrders('delivered')" style="padding: 12px 6px; border-radius: 8px; border: 1.5px solid var(--color-border); background: var(--color-background); text-align: center; cursor: pointer; transition: all 0.2s;">
+                        <div style="font-size: 0.70rem; font-weight: 700; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.02em;">Delivered</div>
+                        <div style="font-size: 1.35rem; font-weight: 800; color: #10b981; margin-top: 4px; font-family: 'IBM Plex Mono', monospace;">{{ $delivered }}</div>
+                    </div>
+
+                    <div id="overview-card-rto" class="overview-card" onclick="filterOrders('rto')" style="padding: 12px 6px; border-radius: 8px; border: 1.5px solid var(--color-border); background: var(--color-background); text-align: center; cursor: pointer; transition: all 0.2s;">
+                        <div style="font-size: 0.70rem; font-weight: 700; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.02em;">RTO</div>
+                        <div style="font-size: 1.35rem; font-weight: 800; color: #9333ea; margin-top: 4px; font-family: 'IBM Plex Mono', monospace;">{{ $rto }}</div>
+                    </div>
+
+                    <div id="overview-card-cancelled" class="overview-card" onclick="filterOrders('cancelled')" style="padding: 12px 6px; border-radius: 8px; border: 1.5px solid var(--color-border); background: var(--color-background); text-align: center; cursor: pointer; transition: all 0.2s;">
+                        <div style="font-size: 0.70rem; font-weight: 700; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.02em;">Cancelled</div>
+                        <div style="font-size: 1.35rem; font-weight: 800; color: #ef4444; margin-top: 4px; font-family: 'IBM Plex Mono', monospace;">{{ $cancelled }}</div>
                     </div>
                 </div>
             </div>
@@ -341,7 +366,7 @@
                         <tr style="background: var(--color-surface-alt); border-bottom: 1px solid var(--color-border);">
                             <th style="padding: 6px 10px; font-weight: 700; font-size: 0.75rem; text-transform: uppercase; color: var(--color-text-muted);">ORDER ID</th>
                             <th style="padding: 6px 10px; font-weight: 700; font-size: 0.75rem; text-transform: uppercase; color: var(--color-text-muted);">CUSTOMER</th>
-                            <th style="padding: 6px 10px; font-weight: 700; font-size: 0.75rem; text-transform: uppercase; color: var(--color-text-muted);">CITY & STATE</th>
+                            <th style="padding: 6px 10px; font-weight: 700; font-size: 0.75rem; text-transform: uppercase; color: var(--color-text-muted);">CITY &amp; STATE</th>
                             <th style="padding: 6px 10px; font-weight: 700; font-size: 0.75rem; text-transform: uppercase; color: var(--color-text-muted);">COURIER / AWB</th>
                             <th style="padding: 6px 10px; font-weight: 700; font-size: 0.75rem; text-transform: uppercase; color: var(--color-text-muted);">SHIPMENT STATUS</th>
                             <th style="padding: 6px 10px; font-weight: 700; font-size: 0.75rem; text-transform: uppercase; color: var(--color-text-muted);">AMOUNT</th>
@@ -350,26 +375,48 @@
                     <tbody id="project-orders-tbody">
                         @forelse($project->orders as $order)
                             @php
-                                $statusClass = 'badge-secondary';
-                                $statusLabel = 'Pending';
-                                $shipmentStatus = strtolower($order->shipment_status ?? 'not_booked');
+                                $rawStatus = strtolower(trim((string) ($order->shipment_status ?? 'not_booked')));
                                 
-                                if ($shipmentStatus === 'booked') {
+                                if (in_array($rawStatus, ['not_booked', 'ready_for_packing', 'pending', ''], true) || empty($rawStatus)) {
+                                    $filterGroup = 'unbooked';
+                                    $statusClass = 'badge-secondary';
+                                    $statusLabel = 'Unbooked';
+                                } elseif (in_array($rawStatus, ['booked', 'manifest_pending'], true)) {
+                                    $filterGroup = 'booked';
                                     $statusClass = 'badge-warning';
                                     $statusLabel = 'Booked';
-                                    $filterGroup = 'booked';
-                                } elseif ($shipmentStatus === 'manifested') {
+                                } elseif ($rawStatus === 'manifested') {
+                                    $filterGroup = 'manifested';
                                     $statusClass = 'badge-info';
                                     $statusLabel = 'Manifested';
-                                    $filterGroup = 'manifested';
-                                } elseif (in_array($shipmentStatus, ['in_transit', 'delivered'])) {
+                                } elseif ($rawStatus === 'in_transit') {
+                                    $filterGroup = 'in_transit';
+                                    $statusClass = 'badge-brand';
+                                    $statusLabel = 'In Transit';
+                                } elseif (in_array($rawStatus, ['ofd', 'out_for_delivery'], true)) {
+                                    $filterGroup = 'ofd';
                                     $statusClass = 'badge-success';
-                                    $statusLabel = $shipmentStatus === 'delivered' ? 'Delivered' : 'In Transit';
-                                    $filterGroup = 'shipped';
+                                    $statusLabel = 'Out for Delivery';
+                                } elseif (in_array($rawStatus, ['ndr', 'undelivered', 'delivery_attempted'], true)) {
+                                    $filterGroup = 'ndr';
+                                    $statusClass = 'badge-warning';
+                                    $statusLabel = 'NDR / Issue';
+                                } elseif ($rawStatus === 'delivered') {
+                                    $filterGroup = 'delivered';
+                                    $statusClass = 'badge-success';
+                                    $statusLabel = 'Delivered';
+                                } elseif (in_array($rawStatus, ['rto', 'returned'], true)) {
+                                    $filterGroup = 'rto';
+                                    $statusClass = 'badge-danger';
+                                    $statusLabel = 'RTO';
+                                } elseif (in_array($rawStatus, ['cancelled', 'canceled'], true)) {
+                                    $filterGroup = 'cancelled';
+                                    $statusClass = 'badge-danger';
+                                    $statusLabel = 'Cancelled';
                                 } else {
-                                    $statusClass = $shipmentStatus === 'cancelled' ? 'badge-danger' : 'badge-secondary';
-                                    $statusLabel = $shipmentStatus === 'cancelled' ? 'Cancelled' : ($shipmentStatus === 'rto' ? 'RTO' : 'Pending');
                                     $filterGroup = 'unbooked';
+                                    $statusClass = 'badge-secondary';
+                                    $statusLabel = ucfirst($rawStatus);
                                 }
                             @endphp
                             <tr class="project-order-row" data-status-group="{{ $filterGroup }}" style="border-bottom: 1px solid var(--color-border); background: var(--color-surface);">
@@ -602,13 +649,20 @@
         // Update count and label text
         document.getElementById('filtered-orders-count').innerText = count;
         
-        let label = 'All';
-        if (group === 'unbooked') label = 'Unbooked';
-        else if (group === 'booked') label = 'Booked';
-        else if (group === 'manifested') label = 'Manifested';
-        else if (group === 'shipped') label = 'In Transit / Delivered';
+        const labels = {
+            'all': 'All',
+            'unbooked': 'Unbooked',
+            'booked': 'Booked',
+            'manifested': 'Manifested',
+            'in_transit': 'In Transit',
+            'ofd': 'Out for Delivery (OFD)',
+            'ndr': 'NDR / Delivery Exception',
+            'delivered': 'Delivered',
+            'rto': 'RTO (Returned)',
+            'cancelled': 'Cancelled'
+        };
         
-        document.getElementById('orders-filter-label').innerText = label;
+        document.getElementById('orders-filter-label').innerText = labels[group] || 'All';
 
         // Open the modal
         document.getElementById('orders-modal').style.display = 'flex';

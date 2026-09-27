@@ -74,13 +74,17 @@ final class FulfillmentController extends Controller
         $project->load(['orders', 'procurementLogs.user']);
         $fulfillment = $project->getOrCreateFulfillment();
 
-        // Calculate shipping breakdown
+        // Calculate shipping breakdown for all lifecycle statuses
         $totalOrders = $project->orders->count();
-        $unbooked = $project->orders->whereIn('shipment_status', ['not_booked', 'cancelled'])->count();
-        $booked = $project->orders->where('shipment_status', 'booked')->count();
-        $manifested = $project->orders->where('shipment_status', 'manifested')->count();
-        $inTransit = $project->orders->where('shipment_status', 'in_transit')->count();
-        $delivered = $project->orders->where('shipment_status', 'delivered')->count();
+        $unbooked = $project->orders->filter(fn ($o) => in_array(strtolower((string) $o->shipment_status), ['not_booked', 'ready_for_packing', 'pending', ''], true) || empty($o->shipment_status))->count();
+        $booked = $project->orders->filter(fn ($o) => in_array(strtolower((string) $o->shipment_status), ['booked', 'manifest_pending'], true))->count();
+        $manifested = $project->orders->filter(fn ($o) => strtolower((string) $o->shipment_status) === 'manifested')->count();
+        $inTransit = $project->orders->filter(fn ($o) => strtolower((string) $o->shipment_status) === 'in_transit')->count();
+        $ofd = $project->orders->filter(fn ($o) => in_array(strtolower((string) $o->shipment_status), ['ofd', 'out_for_delivery'], true))->count();
+        $ndr = $project->orders->filter(fn ($o) => in_array(strtolower((string) $o->shipment_status), ['ndr', 'undelivered', 'delivery_attempted'], true))->count();
+        $delivered = $project->orders->filter(fn ($o) => strtolower((string) $o->shipment_status) === 'delivered')->count();
+        $rto = $project->orders->filter(fn ($o) => in_array(strtolower((string) $o->shipment_status), ['rto', 'returned'], true))->count();
+        $cancelled = $project->orders->filter(fn ($o) => in_array(strtolower((string) $o->shipment_status), ['cancelled', 'canceled'], true))->count();
 
         return view('fulfillment.show', compact(
             'project',
@@ -90,7 +94,11 @@ final class FulfillmentController extends Controller
             'booked',
             'manifested',
             'inTransit',
-            'delivered'
+            'ofd',
+            'ndr',
+            'delivered',
+            'rto',
+            'cancelled'
         ));
     }
 
