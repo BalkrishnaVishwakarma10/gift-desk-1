@@ -329,8 +329,8 @@
 
         // 3 Column Sets across the page
         $numCols = 3;
-        // Calculate rows per column: fill down to ~14-18 rows before wrapping
-        $rowsPerCol = max(14, (int) ceil($totalItems / $numCols));
+        // Calculate rows per column: fill down to 30 rows before wrapping
+        $rowsPerCol = max(30, (int) ceil($totalItems / $numCols));
     @endphp
 
     <table class="manifest-table">

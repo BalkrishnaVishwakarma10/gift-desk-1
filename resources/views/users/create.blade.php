@@ -118,9 +118,8 @@
                 </label>
                 <select id="role" name="role" required>
                     <option value="">— Assign a role —</option>
-                    <option value="admin"   {{ old('role') === 'admin'   ? 'selected' : '' }}>Admin — Full system access</option>
-                    <option value="manager" {{ old('role') === 'manager' ? 'selected' : '' }}>Manager — Manage orders & projects</option>
-                    <option value="user"    {{ old('role') === 'user'    ? 'selected' : '' }}>User — View & basic actions only</option>
+                    <option value="admin"       {{ old('role') === 'admin'       ? 'selected' : '' }}>Admin — Full system access</option>
+                    <option value="back_office" {{ old('role') === 'back_office' ? 'selected' : '' }}>Back Office — View dashboard/projects/orders, shipment actions & manifests</option>
                 </select>
                 @error('role') <span class="input-error" style="font-size: 0.82rem; color: var(--color-danger); margin-top: 2px;">{{ $message }}</span> @enderror
             </div>

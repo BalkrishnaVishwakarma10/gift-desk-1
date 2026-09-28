@@ -98,7 +98,9 @@
 @endpush
 
 @section('page_actions')
-    <a class="btn btn-primary" href="{{ route('projects.create') }}">Create Project</a>
+    @if(auth()->user()?->isAdmin())
+        <a class="btn btn-primary" href="{{ route('projects.create') }}">Create Project</a>
+    @endif
 @endsection
 
 @section('content')
@@ -139,9 +141,11 @@
             <table>
                 <thead>
                 <tr>
-                    <th style="width:44px;">
-                        <input type="checkbox" class="project-cb" id="select-all" title="Select all on this page">
-                    </th>
+                    @if(auth()->user()?->isAdmin())
+                        <th style="width:44px;">
+                            <input type="checkbox" class="project-cb" id="select-all" title="Select all on this page">
+                        </th>
+                    @endif
                     <th>Name</th>
                     <th>Code</th>
                     <th>Products & Pack Size</th>
@@ -155,9 +159,11 @@
                 <tbody>
                 @forelse ($projects as $project)
                     <tr data-id="{{ $project->id }}">
-                        <td>
-                            <input type="checkbox" class="project-cb row-cb" name="ids[]" value="{{ $project->id }}">
-                        </td>
+                        @if(auth()->user()?->isAdmin())
+                            <td>
+                                <input type="checkbox" class="project-cb row-cb" name="ids[]" value="{{ $project->id }}">
+                            </td>
+                        @endif
                         <td>
                             <strong>{{ $project->name }}</strong>
                             <div class="muted" style="font-size:0.8rem; margin-top:2px;">{{ Str::limit($project->description, 60) ?: 'No description' }}</div>
@@ -193,10 +199,16 @@
                                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                                         View Details
                                     </a>
-                                    <button type="button" class="dropdown-item dropdown-item-danger" onclick="deleteProject({{ $project->id }}, '{{ addslashes($project->name) }}')">
-                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
-                                        Delete Project
-                                    </button>
+                                    @if(auth()->user()?->isAdmin())
+                                        <a class="dropdown-item" href="{{ route('projects.edit', $project) }}">
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5Z"/></svg>
+                                            Edit Project
+                                        </a>
+                                        <button type="button" class="dropdown-item dropdown-item-danger" onclick="deleteProject({{ $project->id }}, '{{ addslashes($project->name) }}')">
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+                                            Delete Project
+                                        </button>
+                                    @endif
                                 </div>
                             </div>
                         </td>
@@ -217,34 +229,29 @@
         {{ $projects->links() }}
     </div>
 
-    {{-- Hidden standalone delete form --}}
-    <form method="POST" id="delete-single-form" style="display:none;">
-        @csrf
-        @method('DELETE')
-    </form>
+    @if(auth()->user()?->isAdmin())
+        {{-- Hidden standalone delete form --}}
+        <form method="POST" id="delete-single-form" style="display:none;">
+            @csrf
+            @method('DELETE')
+        </form>
 
-    {{-- Sliding bulk actions bar --}}
-    <div id="bulk-bar">
-        <span id="bulk-bar-count">0 projects selected</span>
-        <div class="bulk-divider"></div>
-        <button type="button" class="bulk-btn bulk-btn-danger" onclick="submitBulkDelete()">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
-            Delete Selected
-        </button>
-        <button type="button" id="bulk-bar-cancel" onclick="clearSelection()">Cancel</button>
-    </div>
+        {{-- Sliding bulk actions bar --}}
+        <div id="bulk-bar">
+            <span id="bulk-bar-count">0 projects selected</span>
+            <div class="bulk-divider"></div>
+            <button type="button" class="bulk-btn bulk-btn-danger" onclick="submitBulkDelete()">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+                Delete Selected
+            </button>
+            <button type="button" id="bulk-bar-cancel" onclick="clearSelection()">Cancel</button>
+        </div>
+    @endif
 @endsection
 
 @push('scripts')
 <script>
 (function() {
-    const selectAll = document.getElementById('select-all');
-    const rowCheckboxes = document.querySelectorAll('.row-cb');
-    const bulkBar = document.getElementById('bulk-bar');
-    const bulkBarCount = document.getElementById('bulk-bar-count');
-    const bulkForm = document.getElementById('bulk-action-form');
-    const deleteForm = document.getElementById('delete-single-form');
-
     // ── Toggle Options Dropdown ──────────────────────────────────────
     window.toggleOptionsDropdown = function(event, id) {
         event.stopPropagation();
@@ -266,6 +273,14 @@
             menu.style.display = 'none';
         });
     });
+
+@if(auth()->user()?->isAdmin())
+    const selectAll = document.getElementById('select-all');
+    const rowCheckboxes = document.querySelectorAll('.row-cb');
+    const bulkBar = document.getElementById('bulk-bar');
+    const bulkBarCount = document.getElementById('bulk-bar-count');
+    const bulkForm = document.getElementById('bulk-action-form');
+    const deleteForm = document.getElementById('delete-single-form');
 
     // ── Single Project Delete via custom confirm ──────────────────────
     window.deleteProject = function(id, projectName) {
@@ -299,10 +314,10 @@
             }
         });
 
-        if (count > 0) {
+        if (count > 0 && bulkBar && bulkBarCount) {
             bulkBarCount.textContent = count + ' project' + (count > 1 ? 's' : '') + ' selected';
             bulkBar.classList.add('is-visible');
-        } else {
+        } else if (bulkBar) {
             bulkBar.classList.remove('is-visible');
         }
     }
@@ -339,10 +354,13 @@
     };
 
     // Add bottom padding when bulk bar visible so content isn't hidden
-    const observer = new MutationObserver(() => {
-        document.body.style.paddingBottom = bulkBar.classList.contains('is-visible') ? '80px' : '';
-    });
-    observer.observe(bulkBar, { attributes: true, attributeFilter: ['class'] });
+    if (bulkBar) {
+        const observer = new MutationObserver(() => {
+            document.body.style.paddingBottom = bulkBar.classList.contains('is-visible') ? '80px' : '';
+        });
+        observer.observe(bulkBar, { attributes: true, attributeFilter: ['class'] });
+    }
+@endif
 })();
 </script>
 @endpush
