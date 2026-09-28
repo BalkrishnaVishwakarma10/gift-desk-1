@@ -48,7 +48,7 @@ final class UserController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'unique:users,email'],
             'phone' => ['nullable', 'string', 'max:20'],
-            'role' => ['required', 'in:admin,manager,user'],
+            'role' => ['required', 'in:admin,back_office'],
             'password' => ['required', 'confirmed', Password::min(8)],
         ]);
 
@@ -80,7 +80,7 @@ final class UserController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'unique:users,email,'.$user->id],
             'phone' => ['nullable', 'string', 'max:20'],
-            'role' => ['required', 'in:admin,manager,user'],
+            'role' => ['required', 'in:admin,back_office'],
         ]);
 
         // Optionally update password

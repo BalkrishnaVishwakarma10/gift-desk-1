@@ -983,9 +983,16 @@ final class ShipmentController extends Controller
                     ?? collect($partners)->firstWhere('is_active', true);
 
             if ($partner) {
-                $identifier = $order->order_number ?: $awbToCancel;
-                if ($identifier) {
-                    $apiCancelResult = $this->shipmozo->cancelWaybill($partner, (string) $identifier);
+                $shipId = $order->ship_id;
+                if (empty($shipId)) {
+                    $shipmentLog = ShipmentLog::where('order_id', $order->id)
+                        ->whereNotNull('metadata')
+                        ->latest()
+                        ->first();
+                    $shipId = $shipmentLog?->metadata['ship_id'] ?? $shipmentLog?->metadata['shipmozo_order_id'] ?? null;
+                }
+                if ($shipId) {
+                    $apiCancelResult = $this->shipmozo->cancelWaybill($partner, (string) $shipId);
                 }
             }
         }
@@ -1005,6 +1012,8 @@ final class ShipmentController extends Controller
                 'printing_status' => 'cancelled',
                 'shipment_id' => null,
                 'manifest_id' => null,
+                'ship_id' => null,
+                'reference_id' => null,
             ]);
 
             ShipmentLog::create([

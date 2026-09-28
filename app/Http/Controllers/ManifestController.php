@@ -518,13 +518,15 @@ final class ManifestController extends Controller
             'metadata' => ['cancelled_by' => auth()->id()],
         ]);
 
-        // Revert status, clear courier, shipment_id, and manifest_id
+        // Revert status, clear courier, shipment_id, manifest_id, ship_id, and reference_id
         $order->forceFill([
             'shipment_status' => 'cancelled',
             'printing_status' => 'cancelled',
             'courier_name' => null,
             'shipment_id' => null,
             'manifest_id' => null,
+            'ship_id' => null,
+            'reference_id' => null,
         ])->save();
 
         // Delete packaging status entries
@@ -621,6 +623,8 @@ final class ManifestController extends Controller
                         'courier_name' => null,
                         'shipment_id' => null,
                         'manifest_id' => null,
+                        'ship_id' => null,
+                        'reference_id' => null,
                     ])->save();
                     ShipmentStatus::query()->where('order_id', $order->id)->delete();
                     ManifestItem::query()->where('order_id', $order->id)->delete();
@@ -687,7 +691,15 @@ final class ManifestController extends Controller
                     ?? collect($partners)->firstWhere('is_active', true);
 
             if ($partner) {
-                $identifier = $order->order_number ?: $awbToCancel;
+                $shipId = $order->ship_id;
+                if (empty($shipId)) {
+                    $shipmentLog = ShipmentLog::where('order_id', $order->id)
+                        ->whereNotNull('metadata')
+                        ->latest()
+                        ->first();
+                    $shipId = $shipmentLog?->metadata['ship_id'] ?? $shipmentLog?->metadata['shipmozo_order_id'] ?? null;
+                }
+                $identifier = $shipId ?: $order->order_number ?: $awbToCancel;
                 if ($identifier) {
                     $res = $this->shipmozo->cancelWaybill($partner, (string) $identifier);
                 }

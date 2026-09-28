@@ -23,7 +23,7 @@ final class UserFactory extends Factory
             'email' => $this->faker->unique()->safeEmail(),
             'email_verified_at' => now(),
             'password' => Hash::make('password'),
-            'role' => 'staff',
+            'role' => User::ROLE_ADMIN,
             'phone' => $this->faker->numerify('98########'),
             'profile_image' => null,
             'remember_token' => Str::random(10),
@@ -33,7 +33,14 @@ final class UserFactory extends Factory
     public function admin(): self
     {
         return $this->state(fn (array $attributes): array => [
-            'role' => 'admin',
+            'role' => User::ROLE_ADMIN,
+        ]);
+    }
+
+    public function backOffice(): self
+    {
+        return $this->state(fn (array $attributes): array => [
+            'role' => User::ROLE_BACK_OFFICE,
         ]);
     }
 

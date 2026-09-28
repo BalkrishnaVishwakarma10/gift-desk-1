@@ -47,9 +47,8 @@
             <label>
                 <span>Role / Permissions</span>
                 <select name="role" required>
-                    <option value="admin"   {{ old('role', $user->role) === 'admin'   ? 'selected' : '' }}>Admin — full system access</option>
-                    <option value="manager" {{ old('role', $user->role) === 'manager' ? 'selected' : '' }}>Manager — manage orders & projects</option>
-                    <option value="user"    {{ old('role', $user->role) === 'user'    ? 'selected' : '' }}>User — view & basic actions only</option>
+                    <option value="admin"       {{ old('role', $user->role) === 'admin'       ? 'selected' : '' }}>Admin</option>
+                    <option value="back_office" {{ old('role', $user->role) === 'back_office' ? 'selected' : '' }}>Back Office</option>
                 </select>
                 @error('role') <span class="input-error">{{ $message }}</span> @enderror
             </label>

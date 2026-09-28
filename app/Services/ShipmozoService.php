@@ -241,6 +241,10 @@ class ShipmozoService
      */
     public function fetchRates(array $partner, int $pickupPincode, int $deliveryPincode, float $weight, float $length, float $width, float $height, float $orderAmount): array
     {
+        if ($pickupPincode <= 0) {
+            $pickupPincode = 412201;
+        }
+
         $url = $this->baseUrl($partner).self::PATH_RATE_CALCULATOR;
         Log::info("[Shipmozo] fetchRates: Querying live rates at URL: {$url} from: {$pickupPincode} to: {$deliveryPincode}");
 
@@ -388,6 +392,7 @@ class ShipmozoService
 
             // 1. Resolve Warehouse ID
             $warehouseId = $partner['warehouse_id'] ?? null;
+            $apiWhPincode = null;
             if (empty($warehouseId)) {
 
                 $whUrl = $this->baseUrl($partner).self::PATH_GET_WAREHOUSES;
@@ -404,27 +409,35 @@ class ShipmozoService
 
                     $whData = $whRes->json();
 
-                    if (isset($whData['result']) && $whData['result'] == '1' && ! empty($whData['data'])) {
+                    if (isset($whData['result']) && (string) $whData['result'] === '1' && ! empty($whData['data'])) {
                         $firstWh = collect($whData['data'])->first(fn ($w) => ($w['default'] ?? '') === 'YES') ?? $whData['data'][0];
                         $warehouseId = $firstWh['id'] ?? $firstWh['warehouse_id'] ?? null;
-                        Log::info("[Shipmozo] generateWaybill: Resolved default Warehouse ID: {$warehouseId}");
+                        $apiWhPincode = $firstWh['pin_code'] ?? $firstWh['pincode'] ?? null;
+                        Log::info("[Shipmozo] generateWaybill: Resolved default Warehouse ID: {$warehouseId}, Pincode: {$apiWhPincode}");
                     }
+                } else {
+                    Log::warning('[Shipmozo] generateWaybill: Failed to query warehouses. HTTP: '.$whRes->status());
                 }
+
                 if (empty($warehouseId)) {
                     $isUat = ($partner['active_environment'] ?? 'test') === 'test' || app()->environment('testing');
                     if ($isUat) {
                         $warehouseId = '1';
                     }
-                } else {
-                    Log::warning('[Shipmozo] generateWaybill: Failed to query warehouses. HTTP: '.$whRes->status());
                 }
             }
 
             // 2. Resolve default warehouse pincode
             $pickupPincode = 412201;
-            if ($warehouseId) {
-                $wh = Warehouse::where('warehouse_id', $warehouseId)->first();
-                if ($wh) {
+            if ($apiWhPincode && (int) $apiWhPincode > 0) {
+                $pickupPincode = (int) $apiWhPincode;
+            } elseif ($warehouseId) {
+                $wh = Warehouse::where('warehouse_id', $warehouseId)->first()
+                    ?? Warehouse::where('is_default', true)->first()
+                    ?? Warehouse::query()->first();
+                if ($wh && ! empty($wh->pin_code)) {
+                    $pickupPincode = (int) $wh->pin_code;
+                } elseif ($wh && ! empty($wh->pincode)) {
                     $pickupPincode = (int) $wh->pincode;
                 }
             }
@@ -460,6 +473,7 @@ class ShipmozoService
 
                 // 4. Push Order details to Shipmozo
                 $pushUrl = $this->baseUrl($partner).self::PATH_PUSH_ORDER;
+                $deliveryPincodeClean = preg_replace('/\D/', '', (string) ($booking['pincode'] ?? $order->pincode ?? ''));
                 $pushPayload = [
                     'order_id' => $order->order_number,
                     'order_date' => $order->order_date ? $order->order_date->toDateString() : date('Y-m-d'),
@@ -470,7 +484,7 @@ class ShipmozoService
                     'consignee_email' => $order->customer_email,
                     'consignee_address_line_one' => substr($order->address_line1 ?: ($order->shipping_address ?? ''), 0, 100),
                     'consignee_address_line_two' => substr(! empty($order->address_line1) ? trim(($order->address_line2 ? $order->address_line2 : '').($order->landmark ? ($order->address_line2 ? ', ' : '').'Landmark: '.$order->landmark : '')) : (substr($order->shipping_address ?? '', 100, 100) ?: ''), 0, 100),
-                    'consignee_pin_code' => $booking['pincode'],
+                    'consignee_pin_code' => $deliveryPincodeClean ?: $booking['pincode'],
                     'consignee_city' => $order->extracted_city,
                     'consignee_state' => $order->extracted_state,
                     'product_detail' => $productDetails,
@@ -515,7 +529,7 @@ class ShipmozoService
                             ->get($whUrl);
                         if ($whRes->successful()) {
                             $whData = $whRes->json();
-                            if (isset($whData['result']) && $whData['result'] == '1' && ! empty($whData['data'])) {
+                            if (isset($whData['result']) && (string) $whData['result'] === '1' && ! empty($whData['data'])) {
                                 $firstWh = collect($whData['data'])->first(fn ($w) => ($w['default'] ?? '') === 'YES') ?? $whData['data'][0];
                                 $newWarehouseId = $firstWh['id'] ?? $firstWh['warehouse_id'] ?? null;
                                 if ($newWarehouseId && (string) $newWarehouseId !== (string) $warehouseId) {
@@ -547,75 +561,105 @@ class ShipmozoService
 
                 $pushResponseData = $pushResponse->json() ?? [];
                 $pushData = $pushResponseData['data'] ?? [];
-                $shipId = (string) ($pushData['order_id'] ?? $order->order_number);
-                $referenceId = (string) ($pushData['reference_id'] ?? $order->order_number);
+                if (is_array($pushData) && isset($pushData[0]) && is_array($pushData[0])) {
+                    $pushItem = $pushData[0];
+                } else {
+                    $pushItem = is_array($pushData) ? $pushData : [];
+                }
 
-                // Save both ship_id and reference_id to the Order model
+                $shipId = (string) ($pushItem['order_id']);
+                $referenceId = (string) ($pushItem['reference_id']);
+
+                // Update ship_id and reference_id immediately on the Order model
                 $order->ship_id = $shipId;
                 $order->reference_id = $referenceId;
                 $order->save();
+
+                Log::info("[Shipmozo] generateWaybill: Successfully updated ship_id ({$shipId}) and reference_id ({$referenceId}) on Order #{$order->order_number} immediately after push-order.");
             }
 
             // 5. Look up Courier ID matching the chosen courier name
-            $courier = $booking['courier_name'];
+            $courier = trim((string) ($booking['courier_name'] ?? ''));
             $rateUrl = $this->baseUrl($partner).self::PATH_RATE_CALCULATOR;
             $orderAmt = floatval(($order->amount ?? 0) > 0 ? $order->amount : 1000);
+            $deliveryPincode = intval(preg_replace('/\D/', '', (string) ($booking['pincode'] ?? '')));
+            if ($deliveryPincode <= 0) {
+                $deliveryPincode = intval(preg_replace('/\D/', '', (string) ($order->pincode ?? '')));
+            }
+
             $ratePayload = [
+                'order_id' => '',
                 'pickup_pincode' => $pickupPincode,
-                'delivery_pincode' => intval($booking['pincode']),
+                'delivery_pincode' => $deliveryPincode,
                 'payment_type' => 'PREPAID',
                 'shipment_type' => 'FORWARD',
                 'order_amount' => $orderAmt,
                 'type_of_package' => 'SPS',
                 'rov_type' => 'ROV_OWNER',
                 'cod_amount' => '',
-                'weight' => floatval($booking['weight']), // grams (DB now stores grams)
+                'weight' => max(10, floatval($booking['weight'] ?? 500)), // grams (DB now stores grams)
 
                 'dimensions' => [
                     [
                         'no_of_box' => '1',
-                        'length' => (string) $booking['length'],
-                        'width' => (string) $booking['width'],
-                        'height' => (string) $booking['height'],
+                        'length' => (string) max(1, floatval($booking['length'] ?? 10)),
+                        'width' => (string) max(1, floatval($booking['width'] ?? 10)),
+                        'height' => (string) max(1, floatval($booking['height'] ?? 10)),
                     ],
                 ],
             ];
 
-            Log::info("[Shipmozo] generateWaybill: Fetching couriers from rate-calculator to resolve ID for '{$courier}'");
+            Log::info("[Shipmozo] generateWaybill: Fetching couriers from rate-calculator to resolve ID for '{$courier}'. Origin: {$pickupPincode}, Dest: {$deliveryPincode}");
             $rateResponse = Http::withoutVerifying()
                 ->withOptions(['curl' => [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4]])
                 ->withHeaders($this->headers($partner))
                 ->timeout(15)
                 ->post($rateUrl, $ratePayload);
 
+            Log::info('[Shipmozo] generateWaybill: rate-calculator Response: '.$rateResponse->status().' Body: '.$rateResponse->body());
+
             $courierId = null;
             $rateData = [];
             if ($rateResponse->successful()) {
                 $rateData = $rateResponse->json();
-                if (isset($rateData['result']) && $rateData['result'] == '1' && is_array($rateData['data'])) {
-                    foreach ($rateData['data'] as $item) {
-                        if (stripos($item['name'] ?? '', $courier) !== false || stripos($courier, $item['name'] ?? '') !== false) {
-                            $courierId = $item['id'] ?? null;
-                            break;
+                if (isset($rateData['result']) && (string) $rateData['result'] === '1' && is_array($rateData['data'] ?? null)) {
+                    $courierList = $rateData['data'];
+
+                    // Match courier name with selected courier
+                    if (! empty($courier)) {
+                        foreach ($courierList as $item) {
+                            $itemName = (string) ($item['name'] ?? '');
+                            if (stripos($itemName, $courier) !== false || stripos($courier, $itemName) !== false) {
+                                $courierId = $item['id'] ?? $item['courier_id'] ?? null;
+                                break;
+                            }
+                        }
+
+                        // Keyword match fallback for brand name
+                        if (! $courierId) {
+                            $courierKeywords = array_filter(explode(' ', strtolower(preg_replace('/[^a-zA-Z0-9\s]/', '', $courier))));
+                            foreach ($courierList as $item) {
+                                $itemName = strtolower((string) ($item['name'] ?? ''));
+                                foreach ($courierKeywords as $kw) {
+                                    if (strlen($kw) >= 3 && str_contains($itemName, $kw)) {
+                                        $courierId = $item['id'] ?? $item['courier_id'] ?? null;
+                                        break 2;
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            // Fallback to first courier if not found
-            if (! $courierId && ! empty($rateData['data']) && is_array($rateData['data'])) {
-                $firstItem = is_array(reset($rateData['data'])) ? reset($rateData['data']) : $rateData['data'];
-                $courierId = $firstItem['id'] ?? $firstItem['courier_id'] ?? 1;
-                Log::info("[Shipmozo] generateWaybill: Courier '{$courier}' not found in serviceable list. Defaulting to Courier ID: {$courierId}");
-            }
-
             if (! $courierId) {
-                Log::error("[Shipmozo] generateWaybill: No serviceable courier ID found for Order: {$order->order_number}");
+                $rateErrMsg = $rateResponse->json()['message'] ?? $rateResponse->body();
+                Log::error("[Shipmozo] generateWaybill: Courier '{$courier}' is not serviceable for Order: {$order->order_number}. Rate response: {$rateErrMsg}");
                 $this->saveDraftShipment($order, $pushResponseData ?? [], $shipId, $referenceId);
 
                 return [
                     'success' => false,
-                    'message' => 'Shipmozo rate calculation error: No serviceable courier ID found.',
+                    'message' => "Shipmozo rate calculation error: Selected courier '{$courier}' is not serviceable for this delivery pincode.".($rateErrMsg ? ' ('.$rateErrMsg.')' : ''),
                 ];
             }
 
