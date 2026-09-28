@@ -8,14 +8,16 @@
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
         Export Report
     </button>
-    <button type="button" class="btn btn-secondary" onclick="openImportModal()" style="display:inline-flex; align-items:center; gap:6px; margin-right:8px;">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-        Import Orders
-    </button>
-    <a class="btn btn-primary" href="{{ route('orders.create') }}">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
-        Create Order
-    </a>
+    @if(auth()->user()?->isAdmin())
+        <button type="button" class="btn btn-secondary" onclick="openImportModal()" style="display:inline-flex; align-items:center; gap:6px; margin-right:8px;">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            Import Orders
+        </button>
+        <a class="btn btn-primary" href="{{ route('orders.create') }}">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+            Create Order
+        </a>
+    @endif
 @endsection
 
 @push('head')
@@ -369,6 +371,7 @@
         </div>
     </div>
 
+    @if(auth()->user()?->isAdmin())
     {{-- Bulk Import CSV Modal --}}
     <div id="import-orders-modal" style="
         display: none;
@@ -638,6 +641,7 @@
             </div>
         </div>
     </div>
+    @endif
 
     {{-- ── Edit Dimensions Modal ──────────────────────── --}}
     <div id="edit-dimensions-modal" style="
@@ -1119,12 +1123,14 @@
             Export Selected
         </button>
 
-        <div class="bulk-divider"></div>
+        @if(auth()->user()?->isAdmin())
+            <div class="bulk-divider"></div>
 
-        <button type="button" class="bulk-btn bulk-btn-danger" id="bulk-delete-btn" onclick="submitBulk('delete', true)">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
-            Delete Orders
-        </button>
+            <button type="button" class="bulk-btn bulk-btn-danger" id="bulk-delete-btn" onclick="submitBulk('delete', true)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+                Delete Orders
+            </button>
+        @endif
 
         <button type="button" id="bulk-bar-cancel" onclick="clearSelection()">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>

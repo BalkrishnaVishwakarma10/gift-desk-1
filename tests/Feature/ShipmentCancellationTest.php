@@ -251,9 +251,20 @@ final class ShipmentCancellationTest extends TestCase
             'client_name' => 'Self',
         ]);
 
+        \App\Models\Setting::setValue('courier_partners', json_encode([
+            [
+                'id' => 'shipmozo-1',
+                'name' => 'Shipmozo',
+                'is_active' => true,
+                'active_environment' => 'test',
+            ],
+        ]));
+
         $order = Order::query()->create([
             'project_id' => $project->id,
             'order_number' => 'ORD-SHIPMOZO-999',
+            'ship_id' => 'SHIPMOZO-INT-888',
+            'reference_id' => 'REF-SHIPMOZO-888',
             'customer_name' => 'Shipmozo Client',
             'order_date' => now(),
             'shipment_status' => 'booked',
@@ -279,5 +290,15 @@ final class ShipmentCancellationTest extends TestCase
 
         $order->refresh();
         $this->assertEquals('cancelled', $order->shipment_status);
+        $this->assertNull($order->ship_id);
+        $this->assertNull($order->reference_id);
+
+        Http::assertSent(function (\Illuminate\Http\Client\Request $request) {
+            if (str_contains($request->url(), 'cancel-order')) {
+                return $request['order_id'] === 'SHIPMOZO-INT-888';
+            }
+
+            return true;
+        });
     }
 }

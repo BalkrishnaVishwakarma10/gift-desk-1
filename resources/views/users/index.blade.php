@@ -26,9 +26,8 @@
                 <span>Role</span>
                 <select name="role" style="width: 100%; height: 30px; padding: 0 20px 0 8px; border-radius: 5px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 6px center; background-size: 11px;">
                     <option value="">All roles</option>
-                    <option value="admin"   {{ request('role') === 'admin'   ? 'selected' : '' }}>Admin</option>
-                    <option value="manager" {{ request('role') === 'manager' ? 'selected' : '' }}>Manager</option>
-                    <option value="user"    {{ request('role') === 'user'    ? 'selected' : '' }}>User</option>
+                    <option value="admin"       {{ request('role') === 'admin'       ? 'selected' : '' }}>Admin</option>
+                    <option value="back_office" {{ request('role') === 'back_office' ? 'selected' : '' }}>Back Office</option>
                 </select>
             </label>
             <div style="display: flex; gap: 5px; align-items: center;">
@@ -85,12 +84,17 @@
                     <td>
                         @php
                             $roleCls = match($user->role) {
-                                'admin'   => 'badge-info',
-                                'manager' => 'badge-warning',
-                                default   => ''
+                                'admin'       => 'badge-info',
+                                'back_office' => 'badge-success',
+                                default       => ''
+                            };
+                            $roleName = match($user->role) {
+                                'admin'       => 'Admin',
+                                'back_office' => 'Back Office',
+                                default       => ucfirst(str_replace('_', ' ', (string) $user->role))
                             };
                         @endphp
-                        <span class="badge {{ $roleCls }}">{{ ucfirst($user->role) }}</span>
+                        <span class="badge {{ $roleCls }}">{{ $roleName }}</span>
                     </td>
                     <td class="muted" style="font-size:.78rem;">
                         {{ $user->last_login_at ? $user->last_login_at->diffForHumans() : '—' }}

@@ -40,6 +40,13 @@ final class User extends Authenticatable
         ];
     }
 
+    public const ROLE_ADMIN = 'admin';
+    public const ROLE_BACK_OFFICE = 'back_office';
+
+    protected $attributes = [
+        'role' => self::ROLE_ADMIN,
+    ];
+
     public function activityLogs(): HasMany
     {
         return $this->hasMany(ActivityLog::class);
@@ -47,6 +54,11 @@ final class User extends Authenticatable
 
     public function isAdmin(): bool
     {
-        return $this->role === 'admin';
+        return $this->role === self::ROLE_ADMIN;
+    }
+
+    public function isBackOffice(): bool
+    {
+        return $this->role === self::ROLE_BACK_OFFICE;
     }
 }

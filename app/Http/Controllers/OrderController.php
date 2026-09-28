@@ -588,6 +588,8 @@ final class OrderController extends Controller
                 return response()->stream($callback, 200, $headers);
 
             case 'delete':
+                abort_unless(auth()->user()?->isAdmin(), 403, 'Unauthorized action. Admin privileges required.');
+
                 $deleted = $this->orders->bulkDelete($ids);
 
                 return back()
@@ -1206,7 +1208,7 @@ final class OrderController extends Controller
         Request $request,
         ShipmentServiceInterface $shipmentService
     ): JsonResponse {
-        $excludedStatuses = ['pending', 'not_booked', 'draft', 'booked', 'manifest_pending'];
+        $excludedStatuses = ['pending', 'not_booked', 'draft', 'booked', 'manifest_pending','delivered'];
 
         $orders = Order::query()
             ->where(function ($q) {

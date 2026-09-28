@@ -389,14 +389,16 @@
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>
                 Manifest
             </a>
-            <a class="nav-link {{ request()->routeIs('fulfillment.*') ? 'active' : '' }}" href="{{ route('fulfillment.index') }}">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-                Fulfillment
-            </a>
-            <a class="nav-link {{ request()->routeIs('activity-logs.*') ? 'active' : '' }}" href="{{ route('activity-logs.index') }}">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>
-                Activity Logs
-            </a>
+            @if(auth()->user()?->isAdmin())
+                <a class="nav-link {{ request()->routeIs('fulfillment.*') ? 'active' : '' }}" href="{{ route('fulfillment.index') }}">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                    Fulfillment
+                </a>
+                <a class="nav-link {{ request()->routeIs('activity-logs.*') ? 'active' : '' }}" href="{{ route('activity-logs.index') }}">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>
+                    Activity Logs
+                </a>
+            @endif
         </nav>
 
         <div class="topnav-user">
@@ -419,30 +421,34 @@
                     <div class="profile-dropdown-header">
                         <div class="profile-dropdown-name">{{ auth()->user()->name }}</div>
                         <div class="profile-dropdown-email">{{ auth()->user()->email }}</div>
-                        <span class="profile-dropdown-role">{{ ucfirst(auth()->user()->role) }}</span>
+                        <span class="profile-dropdown-role">{{ auth()->user()->isAdmin() ? 'Admin' : 'Back Office' }}</span>
                     </div>
 
-                    {{-- Account --}}
-                    <div class="drop-section-label">Account</div>
-                    <a class="drop-item" href="{{ route('profile.edit') }}" role="menuitem">
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4.5 5-6.5 8-6.5s6.5 2 8 6.5"/></svg>
-                        Edit Profile
-                    </a>
+                    @if(auth()->user()?->isAdmin())
+                        {{-- Account --}}
+                        <div class="drop-section-label">Account</div>
+                        <a class="drop-item" href="{{ route('profile.edit') }}" role="menuitem">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4.5 5-6.5 8-6.5s6.5 2 8 6.5"/></svg>
+                            Edit Profile
+                        </a>
 
-                    {{-- Admin: Users section --}}
-                    <div class="drop-divider"></div>
-                    <div class="drop-section-label">Administration</div>
-                    <a class="drop-item" href="{{ route('users.index') }}" role="menuitem">
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-                        Users
-                    </a>
-                    <a class="drop-item" href="{{ route('courier-settings.edit') }}" role="menuitem">
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.1a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
-                        Courier Settings
-                    </a>
+                        {{-- Admin: Users section --}}
+                        <div class="drop-divider"></div>
+                        <div class="drop-section-label">Administration</div>
+                        <a class="drop-item" href="{{ route('users.index') }}" role="menuitem">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                            Users
+                        </a>
+                        <a class="drop-item" href="{{ route('courier-settings.edit') }}" role="menuitem">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.1a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+                            Courier Settings
+                        </a>
+                        <div class="drop-divider"></div>
+                    @else
+                        <div class="drop-divider"></div>
+                    @endif
 
                     {{-- Logout --}}
-                    <div class="drop-divider"></div>
                     <form action="{{ route('logout') }}" method="POST" style="margin:0;" data-confirm="Are you sure you want to log out?">
                         @csrf
                         <button class="drop-item drop-item-danger" type="submit" role="menuitem" style="width:100%;">
@@ -464,11 +470,13 @@
         <a class="nav-link {{ request()->routeIs('projects.*') ? 'active' : '' }}" href="{{ route('projects.index') }}">Projects</a>
         <a class="nav-link {{ request()->routeIs('orders.*') ? 'active' : '' }}" href="{{ route('orders.index') }}">Orders</a>
         <a class="nav-link {{ request()->routeIs('manifest.*') ? 'active' : '' }}" href="{{ route('manifest.index') }}">Manifest</a>
-        <a class="nav-link {{ request()->routeIs('fulfillment.*') ? 'active' : '' }}" href="{{ route('fulfillment.index') }}">Fulfillment</a>
-        <a class="nav-link {{ request()->routeIs('activity-logs.*') ? 'active' : '' }}" href="{{ route('activity-logs.index') }}">Activity Logs</a>
-        <a class="nav-link {{ request()->routeIs('profile.edit') ? 'active' : '' }}" href="{{ route('profile.edit') }}">Edit Profile</a>
-        <a class="nav-link {{ request()->routeIs('users.*') ? 'active' : '' }}" href="{{ route('users.index') }}">Users</a>
-        <a class="nav-link {{ request()->routeIs('courier-settings.*') ? 'active' : '' }}" href="{{ route('courier-settings.edit') }}">Courier Settings</a>
+        @if(auth()->user()?->isAdmin())
+            <a class="nav-link {{ request()->routeIs('fulfillment.*') ? 'active' : '' }}" href="{{ route('fulfillment.index') }}">Fulfillment</a>
+            <a class="nav-link {{ request()->routeIs('activity-logs.*') ? 'active' : '' }}" href="{{ route('activity-logs.index') }}">Activity Logs</a>
+            <a class="nav-link {{ request()->routeIs('profile.edit') ? 'active' : '' }}" href="{{ route('profile.edit') }}">Edit Profile</a>
+            <a class="nav-link {{ request()->routeIs('users.*') ? 'active' : '' }}" href="{{ route('users.index') }}">Users</a>
+            <a class="nav-link {{ request()->routeIs('courier-settings.*') ? 'active' : '' }}" href="{{ route('courier-settings.edit') }}">Courier Settings</a>
+        @endif
         <form action="{{ route('logout') }}" method="POST" data-confirm="Are you sure you want to log out?">
             @csrf
             <button class="nav-link" type="submit" style="cursor:pointer; width:100%; text-align:left;">Logout</button>

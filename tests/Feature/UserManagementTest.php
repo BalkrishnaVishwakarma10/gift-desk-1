@@ -98,7 +98,7 @@ final class UserManagementTest extends TestCase
             'name' => 'New Staff User',
             'email' => 'newstaff@example.com',
             'phone' => '+91 98765 43210',
-            'role' => 'manager',
+            'role' => 'back_office',
             'password' => 'password123',
             'password_confirmation' => 'password123',
         ]);
@@ -108,7 +108,7 @@ final class UserManagementTest extends TestCase
             'name' => 'New Staff User',
             'email' => 'newstaff@example.com',
             'phone' => '+91 98765 43210',
-            'role' => 'manager',
+            'role' => 'back_office',
         ]);
     }
 }
