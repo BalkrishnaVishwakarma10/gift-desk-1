@@ -1,10 +1,10 @@
 @extends('layouts.app')
 
 @php
-    $backUrl = route('orders.index');
+    $from = request()->query('from');
+    $backUrl = session('orders_last_url') ?: route('orders.index');
     $backText = 'Back to Orders';
 
-    $from = request()->query('from');
     if ($from === 'manifest') {
         $backUrl = route('manifest.index');
         $backText = 'Back to Manifest';
@@ -12,7 +12,7 @@
         $backUrl = route('shipments.index');
         $backText = 'Back to Shipment';
     } elseif ($from === 'orders') {
-        $backUrl = route('orders.index');
+        $backUrl = session('orders_last_url') ?: route('orders.index');
         $backText = 'Back to Orders';
     } else {
         $referer = request()->headers->get('referer');
@@ -23,6 +23,8 @@
             } elseif (str_contains($referer, '/shipments')) {
                 $backText = 'Back to Shipment';
             }
+        } elseif (session()->has('orders_last_url')) {
+            $backUrl = session('orders_last_url');
         }
     }
 @endphp

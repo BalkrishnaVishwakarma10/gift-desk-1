@@ -254,4 +254,39 @@ final class RoleBasedAccessControlTest extends TestCase
         $adminOrderResp->assertSee('Import Orders');
         $adminOrderResp->assertSee('id="bulk-delete-btn"', false);
     }
+
+    public function test_back_office_can_see_warehouses_and_persisted_filters_when_navigating_orders(): void
+    {
+        // 1. Create a warehouse by Admin
+        $warehouse = \App\Models\Warehouse::query()->create([
+            'warehouse_id' => 'WH-PUNE-01',
+            'name' => 'Main Pune Facility',
+            'address_title' => 'Pune Central Hub',
+            'phone' => 9876543210,
+            'email' => 'pune@plantsguru.com',
+            'address_line_one' => 'Gat 123, Hadapsar',
+            'pin_code' => 412201,
+            'is_default' => true,
+            'user_id' => $this->admin->id,
+        ]);
+
+        // 2. Back office loads orders index with a filter (e.g. project_name)
+        $filterUrl = route('orders.index', ['project_name' => $this->project->name]);
+        $response = $this->actingAs($this->backOffice)->get($filterUrl);
+
+        $response->assertOk();
+        // Back office can see the warehouse in the dropdown
+        $response->assertSee('Pune Central Hub');
+        $response->assertSee('WH-PUNE-01');
+
+        // Session retains filter URL
+        $this->assertEquals($filterUrl, session('orders_last_url'));
+
+        // 3. Back office views order details
+        $showResponse = $this->actingAs($this->backOffice)->get(route('orders.show', [$this->order, 'from' => 'orders']));
+        $showResponse->assertOk();
+
+        // The Back to Orders button points back to the filtered URL
+        $showResponse->assertSee($filterUrl, false);
+    }
 }

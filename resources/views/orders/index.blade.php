@@ -1447,13 +1447,39 @@
     const sheetForm    = document.getElementById('label-sheet-form');
     const sheetMode    = document.getElementById('label-sheet-mode');
 
+    // ── Persistent Selection Across Pages ──
+    const STORAGE_KEY = 'pg_orders_selected_map';
+
+    function getSelectedOrdersMap() {
+        try {
+            const raw = sessionStorage.getItem(STORAGE_KEY);
+            return raw ? JSON.parse(raw) : {};
+        } catch (e) {
+            return {};
+        }
+    }
+
+    function saveSelectedOrdersMap(map) {
+        try {
+            sessionStorage.setItem(STORAGE_KEY, JSON.stringify(map));
+        } catch (e) {}
+    }
+
+    function getSelectedOrdersList() {
+        return Object.values(getSelectedOrdersMap());
+    }
+
+    function getSelectedOrderIds() {
+        return Object.keys(getSelectedOrdersMap());
+    }
+
     function getChecked() {
         return [...document.querySelectorAll('.row-cb:checked')];
     }
 
     function updateBar() {
-        const checked = getChecked();
-        const n = checked.length;
+        const list = getSelectedOrdersList();
+        const n = list.length;
 
         if (n > 0) {
             bulkBar.classList.add('is-visible');
@@ -1466,14 +1492,8 @@
         const manifestedStatuses = ['manifested', 'in_transit', 'ofd', 'ndr', 'delivered', 'rto'];
 
         // 1. Create Shipment button: Hide after booked (if any selected order is already booked)
-        const hasBooked = checked.some(cb => {
-            const shipStatus = (cb.getAttribute('data-shipment-status') || '').toLowerCase();
-            return bookedStatuses.includes(shipStatus);
-        });
-        const hasManifested = checked.some(cb => {
-            const shipStatus = (cb.getAttribute('data-shipment-status') || '').toLowerCase();
-            return manifestedStatuses.includes(shipStatus);
-        });
+        const hasBooked = list.some(o => bookedStatuses.includes((o.shipment_status || '').toLowerCase()));
+        const hasManifested = list.some(o => manifestedStatuses.includes((o.shipment_status || '').toLowerCase()));
 
         const createShipmentBtn = document.getElementById('bulk-create-shipment-btn');
         if (createShipmentBtn) {
@@ -1481,17 +1501,13 @@
         }
 
         // 2. Generate Labels button: Hide after label is generated (generated, downloaded, printed) or after manifested
-        const hasGeneratedOrDownloadedOrPrinted = checked.some(cb => {
-            const printStatus = (cb.getAttribute('data-printing-status') || '').toLowerCase();
+        const hasGeneratedOrDownloadedOrPrinted = list.some(o => {
+            const printStatus = (o.printing_status || '').toLowerCase();
             return printStatus === 'generated' || printStatus === 'downloaded' || printStatus === 'printed';
         });
-        const hasUnbooked = checked.some(cb => {
-            const shipStatus = (cb.getAttribute('data-shipment-status') || '').toLowerCase();
-            return !bookedStatuses.includes(shipStatus);
-        });
+        const hasUnbooked = list.some(o => !bookedStatuses.includes((o.shipment_status || '').toLowerCase()));
         const generateBtn = document.getElementById('bulk-generate-btn');
         if (generateBtn) {
-            // Only show if orders are booked, not manifested, and label has not yet been generated
             generateBtn.style.display = (n > 0 && hasBooked && !hasUnbooked && !hasManifested && !hasGeneratedOrDownloadedOrPrinted) ? 'inline-flex' : 'none';
         }
 
@@ -1502,8 +1518,8 @@
         }
 
         // 4. Print Labels button: Show if selected orders have been downloaded or printed and NOT manifested
-        const hasDownloadedOrPrinted = checked.some(cb => {
-            const printStatus = (cb.getAttribute('data-printing-status') || '').toLowerCase();
+        const hasDownloadedOrPrinted = list.some(o => {
+            const printStatus = (o.printing_status || '').toLowerCase();
             return printStatus === 'downloaded' || printStatus === 'printed';
         });
         const printBtn = document.getElementById('bulk-print-btn');
@@ -1519,20 +1535,72 @@
         });
 
         const total = document.querySelectorAll('.row-cb').length;
-        selectAll.indeterminate = n > 0 && n < total;
-        selectAll.checked = total > 0 && n === total;
+        const visibleChecked = document.querySelectorAll('.row-cb:checked').length;
+        selectAll.indeterminate = visibleChecked > 0 && visibleChecked < total;
+        selectAll.checked = total > 0 && visibleChecked === total;
+    }
+
+    // Sync on page load
+    function initSelectionFromStorage() {
+        const map = getSelectedOrdersMap();
+        document.querySelectorAll('.row-cb').forEach(cb => {
+            const id = cb.value;
+            if (map[id]) {
+                cb.checked = true;
+                cb.closest('tr').classList.add('is-selected');
+                map[id].shipment_status = (cb.getAttribute('data-shipment-status') || '').toLowerCase();
+                map[id].printing_status = (cb.getAttribute('data-printing-status') || '').toLowerCase();
+            }
+        });
+        saveSelectedOrdersMap(map);
+        updateBar();
     }
 
     // Select-all toggle
     selectAll.addEventListener('change', function () {
-        document.querySelectorAll('.row-cb').forEach(cb => cb.checked = this.checked);
+        const map = getSelectedOrdersMap();
+        document.querySelectorAll('.row-cb').forEach(cb => {
+            cb.checked = selectAll.checked;
+            const id = cb.value;
+            if (selectAll.checked) {
+                map[id] = {
+                    id: id,
+                    shipment_status: (cb.getAttribute('data-shipment-status') || '').toLowerCase(),
+                    printing_status: (cb.getAttribute('data-printing-status') || '').toLowerCase(),
+                };
+                cb.closest('tr').classList.add('is-selected');
+            } else {
+                delete map[id];
+                cb.closest('tr').classList.remove('is-selected');
+            }
+        });
+        saveSelectedOrdersMap(map);
         updateBar();
     });
 
     // Individual checkboxes
     document.querySelectorAll('.row-cb').forEach(cb => {
-        cb.addEventListener('change', updateBar);
+        cb.addEventListener('change', function () {
+            const map = getSelectedOrdersMap();
+            const id = this.value;
+            if (this.checked) {
+                map[id] = {
+                    id: id,
+                    shipment_status: (this.getAttribute('data-shipment-status') || '').toLowerCase(),
+                    printing_status: (this.getAttribute('data-printing-status') || '').toLowerCase(),
+                };
+                this.closest('tr').classList.add('is-selected');
+            } else {
+                delete map[id];
+                this.closest('tr').classList.remove('is-selected');
+            }
+            saveSelectedOrdersMap(map);
+            updateBar();
+        });
     });
+
+    // Run initial sync on load
+    initSelectionFromStorage();
 
     // ── Single order delete (no nested form needed) ──────────────────
     window.deleteOrder = function(id, orderNum) {
@@ -1576,13 +1644,13 @@
 
     // ── Bulk action submit ───────────────────────────────────────────
     window.submitBulk = function (action, confirmNeeded = false) {
-        const checked = getChecked();
-        if (checked.length === 0) return;
-        const ids = checked.map(cb => cb.value);
+        const list = getSelectedOrdersList();
+        if (list.length === 0) return;
+        const ids = list.map(o => o.id);
 
-        if (action === 'create_shipment' && checked.length >= 1) {
-            const hasBooked = checked.some(cb => {
-                const status = (cb.getAttribute('data-shipment-status') || '').toLowerCase();
+        if (action === 'create_shipment' && list.length >= 1) {
+            const hasBooked = list.some(o => {
+                const status = (o.shipment_status || '').toLowerCase();
                 return ['booked', 'manifest_pending', 'manifested', 'in_transit', 'ofd', 'ndr', 'delivered'].includes(status);
             });
 
@@ -1616,7 +1684,7 @@
         }
 
         if (action === 'generate_labels') {
-            const hasNotBooked = checked.some(cb => cb.getAttribute('data-shipment-status') !== 'booked');
+            const hasNotBooked = list.some(o => (o.shipment_status || '').toLowerCase() !== 'booked');
             if (hasNotBooked) {
                 window.customConfirm({
                     title: 'Shipment Required',
@@ -1632,7 +1700,7 @@
         }
 
         if (action === 'download_labels') {
-            confirmDownloadLabels();
+            confirmDownloadLabels(ids);
             return;
         }
 
@@ -1699,8 +1767,8 @@
     window.confirmDownloadLabels = function(orderIds = null) {
         let ids = orderIds;
         if (!ids || ids.length === 0) {
-            const checked = getChecked();
-            if (checked.length === 0) {
+            ids = getSelectedOrderIds();
+            if (ids.length === 0) {
                 if (typeof window.showToast === 'function') {
                     window.showToast('Please select at least one order to download label.', 'warning');
                 } else {
@@ -1708,7 +1776,6 @@
                 }
                 return;
             }
-            ids = checked.map(cb => cb.value);
         }
 
         pendingDownloadIds = ids;
@@ -2057,9 +2124,8 @@
 
     // ── Open label sheet (direct print or download) ──────────────────
     window.openLabelSheet = function(mode) {
-        const checked = getChecked();
-        if (checked.length === 0) { alert('Please select at least one order.'); return; }
-        const ids = checked.map(cb => cb.value);
+        const ids = getSelectedOrderIds();
+        if (ids.length === 0) { alert('Please select at least one order.'); return; }
 
         if (mode === 'print_labels') {
             directPrintLabels(ids);
@@ -2548,8 +2614,13 @@
 
     // ── Clear selection ──────────────────────────────────────────────
     window.clearSelection = function () {
-        document.querySelectorAll('.row-cb').forEach(cb => cb.checked = false);
+        sessionStorage.removeItem(STORAGE_KEY);
+        document.querySelectorAll('.row-cb').forEach(cb => {
+            cb.checked = false;
+            cb.closest('tr').classList.remove('is-selected');
+        });
         selectAll.checked = false;
+        selectAll.indeterminate = false;
         updateBar();
     };
 

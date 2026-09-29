@@ -442,7 +442,7 @@ final class CourierSettingsController extends Controller
 
         return view('courier-settings.edit', [
             'partners' => $this->getPartners(),
-            'warehouses' => Warehouse::query()->where('user_id', auth()->id())->orderBy('name')->get(),
+            'warehouses' => Warehouse::query()->orderBy('name')->get(),
             'marutiAwbStats' => [
                 'total' => $totalAwbs,
                 'available' => $availableAwbs,

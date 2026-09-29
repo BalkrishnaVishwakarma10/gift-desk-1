@@ -86,7 +86,8 @@ final class OrderRepository implements OrderRepositoryInterface
                 });
             })
             ->latest('order_date')
-            ->paginate($perPage);
+            ->paginate($perPage)
+            ->withQueryString();
     }
 
     public function create(array $data): Order

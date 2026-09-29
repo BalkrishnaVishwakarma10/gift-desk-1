@@ -567,13 +567,19 @@ class ShipmozoService
                     $pushItem = is_array($pushData) ? $pushData : [];
                 }
 
-                $shipId = (string) ($pushItem['order_id']);
-                $referenceId = (string) ($pushItem['reference_id']);
+                $shipId = (string) ($pushItem['order_id'] ?? $pushItem['id'] ?? $pushItem['ship_id'] ?? $order->ship_id ?? '');
+                $referenceId = (string) ($pushItem['reference_id'] ?? $order->reference_id ?? '');
 
-                // Update ship_id and reference_id immediately on the Order model
-                $order->ship_id = $shipId;
-                $order->reference_id = $referenceId;
-                $order->save();
+                // Update ship_id and reference_id immediately on the Order model if available
+                if ($shipId) {
+                    $order->ship_id = $shipId;
+                }
+                if ($referenceId) {
+                    $order->reference_id = $referenceId;
+                }
+                if ($shipId || $referenceId) {
+                    $order->save();
+                }
 
                 Log::info("[Shipmozo] generateWaybill: Successfully updated ship_id ({$shipId}) and reference_id ({$referenceId}) on Order #{$order->order_number} immediately after push-order.");
             }

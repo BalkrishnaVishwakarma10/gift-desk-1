@@ -24,7 +24,7 @@ final class WarehouseController extends Controller
      */
     public function index(): View|JsonResponse
     {
-        $warehouses = Warehouse::query()->where('user_id', auth()->id())->orderBy('name')->get();
+        $warehouses = Warehouse::query()->orderBy('name')->get();
 
         if (request()->wantsJson()) {
             return response()->json([
@@ -280,14 +280,10 @@ final class WarehouseController extends Controller
      */
     public function setDefault(string $warehouseId): RedirectResponse|JsonResponse
     {
-        $userId = auth()->id();
+        $warehouse = Warehouse::where('warehouse_id', $warehouseId)->firstOrFail();
 
-        $warehouse = Warehouse::where('warehouse_id', $warehouseId)
-            ->where('user_id', $userId)
-            ->firstOrFail();
-
-        // Set all user's warehouses to non-default
-        Warehouse::where('user_id', $userId)->update(['is_default' => false]);
+        // Set all warehouses to non-default
+        Warehouse::query()->update(['is_default' => false]);
 
         // Set this warehouse to default
         $warehouse->update(['is_default' => true]);
