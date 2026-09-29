@@ -105,10 +105,13 @@ final class OrderController extends Controller
 
     public function index(Request $request): View
     {
+        $filters = $request->only(['project_name', 'printing_status', 'shipment_status', 'target_date_filter', 'dob_filter', 'search']);
+        session(['orders_last_url' => $request->fullUrl()]);
+
         return view('orders.index', [
-            'orders' => $this->orders->paginate($request->only(['project_name', 'printing_status', 'shipment_status', 'target_date_filter', 'dob_filter', 'search'])),
+            'orders' => $this->orders->paginate($filters),
             'projects' => Project::query()->orderBy('name')->get(),
-            'warehouses' => Warehouse::query()->where('user_id', auth()->id())->orderBy('name')->get(),
+            'warehouses' => Warehouse::query()->orderBy('name')->get(),
         ]);
     }
 
@@ -461,7 +464,9 @@ final class OrderController extends Controller
     {
         $this->orders->update($order, $request->validated());
 
-        return redirect()->route('orders.index')->with('status', 'order-updated');
+        $redirectUrl = session('orders_last_url') ?: route('orders.index');
+
+        return redirect($redirectUrl)->with('status', 'order-updated');
     }
 
     public function destroy(Order $order): RedirectResponse

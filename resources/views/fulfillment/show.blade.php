@@ -130,9 +130,15 @@
 
             <!-- Project Requirements & Procurement Progress Table -->
             <div class="card" style="padding: 24px; border-radius: 12px; border: 1.5px solid var(--color-border); background: var(--color-background-soft);">
-                <div style="font-size: 1.05rem; font-weight: 700; color: var(--color-text); margin-bottom: 4px; display: flex; align-items: center; gap: 8px;">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
-                    Project Requirements & Procurement Progress
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; flex-wrap: wrap; gap: 10px;">
+                    <div style="font-size: 1.05rem; font-weight: 700; color: var(--color-text); display: flex; align-items: center; gap: 8px;">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+                        Project Requirements &amp; Procurement Progress
+                    </div>
+                    <button type="button" class="btn btn-secondary" onclick="openAddReqModal()" style="height: 30px; padding: 0 12px; font-size: 0.78rem; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--color-border); background: var(--color-surface);">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                        Add Requirement
+                    </button>
                 </div>
                 <div style="font-size: 0.82rem; color: var(--color-text-muted); margin-bottom: 20px;">
                     Monitor and update procurement readiness, target quantities, and progress for all project requirements.
@@ -160,18 +166,19 @@
                             <thead>
                                 <tr>
                                     <th style="width: 13%; font-size: 0.75rem;">REQUIREMENTS</th>
-                                    <th style="width: 20%; font-size: 0.75rem;">SPECIFICATION</th>
-                                    <th style="width: 9%; font-size: 0.75rem;">SIZE</th>
-                                    <th style="width: 13%; font-size: 0.75rem;">TARGET</th>
-                                    <th style="width: 14%; font-size: 0.75rem;">PROCURED QTY</th>
-                                    <th style="width: 12%; font-size: 0.75rem;">SPEND</th>
-                                    <th style="width: 19%; font-size: 0.75rem;">PROGRESS</th>
+                                    <th style="width: 19%; font-size: 0.75rem;">SPECIFICATION</th>
+                                    <th style="width: 8%; font-size: 0.75rem;">SIZE</th>
+                                    <th style="width: 11%; font-size: 0.75rem;">TARGET</th>
+                                    <th style="width: 12%; font-size: 0.75rem;">PROCURED QTY</th>
+                                    <th style="width: 11%; font-size: 0.75rem;">SPEND</th>
+                                    <th style="width: 17%; font-size: 0.75rem;">PROGRESS</th>
+                                    <th style="width: 9%; font-size: 0.75rem; text-align: center;">ACTIONS</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @foreach($reqsList as $idx => $req)
                                     @php
-                                        $catKey = $req['category'] ?? 'general';
+                                        $catKey = $req['category'] ?? 'other';
                                         $meta = $categoryMeta[$catKey] ?? ['label' => $catKey, 'badgeClass' => 'badge-secondary'];
                                         
                                         $targetQty = max(1, (int) ($req['quantity'] ?? 1));
@@ -217,6 +224,12 @@
                                             $specName = trim($matches[1]);
                                             $sizeVal = trim($matches[2]);
                                         }
+
+                                        $reqUnitRate = (float) ($req['amount_per_unit'] ?? 0.00);
+                                        if ($reqUnitRate <= 0 && $purchasedQty > 0 && $spendAmount > 0) {
+                                            $reqUnitRate = round($spendAmount / $purchasedQty, 2);
+                                        }
+                                        $reqTotalSpend = (float) ($req['total_amount'] ?? $spendAmount);
                                     @endphp
 
                                     <tr>
@@ -267,6 +280,19 @@
                                                 </div>
                                             </div>
                                         </td>
+
+                                        <td style="text-align: center; white-space: nowrap;">
+                                            <div style="display: inline-flex; align-items: center; gap: 4px;">
+                                                <button type="button" class="btn" title="Edit Requirement" style="height: 28px; width: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--color-border); background: var(--color-surface); border-radius: 4px; color: var(--color-text); cursor: pointer;"
+                                                    onclick="openEditReqModal({{ $idx }}, '{{ addslashes($catKey) }}', '{{ addslashes($req['name'] ?? '') }}', {{ $targetQty }}, {{ $purchasedQty }}, {{ $reqUnitRate }}, {{ $reqTotalSpend }}, '{{ route('fulfillment.requirements.update', [$project, $idx]) }}')">
+                                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                                                </button>
+                                                <button type="button" class="btn" title="Delete Requirement" style="height: 28px; width: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid rgba(239, 68, 68, 0.3); background: rgba(239, 68, 68, 0.06); color: #ef4444; border-radius: 4px; cursor: pointer;"
+                                                    onclick="confirmDeleteRequirement('{{ route('fulfillment.requirements.destroy', [$project, $idx]) }}', '{{ addslashes($req['name'] ?? 'Requirement') }}')">
+                                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                                                </button>
+                                            </div>
+                                        </td>
                                     </tr>
                                 @endforeach
                             </tbody>
@@ -274,7 +300,7 @@
                     </div>
                 @else
                     <div style="padding: 24px; text-align: center; color: var(--color-text-muted); font-size: 0.88rem;">
-                        No requirements configured for this project. Update project details to add plant names, pots, boxes, or branding requirements.
+                        No requirements configured for this project. Click "+ Add Requirement" above to add plant names, pots, boxes, or branding requirements.
                     </div>
                 @endif
             </div>
@@ -467,33 +493,71 @@
 
     <!-- Card 5: Procurement Activity Timeline -->
     <div class="card" style="padding: 24px; border-radius: 12px; border: 1.5px solid var(--color-border); background: var(--color-background-soft);">
-        <div style="font-size: 1.05rem; font-weight: 700; color: var(--color-text); margin-bottom: 4px; display: flex; align-items: center; gap: 8px;">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-            Procurement Activity Log
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 10px;">
+            <div>
+                <div style="font-size: 1.05rem; font-weight: 700; color: var(--color-text); display: flex; align-items: center; gap: 8px;">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                    Procurement Activity Log
+                </div>
+                <div style="font-size: 0.82rem; color: var(--color-text-muted); margin-top: 2px;">
+                    Complete history of logged plant, pot, packaging, and branding purchase batches.
+                </div>
+            </div>
+
+            <button type="button" class="btn btn-primary" onclick="openLogModal()" style="height: 32px; padding: 0 14px; font-size: 0.80rem; font-weight: 600; display: inline-flex; align-items: center; gap: 6px;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                Log Procurement Batch
+            </button>
         </div>
-        <div style="font-size: 0.82rem; color: var(--color-text-muted); margin-bottom: 16px;">History of logged plant, pot, and packaging purchase batches.</div>
 
         <div style="display: flex; flex-direction: column; gap: 10px;">
             @forelse($project->procurementLogs->sortByDesc('created_at') as $log)
-                <div style="padding: 12px 16px; border: 1.5px solid var(--color-border); border-radius: 8px; background: var(--color-background); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-                    <div>
-                        <div style="font-size: 0.9rem; font-weight: 600; color: var(--color-text);">
-                            <span class="badge badge-info" style="font-size: 0.7rem; text-transform: uppercase; margin-right: 6px;">{{ $log->category }}</span>
-                            +{{ $log->quantity_added }} {{ $log->item_name }}
+                @php
+                    $cat = strtolower((string)$log->category);
+                    $catMeta = match($cat) {
+                        'plants'   => ['label' => 'Plants', 'badge' => 'badge-success', 'icon' => '🌿'],
+                        'pots'     => ['label' => 'Pots', 'badge' => 'badge-secondary', 'icon' => '🪴'],
+                        'boxes'    => ['label' => 'Boxes', 'badge' => 'badge-info', 'icon' => '📦'],
+                        'branding' => ['label' => 'Branding', 'badge' => 'badge-warning', 'icon' => '🏷️'],
+                        default    => ['label' => ucfirst($cat), 'badge' => 'badge-primary', 'icon' => '📎'],
+                    };
+                @endphp
+                <div style="padding: 14px 16px; border: 1.5px solid var(--color-border); border-radius: 8px; background: var(--color-background); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+                    <div style="display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 260px;">
+                        <div style="font-size: 0.92rem; font-weight: 700; color: var(--color-text); display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                            <span class="badge {{ $catMeta['badge'] }}" style="font-size: 0.72rem; text-transform: uppercase; display: inline-flex; align-items: center; gap: 4px;">
+                                <span>{{ $catMeta['icon'] }}</span>
+                                <span>{{ $catMeta['label'] }}</span>
+                            </span>
+                            <span>+{{ $log->quantity_added }} {{ $log->item_name }}</span>
+                            @if($log->total_amount > 0)
+                                <span style="font-size: 0.82rem; font-weight: 700; color: var(--color-brand-strong); font-family: 'IBM Plex Mono', monospace; background: var(--color-surface); border: 1px solid var(--color-border); padding: 1px 7px; border-radius: 4px;">
+                                    ₹{{ number_format($log->total_amount, 2) }}
+                                </span>
+                            @endif
                         </div>
-                        @if($log->notes)
-                            <div style="font-size: 0.82rem; color: var(--color-text-muted); margin-top: 2px;">{{ $log->notes }}</div>
-                        @endif
+
+                        <div style="display: flex; gap: 14px; font-size: 0.78rem; color: var(--color-text-muted); flex-wrap: wrap; align-items: center;">
+                            @if($log->amount_per_unit > 0)
+                                <span>Rate: <strong style="color: var(--color-text); font-family: 'IBM Plex Mono', monospace;">₹{{ number_format($log->amount_per_unit, 2) }}</strong>/unit</span>
+                            @endif
+                            @if($log->other_expenses > 0)
+                                <span>Other Exp: <strong style="color: var(--color-text); font-family: 'IBM Plex Mono', monospace;">₹{{ number_format($log->other_expenses, 2) }}</strong></span>
+                            @endif
+                            @if($log->notes)
+                                <span style="font-style: italic; color: var(--color-text);">“{{ $log->notes }}”</span>
+                            @endif
+                        </div>
                     </div>
 
-                    <div style="font-size: 0.78rem; color: var(--color-text-muted); text-align: right;">
-                        Logged by <strong>{{ $log->user->name ?? 'User' }}</strong><br>
-                        {{ $log->created_at ? $log->created_at->format('d M Y, h:i A') : '—' }}
+                    <div style="font-size: 0.76rem; color: var(--color-text-muted); text-align: right; line-height: 1.35; flex-shrink: 0;">
+                        Logged by <strong style="color: var(--color-text);">{{ $log->user->name ?? 'User' }}</strong><br>
+                        <span>{{ $log->created_at ? $log->created_at->format('d M Y, h:i A') : '—' }}</span>
                     </div>
                 </div>
             @empty
-                <div style="padding: 24px; text-align: center; color: var(--color-text-muted); font-size: 0.85rem;">
-                    No procurement batches logged yet. Click "Log Procurement Batch" above to record purchases.
+                <div style="padding: 28px; text-align: center; color: var(--color-text-muted); font-size: 0.88rem; border: 1.5px dashed var(--color-border); border-radius: 8px;">
+                    No procurement batches logged yet. Click "Log Procurement Batch" above to record purchase entries.
                 </div>
             @endforelse
         </div>
@@ -502,121 +566,442 @@
 </div>
 
 @php
-    $plantsReqs = [];
-    $potsReqs = [];
-    $boxesReqs = [];
-    $brandingReqs = [];
-    
+    $requirementsByCategory = [
+        'plants' => [],
+        'pots' => [],
+        'boxes' => [],
+        'branding' => [],
+        'other' => [],
+    ];
+
     foreach ($project->requirements_list as $r) {
-        $cat = $r['category'] ?? '';
+        $cat = $r['category'] ?? 'other';
+        $qty = (int) ($r['quantity'] ?? 0);
+        $name = $r['name'] ?? '';
+
         if ($cat === 'plants_name') {
-            $plantsReqs[] = $r;
+            $requirementsByCategory['plants'][] = [
+                'name' => $name,
+                'quantity' => $qty,
+                'unit' => 'plants',
+                'label' => "{$name} (Target: {$qty} plants)",
+            ];
         } elseif (in_array($cat, ['pot_type', 'pot_size'])) {
-            $potsReqs[] = $r;
-        } elseif (in_array($cat, ['master_box_type', 'sub_box_type', 'box_pack_size', 'other'])) {
-            $boxesReqs[] = $r;
+            $requirementsByCategory['pots'][] = [
+                'name' => $name,
+                'quantity' => $qty,
+                'unit' => 'pots',
+                'label' => "{$name} (Target: {$qty} pots)",
+            ];
+        } elseif (in_array($cat, ['master_box_type', 'sub_box_type', 'box_pack_size'])) {
+            $requirementsByCategory['boxes'][] = [
+                'name' => $name,
+                'quantity' => $qty,
+                'unit' => 'boxes',
+                'label' => "{$name} (Target: {$qty} boxes)",
+            ];
         } elseif ($cat === 'brandings') {
-            $brandingReqs[] = $r;
+            $requirementsByCategory['branding'][] = [
+                'name' => $name,
+                'quantity' => $qty,
+                'unit' => 'units',
+                'label' => "{$name} (Target: {$qty} units)",
+            ];
+        } else {
+            $requirementsByCategory['other'][] = [
+                'name' => $name,
+                'quantity' => $qty,
+                'unit' => 'units',
+                'label' => "{$name} (Target: {$qty} units)",
+            ];
         }
     }
 @endphp
+
 <!-- Modal: Log Procurement Batch -->
-<div id="log-procurement-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 200; align-items: center; justify-content: center;">
-    <div class="card" style="width: 90%; max-width: 500px; padding: 24px; border-radius: 12px; background: var(--color-surface, #ffffff); border: 1.5px solid var(--color-border);">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 1px solid var(--color-border); padding-bottom: 10px;">
-            <h3 style="margin: 0; font-size: 1.15rem; font-weight: 700; color: var(--color-text);">Log Procurement Batch</h3>
-            <button type="button" onclick="closeLogModal()" style="background: none; border: none; font-size: 1.2rem; cursor: pointer; color: var(--color-text-muted);">&times;</button>
+<div id="log-procurement-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.55); backdrop-filter: blur(2px); z-index: 200; align-items: center; justify-content: center;" onclick="if(event.target === this) closeLogModal()">
+    <div class="card" style="width: 92%; max-width: 540px; padding: 24px; border-radius: 12px; background: var(--color-surface, #ffffff); border: 1.5px solid var(--color-border); box-shadow: 0 12px 30px rgba(0,0,0,0.2);">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 1px solid var(--color-border); padding-bottom: 12px;">
+            <h3 style="margin: 0; font-size: 1.15rem; font-weight: 700; color: var(--color-text); display: flex; align-items: center; gap: 8px;">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                Log Procurement Batch
+            </h3>
+            <button type="button" onclick="closeLogModal()" style="background: none; border: none; font-size: 1.4rem; cursor: pointer; color: var(--color-text-muted); line-height: 1;">&times;</button>
         </div>
 
         <form method="POST" action="{{ route('fulfillment.log-procurement', $project) }}">
             @csrf
             <div style="display: flex; flex-direction: column; gap: 14px;">
+                
+                <!-- Category Select -->
                 <label style="display: flex; flex-direction: column; gap: 4px;">
                     <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Category *</span>
-                    <select name="category" onchange="onModalCategoryChange(this.value)" required style="padding: 9px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text);">
-                        <option value="">Select Category</option>
-                        <option value="plants">Plants Procurement</option>
-                        <option value="pots">Pots Procurement</option>
-                        <option value="boxes">Boxes Procurement</option>
-                        <option value="branding">Branding Items</option>
+                    <select name="category" id="log_category_select" onchange="onLogCategoryChange(this.value)" required style="padding: 9px 12px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text);">
+                        <option value="plants">🌿 Plants Procurement</option>
+                        <option value="pots">🪴 Pots Procurement</option>
+                        <option value="boxes">📦 Boxes &amp; Packaging</option>
+                        <option value="branding">🏷️ Branding Items</option>
+                        <option value="other">📎 Other / Miscellaneous</option>
                     </select>
                 </label>
 
+                <!-- Project Item Selection (Filtered strictly by selected category) -->
                 <label style="display: flex; flex-direction: column; gap: 4px;">
-                    <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Item Name / Variety *</span>
-                    <select id="modal_item_name_select" name="item_name" required style="padding: 9px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text);">
-                        <!-- Dynamically populated -->
+                    <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Project Item / Variety *</span>
+                    <select id="log_item_name_select" name="item_name" onchange="onLogItemSelect(this.value)" required style="padding: 9px 12px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text);">
+                        <!-- Dynamically filled by populateLogItemsForCategory() -->
                     </select>
+
+                    <input type="text" id="log_custom_item_input" placeholder="Type custom item name..." style="display: none; margin-top: 6px; padding: 9px 12px; border: 1.5px solid var(--color-brand-strong); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text);">
                 </label>
 
+                <!-- Quantity -->
                 <label style="display: flex; flex-direction: column; gap: 4px;">
                     <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Quantity Added *</span>
-                    <input type="number" name="quantity_added" id="modal_quantity_added" required min="1" placeholder="e.g. 500" oninput="calculateModalTotal()" style="padding: 9px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text);">
+                    <input type="number" name="quantity_added" id="log_quantity_added" required min="1" placeholder="e.g. 100" oninput="calculateLogModalTotal('log')" style="padding: 9px 12px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text);">
                 </label>
 
+                <!-- Unit Amount & Other Expenses -->
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
                     <label style="display: flex; flex-direction: column; gap: 4px;">
-                        <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Amount Per Unit</span>
-                        <input type="number" name="amount_per_unit" id="modal_amount_per_unit" step="0.01" min="0" placeholder="e.g. 10.00" oninput="calculateModalTotal()" style="padding: 9px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text);">
+                        <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Amount Per Unit (₹)</span>
+                        <input type="number" name="amount_per_unit" id="log_amount_per_unit" step="0.01" min="0" placeholder="e.g. 15.00" oninput="calculateLogModalTotal('log')" style="padding: 9px 12px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text);">
                     </label>
 
                     <label style="display: flex; flex-direction: column; gap: 4px;">
-                        <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Other Expenses <small>(rent, tax, etc.)</small></span>
-                        <input type="number" name="other_expenses" id="modal_other_expenses" step="0.01" min="0" placeholder="e.g. 1500.00" oninput="calculateModalTotal()" style="padding: 9px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text);">
+                        <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Other Expenses (₹)</span>
+                        <input type="number" name="other_expenses" id="log_other_expenses" step="0.01" min="0" placeholder="e.g. 500.00" oninput="calculateLogModalTotal('log')" style="padding: 9px 12px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text);">
                     </label>
                 </div>
 
+                <!-- Total Amount -->
                 <label style="display: flex; flex-direction: column; gap: 4px;">
-                    <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Total Amount *</span>
-                    <input type="number" name="total_amount" id="modal_total_amount" required step="0.01" min="0" placeholder="Auto-calculated or manual" style="padding: 9px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text); font-weight: 700;">
+                    <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Total Amount (₹) *</span>
+                    <input type="number" name="total_amount" id="log_total_amount" required step="0.01" min="0" placeholder="Auto-calculated or enter total" style="padding: 9px 12px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text); font-weight: 700; font-family: 'IBM Plex Mono', monospace;">
                 </label>
 
+                <!-- Notes -->
                 <label style="display: flex; flex-direction: column; gap: 4px;">
                     <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Notes / Batch Details</span>
-                    <textarea name="notes" rows="2" placeholder="Supplier name, invoice number, inspection notes..." style="padding: 9px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text); resize: vertical;"></textarea>
+                    <textarea name="notes" rows="2" placeholder="Supplier name, invoice number, notes..." style="padding: 9px 12px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text); resize: vertical;"></textarea>
                 </label>
 
-                <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 10px;">
+                <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px;">
                     <button type="button" class="btn" onclick="closeLogModal()" style="padding: 8px 16px; border: 1.5px solid var(--color-border);">Cancel</button>
-                    <button type="submit" class="btn btn-primary" style="padding: 8px 18px; font-weight: 600;">Log Batch</button>
+                    <button type="submit" class="btn btn-primary" style="padding: 8px 20px; font-weight: 600;">Log Batch</button>
                 </div>
             </div>
         </form>
     </div>
 </div>
 
+<!-- Modal: Add Project Requirement -->
+<div id="add-requirement-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.55); backdrop-filter: blur(2px); z-index: 200; align-items: center; justify-content: center;" onclick="if(event.target === this) closeAddReqModal()">
+    <div class="card" style="width: 92%; max-width: 520px; padding: 24px; border-radius: 12px; background: var(--color-surface, #ffffff); border: 1.5px solid var(--color-border); box-shadow: 0 12px 30px rgba(0,0,0,0.2);">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 1px solid var(--color-border); padding-bottom: 12px;">
+            <h3 style="margin: 0; font-size: 1.15rem; font-weight: 700; color: var(--color-text); display: flex; align-items: center; gap: 8px;">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                Add Project Requirement
+            </h3>
+            <button type="button" onclick="closeAddReqModal()" style="background: none; border: none; font-size: 1.4rem; cursor: pointer; color: var(--color-text-muted); line-height: 1;">&times;</button>
+        </div>
+
+        <form method="POST" action="{{ route('fulfillment.requirements.store', $project) }}">
+            @csrf
+            <div style="display: flex; flex-direction: column; gap: 14px;">
+                
+                <label style="display: flex; flex-direction: column; gap: 4px;">
+                    <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Requirement Category *</span>
+                    <select name="category" id="add_req_category" required style="padding: 9px 12px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text);">
+                        <option value="plants_name">🌿 Plants Name</option>
+                        <option value="pot_type">🪴 Pot Type</option>
+                        <option value="pot_size">🪴 Pot Size</option>
+                        <option value="master_box_type">📦 Master Box Type</option>
+                        <option value="sub_box_type">📦 Sub Box Type</option>
+                        <option value="box_pack_size">📦 Box Pack Size</option>
+                        <option value="brandings">🏷️ Brandings</option>
+                        <option value="other" selected>📎 Other / Miscellaneous</option>
+                    </select>
+                </label>
+
+                <label style="display: flex; flex-direction: column; gap: 4px;">
+                    <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Specification / Item Name *</span>
+                    <input type="text" name="name" id="add_req_name" required placeholder="e.g. Jade Plant (Small), Ribbon, Care Manual..." style="padding: 9px 12px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text);">
+                </label>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                    <label style="display: flex; flex-direction: column; gap: 4px;">
+                        <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Required Quantity (Target) *</span>
+                        <input type="number" name="quantity" id="add_req_quantity" required min="1" value="1" placeholder="e.g. 100" style="padding: 9px 12px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text);">
+                    </label>
+
+                    <label style="display: flex; flex-direction: column; gap: 4px;">
+                        <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Procured Quantity</span>
+                        <input type="number" name="purchased_qty" id="add_req_purchased_qty" min="0" value="0" placeholder="e.g. 0" oninput="calculateReqModalTotal('add')" style="padding: 9px 12px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text); font-weight: 600;">
+                    </label>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                    <label style="display: flex; flex-direction: column; gap: 4px;">
+                        <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Amount Per Unit (₹)</span>
+                        <input type="number" name="amount_per_unit" id="add_req_amount_per_unit" step="0.01" min="0" placeholder="e.g. 15.00" oninput="calculateReqModalTotal('add')" style="padding: 9px 12px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text);">
+                    </label>
+
+                    <label style="display: flex; flex-direction: column; gap: 4px;">
+                        <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Total Amount (₹)</span>
+                        <input type="number" name="total_amount" id="add_req_total_amount" step="0.01" min="0" placeholder="Procured Qty × Unit Price" style="padding: 9px 12px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text); font-weight: 700; font-family: 'IBM Plex Mono', monospace;">
+                    </label>
+                </div>
+
+                <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px;">
+                    <button type="button" class="btn" onclick="closeAddReqModal()" style="padding: 8px 16px; border: 1.5px solid var(--color-border);">Cancel</button>
+                    <button type="submit" class="btn btn-primary" style="padding: 8px 20px; font-weight: 600;">Add Requirement</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal: Edit Project Requirement -->
+<div id="edit-requirement-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.55); backdrop-filter: blur(2px); z-index: 200; align-items: center; justify-content: center;" onclick="if(event.target === this) closeEditReqModal()">
+    <div class="card" style="width: 92%; max-width: 520px; padding: 24px; border-radius: 12px; background: var(--color-surface, #ffffff); border: 1.5px solid var(--color-border); box-shadow: 0 12px 30px rgba(0,0,0,0.2);">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 1px solid var(--color-border); padding-bottom: 12px;">
+            <h3 style="margin: 0; font-size: 1.15rem; font-weight: 700; color: var(--color-text); display: flex; align-items: center; gap: 8px;">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                Edit Project Requirement
+            </h3>
+            <button type="button" onclick="closeEditReqModal()" style="background: none; border: none; font-size: 1.4rem; cursor: pointer; color: var(--color-text-muted); line-height: 1;">&times;</button>
+        </div>
+
+        <form id="edit_requirement_form" method="POST" action="">
+            @csrf
+            @method('PUT')
+            <div style="display: flex; flex-direction: column; gap: 14px;">
+                
+                <label style="display: flex; flex-direction: column; gap: 4px;">
+                    <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Requirement Category *</span>
+                    <select name="category" id="edit_req_category" required style="padding: 9px 12px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text);">
+                        <option value="plants_name">🌿 Plants Name</option>
+                        <option value="pot_type">🪴 Pot Type</option>
+                        <option value="pot_size">🪴 Pot Size</option>
+                        <option value="master_box_type">📦 Master Box Type</option>
+                        <option value="sub_box_type">📦 Sub Box Type</option>
+                        <option value="box_pack_size">📦 Box Pack Size</option>
+                        <option value="brandings">🏷️ Brandings</option>
+                        <option value="other">📎 Other / Miscellaneous</option>
+                    </select>
+                </label>
+
+                <label style="display: flex; flex-direction: column; gap: 4px;">
+                    <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Specification / Item Name *</span>
+                    <input type="text" name="name" id="edit_req_name" required placeholder="e.g. Jade Plant (Small)" style="padding: 9px 12px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text);">
+                </label>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                    <label style="display: flex; flex-direction: column; gap: 4px;">
+                        <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Required Quantity (Target) *</span>
+                        <input type="number" name="quantity" id="edit_req_quantity" required min="1" placeholder="e.g. 365" style="padding: 9px 12px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text);">
+                    </label>
+
+                    <label style="display: flex; flex-direction: column; gap: 4px;">
+                        <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Procured Quantity</span>
+                        <input type="number" name="purchased_qty" id="edit_req_purchased_qty" min="0" placeholder="e.g. 100" oninput="calculateReqModalTotal('edit')" style="padding: 9px 12px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text); font-weight: 600;">
+                    </label>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                    <label style="display: flex; flex-direction: column; gap: 4px;">
+                        <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Amount Per Unit (₹)</span>
+                        <input type="number" name="amount_per_unit" id="edit_req_amount_per_unit" step="0.01" min="0" placeholder="e.g. 15.00" oninput="calculateReqModalTotal('edit')" style="padding: 9px 12px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text);">
+                    </label>
+
+                    <label style="display: flex; flex-direction: column; gap: 4px;">
+                        <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Total Amount (₹)</span>
+                        <input type="number" name="total_amount" id="edit_req_total_amount" step="0.01" min="0" placeholder="Procured Qty × Unit Price" style="padding: 9px 12px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text); font-weight: 700; font-family: 'IBM Plex Mono', monospace;">
+                    </label>
+                </div>
+
+                <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px;">
+                    <button type="button" class="btn" onclick="closeEditReqModal()" style="padding: 8px 16px; border: 1.5px solid var(--color-border);">Cancel</button>
+                    <button type="submit" class="btn btn-primary" style="padding: 8px 20px; font-weight: 600;">Save Changes</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Hidden Delete Requirement Form -->
+<form id="delete-requirement-form" method="POST" action="" style="display: none;">
+    @csrf
+    @method('DELETE')
+</form>
+
 @push('scripts')
 <script>
-    const reqs = {
-        plants: @json($plantsReqs),
-        pots: @json($potsReqs),
-        boxes: @json($boxesReqs),
-        branding: @json($brandingReqs)
-    };
+    const projectRequirementsByCategory = @json($requirementsByCategory);
 
-    function onModalCategoryChange(category) {
-        const select = document.getElementById('modal_item_name_select');
-        select.innerHTML = '<option value="">Select Item</option>';
-        if (reqs[category]) {
-            reqs[category].forEach(item => {
-                const option = document.createElement('option');
-                option.value = item.name;
-                option.textContent = `${item.name} (Target: ${item.quantity})`;
-                select.appendChild(option);
-            });
+    function populateLogItemsForCategory(category, selectedItemName = null) {
+        const select = document.getElementById('log_item_name_select');
+        const customInput = document.getElementById('log_custom_item_input');
+        
+        if (!select) return;
+
+        // Clear existing options
+        select.innerHTML = '';
+        
+        const defaultOpt = document.createElement('option');
+        defaultOpt.value = '';
+        defaultOpt.textContent = '-- Select Requirement Item --';
+        select.appendChild(defaultOpt);
+        
+        const items = projectRequirementsByCategory[category] || [];
+        let itemFound = false;
+        
+        items.forEach(item => {
+            const opt = document.createElement('option');
+            opt.value = item.name;
+            opt.textContent = item.label;
+            opt.dataset.category = category;
+            opt.dataset.qty = item.quantity;
+            if (selectedItemName && selectedItemName === item.name) {
+                opt.selected = true;
+                itemFound = true;
+            }
+            select.appendChild(opt);
+        });
+        
+        // Add custom item option
+        const customOpt = document.createElement('option');
+        customOpt.value = '__custom__';
+        customOpt.textContent = '+ Enter Custom Item Name...';
+        if (selectedItemName && !itemFound && selectedItemName !== '') {
+            customOpt.selected = true;
+        }
+        select.appendChild(customOpt);
+        
+        // Auto-select
+        if (!selectedItemName) {
+            if (items.length > 0) {
+                select.selectedIndex = 1;
+                onLogItemSelect(select.value);
+            } else {
+                select.value = '__custom__';
+                onLogItemSelect('__custom__');
+            }
+        } else {
+            onLogItemSelect(select.value);
+            if (select.value === '__custom__' && selectedItemName) {
+                customInput.value = selectedItemName;
+            }
         }
     }
 
-    function openLogModal() {
-        document.getElementById('log-procurement-modal').style.display = 'flex';
-        const catSelect = document.querySelector('select[name="category"]');
+    function onLogCategoryChange(cat) {
+        populateLogItemsForCategory(cat);
+    }
+
+    function onLogItemSelect(val) {
+        const customInput = document.getElementById('log_custom_item_input');
+        const select = document.getElementById('log_item_name_select');
+
+        if (val === '__custom__') {
+            customInput.style.display = 'block';
+            customInput.required = true;
+            customInput.name = 'item_name';
+            select.removeAttribute('name');
+            customInput.focus();
+        } else {
+            customInput.style.display = 'none';
+            customInput.required = false;
+            customInput.removeAttribute('name');
+            select.name = 'item_name';
+        }
+    }
+
+    function openLogModal(defaultCategory = 'plants') {
+        const catSelect = document.getElementById('log_category_select');
         if (catSelect) {
-            catSelect.value = 'plants';
-            onModalCategoryChange('plants');
+            catSelect.value = defaultCategory;
         }
+        populateLogItemsForCategory(defaultCategory);
+        document.getElementById('log-procurement-modal').style.display = 'flex';
     }
+
     function closeLogModal() {
         document.getElementById('log-procurement-modal').style.display = 'none';
+    }
+
+    function calculateReqModalTotal(prefix) {
+        const procuredQtyInput = document.getElementById(`${prefix}_req_purchased_qty`);
+        const priceInput = document.getElementById(`${prefix}_req_amount_per_unit`);
+        const totalInput = document.getElementById(`${prefix}_req_total_amount`);
+
+        if (!procuredQtyInput || !totalInput) return;
+
+        const procuredQty = parseFloat(procuredQtyInput.value) || 0;
+        const price = parseFloat(priceInput ? priceInput.value : 0) || 0;
+
+        const calculated = (procuredQty * price);
+        totalInput.value = calculated > 0 ? calculated.toFixed(2) : '';
+    }
+
+    function openAddReqModal() {
+        document.getElementById('add_req_name').value = '';
+        document.getElementById('add_req_quantity').value = '1';
+        document.getElementById('add_req_purchased_qty').value = '0';
+        document.getElementById('add_req_amount_per_unit').value = '';
+        document.getElementById('add_req_total_amount').value = '';
+        document.getElementById('add-requirement-modal').style.display = 'flex';
+    }
+
+    function closeAddReqModal() {
+        document.getElementById('add-requirement-modal').style.display = 'none';
+    }
+
+    function openEditReqModal(index, category, name, targetQty, purchasedQty, amountPerUnit, totalAmount, updateUrl) {
+        const form = document.getElementById('edit_requirement_form');
+        form.action = updateUrl;
+        document.getElementById('edit_req_category').value = category;
+        document.getElementById('edit_req_name').value = name;
+        document.getElementById('edit_req_quantity').value = targetQty || '1';
+        document.getElementById('edit_req_purchased_qty').value = (purchasedQty !== undefined && purchasedQty !== null) ? purchasedQty : '0';
+        document.getElementById('edit_req_amount_per_unit').value = (amountPerUnit && amountPerUnit > 0) ? amountPerUnit : '';
+        
+        const procQty = parseFloat(purchasedQty) || 0;
+        const rate = parseFloat(amountPerUnit) || 0;
+        const calculated = procQty * rate;
+        const finalTotal = (totalAmount && totalAmount > 0) ? totalAmount : (calculated > 0 ? calculated : '');
+        document.getElementById('edit_req_total_amount').value = finalTotal !== '' ? parseFloat(finalTotal).toFixed(2) : '';
+
+        document.getElementById('edit-requirement-modal').style.display = 'flex';
+    }
+
+    function closeEditReqModal() {
+        document.getElementById('edit-requirement-modal').style.display = 'none';
+    }
+
+    function confirmDeleteRequirement(deleteUrl, name) {
+        if (confirm(`Are you sure you want to delete the requirement "${name}"? Fulfillment targets will be re-synchronized automatically.`)) {
+            const form = document.getElementById('delete-requirement-form');
+            form.action = deleteUrl;
+            form.submit();
+        }
+    }
+
+    function calculateLogModalTotal(prefix) {
+        const qtyInput = document.getElementById(`${prefix}_quantity_added`);
+        const priceInput = document.getElementById(`${prefix}_amount_per_unit`);
+        const extraInput = document.getElementById(`${prefix}_other_expenses`);
+        const totalInput = document.getElementById(`${prefix}_total_amount`);
+
+        if (!qtyInput || !totalInput) return;
+
+        const qty = parseFloat(qtyInput.value) || 0;
+        const price = parseFloat(priceInput.value) || 0;
+        const extra = parseFloat(extraInput.value) || 0;
+
+        const calculated = (qty * price) + extra;
+        totalInput.value = calculated > 0 ? calculated.toFixed(2) : '';
     }
 
     function filterOrders(group) {
@@ -668,22 +1053,6 @@
         document.getElementById('orders-modal').style.display = 'flex';
     }
 
-    function calculateModalTotal() {
-        const qtyInput = document.getElementById('modal_quantity_added');
-        const priceInput = document.getElementById('modal_amount_per_unit');
-        const extraInput = document.getElementById('modal_other_expenses');
-        const totalInput = document.getElementById('modal_total_amount');
-
-        if (!qtyInput || !totalInput) return;
-
-        const qty = parseFloat(qtyInput.value) || 0;
-        const price = parseFloat(priceInput.value) || 0;
-        const extra = parseFloat(extraInput.value) || 0;
-
-        const calculated = (qty * price) + extra;
-        totalInput.value = calculated > 0 ? calculated.toFixed(2) : '';
-    }
-
     function closeOrdersModal() {
         document.getElementById('orders-modal').style.display = 'none';
         
@@ -693,6 +1062,16 @@
             card.style.background = 'var(--color-background)';
         });
     }
+
+    // Keyboard support: ESC to close any open modal
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+            closeLogModal();
+            closeAddReqModal();
+            closeEditReqModal();
+            closeOrdersModal();
+        }
+    });
 </script>
 @endpush
 @endsection

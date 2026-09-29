@@ -264,6 +264,8 @@ final class ManifestController extends Controller
      */
     public function downloadReceipt(Manifest $manifest): Response
     {
+        @ini_set('pcre.jit', '0');
+
         $manifest->load(['items.order.project', 'project', 'creator']);
         $warehouse = Warehouse::where('is_default', true)->first() ?? Warehouse::first();
 

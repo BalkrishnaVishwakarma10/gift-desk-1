@@ -54,6 +54,9 @@ final class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // 0. Disable PCRE JIT to avoid memory allocation restrictions in hardened server environments (DomPDF)
+        @ini_set('pcre.jit', '0');
+
         // 1. Register Auth Event Subscriber
         Event::subscribe(LogAuthenticationActivity::class);
 
