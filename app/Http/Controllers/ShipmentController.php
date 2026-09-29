@@ -1159,8 +1159,8 @@ final class ShipmentController extends Controller
         $results = [];
 
         // Resolve default warehouse pickup pincode for the user
-        $defaultWh = Warehouse::where('user_id', auth()->id())->where('is_default', true)->first();
-        $warehouseCode = $defaultWh ? $defaultWh->warehouse_id : (auth()->user()->warehouse ?? null);
+        $defaultWh = Warehouse::where('is_default', true)->first();
+        $warehouseCode = (auth()->user()->warehouse ?? null) ?: ($defaultWh ? $defaultWh->warehouse_id : null);
         $pickupPincode = 412201; // default fallback
         if ($warehouseCode) {
             $wh = Warehouse::where('warehouse_id', $warehouseCode)->first();
