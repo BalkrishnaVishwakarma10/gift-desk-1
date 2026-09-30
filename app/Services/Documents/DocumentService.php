@@ -43,7 +43,8 @@ final class DocumentService implements DocumentServiceInterface
             'generated_by' => auth()->id(),
         ]);
 
-        $order->update(['shipment_status' => 'booked', 'printing_status' => 'generated']);
+        $orderStatus = $order->status === 'pending' ? 'processing' : $order->status;
+        $order->update(['status' => $orderStatus, 'shipment_status' => 'booked', 'printing_status' => 'generated']);
 
         $this->activityLogger->record(
             module: Module::LABELS,
@@ -120,7 +121,8 @@ final class DocumentService implements DocumentServiceInterface
                     'generated_by' => auth()->id(),
                 ]);
 
-                $order->update(['shipment_status' => 'booked', 'printing_status' => 'generated']);
+                $orderStatus = $order->status === 'pending' ? 'processing' : $order->status;
+                $order->update(['status' => $orderStatus, 'shipment_status' => 'booked', 'printing_status' => 'generated']);
 
                 $results[] = [
                     'order_id' => $order->id,

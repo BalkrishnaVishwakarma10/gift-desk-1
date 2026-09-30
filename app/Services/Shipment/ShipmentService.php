@@ -41,14 +41,32 @@ final class ShipmentService implements ShipmentServiceInterface
             $currentIndex = 0;
         }
 
-        if ($nextIndex !== $currentIndex + 1 && ! ($currentIndex === 0 && $nextIndex === 0)) {
+        $isValidTransition = ($nextIndex === $currentIndex + 1)
+            || ($currentIndex === 0 && $nextIndex === 0)
+            || ($status === 'delivered' && in_array($order->shipment_status, ['manifested', 'in_transit', 'ofd', 'ndr'], true))
+            || ($status === 'RTO' && in_array($order->shipment_status, ['manifested', 'in_transit', 'ofd', 'ndr'], true))
+            || ($status === 'cancelled');
+
+        if (! $isValidTransition) {
             throw ValidationException::withMessages([
                 'status' => 'Shipment status must move sequentially.',
             ]);
         }
 
+        $orderStatus = $order->status;
+        if ($status === 'delivered') {
+            $orderStatus = 'completed';
+        } elseif (in_array(strtolower($status), ['booked', 'manifest_pending', 'manifested', 'in_transit', 'ofd'], true) && $order->status === 'pending') {
+            $orderStatus = 'processing';
+        } elseif (in_array(strtolower($status), ['cancelled', 'rto'], true) && $order->status !== 'cancelled') {
+            $orderStatus = 'pending';
+        }
+
         $before = $order->toArray();
-        $order->forceFill(['shipment_status' => $status])->save();
+        $order->forceFill([
+            'shipment_status' => $status,
+            'status' => $orderStatus,
+        ])->save();
 
         ShipmentStatus::query()->updateOrCreate(
             ['order_id' => $order->id],
@@ -68,19 +86,6 @@ final class ShipmentService implements ShipmentServiceInterface
                 'user_id' => auth()->id(),
             ],
         ]);
-
-        $this->activityLogger->record(
-            module: Module::SHIPMENTS,
-            action: 'update_status',
-            previousValue: $before,
-            newValue: $order->fresh()->toArray(),
-            status: 'success',
-            metadata: [
-                'order_id' => $order->id,
-                'notes' => $notes,
-                'remarks' => $notes ?: "Shipment status updated to {$status}",
-            ]
-        );
 
         return $order->fresh();
     }
@@ -175,9 +180,21 @@ final class ShipmentService implements ShipmentServiceInterface
 
             $newStatus = $this->mapTrackingStatus($liveStatus, $order->shipment_status);
 
-            if ($newStatus !== $order->shipment_status) {
+            $targetOrderStatus = $order->status;
+            if ($newStatus === 'delivered') {
+                $targetOrderStatus = 'completed';
+            } elseif (in_array(strtolower($newStatus), ['booked', 'manifest_pending', 'manifested', 'in_transit', 'ofd'], true) && $order->status === 'pending') {
+                $targetOrderStatus = 'processing';
+            } elseif (in_array(strtolower($newStatus), ['cancelled', 'rto'], true) && $order->status !== 'cancelled') {
+                $targetOrderStatus = 'pending';
+            }
+
+            if ($newStatus !== $order->shipment_status || ($newStatus === 'delivered' && $order->status !== 'completed')) {
                 $before = $order->toArray();
-                $order->forceFill(['shipment_status' => $newStatus])->save();
+                $order->forceFill([
+                    'shipment_status' => $newStatus,
+                    'status' => $targetOrderStatus,
+                ])->save();
 
                 ShipmentStatus::query()->updateOrCreate(
                     ['order_id' => $order->id],
@@ -196,19 +213,6 @@ final class ShipmentService implements ShipmentServiceInterface
                     'pickup_date' => $order->latest_shipment_log?->pickup_date ?? now(),
                     'awb_response' => $result['raw_response'] ?? null,
                 ]);
-
-                $this->activityLogger->record(
-                    module: Module::SHIPMENTS,
-                    action: 'sync_tracking_status',
-                    previousValue: $before,
-                    newValue: $order->fresh()->toArray(),
-                    status: 'success',
-                    metadata: [
-                        'order_id' => $order->id,
-                        'live_status' => $liveStatus,
-                        'remarks' => 'Live tracking status updated: '.$liveStatus,
-                    ]
-                );
 
                 return $newStatus;
             } elseif ($order->latest_shipment_log && $rawResponse) {

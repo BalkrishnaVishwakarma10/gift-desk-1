@@ -125,8 +125,10 @@ final class ManifestService implements ManifestServiceInterface
             $before = $order->toArray();
 
             // Set shipment status to manifested and record manifest_id
+            $orderStatus = $order->status === 'pending' ? 'processing' : $order->status;
             $order->forceFill([
                 'shipment_status' => 'manifested',
+                'status' => $orderStatus,
                 'manifest_id' => $manifest->id,
             ])->save();
 

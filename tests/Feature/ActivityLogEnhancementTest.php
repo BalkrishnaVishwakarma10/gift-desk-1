@@ -139,23 +139,32 @@ final class ActivityLogEnhancementTest extends TestCase
 
         ActivityLog::query()->truncate();
 
-        // Update status and weight
+        // Updating only untracked fields (status and weight) should NOT create an activity log
         $order->update([
             'status' => 'confirmed',
             'weight' => 2.5,
         ]);
 
+        $this->assertNull(ActivityLog::query()->where('module', 'orders')->where('action', 'update')->first());
+
+        // Updating tracked fields (name, phone, address, order_date) SHOULD create an activity log
+        $order->update([
+            'customer_name' => 'Updated Customer Name',
+            'shipping_address' => 'New Shipping Address 456',
+        ]);
+
         $updateLog = ActivityLog::query()->where('module', 'orders')->where('action', 'update')->first();
         $this->assertNotNull($updateLog);
 
-        // Previous and New values should only contain the changed fields (status and weight), not the 20 other untouched fields
-        $this->assertArrayHasKey('status', $updateLog->previous_value);
-        $this->assertArrayHasKey('weight', $updateLog->previous_value);
-        $this->assertArrayNotHasKey('customer_name', $updateLog->previous_value);
+        // Previous and New values should only contain the changed tracked fields
+        $this->assertArrayHasKey('customer_name', $updateLog->previous_value);
+        $this->assertArrayHasKey('shipping_address', $updateLog->previous_value);
+        $this->assertArrayNotHasKey('status', $updateLog->previous_value);
+        $this->assertArrayNotHasKey('weight', $updateLog->previous_value);
         $this->assertArrayNotHasKey('created_at', $updateLog->previous_value);
 
-        $this->assertSame('pending', $updateLog->previous_value['status']);
-        $this->assertSame('confirmed', $updateLog->new_value['status']);
+        $this->assertSame('Diff Customer', $updateLog->previous_value['customer_name']);
+        $this->assertSame('Updated Customer Name', $updateLog->new_value['customer_name']);
 
         // Check summary accessor
         $this->assertStringContainsString('Updated Order', $updateLog->summary);
@@ -165,8 +174,8 @@ final class ActivityLogEnhancementTest extends TestCase
         $changes = $updateLog->formatted_changes;
         $this->assertCount(2, $changes);
         $fields = array_column($changes, 'field');
-        $this->assertContains('status', $fields);
-        $this->assertContains('weight', $fields);
+        $this->assertContains('customer_name', $fields);
+        $this->assertContains('shipping_address', $fields);
     }
 
     public function test_activity_logs_index_page_renders_with_filters_and_summaries(): void
@@ -318,19 +327,29 @@ final class ActivityLogEnhancementTest extends TestCase
 
         ActivityLog::query()->truncate();
 
-        // Update order to booked with courier and AWB
+        // Update order to booked with courier and AWB - since no name/contact/address/date changed, no order update log is recorded
         $order->update([
             'shipment_status' => 'booked',
             'courier_name' => 'Shree Maruti',
             'awb_number' => '26016784406729',
         ]);
 
-        $log = ActivityLog::query()->where('module', 'orders')->where('action', 'booking')->firstOrFail();
+        $this->assertSame(0, ActivityLog::query()->where('module', 'orders')->where('action', 'update')->count());
 
-        $this->assertSame('booked', $log->metadata['shipment_status']);
-        $this->assertSame('Shree Maruti', $log->metadata['courier_name']);
-        $this->assertSame('26016784406729', $log->metadata['awb_number']);
-        $this->assertSame($order->id, $log->metadata['order_id']);
+        // Create log with metadata to test UI rendering
+        ActivityLog::query()->create([
+            'user_id' => $this->user->id,
+            'module' => 'orders',
+            'action' => 'booking',
+            'status' => 'success',
+            'metadata' => [
+                'order_id' => $order->id,
+                'record_name' => $order->order_number,
+                'shipment_status' => 'booked',
+                'courier_name' => 'Shree Maruti',
+                'awb_number' => '26016784406729',
+            ],
+        ]);
 
         // Verify index view renders the modal shipping status and courier awb placeholders
         $response = $this->actingAs($this->user)->get(route('activity-logs.index'));

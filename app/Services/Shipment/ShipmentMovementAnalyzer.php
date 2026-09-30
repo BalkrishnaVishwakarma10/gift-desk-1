@@ -17,9 +17,9 @@ final class ShipmentMovementAnalyzer
      * Default threshold values.
      */
     public const DEFAULT_THRESHOLDS = [
-        'same_location_hours' => 24,
+        'same_location_hours' => 36,
         'no_tracking_hours' => 24,
-        'repeated_scan_count' => 2,
+        'repeated_scan_count' => 3,
         'movement_loop_cycles' => 2,
         'overdue_delivery_days' => 2,
         'in_progress_stagnant_hours' => 48,

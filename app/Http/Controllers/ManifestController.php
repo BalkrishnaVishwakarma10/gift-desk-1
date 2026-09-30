@@ -521,7 +521,9 @@ final class ManifestController extends Controller
         ]);
 
         // Revert status, clear courier, shipment_id, manifest_id, ship_id, and reference_id
+        $orderStatus = $order->status !== 'cancelled' ? 'pending' : 'cancelled';
         $order->forceFill([
+            'status' => $orderStatus,
             'shipment_status' => 'cancelled',
             'printing_status' => 'cancelled',
             'courier_name' => null,
@@ -619,7 +621,9 @@ final class ManifestController extends Controller
                         'metadata' => ['cancelled_by' => auth()->id()],
                     ]);
 
+                    $orderStatus = $order->status !== 'cancelled' ? 'pending' : 'cancelled';
                     $order->forceFill([
+                        'status' => $orderStatus,
                         'shipment_status' => 'cancelled',
                         'printing_status' => 'cancelled',
                         'courier_name' => null,

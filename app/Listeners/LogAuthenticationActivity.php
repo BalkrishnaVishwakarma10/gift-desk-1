@@ -70,34 +70,6 @@ final class LogAuthenticationActivity
     }
 
     /**
-     * Handle failed login.
-     */
-    public function handleFailed(Failed $event): void
-    {
-        $email = $event->credentials['email'] ?? 'unknown';
-        $key = 'failed_'.$email;
-        if (isset(self::$logged[$key])) {
-            return;
-        }
-        self::$logged[$key] = true;
-
-        $user = User::where('email', $email)->first();
-
-        $this->logger->record(
-            module: 'auth',
-            action: 'login_failed',
-            previousValue: [],
-            newValue: [],
-            status: 'failed',
-            metadata: [
-                'email' => $email,
-                'user_id' => $user?->id,
-                'reason' => 'Invalid credentials',
-            ]
-        );
-    }
-
-    /**
      * Register listeners.
      */
     public function subscribe(Dispatcher $events): array
@@ -105,7 +77,6 @@ final class LogAuthenticationActivity
         return [
             Login::class => 'handleLogin',
             Logout::class => 'handleLogout',
-            Failed::class => 'handleFailed',
         ];
     }
 }

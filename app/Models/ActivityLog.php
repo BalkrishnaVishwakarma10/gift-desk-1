@@ -55,17 +55,17 @@ final class ActivityLog extends Model
 
     public function getSummaryAttribute(): string
     {
-        if (! empty($this->metadata['summary'])) {
-            return (string) $this->metadata['summary'];
-        }
+        $sum = ! empty($this->metadata['summary'])
+            ? (string) $this->metadata['summary']
+            : ActivityLogger::generateSummary(
+                module: (string) $this->module,
+                action: (string) $this->action,
+                previousValue: is_array($this->previous_value) ? $this->previous_value : [],
+                newValue: is_array($this->new_value) ? $this->new_value : [],
+                metadata: is_array($this->metadata) ? $this->metadata : []
+            );
 
-        return ActivityLogger::generateSummary(
-            module: (string) $this->module,
-            action: (string) $this->action,
-            previousValue: is_array($this->previous_value) ? $this->previous_value : [],
-            newValue: is_array($this->new_value) ? $this->new_value : [],
-            metadata: is_array($this->metadata) ? $this->metadata : []
-        );
+        return ActivityLogger::sanitizeSummaryForDisplay($sum);
     }
 
     public function getRecordIdentifierAttribute(): string

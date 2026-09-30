@@ -47,7 +47,6 @@
                     <option value="cancel" {{ request('action') === 'cancel' ? 'selected' : '' }}>Cancel</option>
                     <option value="login" {{ request('action') === 'login' ? 'selected' : '' }}>Login</option>
                     <option value="logout" {{ request('action') === 'logout' ? 'selected' : '' }}>Logout</option>
-                    <option value="login_failed" {{ request('action') === 'login_failed' ? 'selected' : '' }}>Login Failed</option>
                 </select>
             </label>
 
@@ -367,23 +366,23 @@
                 </div>
 
                 <!-- Field-by-Field Diff Section (Updations & Changes only) -->
-                <div id="detail-changes-section" style="display: none; flex-direction: column; gap: 10px;">
+                <div id="detail-changes-section" style="display: none; flex-direction: column; gap: 6px;">
                     <div style="display: flex; align-items: center; justify-content: space-between;">
-                        <span style="font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted);">
+                        <span style="font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted);">
                             Field Changes (Before ➔ After)
                         </span>
-                        <span id="detail-changes-count" style="font-size: 0.72rem; color: var(--color-muted); font-weight: 600;"></span>
+                        <span id="detail-changes-count" style="font-size: 0.68rem; color: var(--color-muted); font-weight: 600;"></span>
                     </div>
 
-                    <div id="detail-diff-table" style="display: flex; flex-direction: column; gap: 8px;">
-                        <!-- Dynamically populated field comparison cards -->
+                    <div id="detail-diff-table" style="background: var(--color-surface, #ffffff); border: 1px solid var(--color-border); border-radius: 8px; overflow-x: auto; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);">
+                        <!-- Dynamically populated field comparison rows in a single box -->
                     </div>
                 </div>
 
                 <!-- Raw Metadata / Remarks Section -->
-                <div id="detail-metadata-section" style="display: none; flex-direction: column; gap: 6px; padding: 12px 14px; background: var(--color-surface-subtle, #f8fafc); border: 1px solid var(--color-border); border-radius: 10px;">
-                    <span style="font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">Additional Metadata / Remarks</span>
-                    <div id="detail-metadata-content" style="font-size: 0.82rem; color: var(--color-text); line-height: 1.4; word-break: break-all;"></div>
+                <div id="detail-metadata-section" style="display: none; flex-direction: column; gap: 5px; padding: 8px 12px; background: var(--color-surface-subtle, #f8fafc); border: 1px solid var(--color-border); border-radius: 8px;">
+                    <span style="font-size: 0.65rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">Additional Metadata / Remarks</span>
+                    <div id="detail-metadata-content" style="font-size: 0.78rem; color: var(--color-text);"></div>
                 </div>
             </div>
 
@@ -431,7 +430,23 @@
             return String(key).replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
         }
 
+        function tryParseJson(v) {
+            if (typeof v === 'string') {
+                const trimmed = v.trim();
+                if ((trimmed.startsWith('[') && trimmed.endsWith(']')) || (trimmed.startsWith('{') && trimmed.endsWith('}'))) {
+                    try {
+                        const parsed = JSON.parse(trimmed);
+                        if (parsed !== null && typeof parsed === 'object') {
+                            return parsed;
+                        }
+                    } catch (e) {}
+                }
+            }
+            return v;
+        }
+
         function normalizeValue(obj) {
+            obj = tryParseJson(obj);
             if (obj === null || obj === undefined) return null;
             if (Array.isArray(obj)) return obj.map(normalizeValue);
             if (typeof obj === 'object') {
@@ -448,33 +463,86 @@
             return JSON.stringify(normalizeValue(v1)) !== JSON.stringify(normalizeValue(v2));
         }
 
+        function getCategoryBadge(cat) {
+            if (!cat) return '';
+            const catLower = String(cat).toLowerCase().trim();
+            const catMap = {
+                'master_box_type': { bg: '#e0e7ff', text: '#3730a3', border: '#c7d2fe', label: 'Master Box' },
+                'sub_box_type': { bg: '#e0f2fe', text: '#0369a1', border: '#bae6fd', label: 'Sub Box' },
+                'plants_name': { bg: '#dcfce7', text: '#15803d', border: '#bbf7d0', label: 'Plant' },
+                'pot_type': { bg: '#fef3c7', text: '#92400e', border: '#fde68a', label: 'Pot' },
+                'brandings': { bg: '#f3e8ff', text: '#6b21a8', border: '#e9d5ff', label: 'Branding' },
+                'other': { bg: '#f1f5f9', text: '#475569', border: '#cbd5e1', label: 'Other' },
+            };
+            const c = catMap[catLower] || { bg: '#f1f5f9', text: '#475569', border: '#cbd5e1', label: cat.replace(/_/g, ' ') };
+            return `<span style="font-size: 0.68rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.02em; background: ${c.bg}; color: ${c.text}; border: 1px solid ${c.border}; padding: 1.5px 6px; border-radius: 4px; display: inline-flex; align-items: center; white-space: nowrap;">${escapeHtml(c.label)}</span>`;
+        }
+
         function formatFieldValue(val, key) {
+            val = tryParseJson(val);
+
             if (val === null || val === undefined || val === '') {
-                return '<span style="color: #94a3b8; font-style: italic;">(empty)</span>';
+                return '<span style="color: #94a3b8; font-style: italic; font-size: 0.75rem; font-weight: 400;">(empty)</span>';
             }
             if (val === '[HIDDEN]') {
-                return '<span style="font-family: monospace; font-size: 0.80rem; background: #f1f5f9; padding: 2px 6px; border-radius: 4px; color: #64748b; font-weight: 600;">•••••••• (Protected)</span>';
+                return '<span style="font-family: monospace; font-size: 0.72rem; background: #f1f5f9; padding: 1px 5px; border-radius: 3px; color: #64748b; font-weight: 600; border: 1px solid #e2e8f0;">••••••••</span>';
             }
             if (typeof val === 'boolean') {
-                return val ? '<span style="font-weight: 700; color: #16a34a;">Yes</span>' : '<span style="font-weight: 700; color: #dc2626;">No</span>';
+                return val 
+                    ? '<span style="display: inline-flex; align-items: center; gap: 3px; font-weight: 700; color: #16a34a; font-size: 0.76rem;">Yes</span>' 
+                    : '<span style="display: inline-flex; align-items: center; gap: 3px; font-weight: 700; color: #dc2626; font-size: 0.76rem;">No</span>';
             }
+
             if (Array.isArray(val)) {
-                if (val.length === 0) return '<span style="color: #94a3b8; font-style: italic;">(empty list)</span>';
-                if (key === 'project_requirements' || key === 'plant_items') {
-                    return '<div style="display: flex; flex-direction: column; gap: 3px;">' + val.map(item => {
+                if (val.length === 0) return '<span style="color: #94a3b8; font-style: italic; font-size: 0.75rem; font-weight: 400;">(empty list)</span>';
+
+                const isRequirements = key === 'project_requirements' || key === 'plant_items' || key === 'items' || (val.length > 0 && typeof tryParseJson(val[0]) === 'object' && tryParseJson(val[0]) !== null && (tryParseJson(val[0]).name || tryParseJson(val[0]).category || tryParseJson(val[0]).product_name));
+
+                if (isRequirements) {
+                    return '<div style="display: flex; flex-direction: column; gap: 3px; width: 100%;">' + val.map((item, idx) => {
+                        item = tryParseJson(item);
                         if (typeof item === 'object' && item !== null) {
-                            const name = item.name || '';
-                            const qty = item.quantity !== undefined ? ` <strong style="color: #475569;">(${item.quantity} Qty)</strong>` : '';
-                            const cat = item.category ? ` <span style="font-size: 0.7rem; background: #e2e8f0; padding: 1px 4px; border-radius: 4px; color: #475569;">${item.category}</span>` : '';
-                            return `<div style="font-size: 0.78rem;">• ${escapeHtml(name)}${qty}${cat}</div>`;
+                            const name = item.name || item.product_name || item.title || 'Item #' + (idx + 1);
+                            const qty = item.quantity !== undefined ? item.quantity : (item.qty !== undefined ? item.qty : null);
+                            const cat = item.category || null;
+                            const price = item.unit_price !== undefined ? item.unit_price : (item.price !== undefined ? item.price : null);
+
+                            return `
+                                <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 3px 6px; border-radius: 4px; background: rgba(255, 255, 255, 0.8); border: 1px solid rgba(0, 0, 0, 0.06); font-size: 0.75rem;">
+                                    <div style="display: flex; align-items: center; gap: 5px; min-width: 0; flex-wrap: wrap;">
+                                        <span style="color: #64748b; font-size: 0.65rem; font-weight: 700;">•</span>
+                                        <span style="font-weight: 600; color: #1e293b;" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
+                                        ${cat ? getCategoryBadge(cat) : ''}
+                                    </div>
+                                    <div style="display: flex; align-items: center; gap: 4px; flex-shrink: 0;">
+                                        ${qty !== null ? `<span style="font-size: 0.68rem; font-weight: 700; background: #ffffff; color: #334155; border: 1px solid #cbd5e1; padding: 0.5px 5px; border-radius: 3px; white-space: nowrap;">${qty} Qty</span>` : ''}
+                                        ${price !== null ? `<span style="font-size: 0.68rem; color: #64748b; font-weight: 600;">₹${price}</span>` : ''}
+                                    </div>
+                                </div>
+                            `;
                         }
-                        return `<div style="font-size: 0.78rem;">• ${escapeHtml(String(item))}</div>`;
+                        return `<div style="font-size: 0.75rem; padding: 1px 0;">• ${escapeHtml(String(item))}</div>`;
                     }).join('') + '</div>';
                 }
-                return '<div style="display: flex; flex-direction: column; gap: 2px;">' + val.map(v => `<div style="font-size: 0.78rem;">• ${escapeHtml(typeof v === 'object' ? JSON.stringify(v) : String(v))}</div>`).join('') + '</div>';
+
+                // General array of strings/numbers/objects
+                return '<div style="display: flex; flex-direction: column; gap: 2px; width: 100%;">' + val.map(v => {
+                    v = tryParseJson(v);
+                    if (typeof v === 'object' && v !== null) {
+                        return `<div style="font-size: 0.72rem; font-family: monospace; background: rgba(255,255,255,0.7); padding: 2px 5px; border-radius: 3px; border: 1px solid rgba(0,0,0,0.06);">${escapeHtml(JSON.stringify(v))}</div>`;
+                    }
+                    return `<div style="font-size: 0.75rem;">• ${escapeHtml(String(v))}</div>`;
+                }).join('') + '</div>';
             }
-            if (typeof val === 'object') {
-                return '<div style="font-size: 0.78rem; font-family: monospace;">' + Object.entries(val).map(([k, v]) => `<div><strong>${escapeHtml(k)}:</strong> ${escapeHtml(String(v))}</div>`).join('') + '</div>';
+
+            if (typeof val === 'object' && val !== null) {
+                return '<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 3px; width: 100%;">' + 
+                    Object.entries(val).map(([k, v]) => `
+                        <div style="padding: 2px 5px; border-radius: 3px; background: rgba(255,255,255,0.8); border: 1px solid rgba(0,0,0,0.06); font-size: 0.72rem;">
+                            <span style="font-weight: 700; color: #64748b; font-size: 0.65rem; text-transform: uppercase;">${escapeHtml(formatFieldLabel(k))}:</span>
+                            <span style="font-weight: 600; color: #1e293b; margin-left: 2px;">${escapeHtml(String(v))}</span>
+                        </div>
+                    `).join('') + '</div>';
             }
 
             const str = String(val);
@@ -482,13 +550,33 @@
                 const statusColors = {
                     'booked': '#0ea5e9', 'confirmed': '#10b981', 'pending': '#f59e0b',
                     'cancelled': '#ef4444', 'manifested': '#8b5cf6', 'delivered': '#10b981',
-                    'in_transit': '#06b6d4'
+                    'in_transit': '#06b6d4', 'ofd': '#f97316', 'ndr': '#e11d48', 'rto': '#dc2626'
                 };
                 const color = statusColors[str.toLowerCase()] || '#64748b';
-                return `<span style="display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 0.76rem; font-weight: 700; text-transform: uppercase; background: ${color}20; color: ${color}; border: 1px solid ${color}40;">${escapeHtml(str.replace(/_/g, ' '))}</span>`;
+                return `<span style="display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; background: ${color}20; color: ${color}; border: 1px solid ${color}40;">${escapeHtml(str.replace(/_/g, ' '))}</span>`;
             }
 
-            return `<span style="word-break: break-word;">${escapeHtml(str)}</span>`;
+            return `<span style="word-break: break-word; font-size: 0.78rem;">${escapeHtml(str)}</span>`;
+        }
+
+        function cleanSummaryText(summary) {
+            if (!summary || typeof summary !== 'string') return summary || 'No summary available.';
+            if (summary.includes('{"') || summary.includes('{\\"') || summary.toLowerCase().includes('awb response') || summary.toLowerCase().includes('raw_response')) {
+                if (summary.toLowerCase().includes('awb response') || summary.toLowerCase().includes('raw_response')) {
+                    return summary.replace(/:\s*changed\s*(?:Awb|Raw)\s*Response.*/i, ' • Updated courier tracking response');
+                }
+                const cleaned = summary.replace(/\s*from\s*'[^']*'\s*to\s*'\{.*\}'/s, '').replace(/\s*to\s*'\{.*\}'/s, '');
+                if (cleaned && cleaned !== summary) {
+                    return cleaned.trim();
+                }
+                if (summary.length > 100) {
+                    const pos = summary.indexOf('{');
+                    if (pos > 10) {
+                        return summary.substring(0, pos).replace(/[:'\s]+$/, '') + ' (Data updated)';
+                    }
+                }
+            }
+            return summary;
         }
 
         window.openLogModalById = function(id, userName, formattedDate) {
@@ -528,7 +616,7 @@
                 if (actEl) actEl.textContent = (log.action || '-').replace(/_/g, ' ');
 
                 const sumEl = document.getElementById('detail-summary-text');
-                if (sumEl) sumEl.textContent = log.summary || 'No summary available.';
+                if (sumEl) sumEl.textContent = cleanSummaryText(log.summary);
 
                 // Status Badge
                 const statusBadge = document.getElementById('detail-status');
@@ -643,6 +731,7 @@
                 else if (mod === 'users') label = 'User';
                 else if (mod === 'manifests') label = 'Manifest';
                 else if (mod === 'warehouses') label = 'Warehouse';
+                else if (mod === 'shipments') label = 'Shipment';
                 else if (mod === 'settings') {
                     label = (meta.courier_name || (log.record_identifier && log.record_identifier.startsWith('Courier:'))) ? 'Courier Partner' : 'Setting Key';
                 }
@@ -657,7 +746,7 @@
                 if (targetIdBadge) {
                     if (targetId) {
                         targetIdBadge.style.display = 'inline-block';
-                        targetIdBadge.textContent = (mod === 'projects' ? 'Project ID: #' : (mod === 'orders' || mod === 'labels' ? 'Order ID: #' : 'ID: #')) + targetId;
+                        targetIdBadge.textContent = (mod === 'projects' ? 'Project ID: #' : (mod === 'orders' || mod === 'labels' || mod === 'shipments' ? 'Order ID: #' : 'ID: #')) + targetId;
                     } else {
                         targetIdBadge.style.display = 'none';
                     }
@@ -689,6 +778,21 @@
                             if (cust || phone) {
                                 targetSubtext.style.display = 'block';
                                 targetSubtext.textContent = [cust ? 'Customer: ' + cust : '', phone ? 'Phone: ' + phone : ''].filter(Boolean).join(' • ');
+                            } else {
+                                targetSubtext.style.display = 'none';
+                            }
+                        }
+                    } else if (mod === 'shipments' && (meta.order_id || targetId)) {
+                        const ordId = meta.order_id || targetId;
+                        targetLink.href = `/orders/${ordId}`;
+                        targetLinkText.textContent = 'View Order';
+                        targetLink.style.display = 'inline-flex';
+                        if (targetSubtext) {
+                            const awb = meta.awb_number || meta.tracking_number || next.tracking_number || prev.tracking_number || '';
+                            const cour = meta.courier_name || next.courier_name || prev.courier_name || '';
+                            if (awb || cour) {
+                                targetSubtext.style.display = 'block';
+                                targetSubtext.textContent = [cour ? 'Courier: ' + cour : '', awb ? 'AWB: ' + awb : ''].filter(Boolean).join(' • ');
                             } else {
                                 targetSubtext.style.display = 'none';
                             }
@@ -853,31 +957,64 @@
                             if (changesCount) changesCount.textContent = `${allKeys.length} field(s) modified`;
                             diffTable.innerHTML = '';
 
-                            allKeys.forEach(key => {
+                            // Header row inside the single container
+                            const header = document.createElement('div');
+                            header.style.display = 'grid';
+                            header.style.gridTemplateColumns = 'minmax(120px, 160px) 1fr 20px 1fr';
+                            header.style.gap = '10px';
+                            header.style.padding = '6px 12px';
+                            header.style.background = 'var(--color-surface-subtle, #f8fafc)';
+                            header.style.borderBottom = '1px solid var(--color-border)';
+                            header.style.fontSize = '0.67rem';
+                            header.style.fontWeight = '700';
+                            header.style.textTransform = 'uppercase';
+                            header.style.letterSpacing = '0.03em';
+                            header.style.color = 'var(--color-muted)';
+                            header.style.alignItems = 'center';
+                            header.style.minWidth = '420px';
+                            header.innerHTML = `
+                                <div>Field Name</div>
+                                <div style="color: #be123c; display: flex; align-items: center; gap: 4px;">
+                                    <span style="display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: #e11d48;"></span>
+                                    Previous (From)
+                                </div>
+                                <div style="visibility: hidden; text-align: center;">➔</div>
+                                <div style="color: #15803d; display: flex; align-items: center; gap: 4px;">
+                                    <span style="display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: #16a34a;"></span>
+                                    New (To)
+                                </div>
+                            `;
+                            diffTable.appendChild(header);
+
+                            allKeys.forEach((key, idx) => {
                                 const prevVal = prev[key];
                                 const nextVal = next[key];
+                                const isLast = idx === allKeys.length - 1;
 
                                 const row = document.createElement('div');
-                                row.style.display = 'flex';
-                                row.style.flexDirection = 'column';
-                                row.style.gap = '6px';
-                                row.style.padding = '10px 14px';
+                                row.style.display = 'grid';
+                                row.style.gridTemplateColumns = 'minmax(120px, 160px) 1fr 20px 1fr';
+                                row.style.gap = '10px';
+                                row.style.padding = '6px 12px';
+                                row.style.alignItems = 'center';
                                 row.style.background = 'var(--color-surface, #ffffff)';
-                                row.style.border = '1px solid var(--color-border)';
-                                row.style.borderRadius = '8px';
+                                row.style.minWidth = '420px';
+                                if (!isLast) {
+                                    row.style.borderBottom = '1px solid #f1f5f9';
+                                }
 
                                 row.innerHTML = `
-                                    <div style="font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: #64748b;">
-                                        ${formatFieldLabel(key)}
+                                    <div style="font-weight: 600; font-size: 0.74rem; color: #475569; word-break: break-word;">
+                                        ${escapeHtml(formatFieldLabel(key))}
                                     </div>
-                                    <div style="display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center;">
-                                        <div style="padding: 8px 12px; border-radius: 6px; background: #fff1f2; border: 1px solid #fecdd3; color: #9f1239; font-size: 0.84rem;">
-                                            <div style="font-size: 0.65rem; font-weight: 700; text-transform: uppercase; color: #be123c; margin-bottom: 2px;">FROM</div>
+                                    <div style="min-width: 0; word-break: break-word;">
+                                        <div style="display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 4px; background: #fff1f2; color: #9f1239; border: 1px solid #fecdd3; font-size: 0.78rem; font-weight: 600; max-width: 100%;">
                                             ${formatFieldValue(prevVal, key)}
                                         </div>
-                                        <div style="color: #94a3b8; font-size: 1.1rem; font-weight: 700;">➔</div>
-                                        <div style="padding: 8px 12px; border-radius: 6px; background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; font-size: 0.84rem; font-weight: 500;">
-                                            <div style="font-size: 0.65rem; font-weight: 700; text-transform: uppercase; color: #15803d; margin-bottom: 2px;">TO</div>
+                                    </div>
+                                    <div style="display: flex; align-items: center; justify-content: center; color: #cbd5e1; font-size: 0.75rem; font-weight: 600;">➔</div>
+                                    <div style="min-width: 0; word-break: break-word;">
+                                        <div style="display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 4px; background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; font-size: 0.78rem; font-weight: 600; max-width: 100%;">
                                             ${formatFieldValue(nextVal, key)}
                                         </div>
                                     </div>
@@ -903,13 +1040,24 @@
 
                     if (Object.keys(cleanMeta).length > 0) {
                         metaSection.style.display = 'flex';
-                        let metaHtml = '<ul style="margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px;">';
+                        let metaHtml = '<div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px;">';
                         for (const [k, v] of Object.entries(cleanMeta)) {
                             const formattedK = formatFieldLabel(k);
-                            const formattedV = typeof v === 'object' ? JSON.stringify(v) : String(v);
-                            metaHtml += `<li><strong>${escapeHtml(formattedK)}:</strong> ${escapeHtml(formattedV)}</li>`;
+                            let formattedV = v;
+                            if (typeof v === 'object' && v !== null) {
+                                formattedV = JSON.stringify(v);
+                            } else if (typeof v === 'string') {
+                                const parsed = tryParseJson(v);
+                                if (typeof parsed === 'object') formattedV = JSON.stringify(parsed);
+                            }
+                            metaHtml += `
+                                <div style="background: var(--color-surface, #ffffff); border: 1px solid var(--color-border); border-radius: 4px; padding: 2.5px 8px; display: inline-flex; align-items: center; gap: 4px;">
+                                    <span style="font-size: 0.66rem; font-weight: 700; color: var(--color-muted); text-transform: uppercase; letter-spacing: 0.02em;">${escapeHtml(formattedK)}:</span>
+                                    <span style="font-size: 0.78rem; font-weight: 600; color: var(--color-text); word-break: break-word;">${escapeHtml(String(formattedV))}</span>
+                                </div>
+                            `;
                         }
-                        metaHtml += '</ul>';
+                        metaHtml += '</div>';
                         metaContent.innerHTML = metaHtml;
                     } else {
                         metaSection.style.display = 'none';
