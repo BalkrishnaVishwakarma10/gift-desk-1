@@ -210,7 +210,7 @@ final class ManifestActivityTrackingTest extends TestCase
             'shipment_status' => 'in_transit',
         ]);
 
-        $this->assertDatabaseHas('activity_logs', [
+        $this->assertDatabaseMissing('activity_logs', [
             'action' => 'update_status',
         ]);
 

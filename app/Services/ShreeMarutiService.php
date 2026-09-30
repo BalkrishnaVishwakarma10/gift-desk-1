@@ -6,11 +6,18 @@ namespace App\Services;
 
 use App\Models\MarutiAwb;
 use App\Models\Order;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 final class ShreeMarutiService
 {
+    /**
+     * Official Growdesk Maruti Token API Endpoint URL constant.
+     */
+    public const GROWDESK_TOKEN_URL = 'https://growdesk.plantsguru.com/shipments/api/integrations/maruti/token/';
+
     /**
      * Helper to get active configuration array for given environment.
      * Defaults to official NBA / Innofulfill Client Booking API (v6 / v6.2).
@@ -41,6 +48,7 @@ final class ShreeMarutiService
         $config['client_code'] = $clientCode;
         $config['client_ref_id'] = $clientRefId;
         $config['user_id'] = $userId;
+        $config['token_key'] = (string) ($config['token_key'] ?? ($partner['token_key'] ?? ($config['growdesk_token_key'] ?? ($partner['growdesk_token_key'] ?? ''))));
         $config['username'] = (string) ($config['username'] ?? ($partner['username'] ?? ''));
         $config['password'] = (string) ($config['password'] ?? ($partner['password'] ?? ''));
         $config['type_id'] = (string) ($config['type_id'] ?? ($partner['type_id'] ?? '2'));
@@ -63,47 +71,182 @@ final class ShreeMarutiService
     }
 
     /**
-     * 1. API Login Endpoint (/login) - v6 Credential-Only Authentication
-     * Authenticates with clientcode & secretkey headers (no username/password needed).
+     * Returns cache key for storing Maruti auth token based on active environment, client code, and token key.
      */
-    public function authenticate(array $partner): array
+    public function getCacheKey(array $partner): string
     {
         $cfg = $this->getEnvConfig($partner);
-        $url = $cfg['api_base_url'].'/login';
+        $env = (string) ($cfg['active_environment'] ?? 'test');
+        $clientCode = (string) ($cfg['client_code'] ?? 'default');
+        $tokenKey = (string) ($cfg['token_key'] ?? '');
+        $keySuffix = $tokenKey !== '' ? substr(md5($tokenKey), 0, 8) : 'login';
 
-        $payload = [
-            'data' => (object) [],
+        return "shree_maruti_auth_token_{$env}_{$clientCode}_{$keySuffix}";
+    }
+
+    /**
+     * Checks if the given token data is expired or within the 60-second expiration buffer.
+     */
+    public function isTokenExpired(?array $tokenData): bool
+    {
+        if (empty($tokenData) || empty($tokenData['token'])) {
+            return true;
+        }
+
+        $expiresTimestamp = $tokenData['expires_timestamp'] ?? null;
+        if ($expiresTimestamp !== null && is_numeric($expiresTimestamp)) {
+            return (time() + 60) >= (int) $expiresTimestamp;
+        }
+
+        $expiresAt = $tokenData['expires_at'] ?? ($tokenData['expires_on'] ?? null);
+        if (! empty($expiresAt)) {
+            $parsed = strtotime((string) $expiresAt);
+            if ($parsed !== false && $parsed > 0) {
+                return (time() + 60) >= $parsed;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Retrieves valid cached token data, or null if missing/expired.
+     */
+    public function getStoredToken(array $partner): ?array
+    {
+        $cacheKey = $this->getCacheKey($partner);
+        $cached = Cache::get($cacheKey);
+
+        if (! is_array($cached) || empty($cached['token'])) {
+            return null;
+        }
+
+        if ($this->isTokenExpired($cached)) {
+            $this->clearCachedToken($partner);
+
+            return null;
+        }
+
+        return $cached;
+    }
+
+    /**
+     * Stores the token, expires_at, and courier in cache.
+     */
+    public function storeToken(array $partner, string $token, ?string $expiresAt = null, string $courier = 'shree_maruti_v6'): array
+    {
+        $cacheKey = $this->getCacheKey($partner);
+        $expiresTimestamp = null;
+
+        if (! empty($expiresAt)) {
+            $parsed = strtotime($expiresAt);
+            if ($parsed !== false && $parsed > 0) {
+                $expiresTimestamp = $parsed;
+            }
+        }
+
+        $defaultTtl = 43200; // 12 hours fallback
+        if ($expiresTimestamp !== null) {
+            $ttlSeconds = max(60, $expiresTimestamp - time() - 30);
+        } else {
+            $ttlSeconds = $defaultTtl;
+            $expiresTimestamp = time() + $defaultTtl;
+            $expiresAt = date('Y-m-d H:i:s', $expiresTimestamp);
+        }
+
+        $tokenData = [
+            'token' => $token,
+            'expires_at' => $expiresAt,
+            'expires_on' => $expiresAt,
+            'expires_timestamp' => $expiresTimestamp,
+            'courier' => $courier,
+            'cached_at' => time(),
         ];
 
-        Log::info('[ShreeMaruti v6] authenticate: Requesting auth token.', [
+        Cache::put($cacheKey, $tokenData, $ttlSeconds);
+
+        Log::info('[ShreeMaruti] Token stored in cache.', [
+            'cache_key' => $cacheKey,
+            'expires_at' => $expiresAt,
+            'ttl_seconds' => $ttlSeconds,
+        ]);
+
+        return $tokenData;
+    }
+
+    /**
+     * Clears the cached token for the partner config.
+     */
+    public function clearCachedToken(array $partner): void
+    {
+        $cacheKey = $this->getCacheKey($partner);
+        Cache::forget($cacheKey);
+        Log::info('[ShreeMaruti] Cached token cleared.', ['cache_key' => $cacheKey]);
+    }
+
+    /**
+     * Fetches a fresh auth token from the Growdesk Maruti Token API using configured token_key.
+     */
+    public function fetchTokenFromGrowdesk(array $partner): array
+    {
+        $cfg = $this->getEnvConfig($partner);
+        $tokenKey = (string) ($cfg['token_key'] ?? '');
+
+        if (empty($tokenKey)) {
+            return [
+                'success' => false,
+                'message' => 'Growdesk Token Key is not configured in Shree Maruti settings.',
+            ];
+        }
+
+        $url = self::GROWDESK_TOKEN_URL;
+
+        Log::info('[ShreeMaruti Growdesk Token] Requesting token from Growdesk.', [
             'url' => $url,
-            'clientcode' => $cfg['client_code'],
+            'client_code' => $cfg['client_code'] ?? '',
         ]);
 
         try {
-            $response = Http::withoutVerifying()->withHeaders([
-                'clientcode' => $cfg['client_code'],
-                'secretkey' => $cfg['secret_key'],
-                'Content-Type' => 'application/json',
-            ])->timeout(15)->post($url, $payload);
+            $headers = [
+                'X-Maruti-App-Key' => $tokenKey,
+            ];
 
-            Log::info('[ShreeMaruti v6] authenticate: Response received.', [
-                'status_code' => $response->status(),
-                'body' => $response->body(),
-            ]);
+            $response = Http::withoutVerifying()
+                ->withHeaders($headers)
+                ->timeout(15)
+                ->get($url);
+
+            if ($response->status() === 405) {
+                $response = Http::withoutVerifying()
+                    ->withHeaders($headers)
+                    ->timeout(15)
+                    ->post($url);
+            }
+
+            Log::info('[ShreeMaruti Growdesk Token] Response received.');
 
             if ($response->successful()) {
-                $data = $response->json();
-                if (isset($data['AuthToken']) && ! empty($data['AuthToken'])) {
+                $data = $response->json() ?: [];
+                $token = (string) ($data['token'] ?? ($data['data']['token'] ?? ($data['AuthToken'] ?? '')));
+                $expiresAt = $data['expires_at'] ?? ($data['data']['expires_at'] ?? ($data['TokenExpiredOn'] ?? ($data['expires_on'] ?? null)));
+                $courier = (string) ($data['courier'] ?? ($data['data']['courier'] ?? 'shree_maruti_v6'));
+
+                if (! empty($token)) {
+                    $this->storeToken($partner, $token, $expiresAt ? (string) $expiresAt : null, $courier);
+
                     return [
                         'success' => true,
-                        'token' => $data['AuthToken'],
-                        'expires_on' => $data['TokenExpiredOn'] ?? null,
-                        'data' => $data['data'] ?? [],
-                        'message' => $data['message'] ?? 'Authenticated successfully.',
+                        'token' => $token,
+                        'expires_on' => $expiresAt,
+                        'expires_at' => $expiresAt,
+                        'courier' => $courier,
+                        'cached' => false,
+                        'data' => $data,
+                        'message' => 'Token retrieved successfully from Growdesk.',
                     ];
                 }
-                $errMsg = $data['msg'] ?? ($data['message'] ?? 'Authentication failed.');
+
+                $errMsg = $data['message'] ?? ($data['msg'] ?? ($data['error'] ?? 'Token missing in Growdesk response.'));
 
                 return [
                     'success' => false,
@@ -114,25 +257,128 @@ final class ShreeMarutiService
 
             return [
                 'success' => false,
-                'message' => "HTTP error {$response->status()}: ".$response->body(),
+                'message' => "Growdesk HTTP error {$response->status()}: ".$response->body(),
             ];
         } catch (\Throwable $e) {
-            Log::error('[ShreeMaruti v6] authenticate: Exception encountered.', [
-                'error' => $e->getMessage(),
-            ]);
+            Log::error('[ShreeMaruti Growdesk Token] Exception encountered.', ['error' => $e->getMessage()]);
 
             return [
                 'success' => false,
-                'message' => 'Connection Exception: '.$e->getMessage(),
+                'message' => 'Growdesk Connection Exception: '.$e->getMessage(),
             ];
         }
+    }
+
+    /**
+     * Checks if a response represents an unauthorized (401/403) or expired token state.
+     */
+    public function isUnauthorizedResponse(Response $response): bool
+    {
+        $status = $response->status();
+        if ($status === 401 || $status === 403) {
+            return true;
+        }
+
+        $body = strtolower($response->body());
+        if (str_contains($body, 'token expired') ||
+            str_contains($body, 'token is expired') ||
+            str_contains($body, 'token has expired') ||
+            str_contains($body, 'invalid token') ||
+            str_contains($body, 'token is invalid') ||
+            str_contains($body, 'unauthorized token') ||
+            (str_contains($body, 'unauthorized') && ! $response->successful())) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Performs a POST request to Shree Maruti API with automatic token injection and 401 token refresh retry.
+     */
+    public function postWithAuth(
+        array $partner,
+        string $url,
+        array $payload,
+        ?string &$authToken = null,
+        int $timeout = 15
+    ): Response {
+        $cfg = $this->getEnvConfig($partner);
+
+        // 1. Obtain token if missing
+        if (empty($authToken)) {
+            $authRes = $this->authenticate($partner);
+            if ($authRes['success'] && ! empty($authRes['token'])) {
+                $authToken = (string) $authRes['token'];
+            }
+        }
+
+        // 2. Initial request
+        $response = Http::withoutVerifying()->withHeaders([
+            'token' => (string) $authToken,
+            'clientcode' => $cfg['client_code'],
+            'Content-Type' => 'application/json',
+        ])->timeout($timeout)->post($url, $payload);
+
+        // 3. Auto-retry on 401 or token expired
+        if ($this->isUnauthorizedResponse($response)) {
+            Log::warning('[ShreeMaruti v6] 401 / Expired token detected. Refreshing token and retrying request.', [
+                'url' => $url,
+                'status' => $response->status(),
+            ]);
+
+            $this->clearCachedToken($partner);
+            $authRes = $this->authenticate($partner, forceRefresh: true);
+
+            if ($authRes['success'] && ! empty($authRes['token'])) {
+                $authToken = (string) $authRes['token'];
+
+                $response = Http::withoutVerifying()->withHeaders([
+                    'token' => $authToken,
+                    'clientcode' => $cfg['client_code'],
+                    'Content-Type' => 'application/json',
+                ])->timeout($timeout)->post($url, $payload);
+            }
+        }
+
+        return $response;
+    }
+
+    /**
+     * Authenticate and retrieve valid Maruti token.
+     * Flow:
+     * 1. Check if token is available in cache and unexpired. If valid and not force refresh, return existing token.
+     * 2. If token is missing, expired, or forceRefresh is true, fetch fresh token from Growdesk Maruti Token API using token_key.
+     * 3. Extract token, expires_at, and courier, and update cache with new response.
+     * 4. Return the valid token for API requests.
+     */
+    public function authenticate(array $partner, bool $forceRefresh = false): array
+    {
+        // 1. Check if token is available and not expired
+        if (! $forceRefresh) {
+            $stored = $this->getStoredToken($partner);
+            if ($stored !== null && ! empty($stored['token'])) {
+                return [
+                    'success' => true,
+                    'token' => (string) $stored['token'],
+                    'expires_at' => $stored['expires_at'] ?? null,
+                    'expires_on' => $stored['expires_at'] ?? null,
+                    'courier' => $stored['courier'] ?? 'shree_maruti_v6',
+                    'cached' => true,
+                    'message' => 'Using valid existing token.',
+                ];
+            }
+        }
+
+        // 2. Token is not available or expired, fetch new token from Growdesk
+        return $this->fetchTokenFromGrowdesk($partner);
     }
 
     /**
      * 2. API Get State Master (/getstatedata)
      * Fetches StateID and StateName map. Optional in v6 (ReceiverState accepts plain text or StateID).
      */
-    public function getStateMaster(array $partner, string $authToken, ?string $date = null): array
+    public function getStateMaster(array $partner, ?string $authToken = null, ?string $date = null): array
     {
         $cfg = $this->getEnvConfig($partner);
         $url = $cfg['api_base_url'].'/getstatedata';
@@ -144,11 +390,7 @@ final class ShreeMarutiService
         Log::info('[ShreeMaruti v6] getStateMaster: Requesting state data.', ['url' => $url]);
 
         try {
-            $response = Http::withoutVerifying()->withHeaders([
-                'token' => $authToken,
-                'clientcode' => $cfg['client_code'],
-                'Content-Type' => 'application/json',
-            ])->timeout(15)->post($url, $payload);
+            $response = $this->postWithAuth($partner, $url, $payload, $authToken, 15);
 
             Log::info('[ShreeMaruti v6] getStateMaster: Response received.', [
                 'status' => $response->status(),
@@ -213,14 +455,6 @@ final class ShreeMarutiService
             $authToken = (string) $authTokenOrParams;
         }
 
-        if (empty($authToken)) {
-            $authRes = $this->authenticate($partner);
-            if (! $authRes['success'] || empty($authRes['token'])) {
-                return ['success' => false, 'rate' => 0.0, 'total' => 0.0, 'base_freight' => 0.0, 'message' => 'Auth error'];
-            }
-            $authToken = $authRes['token'];
-        }
-
         $fromPincode = (int) ($params['from_pincode'] ?? 412201);
         $to = (int) ($params['to_pincode'] ?? ($toPincode ?: 0));
         $doc = (int) ($params['doc_type'] ?? ($cfg['shipment_type'] === 'Dox' ? 1 : 2));
@@ -240,11 +474,7 @@ final class ShreeMarutiService
         Log::info('[ShreeMaruti v6] calculateRate: Requesting rate quote.', ['url' => $url, 'payload' => $payload]);
 
         try {
-            $response = Http::withoutVerifying()->withHeaders([
-                'token' => $authToken,
-                'clientcode' => $cfg['client_code'],
-                'Content-Type' => 'application/json',
-            ])->timeout(15)->post($url, $payload);
+            $response = $this->postWithAuth($partner, $url, $payload, $authToken, 15);
 
             Log::info('[ShreeMaruti v6] calculateRate: Response received.', [
                 'status' => $response->status(),
@@ -334,8 +564,15 @@ final class ShreeMarutiService
      * 4. API Push Booking - Single Shipment (/insertbooking)
      * Creates a shipment using an allotted docket as DocumentNoRef (Own-AWB).
      */
-    public function insertBooking(array $partner, string $authToken, array $bookingData): array
+    public function insertBooking(array $partner, string|array|null $authTokenOrBookingData = null, array $bookingData = []): array
     {
+        $authToken = null;
+        if (is_array($authTokenOrBookingData)) {
+            $bookingData = $authTokenOrBookingData;
+        } elseif (is_string($authTokenOrBookingData)) {
+            $authToken = $authTokenOrBookingData;
+        }
+
         $cfg = $this->getEnvConfig($partner);
         $url = $cfg['api_base_url'].'/insertbooking';
 
@@ -359,11 +596,7 @@ final class ShreeMarutiService
         ]);
 
         try {
-            $response = Http::withoutVerifying()->withHeaders([
-                'token' => $authToken,
-                'clientcode' => $cfg['client_code'],
-                'Content-Type' => 'application/json',
-            ])->timeout(20)->post($url, $payload);
+            $response = $this->postWithAuth($partner, $url, $payload, $authToken, 20);
 
             Log::info('[ShreeMaruti v6] insertBooking: Response received.', [
                 'status' => $response->status(),
@@ -407,8 +640,15 @@ final class ShreeMarutiService
     /**
      * 5. API Push Bulk Booking - Multiple Shipments (/insertbulk_booking)
      */
-    public function insertBulkBooking(array $partner, string $authToken, array $bookings): array
+    public function insertBulkBooking(array $partner, string|array|null $authTokenOrBookings = null, array $bookings = []): array
     {
+        $authToken = null;
+        if (is_array($authTokenOrBookings)) {
+            $bookings = $authTokenOrBookings;
+        } elseif (is_string($authTokenOrBookings)) {
+            $authToken = $authTokenOrBookings;
+        }
+
         $cfg = $this->getEnvConfig($partner);
         $url = $cfg['api_base_url'].'/insertbulk_booking';
 
@@ -437,11 +677,7 @@ final class ShreeMarutiService
         ]);
 
         try {
-            $response = Http::withoutVerifying()->withHeaders([
-                'token' => $authToken,
-                'clientcode' => $cfg['client_code'],
-                'Content-Type' => 'application/json',
-            ])->timeout(30)->post($url, $payload);
+            $response = $this->postWithAuth($partner, $url, $payload, $authToken, 30);
 
             Log::info('[ShreeMaruti v6] insertBulkBooking: Response received.', [
                 'status' => $response->status(),
@@ -515,17 +751,6 @@ final class ShreeMarutiService
      */
     public function generateLabel(array $partner, string $documentNoRef, string $size = '4x6', ?string $authToken = null): array
     {
-        if (empty($authToken)) {
-            $authRes = $this->authenticate($partner);
-            if (! $authRes['success'] || empty($authRes['token'])) {
-                return [
-                    'success' => false,
-                    'message' => 'Shree Maruti Auth Error: '.($authRes['message'] ?? 'Failed to authenticate.'),
-                ];
-            }
-            $authToken = $authRes['token'];
-        }
-
         $cfg = $this->getEnvConfig($partner);
         $url = $cfg['api_base_url'].'/generate_label';
 
@@ -543,11 +768,7 @@ final class ShreeMarutiService
         ]);
 
         try {
-            $response = Http::withoutVerifying()->withHeaders([
-                'token' => $authToken,
-                'clientcode' => $cfg['client_code'],
-                'Content-Type' => 'application/json',
-            ])->timeout(20)->post($url, $payload);
+            $response = $this->postWithAuth($partner, $url, $payload, $authToken, 20);
 
             Log::info('[ShreeMaruti v6] generateLabel: Response received.', [
                 'status' => $response->status(),
@@ -596,14 +817,6 @@ final class ShreeMarutiService
      */
     public function registerWebhook(array $partner, string $webhookUrl, string $webhookSecret, ?string $authToken = null): array
     {
-        if (empty($authToken)) {
-            $authRes = $this->authenticate($partner);
-            if (! $authRes['success'] || empty($authRes['token'])) {
-                return ['success' => false, 'message' => 'Authentication failed.'];
-            }
-            $authToken = $authRes['token'];
-        }
-
         $cfg = $this->getEnvConfig($partner);
         $url = $cfg['api_base_url'].'/register_webhook';
 
@@ -615,12 +828,7 @@ final class ShreeMarutiService
         ];
 
         try {
-            $response = Http::withoutVerifying()->withHeaders([
-                'token' => $authToken,
-                'clientcode' => $cfg['client_code'],
-                'Content-Type' => 'application/json',
-            ])->timeout(15)->post($url, $payload);
-
+            $response = $this->postWithAuth($partner, $url, $payload, $authToken, 15);
             $json = $response->json() ?? [];
 
             return [
@@ -636,8 +844,15 @@ final class ShreeMarutiService
     /**
      * 8. API Update Booking (/updatebooking)
      */
-    public function updateBooking(array $partner, string $authToken, array $updateData): array
+    public function updateBooking(array $partner, string|array|null $authTokenOrUpdateData = null, array $updateData = []): array
     {
+        $authToken = null;
+        if (is_array($authTokenOrUpdateData)) {
+            $updateData = $authTokenOrUpdateData;
+        } elseif (is_string($authTokenOrUpdateData)) {
+            $authToken = $authTokenOrUpdateData;
+        }
+
         $cfg = $this->getEnvConfig($partner);
         $url = $cfg['api_base_url'].'/updatebooking';
 
@@ -655,11 +870,7 @@ final class ShreeMarutiService
         Log::info('[ShreeMaruti v6] updateBooking: Sending update payload.', ['url' => $url, 'payload' => $payload]);
 
         try {
-            $response = Http::withoutVerifying()->withHeaders([
-                'token' => $authToken,
-                'clientcode' => $cfg['client_code'],
-                'Content-Type' => 'application/json',
-            ])->timeout(15)->post($url, $payload);
+            $response = $this->postWithAuth($partner, $url, $payload, $authToken, 15);
 
             return [
                 'success' => $response->successful(),
@@ -675,7 +886,7 @@ final class ShreeMarutiService
     /**
      * 9. API Cancel Booking (/cancelbooking)
      */
-    public function cancelBooking(array $partner, string $authToken, string $documentNoRef): array
+    public function cancelBooking(array $partner, ?string $authToken = null, string $documentNoRef = ''): array
     {
         $cfg = $this->getEnvConfig($partner);
         $url = $cfg['api_base_url'].'/cancelbooking';
@@ -695,11 +906,7 @@ final class ShreeMarutiService
         Log::info('[ShreeMaruti v6] cancelBooking: Cancelling booking.', ['url' => $url, 'docRef' => $documentNoRef]);
 
         try {
-            $response = Http::withoutVerifying()->withHeaders([
-                'token' => $authToken,
-                'clientcode' => $cfg['client_code'],
-                'Content-Type' => 'application/json',
-            ])->timeout(15)->post($url, $payload);
+            $response = $this->postWithAuth($partner, $url, $payload, $authToken, 15);
 
             $jsonData = $response->json();
             $apiStatus = (string) ($jsonData['success'] ?? '0');
@@ -746,8 +953,15 @@ final class ShreeMarutiService
     /**
      * 10. API Bulk Cancel Booking (/cancel_bulkbooking)
      */
-    public function cancelBulkBooking(array $partner, string $authToken, array $documentNoRefs): array
+    public function cancelBulkBooking(array $partner, string|array|null $authTokenOrDocRefs = null, array $documentNoRefs = []): array
     {
+        $authToken = null;
+        if (is_array($authTokenOrDocRefs)) {
+            $documentNoRefs = $authTokenOrDocRefs;
+        } elseif (is_string($authTokenOrDocRefs)) {
+            $authToken = $authTokenOrDocRefs;
+        }
+
         $cfg = $this->getEnvConfig($partner);
         $url = $cfg['api_base_url'].'/cancel_bulkbooking';
 
@@ -767,11 +981,7 @@ final class ShreeMarutiService
         Log::info('[ShreeMaruti v6] cancelBulkBooking: Cancelling bulk bookings.', ['url' => $url, 'count' => count($documentNoRefs)]);
 
         try {
-            $response = Http::withoutVerifying()->withHeaders([
-                'token' => $authToken,
-                'clientcode' => $cfg['client_code'],
-                'Content-Type' => 'application/json',
-            ])->timeout(20)->post($url, $payload);
+            $response = $this->postWithAuth($partner, $url, $payload, $authToken, 20);
 
             return [
                 'success' => $response->successful(),
@@ -787,7 +997,7 @@ final class ShreeMarutiService
     /**
      * 11. API Get AWB Number Against Document Reference (/getshipmentdetails)
      */
-    public function getShipmentDetails(array $partner, string $authToken, ?string $bookingDate = null): array
+    public function getShipmentDetails(array $partner, ?string $authToken = null, ?string $bookingDate = null): array
     {
         $cfg = $this->getEnvConfig($partner);
         $url = $cfg['api_base_url'].'/getshipmentdetails';
@@ -804,11 +1014,7 @@ final class ShreeMarutiService
         Log::info('[ShreeMaruti v6] getShipmentDetails: Requesting details.', ['url' => $url, 'date' => $bookingDate]);
 
         try {
-            $response = Http::withoutVerifying()->withHeaders([
-                'token' => $authToken,
-                'clientcode' => $cfg['client_code'],
-                'Content-Type' => 'application/json',
-            ])->timeout(15)->post($url, $payload);
+            $response = $this->postWithAuth($partner, $url, $payload, $authToken, 15);
 
             return [
                 'success' => $response->successful(),
@@ -849,157 +1055,93 @@ final class ShreeMarutiService
                     'statusCode' => $st['statusCode'] ?? '',
                     'timestamp' => $st['timestamp'] ?? ($st['status_date'] ?? ''),
                     'location' => $st['location'] ?? '',
-                    'description' => $st['description'] ?? ($st['status_remark'] ?? ($st['status'] ?? '')),
+                    'status' => $st['status'] ?? ($st['label'] ?? ''),
+                    'remark' => $st['status_remark'] ?? ($st['remark'] ?? ''),
                 ];
             }
 
-            // Map v6 statusCode to system friendly status string
-            if ($latestStatusCode) {
-                $statusStr = match ($latestStatusCode) {
-                    'DELIVERED' => 'Delivered',
-                    'OUT_FOR_DELIVERY' => 'Out for Delivery',
-                    'RTO' => 'RTO',
-                    'UNDELIVERED' => 'Undelivered',
-                    'ORDER_CONFIRMED' => 'Order Confirmed',
-                    'READY_FOR_DISPATCH' => 'Ready for Dispatch',
-                    'INSCAN_AT_HUB',
-                    'OUTSCAN_AT_HUB',
-                    'OUTSCAN_TO_CP',
-                    'INSCANNED_AT_CP' => 'In Transit',
-                    default => ucwords(strtolower(str_replace('_', ' ', $latestStatusCode))),
-                };
-            } elseif (! empty($normalizedEvents)) {
-                $firstEv = $normalizedEvents[0];
-                $sc = strtoupper((string) ($firstEv['statusCode'] ?? ''));
-                $statusStr = match ($sc) {
-                    'DELIVERED' => 'Delivered',
-                    'OUT_FOR_DELIVERY' => 'Out for Delivery',
-                    'RTO' => 'RTO',
-                    'UNDELIVERED' => 'Undelivered',
-                    default => 'In Transit',
-                };
+            if (in_array($latestStatusCode, ['DELIVERED', 'DLV'], true) || stripos($latestStatusText, 'delivered') !== false) {
+                $statusStr = 'Delivered';
+            } elseif (in_array($latestStatusCode, ['RTO', 'RETURNED', 'RETURN_DELIVERED'], true) || stripos($latestStatusText, 'rto') !== false) {
+                $statusStr = 'RTO';
+            } elseif (in_array($latestStatusCode, ['OUT_FOR_DELIVERY', 'OFD'], true) || stripos($latestStatusText, 'out for delivery') !== false) {
+                $statusStr = 'Out for Delivery';
+            } elseif (in_array($latestStatusCode, ['ORDER_CANCELLED', 'CANCELLED'], true) || stripos($latestStatusText, 'cancelled') !== false) {
+                $statusStr = 'Cancelled';
+            } else {
+                $statusStr = $latestStatusText ?: 'In Transit';
             }
 
-            $isSuccess = $httpSuccessful && ($rootSuccess === '1' || ! empty($normalizedEvents));
-
             return [
-                'success' => $isSuccess,
+                'success' => $httpSuccessful && ($rootSuccess === '1' || $rootSuccess === 'true' || ! empty($normalizedEvents)),
                 'status' => $statusStr,
-                'statusCode' => $latestStatusCode ?: ($normalizedEvents[0]['statusCode'] ?? ''),
-                'raw_status' => $latestStatusText ?: $latestStatusCode,
-                'latest' => $latestObj,
-                'statuses' => $normalizedEvents,
-                'events' => $normalizedEvents,
+                'statusCode' => $latestStatusCode,
                 'pod' => $podUrls,
+                'events' => $normalizedEvents,
+                'latest' => $latestObj,
+                'parsed' => [
+                    'events' => $normalizedEvents,
+                    'pod' => $podUrls,
+                    'latest' => $latestObj,
+                    'status' => $statusStr,
+                    'statusCode' => $latestStatusCode,
+                ],
                 'data' => $responseJson,
                 'raw_response' => $responseJson,
-                'parsed' => [
-                    'status' => $statusStr,
-                    'statusCode' => $latestStatusCode ?: ($normalizedEvents[0]['statusCode'] ?? ''),
-                    'events' => $normalizedEvents,
-                    'latest' => $latestObj,
-                    'pod' => $podUrls,
-                ],
             ];
         }
 
-        // 2. Legacy fallback for old travelinginfo / deliveryinfo schema
-        $rawTraveling = $rootData['travelinginfo'] ?? [];
-        $rawDelivery = $rootData['deliveryinfo'] ?? [];
+        // 2. Legacy / Sevasetu format fallback
+        $rawDetails = $rootData['detail'] ?? ($rootData['tracking_detail'] ?? ($rootData['events'] ?? ($responseJson['data'] ?? [])));
+        if (! is_array($rawDetails) && is_array($responseJson)) {
+            $rawDetails = $responseJson;
+        }
 
         $travelingEvents = [];
-        $seenEventKeys = [];
-
-        if (is_array($rawTraveling)) {
-            foreach ($rawTraveling as $group) {
-                $eventsList = is_array($group) && isset($group[0]) ? $group : [$group];
-                foreach ($eventsList as $ev) {
-                    if (! is_array($ev)) {
-                        continue;
-                    }
-                    $to = trim((string) ($ev['to'] ?? ''));
-                    $transDateTime = trim((string) ($ev['transDateTime'] ?? ''));
-                    $timpstamp = (int) ($ev['timpstamp'] ?? ($ev['timestamp'] ?? 0));
-                    $process = trim((string) ($ev['process'] ?? ''));
-
-                    $dedupKey = md5(strtolower("{$to}|{$transDateTime}|{$timpstamp}|{$process}"));
-                    if (isset($seenEventKeys[$dedupKey])) {
-                        continue;
-                    }
-                    $seenEventKeys[$dedupKey] = true;
-
-                    $travelingEvents[] = [
-                        'to' => $to,
-                        'transDateTime' => $transDateTime,
-                        'timpstamp' => $timpstamp,
-                        'process' => $process,
-                    ];
-                }
-            }
-        }
-
         $deliveryEvents = [];
-        $latestStatusName = '';
 
-        if (is_array($rawDelivery) && ! empty($rawDelivery)) {
-            foreach ($rawDelivery as $del) {
-                if (! is_array($del)) {
+        if (is_array($rawDetails)) {
+            foreach ($rawDetails as $item) {
+                if (! is_array($item)) {
                     continue;
                 }
-                $statusName = trim((string) ($del['StatusName'] ?? ''));
-                $statusDateTime = trim((string) ($del['StatusDateTime'] ?? ($del['EntryDateTime'] ?? '')));
-                $toCenter = trim((string) ($del['ToCenterName'] ?? ($del['FromCenterName'] ?? '')));
-                $ts = (int) ($del['TimeStamp'] ?? 0);
-                $reason = trim((string) ($del['Reason'] ?? ''));
-                $receiver = trim((string) ($del['Receiver'] ?? ''));
+                $evt = [
+                    'date' => $item['date'] ?? ($item['status_date'] ?? ($item['timestamp'] ?? '')),
+                    'time' => $item['time'] ?? '',
+                    'location' => $item['location'] ?? ($item['city'] ?? ($item['hub'] ?? '')),
+                    'status' => $item['status'] ?? ($item['remark'] ?? ($item['status_remark'] ?? '')),
+                ];
+                $normalizedEvents[] = $evt;
 
-                if ($statusName && ! $latestStatusName) {
-                    $latestStatusName = $statusName;
-                }
-
-                $dedupKey = md5(strtolower("del|{$statusName}|{$toCenter}|{$statusDateTime}|{$ts}"));
-                if (! isset($seenEventKeys[$dedupKey])) {
-                    $seenEventKeys[$dedupKey] = true;
-                    $deliveryEvents[] = [
-                        'StatusName' => $statusName,
-                        'StatusDateTime' => $statusDateTime,
-                        'ToCenterName' => $toCenter,
-                        'TimeStamp' => $ts,
-                        'Reason' => $reason,
-                        'Receiver' => $receiver,
-                    ];
+                $stLower = strtolower($evt['status']);
+                if (str_contains($stLower, 'deliver') || str_contains($stLower, 'dlv')) {
+                    $deliveryEvents[] = $evt;
+                    $statusStr = 'Delivered';
+                } elseif (str_contains($stLower, 'rto') || str_contains($stLower, 'return')) {
+                    $deliveryEvents[] = $evt;
+                    $statusStr = 'RTO';
+                } elseif (str_contains($stLower, 'out for delivery') || str_contains($stLower, 'ofd')) {
+                    $travelingEvents[] = $evt;
+                    $statusStr = 'Out for Delivery';
+                } else {
+                    $travelingEvents[] = $evt;
                 }
             }
         }
-
-        if ($latestStatusName) {
-            $upperStatus = strtoupper($latestStatusName);
-            if (str_contains($upperStatus, 'DELIVERED')) {
-                $statusStr = 'Delivered';
-            } elseif (str_contains($upperStatus, 'OUT FOR DELIVERY')) {
-                $statusStr = 'Out for Delivery';
-            } elseif (str_contains($upperStatus, 'CANCEL')) {
-                $statusStr = 'Cancelled';
-            } elseif (str_contains($upperStatus, 'RTO') || str_contains($upperStatus, 'RETURN')) {
-                $statusStr = 'RTO';
-            } else {
-                $statusStr = ucfirst(strtolower($latestStatusName));
-            }
-        } elseif (! empty($travelingEvents)) {
-            $lastEv = end($travelingEvents);
-            $proc = trim($lastEv['process'] ?? '');
-            if ($proc) {
-                $statusStr = $proc;
-            }
-        }
-
-        $isSuccess = $httpSuccessful && ($rootSuccess === '1' || ! empty($travelingEvents) || ! empty($deliveryEvents) || ! empty($rootData));
 
         return [
-            'success' => $isSuccess,
+            'success' => $httpSuccessful && ($rootSuccess === '1' || $rootSuccess === 'true' || ! empty($normalizedEvents)),
             'status' => $statusStr,
+            'statusCode' => strtoupper($statusStr),
             'travelinginfo' => $travelingEvents,
             'deliveryinfo' => $deliveryEvents,
+            'events' => $normalizedEvents,
+            'parsed' => [
+                'events' => $normalizedEvents,
+                'travelinginfo' => $travelingEvents,
+                'deliveryinfo' => $deliveryEvents,
+                'status' => $statusStr,
+            ],
             'data' => $responseJson,
             'raw_response' => $responseJson,
         ];
@@ -1008,7 +1150,7 @@ final class ShreeMarutiService
     /**
      * 12. API Track Shipment Complete (/client_tracking_all)
      */
-    public function trackShipmentAll(array $partner, string $authToken, string $referenceNo): array
+    public function trackShipmentAll(array $partner, ?string $authToken = null, string $referenceNo = ''): array
     {
         $cfg = $this->getEnvConfig($partner);
         $url = $cfg['api_base_url'].'/client_tracking_all';
@@ -1022,11 +1164,7 @@ final class ShreeMarutiService
         Log::info('[ShreeMaruti v6] trackShipmentAll: Tracking shipment.', ['url' => $url, 'ref' => $referenceNo]);
 
         try {
-            $response = Http::withoutVerifying()->withHeaders([
-                'token' => $authToken,
-                'clientcode' => $cfg['client_code'],
-                'Content-Type' => 'application/json',
-            ])->timeout(15)->post($url, $payload);
+            $response = $this->postWithAuth($partner, $url, $payload, $authToken, 15);
 
             Log::info('[ShreeMaruti v6] trackShipmentAll: Response received.', [
                 'status' => $response->status(),
@@ -1054,7 +1192,7 @@ final class ShreeMarutiService
                     'message' => 'Shree Maruti Auth Error: '.($authRes['message'] ?? 'Failed to authenticate.'),
                 ];
             }
-            $authToken = $authRes['token'];
+            $authToken = (string) $authRes['token'];
         }
 
         return $this->trackShipmentAll($partner, $authToken, $awb);
@@ -1079,7 +1217,7 @@ final class ShreeMarutiService
             ];
         }
 
-        $token = $authRes['token'];
+        $token = (string) $authRes['token'];
 
         // 2. Assign AWB Docket from Inventory & Insert Booking (with auto-skip for already registered/used AWBs)
         $maxAttempts = 15;
@@ -1248,7 +1386,6 @@ final class ShreeMarutiService
 
         return [
             'DocumentNoRef' => (string) $docRefNo,
-            // 'OrderNo' => (string) $order->id,
             'PickupPincode' => (string) ($bookingParams['pickup_pincode'] ?? '412201'),
             'ToPincode' => (string) ($order->pincode ?? $bookingParams['pincode'] ?? ''),
             'CodBooking' => (string) $isCod,

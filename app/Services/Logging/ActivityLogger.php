@@ -186,6 +186,35 @@ final class ActivityLogger
         };
     }
 
+    public static function sanitizeSummaryForDisplay(?string $summary): string
+    {
+        if (empty($summary)) {
+            return 'No summary available.';
+        }
+
+        // If summary contains raw JSON payload or massive courier dumps
+        if (str_contains($summary, '{"') || str_contains($summary, '{\\"')) {
+            if (stripos($summary, 'awb response') !== false || stripos($summary, 'raw_response') !== false || stripos($summary, 'request_payload') !== false) {
+                return preg_replace('/:\s*changed\s*(?:Awb|Raw|Request)\s*(?:Response|Payload).*/i', ' • Updated courier tracking response', $summary);
+            }
+
+            $cleaned = preg_replace("/\s*from\s*'[^']*'\s*to\s*'\{.*\}'/s", '', $summary);
+            $cleaned = preg_replace("/\s*to\s*'\{.*\}'/s", '', $cleaned);
+            if (! empty($cleaned) && $cleaned !== $summary) {
+                return trim($cleaned);
+            }
+
+            if (strlen($summary) > 100) {
+                $pos = strpos($summary, '{');
+                if ($pos !== false && $pos > 10) {
+                    return rtrim(substr($summary, 0, $pos), " :'\t\n\r\0\x0B").' (Data updated)';
+                }
+            }
+        }
+
+        return $summary;
+    }
+
     private static function buildUpdateSummary(string $singularModule, ?string $recordName, array $prev, array $next): string
     {
         $prefix = "Updated {$singularModule}".($recordName ? " '{$recordName}'" : '');
@@ -194,8 +223,23 @@ final class ActivityLogger
         if (count($keys) === 1) {
             $k = $keys[0];
             $friendlyKey = ucwords(str_replace('_', ' ', $k));
-            $oldVal = is_scalar($prev[$k] ?? null) ? (string) ($prev[$k] ?? 'empty') : 'previous value';
-            $newVal = is_scalar($next[$k] ?? null) ? (string) ($next[$k] ?? '') : 'new value';
+
+            if (in_array(strtolower($k), ['awb_response', 'raw_response', 'request_payload', 'metadata'])) {
+                return "{$prefix}: updated courier tracking response";
+            }
+
+            $oldRaw = $prev[$k] ?? null;
+            $newRaw = $next[$k] ?? null;
+
+            $isOldComplex = is_array($oldRaw) || (is_string($oldRaw) && (str_starts_with(trim($oldRaw), '{') || str_starts_with(trim($oldRaw), '[')));
+            $isNewComplex = is_array($newRaw) || (is_string($newRaw) && (str_starts_with(trim($newRaw), '{') || str_starts_with(trim($newRaw), '[')));
+
+            if ($isOldComplex || $isNewComplex || (is_string($newRaw) && strlen($newRaw) > 60)) {
+                return "{$prefix}: changed {$friendlyKey}";
+            }
+
+            $oldVal = is_scalar($oldRaw) ? (string) ($oldRaw ?? 'empty') : 'previous value';
+            $newVal = is_scalar($newRaw) ? (string) ($newRaw ?? '') : 'new value';
 
             return "{$prefix}: changed {$friendlyKey} from '{$oldVal}' to '{$newVal}'";
         }

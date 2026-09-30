@@ -11,6 +11,7 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Services\ShreeMarutiService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -108,10 +109,10 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
     public function test_shree_maruti_service_authentication_and_booking_v6(): void
     {
         Http::fake([
-            '*/login' => Http::response([
-                'success' => '1',
-                'message' => 'Logged in successfully.',
-                'AuthToken' => 'fake_auth_token_999',
+            'https://growdesk.plantsguru.com/shipments/api/integrations/maruti/token/*' => Http::response([
+                'token' => 'fake_auth_token_999',
+                'expires_at' => date('Y-m-d H:i:s', time() + 86400),
+                'courier' => 'shree_maruti_v6',
             ], 200),
             '*/insertbooking' => Http::response([
                 'success' => '1',
@@ -131,12 +132,13 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
             'test' => [
                 'api_base_url' => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
                 'client_code' => 'TEST_CLIENT',
+                'token_key' => 'TEST_TOKEN_KEY',
                 'secret_key_beta' => 'TEST_SECRET',
                 'is_dp' => '1',
             ],
         ];
 
-        // Test Authentication (v6 credential only)
+        // Test Authentication via Growdesk
         $auth = $service->authenticate($partner);
         $this->assertTrue($auth['success']);
         $this->assertEquals('fake_auth_token_999', $auth['token']);
@@ -190,9 +192,10 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
     public function test_shree_maruti_calculate_rate_v6(): void
     {
         Http::fake([
-            '*/login' => Http::response([
-                'success' => '1',
-                'AuthToken' => 'fake_auth_token_999',
+            'https://growdesk.plantsguru.com/shipments/api/integrations/maruti/token/*' => Http::response([
+                'token' => 'fake_auth_token_999',
+                'expires_at' => date('Y-m-d H:i:s', time() + 86400),
+                'courier' => 'shree_maruti_v6',
             ], 200),
             '*/ratecalculator' => Http::response([
                 'success' => '1',
@@ -213,6 +216,7 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
             'test' => [
                 'api_base_url' => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
                 'client_code' => 'TEST_CLIENT',
+                'token_key' => 'TEST_TOKEN_KEY',
                 'client_ref_id' => 'TEST_CLIENT',
                 'secret_key_beta' => 'TEST_SECRET',
                 'is_dp' => '1',
@@ -228,9 +232,10 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
     public function test_shree_maruti_generate_label_v6(): void
     {
         Http::fake([
-            '*/login' => Http::response([
-                'success' => '1',
-                'AuthToken' => 'fake_auth_token_999',
+            'https://growdesk.plantsguru.com/shipments/api/integrations/maruti/token/*' => Http::response([
+                'token' => 'fake_auth_token_999',
+                'expires_at' => date('Y-m-d H:i:s', time() + 86400),
+                'courier' => 'shree_maruti_v6',
             ], 200),
             '*/generate_label' => Http::response([
                 'success' => '1',
@@ -247,6 +252,7 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
             'test' => [
                 'api_base_url' => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
                 'client_code' => 'TEST_CLIENT',
+                'token_key' => 'TEST_TOKEN_KEY',
                 'secret_key_beta' => 'TEST_SECRET',
             ],
         ];
@@ -318,10 +324,10 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
         ]);
 
         Http::fake([
-            '*/login' => Http::response([
-                'success' => '1',
-                'message' => 'Success',
-                'AuthToken' => 'fake_auth_token_999',
+            'https://growdesk.plantsguru.com/shipments/api/integrations/maruti/token/*' => Http::response([
+                'token' => 'fake_auth_token_999',
+                'expires_at' => date('Y-m-d H:i:s', time() + 86400),
+                'courier' => 'shree_maruti_v6',
             ], 200),
             '*/insertbooking' => Http::response([
                 'success' => '1',
@@ -336,6 +342,7 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
             'client_code' => 'CLIENT123',
             'test' => [
                 'api_base_url' => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
+                'token_key' => 'TEST_TOKEN_KEY',
                 'secret_key_beta' => 'secret_123',
             ],
         ];
@@ -468,9 +475,10 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
 
         $callCount = 0;
         Http::fake([
-            '*/login' => Http::response([
-                'success' => '1',
-                'AuthToken' => 'fake_token_123',
+            'https://growdesk.plantsguru.com/shipments/api/integrations/maruti/token/*' => Http::response([
+                'token' => 'fake_token_123',
+                'expires_at' => date('Y-m-d H:i:s', time() + 86400),
+                'courier' => 'shree_maruti_v6',
             ], 200),
             '*/insertbooking' => function ($request) use (&$callCount) {
                 $callCount++;
@@ -534,6 +542,7 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
             'test' => [
                 'api_base_url' => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
                 'client_code' => 'TEST_CLIENT',
+                'token_key' => 'TEST_TOKEN_KEY',
                 'secret_key_beta' => 'TEST_SECRET',
             ],
         ];
@@ -597,14 +606,16 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
             'test' => [
                 'api_base_url' => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
                 'client_code' => 'TEST_CLIENT',
+                'token_key' => 'TEST_TOKEN_KEY',
                 'secret_key_beta' => 'TEST_SECRET',
             ],
         ];
 
         Http::fake([
-            '*/login' => Http::response([
-                'success' => '1',
-                'AuthToken' => 'fake_token_123',
+            'https://growdesk.plantsguru.com/shipments/api/integrations/maruti/token/*' => Http::response([
+                'token' => 'fake_token_123',
+                'expires_at' => date('Y-m-d H:i:s', time() + 86400),
+                'courier' => 'shree_maruti_v6',
             ], 200),
             '*/insertbooking' => Http::response([
                 'success' => '1',
@@ -631,6 +642,10 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
         $this->assertEquals('used', $awb1->status);
 
         // 2. Cancellation
+        \App\Models\Setting::setValue('courier_partners', json_encode([
+            array_merge(['id' => 'shree-maruti-uuid-789', 'name' => 'Shree Maruti', 'is_active' => true], $partner),
+        ]));
+
         $user = User::query()->create([
             'name' => 'Admin Test',
             'email' => 'admin_test@example.com',
@@ -660,5 +675,157 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
         $order->refresh();
         $this->assertEquals('MARUTI-REBOOK-222', $order->awb_number);
         $this->assertEquals('booked', $order->shipment_status);
+    }
+
+    public function test_growdesk_maruti_token_fetching_and_caching(): void
+    {
+        $growdeskCalled = 0;
+        $futureExpiresAt = date('Y-m-d H:i:s', time() + 86400);
+        Http::fake([
+            'https://growdesk.plantsguru.com/shipments/api/integrations/maruti/token/*' => function () use (&$growdeskCalled, $futureExpiresAt) {
+                $growdeskCalled++;
+
+                return Http::response([
+                    'token' => 'a4cea42d6f17bfd875449724d6a541e2572fecef652861edddad4c0015649589',
+                    'expires_at' => $futureExpiresAt,
+                    'courier' => 'shree_maruti_v6',
+                ], 200);
+            },
+        ]);
+
+        $service = new ShreeMarutiService;
+        $partner = [
+            'active_environment' => 'test',
+            'test' => [
+                'api_base_url' => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
+                'client_code' => 'TEST_CLIENT_GD',
+                'token_key' => 'sample_token_key_secret_123',
+            ],
+        ];
+
+        // 1. Clear any prior cache
+        $service->clearCachedToken($partner);
+
+        // 2. First authenticate call should fetch from Growdesk
+        $auth1 = $service->authenticate($partner);
+        $this->assertTrue($auth1['success']);
+        $this->assertEquals('a4cea42d6f17bfd875449724d6a541e2572fecef652861edddad4c0015649589', $auth1['token']);
+        $this->assertEquals($futureExpiresAt, $auth1['expires_at']);
+        $this->assertEquals('shree_maruti_v6', $auth1['courier']);
+        $this->assertFalse($auth1['cached'] ?? true);
+        $this->assertEquals(1, $growdeskCalled);
+
+        // 3. Second authenticate call should use cached token without hitting Growdesk again
+        $auth2 = $service->authenticate($partner);
+        $this->assertTrue($auth2['success']);
+        $this->assertEquals('a4cea42d6f17bfd875449724d6a541e2572fecef652861edddad4c0015649589', $auth2['token']);
+        $this->assertTrue($auth2['cached'] ?? false);
+        $this->assertEquals(1, $growdeskCalled, 'Growdesk should not be called again when valid cached token exists.');
+    }
+
+    public function test_growdesk_maruti_token_expiration_triggers_new_token_fetch(): void
+    {
+        $growdeskTokens = [
+            'fresh_token_after_expiry_9999',
+        ];
+
+        Http::fake([
+            'https://growdesk.plantsguru.com/shipments/api/integrations/maruti/token/*' => Http::response([
+                'token' => 'fresh_token_after_expiry_9999',
+                'expires_at' => date('Y-m-d H:i:s', time() + 3600),
+                'courier' => 'shree_maruti_v6',
+            ], 200),
+        ]);
+
+        $service = new ShreeMarutiService;
+        $partner = [
+            'active_environment' => 'test',
+            'test' => [
+                'api_base_url' => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
+                'client_code' => 'TEST_CLIENT_EXPIRY',
+                'token_key' => 'sample_token_key_expiry',
+            ],
+        ];
+
+        // Seed an expired token in cache
+        $cacheKey = $service->getCacheKey($partner);
+        Cache::put($cacheKey, [
+            'token' => 'expired_token_1111',
+            'expires_at' => date('Y-m-d H:i:s', time() - 100),
+            'expires_timestamp' => time() - 100,
+            'courier' => 'shree_maruti_v6',
+            'cached_at' => time() - 3600,
+        ], 60);
+
+        // Authenticate should detect expired token, discard it, and fetch fresh token from Growdesk
+        $auth = $service->authenticate($partner);
+        $this->assertTrue($auth['success']);
+        $this->assertEquals('fresh_token_after_expiry_9999', $auth['token']);
+        $this->assertFalse($auth['cached'] ?? true);
+    }
+
+    public function test_shree_maruti_api_recovers_from_401_by_fetching_new_growdesk_token_and_retrying(): void
+    {
+        $bookingCallCount = 0;
+
+        Http::fake([
+            'https://growdesk.plantsguru.com/shipments/api/integrations/maruti/token/*' => Http::response([
+                'token' => 'new_refreshed_token_from_growdesk_777',
+                'expires_at' => date('Y-m-d H:i:s', time() + 3600),
+                'courier' => 'shree_maruti_v6',
+            ], 200),
+            '*/insertbooking' => function ($request) use (&$bookingCallCount) {
+                $bookingCallCount++;
+                $tokenSent = $request->header('token')[0] ?? '';
+
+                // First call with old token returns 401 Unauthorized
+                if ($tokenSent === 'old_expired_token_000') {
+                    return Http::response([
+                        'success' => '0',
+                        'msg' => 'Token expired / Unauthorized',
+                    ], 401);
+                }
+
+                // Second call with refreshed token succeeds
+                if ($tokenSent === 'new_refreshed_token_from_growdesk_777') {
+                    return Http::response([
+                        'success' => '1',
+                        'message' => 'Data successfully added.',
+                        'data' => [
+                            [
+                                'success' => '1',
+                                'message' => 'Data successfully added.',
+                                'TrackingNo' => 'SMCS-RETRY-OK',
+                                'DocumentNoRef' => 'SMCS-RETRY-OK',
+                            ],
+                        ],
+                    ], 200);
+                }
+
+                return Http::response(['msg' => 'Unknown token'], 400);
+            },
+        ]);
+
+        $service = new ShreeMarutiService;
+        $partner = [
+            'active_environment' => 'test',
+            'test' => [
+                'api_base_url' => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
+                'client_code' => 'TEST_CLIENT_401',
+                'token_key' => 'sample_token_key_401',
+            ],
+        ];
+
+        // Seed initial token in cache
+        $service->storeToken($partner, 'old_expired_token_000', date('Y-m-d H:i:s', time() + 3600));
+
+        // Call insertBooking without explicit token (should use cache, hit 401, refresh from Growdesk, and retry successfully)
+        $res = $service->insertBooking($partner, null, [
+            'DocumentNoRef' => 'SMCS-RETRY-OK',
+        ]);
+
+        $this->assertTrue($res['success']);
+        $this->assertEquals('Data successfully added.', $res['message']);
+        $this->assertEquals(2, $bookingCallCount, 'API request should have been attempted twice: once with old token (401) and once after token refresh.');
     }
 }

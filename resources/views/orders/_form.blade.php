@@ -154,6 +154,17 @@ select.form-control:not([multiple]) {
                 <input class="form-control @error('amount') field-invalid @enderror" type="number" step="0.01" name="amount" id="amount_input" value="{{ old('amount', isset($order->amount) ? floatval($order->amount) : '') }}" placeholder="e.g. 1000.00" required min="0">
                 @error('amount')<small class="input-error">{{ $message }}</small>@enderror
             </label>
+
+            <label class="form-label">
+                <span>Order Status<span class="req">*</span></span>
+                <select name="status" id="order_status_select" class="form-control @error('status') field-invalid @enderror" required>
+                    <option value="pending" @selected(old('status', $order->status ?? 'pending') === 'pending')>Pending</option>
+                    <option value="processing" @selected(old('status', $order->status ?? '') === 'processing')>Processing</option>
+                    <option value="completed" @selected(old('status', $order->status ?? '') === 'completed')>Completed</option>
+                    <option value="cancelled" @selected(old('status', $order->status ?? '') === 'cancelled')>Cancelled</option>
+                </select>
+                @error('status')<small class="input-error">{{ $message }}</small>@enderror
+            </label>
         </div>
 
         {{-- Hidden Item Inputs --}}

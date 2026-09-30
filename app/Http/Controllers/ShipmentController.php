@@ -872,7 +872,9 @@ final class ShipmentController extends Controller
                     ]);
 
                     // Update Order details with courier info and shipment_id
+                    $orderStatus = $order->status === 'pending' ? 'processing' : $order->status;
                     $order->update([
+                        'status' => $orderStatus,
                         'courier_name' => $courier,
                         'shipment_status' => 'booked',
                         'shipment_id' => $log->id,
@@ -1007,7 +1009,9 @@ final class ShipmentController extends Controller
         }
 
         DB::transaction(function () use ($order, $reason, $apiCancelResult, $awbToCancel, $courierName) {
+            $orderStatus = $order->status !== 'cancelled' ? 'pending' : 'cancelled';
             $order->update([
+                'status' => $orderStatus,
                 'shipment_status' => 'cancelled',
                 'printing_status' => 'cancelled',
                 'shipment_id' => null,
@@ -1591,7 +1595,9 @@ final class ShipmentController extends Controller
                         ],
                     ]);
 
+                    $orderStatus = $order->status === 'pending' ? 'processing' : $order->status;
                     $order->update([
+                        'status' => $orderStatus,
                         'courier_name' => $courier,
                         'shipment_status' => 'booked',
                         'shipment_id' => $log->id,
@@ -1727,7 +1733,9 @@ final class ShipmentController extends Controller
                         ],
                     ]);
 
+                    $orderStatus = $order->status === 'pending' ? 'processing' : $order->status;
                     $order->update([
+                        'status' => $orderStatus,
                         'courier_name' => $courier,
                         'shipment_status' => 'booked',
                         'shipment_id' => $log->id,
@@ -1799,7 +1807,9 @@ final class ShipmentController extends Controller
                         ],
                     ]);
 
+                    $orderStatus = $order->status === 'pending' ? 'processing' : $order->status;
                     $order->update([
+                        'status' => $orderStatus,
                         'courier_name' => $courier,
                         'shipment_status' => 'booked',
                         'shipment_id' => $log->id,

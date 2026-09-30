@@ -120,9 +120,19 @@
             };
         @endphp
 
-        <span style="display: inline-flex; align-items: center; border: 1px solid var(--color-border); background: var(--color-surface-alt, #f8fafc); color: var(--color-text); border-radius: 999px; padding: 4px 12px; font-size: 0.76rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em;">
-            Order: {{ $order->status }}
-        </span>
+        <div style="display: inline-flex; align-items: center; border: 1px solid var(--color-border); background: var(--color-surface-alt, #f8fafc); border-radius: 999px; padding: 2px 10px; font-size: 0.76rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em;">
+            <span style="color: var(--color-muted); font-size: 0.70rem; margin-right: 4px;">Order:</span>
+            <form id="order-status-quick-form" action="{{ route('orders.status.update', $order) }}" method="POST" style="margin: 0; display: inline-flex; align-items: center;">
+                @csrf
+                @method('PATCH')
+                <select name="status" id="order_status_select" onchange="submitQuickOrderStatus(this)" title="Click to manually change order status" style="border: none; background: transparent; font-size: 0.76rem; font-weight: 700; text-transform: uppercase; color: var(--color-brand, #2f6d4f); cursor: pointer; outline: none; padding: 2px 0;">
+                    <option value="pending" @selected($order->status === 'pending')>Pending</option>
+                    <option value="processing" @selected($order->status === 'processing')>Processing</option>
+                    <option value="completed" @selected($order->status === 'completed')>Completed</option>
+                    <option value="cancelled" @selected($order->status === 'cancelled')>Cancelled</option>
+                </select>
+            </form>
+        </div>
         <span style="display: inline-flex; align-items: center; border: 1px solid var(--color-border); background: var(--color-surface-alt, #f8fafc); color: var(--color-text); border-radius: 999px; padding: 4px 12px; font-size: 0.76rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em;">
             Shipment: {{ $displayShipmentStatus }}
         </span>
@@ -827,6 +837,41 @@
             if (typeof window.showToast === 'function') {
                 window.showToast('Failed to update printing status on server.', 'error');
             }
+        });
+    }
+
+    function submitQuickOrderStatus(selectEl) {
+        const form = document.getElementById('order-status-quick-form');
+        if (!form) return;
+        const newStatus = selectEl.value;
+        const formData = new FormData(form);
+
+        if (typeof window.showToast === 'function') {
+            window.showToast('Updating order status to ' + newStatus.toUpperCase() + '...', 'info', 1500);
+        }
+
+        fetch(form.action, {
+            method: 'POST',
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': '{{ csrf_token() }}'
+            },
+            body: formData
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) {
+                if (typeof window.showToast === 'function') {
+                    window.showToast('✓ Order status changed to ' + newStatus.toUpperCase(), 'success');
+                }
+            } else {
+                form.submit();
+            }
+        })
+        .catch(err => {
+            console.error('Error changing order status:', err);
+            form.submit();
         });
     }
 

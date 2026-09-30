@@ -55,7 +55,7 @@ final class StoreOrderRequest extends FormRequest
             'order_date' => ['required', 'date'],
             'target_date' => ['nullable', 'date'],
             'dob' => ['nullable', 'date'],
-            'status' => ['required', 'in:pending,confirmed,cancelled,completed'],
+            'status' => ['required', 'in:pending,processing,confirmed,cancelled,completed'],
             'shipment_status' => ['required', 'in:not_booked,booked,manifested,in_transit,ofd,ndr,delivered,RTO,cancelled,OFD,NDR,rto'],
             'courier_name' => ['nullable', 'string', 'max:255'],
             'address_line1' => ['nullable', 'string', 'max:255'],
