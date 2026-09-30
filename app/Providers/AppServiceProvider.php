@@ -93,6 +93,14 @@ final class AppServiceProvider extends ServiceProvider
                     }
 
                     $attributes = $model->getAttributes();
+                    foreach ($attributes as $k => $v) {
+                        if (is_string($v) && (str_starts_with(trim($v), '[') || str_starts_with(trim($v), '{'))) {
+                            $decoded = json_decode($v, true);
+                            if (json_last_error() === JSON_ERROR_NONE && (is_array($decoded) || is_object($decoded))) {
+                                $attributes[$k] = $decoded;
+                            }
+                        }
+                    }
                     foreach (['password', 'remember_token'] as $hide) {
                         if (array_key_exists($hide, $attributes)) {
                             $attributes[$hide] = '[HIDDEN]';
@@ -105,6 +113,7 @@ final class AppServiceProvider extends ServiceProvider
                         $model instanceof Manifest => 'Manifest #'.$model->id,
                         $model instanceof Warehouse => $model->name ?: $model->warehouse_id,
                         $model instanceof Setting => $model->key,
+                        $model instanceof ShipmentLog => $model->tracking_number ?: ($model->order ? 'Order #'.$model->order->order_number : 'Shipment #'.$model->id),
                         default => (string) $model->getKey(),
                     };
                     $meta = [
@@ -181,6 +190,54 @@ final class AppServiceProvider extends ServiceProvider
                         }
                     }
 
+                    // For order updates, capture ONLY: name, contact, address-related fields, and order date
+                    if ($model instanceof Order) {
+                        $trackedOrderFields = [
+                            'customer_name',
+                            'customer_phone',
+                            'alternate_phone',
+                            'customer_email',
+                            'shipping_address',
+                            'billing_address',
+                            'address_line1',
+                            'address_line2',
+                            'landmark',
+                            'city',
+                            'pincode',
+                            'order_date',
+                            'target_date',
+                            'dob',
+                        ];
+
+                        $filteredDirty = [];
+                        foreach ($trackedOrderFields as $field) {
+                            if (array_key_exists($field, $dirty)) {
+                                $filteredDirty[$field] = $dirty[$field];
+                            }
+                        }
+
+                        if (empty($filteredDirty)) {
+                            return;
+                        }
+
+                        $dirty = $filteredDirty;
+                    }
+
+                    // For shipment log updates: only capture human-meaningful fields, never raw API response dumps
+                    if ($model instanceof ShipmentLog) {
+                        $trackedShipmentFields = ['shipment_status', 'tracking_number', 'courier_name', 'remarks'];
+                        $filteredDirty = [];
+                        foreach ($trackedShipmentFields as $field) {
+                            if (array_key_exists($field, $dirty)) {
+                                $filteredDirty[$field] = $dirty[$field];
+                            }
+                        }
+                        if (empty($filteredDirty)) {
+                            return;
+                        }
+                        $dirty = $filteredDirty;
+                    }
+
                     $previous = [];
                     $new = [];
                     foreach ($dirty as $key => $value) {
@@ -189,6 +246,15 @@ final class AppServiceProvider extends ServiceProvider
                             $previous[$key] = '[HIDDEN]';
                             $new[$key] = '[HIDDEN]';
                         } else {
+                            if (is_string($originalVal) && (str_starts_with(trim($originalVal), '[') || str_starts_with(trim($originalVal), '{'))) {
+                                $decoded = json_decode($originalVal, true);
+                                $originalVal = (json_last_error() === JSON_ERROR_NONE && (is_array($decoded) || is_object($decoded))) ? $decoded : $originalVal;
+                            }
+                            if (is_string($value) && (str_starts_with(trim($value), '[') || str_starts_with(trim($value), '{'))) {
+                                $decoded = json_decode($value, true);
+                                $value = (json_last_error() === JSON_ERROR_NONE && (is_array($decoded) || is_object($decoded))) ? $decoded : $value;
+                            }
+
                             $previous[$key] = $originalVal;
                             $new[$key] = $value;
                         }
@@ -201,16 +267,7 @@ final class AppServiceProvider extends ServiceProvider
 
                     // Map custom action names
                     $action = 'update';
-                    if ($model instanceof Order && array_key_exists('shipment_status', $new)) {
-                        $status = $new['shipment_status'];
-                        if ($status === 'booked') {
-                            $action = 'booking';
-                        } elseif ($status === 'cancelled') {
-                            $action = 'cancel';
-                        } elseif ($status === 'manifested') {
-                            $action = 'manifest';
-                        }
-                    } elseif ($model instanceof Manifest && array_key_exists('status', $new)) {
+                    if ($model instanceof Manifest && array_key_exists('status', $new)) {
                         $status = $new['status'];
                         if ($status === 'manifested') {
                             $action = 'manifest';
@@ -226,6 +283,7 @@ final class AppServiceProvider extends ServiceProvider
                         $model instanceof Manifest => 'Manifest #'.$model->id,
                         $model instanceof Warehouse => $model->name ?: $model->warehouse_id,
                         $model instanceof Setting => $model->key,
+                        $model instanceof ShipmentLog => $model->tracking_number ?: ($model->order ? 'Order #'.$model->order->order_number : 'Shipment #'.$model->id),
                         default => (string) $model->getKey(),
                     };
 

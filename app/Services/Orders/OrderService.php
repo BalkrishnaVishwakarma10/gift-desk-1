@@ -404,7 +404,7 @@ final class OrderService implements OrderServiceInterface
             }
 
             // Standard Defaults
-            $mapped['status'] = $this->normalizeOption($mapped['status'] ?? null, ['pending', 'confirmed', 'cancelled', 'completed'], 'pending');
+            $mapped['status'] = $this->normalizeOption($mapped['status'] ?? null, ['pending', 'processing', 'confirmed', 'cancelled', 'completed'], 'pending');
             $mapped['shipment_status'] = 'not_booked';
             $mapped['shipping_cost'] = 0.00;
             $mapped['courier_name'] = $mapped['courier_name'] ?? null;

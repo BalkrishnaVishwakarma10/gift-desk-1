@@ -209,10 +209,25 @@ final class ShipmentCancellationTest extends TestCase
 
         $awb->update(['order_id' => $order->id]);
 
+        \App\Models\Setting::setValue('courier_partners', json_encode([
+            [
+                'id' => 'shree-maruti-uuid-789',
+                'name' => 'Shree Maruti',
+                'is_active' => true,
+                'active_environment' => 'test',
+                'test' => [
+                    'api_base_url' => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
+                    'token_key' => 'TEST_TOKEN_KEY',
+                    'client_code' => 'TEST_CLIENT',
+                ],
+            ],
+        ]));
+
         Http::fake([
-            '*/login' => Http::response([
-                'success' => '1',
-                'AuthToken' => 'fake_token',
+            'https://growdesk.plantsguru.com/shipments/api/integrations/maruti/token/*' => Http::response([
+                'token' => 'fake_token',
+                'expires_at' => date('Y-m-d H:i:s', time() + 86400),
+                'courier' => 'shree_maruti_v6',
             ], 200),
             '*/cancelbooking' => Http::response([
                 'success' => '1',

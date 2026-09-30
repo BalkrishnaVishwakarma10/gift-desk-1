@@ -973,13 +973,21 @@ final class OrderController extends Controller
         return back()->with('status', 'orders-imported');
     }
 
-    public function updateStatus(Request $request, Order $order): RedirectResponse
+    public function updateStatus(Request $request, Order $order): RedirectResponse|JsonResponse
     {
         $validated = $request->validate([
-            'status' => ['required', 'in:pending,confirmed,cancelled,completed'],
+            'status' => ['required', 'in:pending,processing,confirmed,cancelled,completed'],
         ]);
 
         $this->orders->update($order, ['status' => $validated['status']]);
+
+        if ($request->wantsJson() || $request->ajax()) {
+            return response()->json([
+                'success' => true,
+                'status' => $validated['status'],
+                'message' => 'Order status updated successfully.',
+            ]);
+        }
 
         return back()->with('status', 'order-status-updated');
     }

@@ -185,10 +185,15 @@
     <div style="font-size: 0.85rem; font-weight: 700; color: var(--color-text-muted); text-transform: uppercase; margin-bottom: 8px; border-bottom: 1px solid var(--color-border); padding-bottom: 6px; margin-top: 24px;">
         Shree Maruti Courier Credentials & Settings (API v6)
     </div>
-    <div style="font-size: 0.8rem; color: #166534; background: #f0fdf4; border: 1px solid #bbf7d0; padding: 8px 12px; border-radius: 8px; margin-bottom: 16px;">
-        <strong>API v6 / Own-AWB Ready:</strong> Authenticates with your <strong>Client Code</strong> and <strong>Secret Key</strong>. (Username and Password are no longer required by Shree Maruti API v6).
-    </div>
     
+    <!-- Growdesk Token Key -->
+    <div style="margin-bottom: 20px;">
+        <label style="display: flex; flex-direction: column; gap: 4px;">
+            <span style="font-size: 0.8rem; font-weight: 600;">Growdesk Token Key (token_key) *</span>
+            <input type="password" name="{{ $env }}[token_key]" value="{{ $fields['token_key'] ?? ($fields['growdesk_token_key'] ?? '') }}" placeholder="Enter Token Key for Growdesk Maruti Token API" style="padding: 10px; border: 1.5px solid var(--color-border); border-radius: 8px; font-size: 0.9rem; background: var(--color-background); color: var(--color-text);">
+        </label>
+    </div>
+
     <!-- Client Identification -->
     <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 20px;">
         <label style="display: flex; flex-direction: column; gap: 4px;">

@@ -142,6 +142,7 @@ final class CourierSettingsController extends Controller
                     'active_environment' => 'test',
                     'production' => [
                         'api_base_url' => 'https://bookingapis.innofulfill.com/shipment/clientbooking_v6',
+                        'token_key' => '',
                         'client_name' => '',
                         'client_code' => '',
                         'client_ref_id' => '',
@@ -160,6 +161,7 @@ final class CourierSettingsController extends Controller
                     ],
                     'test' => [
                         'api_base_url' => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
+                        'token_key' => '',
                         'client_name' => '',
                         'client_code' => '',
                         'client_ref_id' => '',
@@ -370,6 +372,7 @@ final class CourierSettingsController extends Controller
                 'active_environment' => 'test',
                 'production' => [
                     'api_base_url' => 'https://bookingapis.innofulfill.com/shipment/clientbooking_v6',
+                    'token_key' => '',
                     'client_name' => '',
                     'client_code' => '',
                     'client_ref_id' => '',
@@ -388,6 +391,7 @@ final class CourierSettingsController extends Controller
                 ],
                 'test' => [
                     'api_base_url' => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
+                    'token_key' => '',
                     'client_name' => '',
                     'client_code' => '',
                     'client_ref_id' => '',
@@ -496,6 +500,7 @@ final class CourierSettingsController extends Controller
 
             'production' => ['required', 'array'],
             'production.api_base_url' => ['required', 'url'],
+            'production.token_key' => ['nullable', 'string'],
             'production.public_key' => ['nullable', 'string'],
             'production.private_key' => ['nullable', 'string'],
             'production.client_name' => ['nullable', 'string'],
@@ -536,6 +541,7 @@ final class CourierSettingsController extends Controller
 
             'test' => ['required', 'array'],
             'test.api_base_url' => ['required', 'url'],
+            'test.token_key' => ['nullable', 'string'],
             'test.public_key' => ['nullable', 'string'],
             'test.private_key' => ['nullable', 'string'],
             'test.client_name' => ['nullable', 'string'],
@@ -726,11 +732,20 @@ final class CourierSettingsController extends Controller
                 ?: ($request->input('test.password')
                 ?: ($request->input('production.password') ?: '')));
 
+            $tokenKey = $request->input('token_key')
+                ?: ($request->input("{$activeEnv}.token_key")
+                ?: ($request->input('test.token_key')
+                ?: ($request->input('production.token_key')
+                ?: ($request->input('growdesk_token_key')
+                ?: $request->input("{$activeEnv}.growdesk_token_key")))));
+
             $partnerConfig = [
                 'active_environment' => $activeEnv,
+                'token_key' => $tokenKey,
                 $activeEnv => [
                     'api_base_url' => $baseUrl,
                     'client_code' => $clientCode,
+                    'token_key' => $tokenKey,
                     'secret_key_beta' => $secretKey,
                     'secret_key_prod' => $secretKey,
                     'username' => $username,
@@ -739,7 +754,7 @@ final class CourierSettingsController extends Controller
             ];
 
             $marutiService = resolve(ShreeMarutiService::class);
-            $authRes = $marutiService->authenticate($partnerConfig);
+            $authRes = $marutiService->authenticate($partnerConfig, forceRefresh: true);
 
             if ($authRes['success']) {
                 return response()->json([
