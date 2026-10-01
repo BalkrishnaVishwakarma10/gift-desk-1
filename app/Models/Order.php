@@ -835,6 +835,9 @@ final class Order extends Model
                             'from_pincode' => $pickupPincode,
                             'to_pincode' => $deliveryPincode,
                             'weight_grams' => $weight,
+                            'length' => $length,
+                            'width' => $width,
+                            'height' => $height,
                         ]);
                         if ($rateRes && ($rateRes['success'] ?? false) && floatval($rateRes['rate'] ?? 0) > 0) {
                             $options[] = [

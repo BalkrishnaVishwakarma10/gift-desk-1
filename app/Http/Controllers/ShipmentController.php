@@ -243,7 +243,7 @@ final class ShipmentController extends Controller
             elseif (stripos($name, 'maruti') !== false || stripos($name, 'shree') !== false) {
                 $cacheKey = 'rate_shreemaruti_'.md5("{$pickupPincode}_{$pincode}_{$weight}_{$length}_{$width}_{$height}");
 
-                $marutiRate = Cache::remember($cacheKey, 120, function () use ($flat, $pickupPincode, $pincode, $weight) {
+                $marutiRate = Cache::remember($cacheKey, 120, function () use ($flat, $pickupPincode, $pincode, $weight, $length, $width, $height) {
                     $authRes = $this->shreeMaruti->authenticate($flat);
                     if (! $authRes['success'] || empty($authRes['token'])) {
                         return ['serviceable' => false, 'rate' => 0];
@@ -252,6 +252,9 @@ final class ShipmentController extends Controller
                         'from_pincode' => $pickupPincode,
                         'to_pincode' => $pincode,
                         'weight_grams' => $weight,
+                        'length' => $length,
+                        'width' => $width,
+                        'height' => $height,
                     ]);
                     $isServ = $rateRes['success'];
                     $rateVal = floatval($rateRes['rate'] ?? 0);
@@ -403,7 +406,7 @@ final class ShipmentController extends Controller
         return response()->json($results);
     }
 
-    private function calculateRateForOrder(
+    public function calculateRateForOrder(
         float $length,
         float $width,
         float $height,
@@ -543,6 +546,9 @@ final class ShipmentController extends Controller
                     'from_pincode' => $pickupPincode,
                     'to_pincode' => $pincode,
                     'weight_grams' => $weight,
+                    'length' => $length,
+                    'width' => $width,
+                    'height' => $height,
                 ]);
                 $isServiceable = $rateRes['success'];
                 $rate = floatval($rateRes['rate'] ?? 0);
@@ -871,13 +877,14 @@ final class ShipmentController extends Controller
                         ],
                     ]);
 
-                    // Update Order details with courier info and shipment_id
+                    // Update Order details with courier info, shipping cost, and shipment_id
                     $orderStatus = $order->status === 'pending' ? 'processing' : $order->status;
                     $order->update([
                         'status' => $orderStatus,
                         'courier_name' => $courier,
                         'shipment_status' => 'booked',
                         'shipment_id' => $log->id,
+                        'shipping_cost' => round(floatval($booking['rate'] ?? 0), 2),
                         'length' => $booking['length'],
                         'width' => $booking['width'],
                         'height' => $booking['height'],
@@ -1014,6 +1021,7 @@ final class ShipmentController extends Controller
                 'status' => $orderStatus,
                 'shipment_status' => 'cancelled',
                 'printing_status' => 'cancelled',
+                'shipping_cost' => 0.00,
                 'shipment_id' => null,
                 'manifest_id' => null,
                 'ship_id' => null,
@@ -1374,6 +1382,9 @@ final class ShipmentController extends Controller
                                 'from_pincode' => $pickupPincode,
                                 'to_pincode' => $pincode,
                                 'weight_grams' => $weight,
+                                'length' => $length,
+                                'width' => $width,
+                                'height' => $height,
                             ]);
                             $isServ = $rateRes['success'];
                             $rateVal = floatval($rateRes['rate'] ?? 0);
@@ -1579,6 +1590,26 @@ final class ShipmentController extends Controller
 
                     $labelPdfContent = ! empty($resItem['AWBPrintContent']) ? base64_decode($resItem['AWBPrintContent']) : null;
 
+                    $pickupPincode = (string) ($warehouse?->pincode ?? $activePartner['pincode'] ?? 412201);
+                    $originState = Order::getStateFromPincode($pickupPincode);
+                    $destState = $order->extracted_state ?: Order::getStateFromPincode((string) $b['pincode']);
+
+                    $rateDetails = $this->blueDart->calculateRate(
+                        $activePartner,
+                        $pickupPincode,
+                        (string) $b['pincode'],
+                        $b['weight'],
+                        $b['length'],
+                        $b['width'],
+                        $b['height'],
+                        false, // isCod
+                        0.0,   // orderAmount
+                        false, // isRvp
+                        $originState,
+                        $destState
+                    );
+                    $shippingCost = round(floatval($rateDetails['rate'] ?? 0), 2);
+
                     $log = ShipmentLog::create([
                         'order_id' => $order->id,
                         'shipment_status' => 'booked',
@@ -1589,6 +1620,7 @@ final class ShipmentController extends Controller
                         'remarks' => 'Shipment booked via Blue Dart Bulk API.',
                         'metadata' => [
                             'pincode' => $b['pincode'],
+                            'rate' => $shippingCost,
                             'dimensions' => ['length' => $b['length'], 'width' => $b['width'], 'height' => $b['height']],
                             'weight' => $b['weight'],
                             'booked_by' => auth()->id(),
@@ -1601,6 +1633,7 @@ final class ShipmentController extends Controller
                         'courier_name' => $courier,
                         'shipment_status' => 'booked',
                         'shipment_id' => $log->id,
+                        'shipping_cost' => $shippingCost,
                         'length' => $b['length'],
                         'width' => $b['width'],
                         'height' => $b['height'],
@@ -1615,6 +1648,7 @@ final class ShipmentController extends Controller
                         'order_number' => $order->order_number,
                         'tracking_number' => $awb,
                         'courier_name' => $courier,
+                        'rate' => $shippingCost,
                         'label_ready' => true,
                         'tracking_url' => $order->tracking_url,
                     ];
@@ -1717,6 +1751,17 @@ final class ShipmentController extends Controller
                         'assigned_at' => now(),
                     ]);
 
+                    $pickupPin = intval($activePartner['pincode'] ?? 412201);
+                    $rateRes = $this->shreeMaruti->calculateRate($activePartner, $token, [
+                        'from_pincode' => $pickupPin,
+                        'to_pincode' => $b['pincode'],
+                        'weight_grams' => $b['weight'],
+                        'length' => $b['length'] ?? 10,
+                        'width' => $b['width'] ?? 10,
+                        'height' => $b['height'] ?? 10,
+                    ]);
+                    $shippingCost = ($rateRes['success'] ?? false) ? round(floatval($rateRes['rate'] ?? 0), 2) : 0.00;
+
                     $log = ShipmentLog::create([
                         'order_id' => $order->id,
                         'shipment_status' => 'booked',
@@ -1727,6 +1772,7 @@ final class ShipmentController extends Controller
                         'remarks' => 'Shipment booked via Shree Maruti Bulk API.',
                         'metadata' => [
                             'pincode' => $b['pincode'],
+                            'rate' => $shippingCost,
                             'dimensions' => ['length' => $b['length'], 'width' => $b['width'], 'height' => $b['height']],
                             'weight' => $b['weight'],
                             'booked_by' => auth()->id(),
@@ -1739,6 +1785,7 @@ final class ShipmentController extends Controller
                         'courier_name' => $courier,
                         'shipment_status' => 'booked',
                         'shipment_id' => $log->id,
+                        'shipping_cost' => $shippingCost,
                         'length' => $b['length'],
                         'width' => $b['width'],
                         'height' => $b['height'],
@@ -1753,6 +1800,7 @@ final class ShipmentController extends Controller
                         'order_number' => $order->order_number,
                         'tracking_number' => $awb,
                         'courier_name' => $courier,
+                        'rate' => $shippingCost,
                         'label_ready' => true,
                         'tracking_url' => $order->tracking_url,
                     ];
@@ -1787,6 +1835,14 @@ final class ShipmentController extends Controller
                         $awb = 'PENDING-'.strtoupper(substr(preg_replace('/\s+/', '', $courier), 0, 4)).'-'.mt_rand(100000, 999999);
                     }
 
+                    $shippingCost = floatval($bookResult['rate'] ?? 0);
+                    if ($shippingCost <= 0) {
+                        $rateCalc = $this->calculateRateForOrder($booking['length'], $booking['width'], $booking['height'], $booking['weight'], $booking['pincode'], $courier, 412201, $order->id);
+                        $shippingCost = round(floatval($rateCalc['rate'] ?? 0), 2);
+                    } else {
+                        $shippingCost = round($shippingCost, 2);
+                    }
+
                     $log = ShipmentLog::create([
                         'order_id' => $order->id,
                         'shipment_status' => 'booked',
@@ -1797,6 +1853,7 @@ final class ShipmentController extends Controller
                         'remarks' => 'Shipment booked via Bulk Shipment.',
                         'metadata' => [
                             'pincode' => $booking['pincode'],
+                            'rate' => $shippingCost,
                             'dimensions' => [
                                 'length' => $booking['length'],
                                 'width' => $booking['width'],
@@ -1813,6 +1870,7 @@ final class ShipmentController extends Controller
                         'courier_name' => $courier,
                         'shipment_status' => 'booked',
                         'shipment_id' => $log->id,
+                        'shipping_cost' => $shippingCost,
                         'length' => $booking['length'],
                         'width' => $booking['width'],
                         'height' => $booking['height'],
@@ -1827,6 +1885,7 @@ final class ShipmentController extends Controller
                         'order_number' => $order->order_number,
                         'tracking_number' => $awb,
                         'courier_name' => $courier,
+                        'rate' => $shippingCost,
                         'label_ready' => true,
                         'tracking_url' => $order->tracking_url,
                     ];

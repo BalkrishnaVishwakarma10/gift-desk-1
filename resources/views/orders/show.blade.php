@@ -254,6 +254,10 @@
                 <span class="muted">Courier Partner</span>
                 <strong>{{ $order->courier_name ?: ($order->latest_shipment_log ? $order->latest_shipment_log->courier_name : '—') }}</strong>
             </div>
+            <div style="display:flex; justify-content:space-between; border-bottom:1px dashed var(--color-border); padding-bottom:6px;">
+                <span class="muted">Shipping Cost</span>
+                <span style="font-family:'IBM Plex Mono',monospace; font-weight:600; color:var(--color-brand, #16a34a);">₹{{ number_format((float)($order->shipping_cost ?? 0), 2) }}</span>
+            </div>
             <div style="display:flex; justify-content:space-between; border-bottom:1px dashed var(--color-border); padding-bottom:6px; align-items:center;">
                 <span class="muted">AWB / Tracking Number</span>
                 @if($order->awb_number)
