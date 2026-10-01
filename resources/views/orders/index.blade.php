@@ -1019,11 +1019,6 @@
                                                 Print Label
                                             </button>
                                         @endif
-                                        {{-- cancel shipment --}}
-                                        <button type="button" class="dropdown-item" style="display:flex; align-items:center; gap:6px; width:100%; text-align:left; border:none; background:none; padding:6px 10px; font-size:0.76rem; color:var(--color-text); cursor:pointer; transition:background 120ms ease;" onclick="cancelBooking({{ $order->id }}, '{{ route('manifest.order.cancel-booking', $order) }}')">
-                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
-                                            Cancel Shipment
-                                        </button>
                                         {{-- manifest --}}
                                         @if ($order->shipment_status === 'booked')
                                             <button type="button" class="dropdown-item" style="display:flex; align-items:center; gap:6px; width:100%; text-align:left; border:none; background:none; padding:6px 10px; font-size:0.76rem; color:var(--color-text); cursor:pointer; transition:background 120ms ease;" onclick="manifestOrder({{ $order->id }}, '{{ route('manifest.order.manifest', $order) }}')">
@@ -1031,8 +1026,10 @@
                                                 Manifest
                                             </button>
                                         @endif
-                                    @elseif (in_array(strtolower((string)$order->shipment_status), ['manifested', 'in_transit', 'ofd', 'ndr', 'delivered', 'rto', 'cancelled']))
-                                        {{-- cancel shipment --}}
+                                    @endif
+
+                                    {{-- cancel shipment (only for booked, manifested, manifest_pending) --}}
+                                    @if (in_array(strtolower((string)$order->shipment_status), ['booked', 'manifested', 'manifest_pending']))
                                         <button type="button" class="dropdown-item" style="display:flex; align-items:center; gap:6px; width:100%; text-align:left; border:none; background:none; padding:6px 10px; font-size:0.76rem; color:var(--color-text); cursor:pointer; transition:background 120ms ease;" onclick="cancelBooking({{ $order->id }}, '{{ route('manifest.order.cancel-booking', $order) }}')">
                                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
                                             Cancel Shipment

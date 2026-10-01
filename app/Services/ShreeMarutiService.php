@@ -458,7 +458,20 @@ final class ShreeMarutiService
         $fromPincode = (int) ($params['from_pincode'] ?? 412201);
         $to = (int) ($params['to_pincode'] ?? ($toPincode ?: 0));
         $doc = (int) ($params['doc_type'] ?? ($cfg['shipment_type'] === 'Dox' ? 1 : 2));
-        $wt = (int) ($params['weight_grams'] ?? 500);
+
+        $length = floatval($params['length'] ?? 0);
+        $width = floatval($params['width'] ?? 0);
+        $height = floatval($params['height'] ?? 0);
+
+        // Calculate volumetric weight in grams: (L * W * H / 5000) * 1000 = (L * W * H) / 5
+        $volumetricGrams = ($length > 0 && $width > 0 && $height > 0)
+            ? intval(round(($length * $width * $height) / 5))
+            : intval($params['volumetric_weight_grams'] ?? $params['volumetric_weight'] ?? 0);
+
+        $wt = $volumetricGrams > 0 ? $volumetricGrams : (int) ($params['weight_grams'] ?? 500);
+        if ($wt < 50) {
+            $wt = 500;
+        }
 
         $payload = [
             'data' => [
@@ -471,7 +484,7 @@ final class ShreeMarutiService
             ],
         ];
 
-        Log::info('[ShreeMaruti v6] calculateRate: Requesting rate quote.', ['url' => $url, 'payload' => $payload]);
+        Log::info('[ShreeMaruti v6] calculateRate: Requesting rate quote.', ['url' => $url, 'payload' => $payload, 'volumetric_weight_grams' => $volumetricGrams, 'effective_weight' => $wt]);
 
         try {
             $response = $this->postWithAuth($partner, $url, $payload, $authToken, 15);
@@ -1363,7 +1376,16 @@ final class ShreeMarutiService
         $orderAmt = floatval(($order->amount ?? 0) > 0 ? $order->amount : 1000);
         $isCod = (strtoupper($order->payment_method ?? '') === 'COD') ? 1 : 0;
 
-        $weightGrams = intval(($bookingParams['weight'] ?? ($order->weight_grams ?? 500)));
+        $length = floatval($bookingParams['length'] ?? $order->length ?? 10);
+        $width = floatval($bookingParams['width'] ?? $order->width ?? 10);
+        $height = floatval($bookingParams['height'] ?? $order->height ?? 10);
+
+        // Calculate volumetric weight in grams: (L * W * H / 5000) * 1000 = (L * W * H) / 5
+        $volumetricGrams = ($length > 0 && $width > 0 && $height > 0)
+            ? intval(round(($length * $width * $height) / 5))
+            : intval($bookingParams['volumetric_weight_grams'] ?? $bookingParams['volumetric_weight'] ?? 0);
+
+        $weightGrams = $volumetricGrams > 0 ? $volumetricGrams : intval(($bookingParams['weight'] ?? ($order->weight_grams ?? 500)));
         if ($weightGrams < 50) {
             $weightGrams = 500;
         }
@@ -1390,9 +1412,9 @@ final class ShreeMarutiService
             'ToPincode' => (string) ($order->pincode ?? $bookingParams['pincode'] ?? ''),
             'CodBooking' => (string) $isCod,
             'Weight' => (string) $weightGrams,
-            'Length' => (string) floatval($bookingParams['length'] ?? $order->length ?? 10),
-            'Width' => (string) floatval($bookingParams['width'] ?? $order->width ?? 10),
-            'Height' => (string) floatval($bookingParams['height'] ?? $order->height ?? 10),
+            'Length' => (string) $length,
+            'Width' => (string) $width,
+            'Height' => (string) $height,
             'ValueRs' => (string) $orderAmt,
             'ReceiverName' => (string) ($order->customer_name ?: 'Valued Customer'),
             'ReceiverAddress' => (string) ($order->formatted_shipping_address ?: $order->shipping_address ?: 'Address line'),

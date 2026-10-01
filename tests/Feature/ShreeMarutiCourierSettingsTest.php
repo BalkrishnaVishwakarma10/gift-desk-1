@@ -828,4 +828,79 @@ final class ShreeMarutiCourierSettingsTest extends TestCase
         $this->assertEquals('Data successfully added.', $res['message']);
         $this->assertEquals(2, $bookingCallCount, 'API request should have been attempted twice: once with old token (401) and once after token refresh.');
     }
+
+    public function test_shree_maruti_uses_volumetric_weight_for_rate_and_booking(): void
+    {
+        $capturedRatePayload = null;
+        Http::fake([
+            'https://growdesk.plantsguru.com/shipments/api/integrations/maruti/token/*' => Http::response([
+                'token' => 'fake_auth_token_vol',
+                'expires_at' => date('Y-m-d H:i:s', time() + 86400),
+                'courier' => 'shree_maruti_v6',
+            ], 200),
+            '*/ratecalculator' => function ($request) use (&$capturedRatePayload) {
+                $capturedRatePayload = $request->data();
+
+                return Http::response([
+                    'success' => '1',
+                    'message' => 'success',
+                    'data' => [
+                        'Total' => 150.00,
+                        'Freight' => 120.00,
+                    ],
+                ], 200);
+            },
+        ]);
+
+        $service = new ShreeMarutiService;
+        $partner = [
+            'active_environment' => 'test',
+            'test' => [
+                'api_base_url' => 'https://bookingapis.innofulfill.com/shipment/clientbookingbeta_v6',
+                'client_code' => 'TEST_CLIENT',
+                'token_key' => 'TEST_TOKEN_KEY',
+                'client_ref_id' => 'TEST_CLIENT',
+                'secret_key_beta' => 'TEST_SECRET',
+                'is_dp' => '1',
+            ],
+        ];
+
+        // 1. Calculate rate with dimensions: 20cm x 20cm x 20cm = 8000 / 5000 = 1.6kg = 1600 grams
+        $rateRes = $service->calculateRate($partner, 'fake_auth_token_vol', [
+            'from_pincode' => 412201,
+            'to_pincode' => 400001,
+            'weight_grams' => 500, // dead weight is 500g
+            'length' => 20,
+            'width' => 20,
+            'height' => 20,
+        ]);
+
+        $this->assertTrue($rateRes['success']);
+        $this->assertNotNull($capturedRatePayload);
+        // Volumetric weight (1600g) should be sent instead of dead weight (500g)
+        $this->assertEquals(1600, $capturedRatePayload['data']['Weight']);
+
+        // 2. Prepare booking data with dimensions: 30cm x 20cm x 15cm = 9000 / 5 = 1800 grams
+        $order = new \App\Models\Order([
+            'order_number' => 'ORD-VOL-1',
+            'pincode' => '400001',
+            'weight' => 400, // dead weight
+            'length' => 30,
+            'width' => 20,
+            'height' => 15,
+        ]);
+        $order->id = 9999;
+
+        $bookingData = $service->prepareBookingData($order, 'SMCS-DOC-VOL', [
+            'length' => 30,
+            'width' => 20,
+            'height' => 15,
+            'weight' => 400,
+        ]);
+
+        $this->assertEquals('1800', $bookingData['Weight']);
+        $this->assertEquals('30', $bookingData['Length']);
+        $this->assertEquals('20', $bookingData['Width']);
+        $this->assertEquals('15', $bookingData['Height']);
+    }
 }
