@@ -54,6 +54,7 @@ final class ShipmentCancellationTest extends TestCase
         $order->refresh();
         $this->assertEquals('cancelled', $order->shipment_status);
         $this->assertEquals('cancelled', $order->printing_status);
+        $this->assertEquals(0.00, (float) $order->shipping_cost);
     }
 
     public function test_it_updates_statuses_to_cancelled_on_manifest_controller_cancellation(): void
@@ -89,6 +90,7 @@ final class ShipmentCancellationTest extends TestCase
         $order->refresh();
         $this->assertEquals('cancelled', $order->shipment_status);
         $this->assertEquals('cancelled', $order->printing_status);
+        $this->assertEquals(0.00, (float) $order->shipping_cost);
     }
 
     public function test_it_updates_statuses_to_cancelled_on_manifest_controller_bulk_cancellation(): void
@@ -139,10 +141,12 @@ final class ShipmentCancellationTest extends TestCase
         $order1->refresh();
         $this->assertEquals('cancelled', $order1->shipment_status);
         $this->assertEquals('cancelled', $order1->printing_status);
+        $this->assertEquals(0.00, (float) $order1->shipping_cost);
 
         $order2->refresh();
         $this->assertEquals('cancelled', $order2->shipment_status);
         $this->assertEquals('cancelled', $order2->printing_status);
+        $this->assertEquals(0.00, (float) $order2->shipping_cost);
     }
 
     public function test_it_allows_loading_cancelled_orders_for_rebooking(): void

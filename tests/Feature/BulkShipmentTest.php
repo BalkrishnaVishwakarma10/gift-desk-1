@@ -301,6 +301,8 @@ final class BulkShipmentTest extends TestCase
             'shipment_status' => 'booked',
             'courier_name' => 'Blue Dart',
         ]);
+        $order2->refresh();
+        $this->assertGreaterThan(0, (float) $order2->shipping_cost);
 
         $this->assertDatabaseHas('orders', [
             'id' => $order3->id,

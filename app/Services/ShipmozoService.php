@@ -631,12 +631,15 @@ class ShipmozoService
                 if (isset($rateData['result']) && (string) $rateData['result'] === '1' && is_array($rateData['data'] ?? null)) {
                     $courierList = $rateData['data'];
 
+                    $matchedRate = 0.0;
+
                     // Match courier name with selected courier
                     if (! empty($courier)) {
                         foreach ($courierList as $item) {
                             $itemName = (string) ($item['name'] ?? '');
                             if (stripos($itemName, $courier) !== false || stripos($courier, $itemName) !== false) {
                                 $courierId = $item['id'] ?? $item['courier_id'] ?? null;
+                                $matchedRate = floatval($item['total_charges'] ?? $item['rate'] ?? 0);
                                 break;
                             }
                         }
@@ -649,6 +652,7 @@ class ShipmozoService
                                 foreach ($courierKeywords as $kw) {
                                     if (strlen($kw) >= 3 && str_contains($itemName, $kw)) {
                                         $courierId = $item['id'] ?? $item['courier_id'] ?? null;
+                                        $matchedRate = floatval($item['total_charges'] ?? $item['rate'] ?? 0);
                                         break 2;
                                     }
                                 }
@@ -738,6 +742,7 @@ class ShipmozoService
             return [
                 'success' => true,
                 'awb' => $awb,
+                'rate' => round(floatval($matchedRate ?? 0), 2),
                 'raw_response' => $scheduleData,
             ];
         } catch (\Throwable $e) {
