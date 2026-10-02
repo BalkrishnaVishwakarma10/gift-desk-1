@@ -446,7 +446,6 @@ class BlueDartService
             return [
                 'success' => true,
                 'awb' => $mockAwb,
-                'label_pdf_content' => base64_decode('JVBERi0xLjQKMSAwIG9iago8PAovVHlwZSAvQ2F0YWxvZwovUGFnZXMgMiAwIFIKPj4KZW5kb2JqCjIgMCBvYmoKPDwKL1R5cGUgL1BhZ2VzCi9LaWRzIFszIDAgUl0KL0NvdW50IDEKPj4KZW5kb2JqCjMgMCBvYmoKPDwKL1R5cGUgL1BhZ2UKL1BhcmVudCAyIDAgUgovTWVkaWFCb3ggWzAgMCA1OTUgODQyXQovQ29udGVudHMgNCAwIFIKPj4KZW5kb2JqCjQgMCBvYmoKPDwKL0xlbmd0aCA1Ngo+PgpzdHJlYW0KQlQgL0YxIDEyIFRmIDcwIDcwMCBUZCAoTW9jayBCbHVlIERhcnQgVUFUIExhYmVsKSBUaiBFVAplbmRzdHJlYW0KZW5kb2JqCnhyZWYKMCA1CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAxNSAwMDAwMCBuIAowMDAwMDAwMDY4IDAwMDAwIG4gCjAwMDAwMDAxMTkgMDAwMDAgbIAowMDAwMDAwMTczIDAwMDAwIG4gCnRyYWlsZXIKPDwKL1NpemUgNQovUm9vdCAxIDAgUgo+PgpzdGFydHhyZWYKMjc2CiUlRU9G'),
                 'destination_area' => 'PNQ',
                 'destination_loc' => 'PNQ',
                 'raw_response' => [],
@@ -492,14 +491,9 @@ class BlueDartService
                 }
 
                 if (! empty($data['AWBNo'])) {
-                    $labelPdf = ! empty($data['AWBPrintContent'])
-                        ? base64_decode($data['AWBPrintContent'])
-                        : null;
-
                     return [
                         'success' => true,
                         'awb' => $data['AWBNo'],
-                        'label_pdf_content' => $labelPdf,
                         'destination_area' => $data['DestinationArea'] ?? '',
                         'destination_loc' => $data['DestinationLocation'] ?? '',
                         'raw_response' => $raw,
