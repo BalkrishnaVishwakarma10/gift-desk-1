@@ -71,6 +71,14 @@
         </button>
     @endif
 
+    {{-- Manual Booking Button --}}
+    @if($order->shipment_status === 'not_booked' || $order->shipment_status === 'ready_for_packing' || $order->shipment_status === 'cancelled')
+        <button type="button" class="btn" onclick="openShowManualBookingModal()" style="cursor:pointer; display:inline-flex; align-items:center;">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5Z"/></svg>
+            Manual Booking
+        </button>
+    @endif
+
     {{-- Edit Order Button --}}
     @if (auth()->user()?->isAdmin() && ($order->shipment_status === 'not_booked' || $order->shipment_status === 'ready_for_packing' || $order->shipment_status === 'cancelled'))
         <a class="btn btn-primary" href="{{ route('orders.edit', $order) }}">
@@ -81,6 +89,191 @@
 @endsection
 
 @section('content')
+{{-- ── Manual Booking Modal ───────────────────────── --}}
+<div id="show-manual-booking-modal" style="
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(15, 23, 42, 0.5);
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+    z-index: 99999;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: opacity 180ms ease;
+">
+    <div class="manual-booking-card" style="
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        border-radius: 16px;
+        box-shadow: 0 20px 50px rgba(15, 23, 42, 0.2);
+        width: 100%;
+        max-width: 580px;
+        max-height: 90vh;
+        overflow-y: auto;
+        padding: 24px;
+        transform: scale(0.95);
+        transition: transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1);
+        position: relative;
+    ">
+        {{-- Header --}}
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; border-bottom:1px solid var(--color-border); padding-bottom:12px;">
+            <div>
+                <h3 style="font-size:1.15rem; font-weight:700; color:var(--color-text); margin:0; display:flex; align-items:center; gap:8px;">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--color-brand);"><rect x="1" y="3" width="15" height="13" rx="1"/><path d="M16 8h4l3 3v5h-7V8Z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+                    Manual Courier Booking
+                </h3>
+                <div style="font-size:0.78rem; color:var(--color-muted); margin-top:2px;">
+                    Record external/offline booking details into the application
+                </div>
+            </div>
+            <button type="button" onclick="closeShowManualBookingModal()" style="background:none; border:none; color:var(--color-muted); cursor:pointer; padding:6px; border-radius:6px; display:inline-flex; align-items:center; justify-content:center; transition:background 120ms ease;" onmouseover="this.style.background='var(--color-surface-hover, rgba(0,0,0,0.05))'" onmouseout="this.style.background='none'">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+        </div>
+
+        {{-- Order Summary Pill --}}
+        <div style="background:var(--color-surface-alt, rgba(0,0,0,0.02)); border:1px solid var(--color-border); border-radius:8px; padding:10px 14px; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <div>
+                <span style="font-size:0.72rem; color:var(--color-muted); display:block;">Order Number</span>
+                <strong style="font-family:'IBM Plex Mono',monospace; font-size:0.90rem; color:var(--color-text);">#{{ $order->order_number }}</strong>
+            </div>
+            <div>
+                <span style="font-size:0.72rem; color:var(--color-muted); display:block;">Customer</span>
+                <strong style="font-size:0.85rem; color:var(--color-text);">{{ $order->customer_name }}</strong>
+            </div>
+            <div>
+                <span style="font-size:0.72rem; color:var(--color-muted); display:block;">Destination</span>
+                <strong style="font-size:0.85rem; color:var(--color-text);">{{ $order->extracted_city ?: $order->city }} ({{ $order->extracted_pincode ?: $order->pincode }})</strong>
+            </div>
+        </div>
+
+        {{-- Form Fields --}}
+        <div style="display:flex; flex-direction:column; gap:14px; margin-bottom:18px;">
+            {{-- Courier Partner & Custom Courier --}}
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+                <div>
+                    <label style="display:block; font-size:0.82rem; font-weight:600; color:var(--color-text); margin-bottom:4px;">
+                        Courier Partner <span style="color:#ef4444;">*</span>
+                    </label>
+                    <select id="show-modal-mb-courier-select" class="form-control" style="width:100%; padding:7px 10px; font-size:0.85rem; border-radius:6px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text);" onchange="onShowManualCourierChange()">
+                        <option value="Blue Dart" {{ stripos($order->courier_name ?? '', 'blue') !== false ? 'selected' : '' }}>Blue Dart</option>
+                        <option value="Shree Maruti" {{ stripos($order->courier_name ?? '', 'maruti') !== false ? 'selected' : '' }}>Shree Maruti</option>
+                        <option value="Delhivery Surface 5KG" {{ stripos($order->courier_name ?? '', '5kg') !== false ? 'selected' : '' }}>Delhivery Surface 5KG</option>
+                        <option value="Delhivery 2Kg" {{ stripos($order->courier_name ?? '', '2kg') !== false ? 'selected' : '' }}>Delhivery 2Kg</option>
+                        <option value="Delhivery Surface 10kg MPS" {{ stripos($order->courier_name ?? '', '10kg') !== false ? 'selected' : '' }}>Delhivery Surface 10kg MPS</option>
+                        <option value="Delhivery Heavy MPS" {{ stripos($order->courier_name ?? '', 'heavy') !== false ? 'selected' : '' }}>Delhivery Heavy MPS</option>
+                        <option value="Delhivery 1Kg" {{ stripos($order->courier_name ?? '', '1kg') !== false ? 'selected' : '' }}>Delhivery 1Kg</option>
+                        <option value="Delhivery Surface 0.5Kg" {{ stripos($order->courier_name ?? '', '0.5') !== false ? 'selected' : '' }}>Delhivery Surface 0.5Kg</option>
+                        <option value="Other">Other / Custom</option>
+                    </select>
+                </div>
+                <div id="show-modal-mb-custom-courier-wrap" style="display:none;">
+                    <label style="display:block; font-size:0.82rem; font-weight:600; color:var(--color-text); margin-bottom:4px;">
+                        Custom Courier Name <span style="color:#ef4444;">*</span>
+                    </label>
+                    <input type="text" id="show-modal-mb-custom-courier" class="form-control" style="width:100%; padding:7px 10px; font-size:0.85rem; border-radius:6px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text);" placeholder="e.g. Local Courier / Porter" oninput="updateShowManualTrackingUrl()">
+                </div>
+                <div id="show-modal-mb-booking-date-wrap">
+                    <label style="display:block; font-size:0.82rem; font-weight:600; color:var(--color-text); margin-bottom:4px;">
+                        Booking Date
+                    </label>
+                    <input type="date" id="show-modal-mb-booking-date" value="{{ date('Y-m-d') }}" class="form-control" style="width:100%; padding:7px 10px; font-size:0.85rem; border-radius:6px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text);">
+                </div>
+            </div>
+
+            {{-- AWB / Tracking Number --}}
+            <div>
+                <label style="display:block; font-size:0.82rem; font-weight:600; color:var(--color-text); margin-bottom:4px;">
+                    AWB / Tracking Number <span style="color:#ef4444;">*</span>
+                </label>
+                <input type="text" id="show-modal-mb-awb" value="{{ $order->awb_number }}" class="form-control" style="width:100%; padding:8px 10px; font-size:0.90rem; font-family:'IBM Plex Mono',monospace; font-weight:600; border-radius:6px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text);" placeholder="Enter AWB / Consignment Number" oninput="onShowManualAwbInput()">
+            </div>
+
+            {{-- Tracking URL --}}
+            <div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                    <label style="font-size:0.82rem; font-weight:600; color:var(--color-text); margin:0;">
+                        Tracking URL
+                    </label>
+                    <span style="font-size:0.72rem; color:var(--color-muted);">Auto-generated / Editable</span>
+                </div>
+                <input type="url" id="show-modal-mb-tracking-url" value="{{ $order->tracking_url !== '#' ? $order->tracking_url : '' }}" class="form-control" style="width:100%; padding:7px 10px; font-size:0.82rem; border-radius:6px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text);" placeholder="https://...">
+            </div>
+
+            {{-- Package Dimensions (cm) & Weight --}}
+            <div>
+                <label style="display:block; font-size:0.82rem; font-weight:600; color:var(--color-text); margin-bottom:6px;">
+                    Package Dimensions (cm) & Weight
+                </label>
+                <div style="display:grid; grid-template-columns:1fr 1fr 1fr 1fr; gap:8px;">
+                    <div>
+                        <span style="font-size:0.72rem; color:var(--color-muted); display:block; margin-bottom:2px;">Length (cm)</span>
+                        <input type="number" step="0.01" min="0" id="show-modal-mb-length" value="{{ floatval($order->length) ?: '' }}" class="form-control" style="width:100%; padding:7px 8px; font-size:0.85rem; border-radius:6px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text);" placeholder="L" oninput="updateShowManualModalCalculations()">
+                    </div>
+                    <div>
+                        <span style="font-size:0.72rem; color:var(--color-muted); display:block; margin-bottom:2px;">Width (cm)</span>
+                        <input type="number" step="0.01" min="0" id="show-modal-mb-width" value="{{ floatval($order->width) ?: '' }}" class="form-control" style="width:100%; padding:7px 8px; font-size:0.85rem; border-radius:6px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text);" placeholder="W" oninput="updateShowManualModalCalculations()">
+                    </div>
+                    <div>
+                        <span style="font-size:0.72rem; color:var(--color-muted); display:block; margin-bottom:2px;">Height (cm)</span>
+                        <input type="number" step="0.01" min="0" id="show-modal-mb-height" value="{{ floatval($order->height) ?: '' }}" class="form-control" style="width:100%; padding:7px 8px; font-size:0.85rem; border-radius:6px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text);" placeholder="H" oninput="updateShowManualModalCalculations()">
+                    </div>
+                    <div>
+                        <span style="font-size:0.72rem; color:var(--color-muted); display:block; margin-bottom:2px;">Dead Wt (g)</span>
+                        <input type="number" step="1" min="0" id="show-modal-mb-weight" value="{{ floatval($order->weight) ?: '' }}" class="form-control" style="width:100%; padding:7px 8px; font-size:0.85rem; border-radius:6px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text);" placeholder="grams" oninput="updateShowManualModalCalculations()">
+                    </div>
+                </div>
+            </div>
+
+            {{-- Calculated Weights Pill & Shipping Cost --}}
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+                <div style="background:var(--color-surface-alt, rgba(0,0,0,0.02)); border:1px solid var(--color-border); border-radius:8px; padding:8px 12px; display:flex; justify-content:space-around; align-items:center;">
+                    <div>
+                        <div style="color:var(--color-muted); font-size:0.70rem;">Dead Wt:</div>
+                        <div style="font-weight:700; color:var(--color-text); font-family:'IBM Plex Mono',monospace; font-size:0.82rem;" id="show-modal-mb-calc-dead">0kg</div>
+                    </div>
+                    <div style="height:24px; width:1px; background:var(--color-border);"></div>
+                    <div>
+                        <div style="color:var(--color-muted); font-size:0.70rem;">Volumetric Wt:</div>
+                        <div style="font-weight:700; color:var(--color-text); font-family:'IBM Plex Mono',monospace; font-size:0.82rem;" id="show-modal-mb-calc-vol">0kg</div>
+                    </div>
+                </div>
+                <div>
+                    <label style="display:block; font-size:0.82rem; font-weight:600; color:var(--color-text); margin-bottom:4px;">
+                        Shipping Cost (₹)
+                    </label>
+                    <input type="number" step="0.01" min="0" id="show-modal-mb-cost" value="{{ floatval($order->shipping_cost) ?: '' }}" class="form-control" style="width:100%; padding:7px 10px; font-size:0.85rem; border-radius:6px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text);" placeholder="0.00">
+                </div>
+            </div>
+
+            {{-- Remarks --}}
+            <div>
+                <label style="display:block; font-size:0.82rem; font-weight:600; color:var(--color-text); margin-bottom:4px;">
+                    Remarks / Booking Note
+                </label>
+                <input type="text" id="show-modal-mb-remarks" class="form-control" style="width:100%; padding:7px 10px; font-size:0.85rem; border-radius:6px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text);" placeholder="e.g. Dispatched via offline counter / special air cargo">
+            </div>
+        </div>
+
+        {{-- Error banner --}}
+        <div id="show-modal-mb-error" style="display:none; background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.3); border-radius:6px; padding:8px 12px; margin-bottom:14px; font-size:0.80rem; color:#dc2626;"></div>
+
+        {{-- Actions --}}
+        <div style="display:flex; justify-content:flex-end; gap:10px; border-top:1px solid var(--color-border); padding-top:14px;">
+            <button type="button" class="btn" onclick="closeShowManualBookingModal()" style="padding:7px 16px; font-size:0.85rem;">Cancel</button>
+            <button type="button" class="btn btn-primary" id="show-modal-mb-save-btn" onclick="submitShowManualBooking()" style="padding:7px 18px; font-size:0.85rem; display:inline-flex; align-items:center; gap:6px;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>
+                <span id="show-modal-mb-save-text">Save Booking</span>
+            </button>
+        </div>
+    </div>
+</div>
+
 {{-- Quick Status & Meta Banner --}}
 <div class="card card-pad" style="margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 12px;">
     <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
@@ -892,6 +1085,197 @@
     window.addEventListener('message', function(e) {
         if (e.data && (e.data.type === 'LABELS_PRINTED' || e.data.type === 'LABELS_DOWNLOADED')) {
             window.location.reload();
+        }
+    });
+
+    /* ── Show Manual Booking Modal Functions ── */
+    window.openShowManualBookingModal = function() {
+        const modal = document.getElementById('show-manual-booking-modal');
+        if (!modal) return;
+        updateShowManualModalCalculations();
+        updateShowManualTrackingUrl();
+
+        const card = modal.querySelector('.manual-booking-card');
+        modal.style.display = 'flex';
+        requestAnimationFrame(() => {
+            modal.style.opacity = '1';
+            if (card) card.style.transform = 'scale(1)';
+            setTimeout(() => {
+                const awbInput = document.getElementById('show-modal-mb-awb');
+                if (awbInput) awbInput.focus();
+            }, 60);
+        });
+    };
+
+    window.closeShowManualBookingModal = function() {
+        const modal = document.getElementById('show-manual-booking-modal');
+        if (!modal) return;
+        const card = modal.querySelector('.manual-booking-card');
+        modal.style.opacity = '0';
+        if (card) card.style.transform = 'scale(0.95)';
+        setTimeout(() => {
+            modal.style.display = 'none';
+        }, 180);
+    };
+
+    window.onShowManualCourierChange = function() {
+        const select = document.getElementById('show-modal-mb-courier-select');
+        const customWrap = document.getElementById('show-modal-mb-custom-courier-wrap');
+        const customInput = document.getElementById('show-modal-mb-custom-courier');
+
+        if (select.value === 'Other') {
+            customWrap.style.display = 'block';
+            customInput.focus();
+        } else {
+            customWrap.style.display = 'none';
+        }
+        updateShowManualTrackingUrl();
+    };
+
+    window.onShowManualAwbInput = function() {
+        updateShowManualTrackingUrl();
+    };
+
+    window.updateShowManualTrackingUrl = function() {
+        const select = document.getElementById('show-modal-mb-courier-select');
+        const customInput = document.getElementById('show-modal-mb-custom-courier');
+        const awb = document.getElementById('show-modal-mb-awb').value.trim();
+        const trackingUrlInput = document.getElementById('show-modal-mb-tracking-url');
+
+        let courier = select.value === 'Other' ? customInput.value.trim() : select.value;
+        courier = courier.toLowerCase();
+
+        if (!awb) {
+            trackingUrlInput.placeholder = 'https://...';
+            return;
+        }
+
+        let generatedUrl = '';
+        if (courier.includes('maruti') || courier.includes('shree')) {
+            generatedUrl = `https://www.shreemaruticourier.com/track-consignment/?consignment_no=${encodeURIComponent(awb)}`;
+        } else if (courier.includes('bluedart') || courier.includes('blue')) {
+            generatedUrl = `https://www.bluedart.com/tracking?handler=tracking&awb=${encodeURIComponent(awb)}`;
+        } else if (courier.includes('mozo') || courier.includes('shipmozo')) {
+            generatedUrl = `https://shipmozo.com/track?awb=${encodeURIComponent(awb)}`;
+        } else if (courier.includes('delhivery')) {
+            generatedUrl = `https://www.delhivery.com/track/package/${encodeURIComponent(awb)}`;
+        } else {
+            generatedUrl = `https://www.google.com/search?q=track+package+${encodeURIComponent(awb)}`;
+        }
+
+        trackingUrlInput.value = generatedUrl;
+    };
+
+    window.updateShowManualModalCalculations = function() {
+        const l = parseFloat(document.getElementById('show-modal-mb-length').value) || 0;
+        const w = parseFloat(document.getElementById('show-modal-mb-width').value) || 0;
+        const h = parseFloat(document.getElementById('show-modal-mb-height').value) || 0;
+        const wt = parseFloat(document.getElementById('show-modal-mb-weight').value) || 0;
+
+        const deadKg = wt >= 50 ? (wt / 1000) : wt;
+        const volKg = (l > 0 && w > 0 && h > 0) ? ((l * w * h) / 5000) : 0;
+
+        document.getElementById('show-modal-mb-calc-dead').textContent = (deadKg > 0 ? deadKg.toFixed(2).replace(/\.?0+$/, '') + 'kg' : '0kg');
+        document.getElementById('show-modal-mb-calc-vol').textContent = (volKg > 0 ? volKg.toFixed(2).replace(/\.?0+$/, '') + 'kg' : '0kg');
+    };
+
+    window.submitShowManualBooking = function() {
+        const select = document.getElementById('show-modal-mb-courier-select');
+        const customInput = document.getElementById('show-modal-mb-custom-courier');
+        let courierName = select.value === 'Other' ? customInput.value.trim() : select.value.trim();
+        const awbNumber = document.getElementById('show-modal-mb-awb').value.trim();
+        const trackingUrl = document.getElementById('show-modal-mb-tracking-url').value.trim();
+        const bookingDate = document.getElementById('show-modal-mb-booking-date').value;
+        const length = parseFloat(document.getElementById('show-modal-mb-length').value) || null;
+        const width = parseFloat(document.getElementById('show-modal-mb-width').value) || null;
+        const height = parseFloat(document.getElementById('show-modal-mb-height').value) || null;
+        const weight = parseFloat(document.getElementById('show-modal-mb-weight').value) || null;
+        const shippingCost = document.getElementById('show-modal-mb-cost').value !== '' ? parseFloat(document.getElementById('show-modal-mb-cost').value) : null;
+        const remarks = document.getElementById('show-modal-mb-remarks').value.trim();
+
+        const errBox = document.getElementById('show-modal-mb-error');
+        errBox.style.display = 'none';
+        errBox.textContent = '';
+
+        if (!courierName) {
+            errBox.textContent = 'Please specify a courier partner.';
+            errBox.style.display = 'block';
+            return;
+        }
+
+        if (!awbNumber) {
+            errBox.textContent = 'Please enter an AWB / Tracking number.';
+            errBox.style.display = 'block';
+            return;
+        }
+
+        const saveBtn = document.getElementById('show-modal-mb-save-btn');
+        const saveText = document.getElementById('show-modal-mb-save-text');
+        saveBtn.disabled = true;
+        saveText.textContent = 'Saving...';
+
+        fetch('{{ route("orders.manual-booking", $order) }}', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                'Accept': 'application/json'
+            },
+            body: JSON.stringify({
+                courier_name: courierName,
+                awb_number: awbNumber,
+                tracking_url: trackingUrl,
+                booking_date: bookingDate,
+                length: length,
+                width: width,
+                height: height,
+                weight: weight,
+                shipping_cost: shippingCost,
+                remarks: remarks
+            })
+        })
+        .then(response => {
+            if (!response.ok) {
+                return response.json().then(err => { throw err; });
+            }
+            return response.json();
+        })
+        .then(data => {
+            if (data.success) {
+                if (typeof window.showToast === 'function') {
+                    window.showToast(data.message || 'Order booked successfully!', 'success');
+                }
+                setTimeout(() => {
+                    window.location.reload();
+                }, 600);
+            } else {
+                errBox.textContent = data.message || 'Failed to save manual booking.';
+                errBox.style.display = 'block';
+                saveBtn.disabled = false;
+                saveText.textContent = 'Save Booking';
+            }
+        })
+        .catch(err => {
+            console.error(err);
+            let msg = err.message || 'Failed to save manual booking.';
+            if (err.errors) {
+                msg = Object.values(err.errors).flat().join('\n');
+            }
+            errBox.textContent = msg;
+            errBox.style.display = 'block';
+            saveBtn.disabled = false;
+            saveText.textContent = 'Save Booking';
+        });
+    };
+
+    document.addEventListener('DOMContentLoaded', function() {
+        const modal = document.getElementById('show-manual-booking-modal');
+        if (modal) {
+            modal.addEventListener('click', function(e) {
+                if (e.target === modal) {
+                    closeShowManualBookingModal();
+                }
+            });
         }
     });
 </script>

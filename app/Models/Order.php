@@ -652,7 +652,9 @@ final class Order extends Model
         if (str_contains($courier, 'mozo') || str_contains($courier, 'shipmozo')) {
             return "https://shipmozo.com/track?awb={$awb}";
         }
-
+        if (str_contains($courier, 'delhivery')) {
+            return "https://www.delhivery.com/track/package/{$awb}";
+        }
         return "https://www.google.com/search?q=track+package+{$awb}";
     }
 
