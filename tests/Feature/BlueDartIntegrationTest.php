@@ -313,8 +313,17 @@ final class BlueDartIntegrationTest extends TestCase
             'amount' => 1500,
         ]);
 
+        $order->items()->create([
+            'product_name' => 'Money Plant Marble Queen',
+            'sku' => 'pg-money-plant-marble-queen',
+            'quantity' => 1,
+            'unit_price' => 1500,
+            'line_total' => 1500,
+        ]);
+
         $partner = [
             'client_code' => 'TEST_CLIENT_CODE',
+            'origin_area' => 'PNQ',
             'gstin' => '27AAAAA0000A1Z5',
         ];
 
@@ -324,8 +333,49 @@ final class BlueDartIntegrationTest extends TestCase
         $this->assertArrayHasKey('Shipper', $data);
         $this->assertArrayHasKey('Consignee', $data);
         $this->assertArrayHasKey('Services', $data);
+        $this->assertArrayHasKey('Returnadds', $data);
+
+        $this->assertEquals('PNQ', $data['Shipper']['OriginArea']);
+        $this->assertEquals('TEST_CLIENT_CODE', $data['Shipper']['CustomerCode']);
+        $this->assertEquals('John Customer', $data['Consignee']['ConsigneeName']);
+        $this->assertEquals('411001', $data['Consignee']['ConsigneePincode']);
         $this->assertEquals('BD-ORD-101', $data['Services']['CreditReferenceNo']);
-        $this->assertEquals('John Customer', $data['Consignee']['Name']);
+        $this->assertEquals('BD-ORD-101', $data['Services']['InvoiceNo']);
+        $this->assertArrayHasKey('Commodity', $data['Services']);
+        $this->assertArrayHasKey('itemdtl', $data['Services']);
+        $this->assertNotEmpty($data['Services']['itemdtl']);
+        $this->assertEquals('412201', $data['Returnadds']['ReturnPincode']);
+    }
+
+    public function test_it_throws_exception_if_order_items_are_empty(): void
+    {
+        $project = Project::query()->create([
+            'name' => 'Plantsguru project',
+            'code' => 'PG',
+            'client_name' => 'Self',
+        ]);
+
+        $order = Order::query()->create([
+            'project_id' => $project->id,
+            'order_number' => 'BD-ORD-EMPTY',
+            'customer_name' => 'Empty Items Customer',
+            'order_date' => now(),
+            'shipping_address' => 'Test Address Street 1',
+            'pincode' => '411001',
+            'city' => 'Pune',
+            'amount' => 1000,
+        ]);
+
+        $partner = [
+            'client_code' => 'TEST_CLIENT_CODE',
+            'origin_area' => 'PNQ',
+        ];
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Item cannot be empty for Order #BD-ORD-EMPTY.');
+
+        $blueDartService = app(BlueDartService::class);
+        $blueDartService->prepareWaybillData($partner, ['length' => 10, 'width' => 10, 'height' => 10, 'weight' => 500], $order);
     }
 
     public function test_it_generates_bulk_waybills_using_import_data_api(): void
@@ -345,6 +395,14 @@ final class BlueDartIntegrationTest extends TestCase
             'pincode' => '411001',
             'city' => 'Pune',
             'amount' => 1200,
+        ]);
+
+        $order->items()->create([
+            'product_name' => 'Bonsai Plant',
+            'sku' => 'pg-bonsai-plant',
+            'quantity' => 1,
+            'unit_price' => 1200,
+            'line_total' => 1200,
         ]);
 
         $partner = [
