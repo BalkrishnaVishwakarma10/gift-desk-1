@@ -78,6 +78,33 @@ final class OrderRepository implements OrderRepositoryInterface
                     $q->where('occasion', 'like', '%'.$occasion.'%');
                 });
             })
+            ->when($filters['zones'] ?? $filters['zone'] ?? null, function ($query, $zones) {
+                $zoneList = is_array($zones) ? $zones : [$zones];
+                $cleaned = array_values(array_filter(array_map('trim', $zoneList), fn ($z) => $z !== ''));
+                if (empty($cleaned)) {
+                    return;
+                }
+
+                $query->where(function ($q) use ($cleaned) {
+                    $q->whereIn('zone', $cleaned);
+
+                    foreach ($cleaned as $z) {
+                        $pincodePrefixes = Order::getPincodePrefixesForZone($z);
+                        if (! empty($pincodePrefixes)) {
+                            $q->orWhere(function ($sub) use ($pincodePrefixes) {
+                                $sub->where(function ($nullCheck) {
+                                    $nullCheck->whereNull('zone')->orWhere('zone', '');
+                                });
+                                $sub->where(function ($pinCheck) use ($pincodePrefixes) {
+                                    foreach ($pincodePrefixes as $prefix) {
+                                        $pinCheck->orWhere('pincode', 'like', $prefix.'%');
+                                    }
+                                });
+                            });
+                        }
+                    }
+                });
+            })
             ->when($filters['search'] ?? '', function ($query, string $term): void {
                 $query->where(function ($inner) use ($term): void {
                     $inner->where('order_number', 'like', '%'.$term.'%')

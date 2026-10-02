@@ -59,6 +59,7 @@ final class OrderController extends Controller
             'landmark',
             'city',
             'pincode',
+            'zone',
             'order_date',
             'target_date',
             'customer_email',
@@ -81,6 +82,7 @@ final class OrderController extends Controller
             'Opp. City Mall',
             'Mumbai',
             '400001',
+            'West',
             date('Y-m-d'),
             date('Y-m-d', strtotime('+10 days')),
             'johndoe@example.com',
@@ -105,13 +107,18 @@ final class OrderController extends Controller
 
     public function index(Request $request): View
     {
-        $filters = $request->only(['project_name', 'printing_status', 'shipment_status', 'target_date_filter', 'dob_filter', 'search']);
+        $filters = $request->only(['project_name', 'printing_status', 'shipment_status', 'target_date_filter', 'dob_filter', 'search', 'zone', 'zones']);
         session(['orders_last_url' => $request->fullUrl()]);
+
+        $existingZones = Order::query()->whereNotNull('zone')->where('zone', '!=', '')->distinct()->orderBy('zone')->pluck('zone')->toArray();
+        $defaultZones = ['North', 'South', 'East', 'West', 'North East'];
+        $availableZones = array_values(array_unique(array_filter(array_merge($defaultZones, $existingZones))));
 
         return view('orders.index', [
             'orders' => $this->orders->paginate($filters),
             'projects' => Project::query()->orderBy('name')->get(),
             'warehouses' => Warehouse::query()->orderBy('name')->get(),
+            'availableZones' => $availableZones,
         ]);
     }
 
@@ -533,6 +540,7 @@ final class OrderController extends Controller
                         'Shipping Address',
                         'City',
                         'Pincode',
+                        'Zone',
                         'Order Date',
                         'Target Delivery Date',
                         'Ship By Date',
@@ -568,6 +576,7 @@ final class OrderController extends Controller
                             $order->formatted_shipping_address ?: $order->shipping_address ?: '',
                             $order->city,
                             $order->pincode,
+                            $order->zone ?: '',
                             $order->order_date ? $order->order_date->format('Y-m-d') : '',
                             $targetDate ? $targetDate->format('Y-m-d') : '',
                             $order->ship_by_date ? $order->ship_by_date->format('Y-m-d') : '',
@@ -935,6 +944,7 @@ final class OrderController extends Controller
                         'weight' => $row['weight'] ?? 0,
                         'city' => $row['city'] ?? null,
                         'pincode' => $row['pincode'] ?? null,
+                        'zone' => $row['zone'] ?? null,
                     ]);
 
                     if ($orderRecord->items()->count() === 0) {
@@ -1136,6 +1146,7 @@ final class OrderController extends Controller
                 'Shipping Address',
                 'City',
                 'Pincode',
+                'Zone',
                 'Order Date',
                 'DOB (Birthday)',
                 'Target Ship Date',
@@ -1168,6 +1179,7 @@ final class OrderController extends Controller
                     $order->formatted_shipping_address ?: $order->shipping_address ?: '',
                     $order->city,
                     $order->pincode,
+                    $order->zone ?: '',
                     $order->order_date ? $order->order_date->format('Y-m-d') : '',
                     $order->dob ? $order->dob->format('Y-m-d') : '',
                     $order->ship_by_date ? $order->ship_by_date->format('Y-m-d') : '',
