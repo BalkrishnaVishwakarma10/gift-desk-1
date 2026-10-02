@@ -19,10 +19,17 @@ class BoundedLogChannel
         $maxLines = (int) ($config['max_lines'] ?? 2000);
         $path = (string) ($config['path'] ?? storage_path('logs/laravel.log'));
 
+        $dir = dirname($path);
+        if (! is_dir($dir)) {
+            @mkdir($dir, 0775, true);
+        }
+
         $handler = new BoundedLinesStreamHandler(
             stream: $path,
             level: $monologLevel,
             bubble: true,
+            filePermission: 0666,
+            useLocking: true,
             maxLines: $maxLines
         );
 
