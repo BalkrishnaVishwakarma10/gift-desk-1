@@ -108,6 +108,7 @@ final class OrderController extends Controller
     public function index(Request $request): View
     {
         $filters = $request->only(['project_name', 'printing_status', 'shipment_status', 'target_date_filter', 'dob_filter', 'search', 'zone', 'zones']);
+        $perPage = (int) $request->input('per_page', 100);
         session(['orders_last_url' => $request->fullUrl()]);
 
         $existingZones = Order::query()->whereNotNull('zone')->where('zone', '!=', '')->distinct()->orderBy('zone')->pluck('zone')->toArray();
@@ -115,7 +116,7 @@ final class OrderController extends Controller
         $availableZones = array_values(array_unique(array_filter(array_merge($defaultZones, $existingZones))));
 
         return view('orders.index', [
-            'orders' => $this->orders->paginate($filters),
+            'orders' => $this->orders->paginate($filters, $perPage),
             'projects' => Project::query()->orderBy('name')->get(),
             'warehouses' => Warehouse::query()->orderBy('name')->get(),
             'availableZones' => $availableZones,

@@ -658,14 +658,24 @@
             resultsContainer.style.display = 'block';
 
             let html = '';
-            if (res.success && res.results) {
-                html += `<div style="padding:12px 16px; background:#dcfce7; color:#16a34a; border-radius:10px; font-weight:600; margin-bottom:16px;">
-                            ${res.message || 'Bulk shipments created successfully!'}
+            const hasBooked = res.results && res.results.length > 0;
+            const hasFailed = res.failed && res.failed.length > 0;
+
+            if (res.success && hasBooked) {
+                const bannerBg = hasFailed ? '#fef3c7' : '#dcfce7';
+                const bannerColor = hasFailed ? '#b45309' : '#16a34a';
+                const bannerBorder = hasFailed ? '#fde68a' : '#bbf7d0';
+
+                html += `<div style="padding:12px 16px; background:${bannerBg}; color:${bannerColor}; border:1px solid ${bannerBorder}; border-radius:10px; font-weight:600; margin-bottom:16px;">
+                            ${res.message || 'Bulk shipments processed!'}
                          </div>`;
-                html += `<table style="width:100%; border-collapse:collapse; font-size:0.84rem;">
+
+                html += `<div style="font-weight:700; font-size:0.88rem; margin-bottom:8px; color:var(--color-text);">Successfully Booked (${res.results.length})</div>`;
+                html += `<table style="width:100%; border-collapse:collapse; font-size:0.84rem; margin-bottom:${hasFailed ? '20px' : '0'};">
                             <thead>
                                 <tr style="background:var(--color-surface-alt); text-align:left;">
                                     <th style="padding:6px 10px; font-size:0.75rem; text-transform:uppercase; color:var(--color-muted);">Order #</th>
+                                    <th style="padding:6px 10px; font-size:0.75rem; text-transform:uppercase; color:var(--color-muted);">Courier</th>
                                     <th style="padding:6px 10px; font-size:0.75rem; text-transform:uppercase; color:var(--color-muted);">Tracking / AWB Number</th>
                                     <th style="padding:6px 10px; font-size:0.75rem; text-transform:uppercase; color:var(--color-muted);">Status</th>
                                 </tr>
@@ -673,29 +683,91 @@
 
                 res.results.forEach(item => {
                     html += `<tr style="border-bottom:1px solid var(--color-border);">
-                                <td style="padding:5px 10px; font-weight:600; font-size:0.84rem;">#${item.order_number || item.order_id}</td>
-                                <td style="padding:5px 10px; font-family:'IBM Plex Mono',monospace; font-weight:700; color:var(--color-brand); font-size:0.78rem;">
+                                <td style="padding:6px 10px; font-weight:600; font-size:0.84rem;">#${item.order_number || item.order_id}</td>
+                                <td style="padding:6px 10px; font-size:0.82rem;">${item.courier_name || '—'}</td>
+                                <td style="padding:6px 10px; font-family:'IBM Plex Mono',monospace; font-weight:700; color:var(--color-brand); font-size:0.78rem;">
                                     ${item.tracking_number || '—'}
                                 </td>
-                                <td style="padding:5px 10px;">
+                                <td style="padding:6px 10px;">
                                     <span style="background:#dcfce7; color:#16a34a; padding:2px 6px; border-radius:4px; font-size:0.72rem; font-weight:700;">Booked</span>
                                 </td>
                              </tr>`;
                 });
                 html += `</tbody></table>`;
+
+                if (hasFailed) {
+                    html += `<div style="font-weight:700; font-size:0.88rem; margin-bottom:8px; color:#dc2626;">Failed Bookings (${res.failed.length})</div>`;
+                    html += `<table style="width:100%; border-collapse:collapse; font-size:0.84rem;">
+                                <thead>
+                                    <tr style="background:var(--color-surface-alt); text-align:left;">
+                                        <th style="padding:6px 10px; font-size:0.75rem; text-transform:uppercase; color:var(--color-muted);">Order #</th>
+                                        <th style="padding:6px 10px; font-size:0.75rem; text-transform:uppercase; color:var(--color-muted);">Courier</th>
+                                        <th style="padding:6px 10px; font-size:0.75rem; text-transform:uppercase; color:var(--color-muted);">Error Reason</th>
+                                    </tr>
+                                </thead><tbody>`;
+
+                    res.failed.forEach(item => {
+                        html += `<tr style="border-bottom:1px solid var(--color-border);">
+                                    <td style="padding:6px 10px; font-weight:600; font-size:0.84rem; color:#dc2626;">#${item.order_number || item.order_id}</td>
+                                    <td style="padding:6px 10px; font-size:0.82rem;">${item.courier_name || '—'}</td>
+                                    <td style="padding:6px 10px; font-size:0.80rem; color:#b91c1c;">
+                                        ${item.error || 'Booking failed'}
+                                    </td>
+                                 </tr>`;
+                    });
+                    html += `</tbody></table>`;
+                }
             } else {
-                html += `<div style="padding:12px 16px; background:#fee2e2; color:#dc2626; border-radius:10px; font-weight:600;">
+                html += `<div style="padding:12px 16px; background:#fee2e2; color:#dc2626; border:1px solid #fecaca; border-radius:10px; font-weight:600; margin-bottom:16px;">
                             ${res.message || 'Failed to create bulk shipments.'}
                          </div>`;
+
+                if (hasFailed) {
+                    html += `<table style="width:100%; border-collapse:collapse; font-size:0.84rem;">
+                                <thead>
+                                    <tr style="background:var(--color-surface-alt); text-align:left;">
+                                        <th style="padding:6px 10px; font-size:0.75rem; text-transform:uppercase; color:var(--color-muted);">Order #</th>
+                                        <th style="padding:6px 10px; font-size:0.75rem; text-transform:uppercase; color:var(--color-muted);">Courier</th>
+                                        <th style="padding:6px 10px; font-size:0.75rem; text-transform:uppercase; color:var(--color-muted);">Error Reason</th>
+                                    </tr>
+                                </thead><tbody>`;
+
+                    res.failed.forEach(item => {
+                        html += `<tr style="border-bottom:1px solid var(--color-border);">
+                                    <td style="padding:6px 10px; font-weight:600; font-size:0.84rem; color:#dc2626;">#${item.order_number || item.order_id}</td>
+                                    <td style="padding:6px 10px; font-size:0.82rem;">${item.courier_name || '—'}</td>
+                                    <td style="padding:6px 10px; font-size:0.80rem; color:#b91c1c;">
+                                        ${item.error || 'Booking failed'}
+                                    </td>
+                                 </tr>`;
+                    });
+                    html += `</tbody></table>`;
+                } else if (res.errors) {
+                    html += `<ul style="margin:0; padding-left:18px; font-size:0.84rem; color:#dc2626;">`;
+                    Object.keys(res.errors).forEach(key => {
+                        const errList = Array.isArray(res.errors[key]) ? res.errors[key] : [res.errors[key]];
+                        errList.forEach(e => {
+                            html += `<li style="margin-bottom:4px;">Order #${key}: ${e}</li>`;
+                        });
+                    });
+                    html += `</ul>`;
+                }
             }
 
             resultsContainer.innerHTML = html;
 
-            footer.innerHTML = `
-                <a href="{{ route('orders.index') }}" class="btn btn-primary" style="padding:10px 24px; font-weight:700; border-radius:10px;">
-                    Return to Orders
-                </a>
-            `;
+            if (hasBooked) {
+                footer.innerHTML = `
+                    <button type="button" class="btn" style="padding:10px 20px; border-radius:10px; background:var(--color-surface-alt); margin-right:8px;" onclick="document.getElementById('booking-modal-overlay').style.display='none'">Close</button>
+                    <a href="{{ route('orders.index') }}" class="btn btn-primary" style="padding:10px 24px; font-weight:700; border-radius:10px;">
+                        Return to Orders
+                    </a>
+                `;
+            } else {
+                footer.innerHTML = `
+                    <button type="button" class="btn btn-primary" style="padding:10px 20px; border-radius:10px;" onclick="document.getElementById('booking-modal-overlay').style.display='none'">Close</button>
+                `;
+            }
         })
         .catch(err => {
             console.error(err);

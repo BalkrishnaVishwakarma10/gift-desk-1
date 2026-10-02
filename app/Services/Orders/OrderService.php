@@ -72,7 +72,7 @@ final class OrderService implements OrderServiceInterface
         private readonly ActivityLogger $activityLogger
     ) {}
 
-    public function paginate(array $filters = [], int $perPage = 50): LengthAwarePaginator
+    public function paginate(array $filters = [], int $perPage = 100): LengthAwarePaginator
     {
         return $this->orders->search($filters, $perPage);
     }
