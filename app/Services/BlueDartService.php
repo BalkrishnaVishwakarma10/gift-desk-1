@@ -620,6 +620,12 @@ class BlueDartService
             throw new \RuntimeException("Item cannot be empty for Order #{$order->order_number}.");
         }
 
+        $invoiceNo = preg_replace('/[^a-zA-Z0-9]/', '', (string) ($order->order_number ?? $order->id));
+        if (empty($invoiceNo)) {
+            $invoiceNo = (string) $order->id;
+        }
+        
+        $invoiceNo = substr($invoiceNo, 0, 20);
         $itemDetails = [];
         foreach ($orderItems as $item) {
             $sku = (string) ($item->sku ?? 'PLANT-'.($item->id ?? 1));
@@ -632,7 +638,7 @@ class BlueDartService
             $desc2 = strlen($name) > 30 ? substr($name, 30, 30) : '';
 
             $itemDetails[] = [
-                'InvoiceNumber' => (string) $order->order_number,
+                'InvoiceNumber' => $invoiceNo,
                 'ItemID' => substr($sku, 0, 30),
                 'ItemName' => substr($name, 0, 50),
                 'ProductDesc1' => $desc1,
@@ -687,8 +693,8 @@ class BlueDartService
                 'ActualWeight' => number_format($weightKg, 2, '.', ''),
                 'DeclaredValue' => round(floatval($order->grand_total ?? $order->amount ?? 0), 2),
                 'PackType' => $packType,
-                'InvoiceNo' => (string) $order->order_number,
-                'CreditReferenceNo' => (string) $order->order_number,
+                'InvoiceNo' => $invoiceNo,
+                'CreditReferenceNo' => $invoiceNo,
                 'PickupDate' => $pickupDate,
                 'PickupTime' => $pickupTime,
                 'Dimensions' => [
