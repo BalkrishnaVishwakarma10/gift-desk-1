@@ -206,11 +206,21 @@
                                 {{ $order->city ? $order->city : '' }}{{ ($order->city && $order->pincode) ? ' - ' : '' }}{{ $order->pincode ? $order->pincode : '' }}
                             </div>
                         @endif
+                        @if($order->zone || $order->extracted_zone)
+                            <div style="font-size:0.80rem; color:var(--color-text); margin-top:3px;">
+                                <span class="muted">Zone:</span> <strong>{{ $order->zone ?: $order->extracted_zone }}</strong>
+                            </div>
+                        @endif
                     @elseif($order->shipping_address)
                         <div>{{ $order->shipping_address }}</div>
                         @if($order->city || $order->pincode)
                             <div style="font-size:0.82rem; color:var(--color-muted); margin-top:3px;">
                                 {{ $order->city ? $order->city : '' }}{{ ($order->city && $order->pincode) ? ' - ' : '' }}{{ $order->pincode ? $order->pincode : '' }}
+                            </div>
+                        @endif
+                        @if($order->zone || $order->extracted_zone)
+                            <div style="font-size:0.80rem; color:var(--color-text); margin-top:3px;">
+                                <span class="muted">Zone:</span> <strong>{{ $order->zone ?: $order->extracted_zone }}</strong>
                             </div>
                         @endif
                     @else

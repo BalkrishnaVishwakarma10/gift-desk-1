@@ -71,6 +71,7 @@ final class StoreOrderRequest extends FormRequest
             'weight' => ['required', 'numeric', 'gt:100'],
             'city' => ['nullable', 'string', 'max:255'],
             'pincode' => ['nullable', 'string', 'max:20'],
+            'zone' => ['nullable', 'string', 'max:100'],
             'amount' => ['required', 'numeric', 'min:0'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_name' => ['required', 'string', 'max:255'],

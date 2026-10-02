@@ -86,6 +86,7 @@
         }
         
         /* ── Compact Minimal Order Table Styles ──────────────── */
+        .table-wrap { min-height: 380px !important; }
         .section-head { margin: 12px 0 8px !important; }
         .section-head h2 { font-size: 1.0rem !important; font-weight: 700 !important; }
         .section-head p { font-size: 0.82rem !important; }
@@ -174,9 +175,17 @@
 @endpush
 
 @section('content')
+    @php
+        $selectedZones = (array) request('zones', request('zone', []));
+        $selectedZones = array_values(array_filter(is_array($selectedZones) ? $selectedZones : [$selectedZones]));
+    @endphp
+
     {{-- ── Filter card ─────────────────────────────────── --}}
     <div class="card" style="padding: 6px 12px; margin-bottom: 8px; border: 1.5px solid var(--color-border); background: var(--color-surface); border-radius: 8px;">
         <form method="GET" action="{{ route('orders.index') }}" id="filter-form" style="margin: 0;">
+            @foreach($selectedZones as $sz)
+                <input type="hidden" name="zones[]" value="{{ $sz }}" class="form-zone-hidden">
+            @endforeach
             <div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; width: 100%;">
                 {{-- Search --}}
                 <label style="flex: 1.5; min-width: 160px; max-width: 210px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
@@ -263,7 +272,7 @@
             </div>
 
             {{-- Active filter pills --}}
-            @if(request('search') || request('project_name') || request('printing_status') || request('shipment_status') || request('target_date_filter') || request('dob_filter'))
+            @if(request('search') || request('project_name') || request('printing_status') || request('shipment_status') || request('target_date_filter') || request('dob_filter') || !empty($selectedZones))
                 <div style="display:flex;align-items:center;justify-content:space-between;margin-top:12px;flex-wrap:wrap;gap:8px;">
                     <div style="display:flex;flex-wrap:wrap;gap:6px;">
                         @if(request('search'))
@@ -280,6 +289,12 @@
                         @endif
                         @if(request('target_date_filter') || request('dob_filter'))
                             <span class="filter-active-pill">Target Date: {{ str_replace('_',' ',request('target_date_filter', request('dob_filter'))) }}</span>
+                        @endif
+                        @if(!empty($selectedZones))
+                            <span class="filter-active-pill" style="display:inline-flex; align-items:center; gap:4px;">
+                                Zone: {{ implode(', ', $selectedZones) }}
+                                <a href="javascript:void(0)" onclick="clearZoneFilter()" style="color:inherit; text-decoration:none; margin-left:3px; font-weight:bold;" title="Clear Zone Filter">&times;</a>
+                            </span>
                         @endif
                     </div>
                 </div>
@@ -782,11 +797,45 @@
                     <th>Order</th>
                     <th>Customer</th>
                     <th>Address</th>
+                    <th style="position: relative; width: 110px;">
+                        {{-- Integrated Dropdown Column Header for Zone --}}
+                        <div style="position: relative; display: inline-block;">
+                            <button type="button" id="zone-filter-btn" onclick="toggleZoneFilterDropdown(event)" style="background: transparent; border: none; padding: 0; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: {{ !empty($selectedZones) ? 'var(--color-brand)' : 'var(--color-muted)' }}; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font-family: inherit;">
+                                <span>ZONE</span>
+                                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+                            </button>
+
+                            <div id="zone-filter-menu" style="display: none; position: absolute; left: 0; top: 100%; margin-top: 6px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 8px; box-shadow: 0 8px 20px rgba(0,0,0,0.15); padding: 10px; z-index: 1000; min-width: 170px; text-transform: none; font-weight: normal; text-align: left;">
+                                <div style="font-size: 0.72rem; font-weight: 700; color: var(--color-muted); letter-spacing: 0.03em; text-transform: uppercase; margin-bottom: 6px; padding-bottom: 3px; border-bottom: 1px solid var(--color-border); display: flex; justify-content: space-between; align-items: center;">
+                                    <span>FILTER ZONES</span>
+                                    <span style="cursor: pointer; color: var(--color-brand); font-size: 0.70rem; font-weight: 600;" onclick="clearZoneFilter()">Reset</span>
+                                </div>
+                                <label style="display: flex; align-items: center; gap: 6px; font-size: 0.81rem; padding: 3px 0; cursor: pointer; color: var(--color-text);">
+                                    <input type="checkbox" id="header-select-all-zones" onchange="toggleAllHeaderZones(this.checked)" {{ (count($availableZones ?? []) > 0 && count($selectedZones) === count($availableZones ?? [])) ? 'checked' : '' }} style="accent-color: var(--color-brand); width: 13px; height: 13px; cursor: pointer;">
+                                    <strong>Select All</strong>
+                                </label>
+                                <div style="height: 1px; background: var(--color-border); margin: 4px 0;"></div>
+                                <div style="max-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px;">
+                                    @foreach(($availableZones ?? []) as $z)
+                                        @php
+                                            $isZChecked = in_array((string)$z, $selectedZones, true);
+                                        @endphp
+                                        <label style="display: flex; align-items: center; gap: 6px; font-size: 0.81rem; padding: 2px 0; cursor: pointer; color: var(--color-text);">
+                                            <input type="checkbox" class="zone-filter-item" value="{{ $z }}" {{ $isZChecked ? 'checked' : '' }} onchange="onHeaderZoneFilterChange()" style="accent-color: var(--color-brand); width: 13px; height: 13px; cursor: pointer;">
+                                            <span>{{ $z }}</span>
+                                        </label>
+                                    @endforeach
+                                </div>
+                                <div style="margin-top: 8px; border-top: 1px solid var(--color-border); display: flex; justify-content: flex-end; gap: 6px; padding-top: 6px;">
+                                    <button type="button" class="btn btn-primary" onclick="applyZoneFilter()" style="padding: 3px 10px; font-size: 0.75rem; border-radius: 4px;">Apply</button>
+                                </div>
+                            </div>
+                        </div>
+                    </th>
                     <th>Label Status</th>
                     <th>Shipping Status</th>
                     <th>Age</th>
                     <th>Dimensions & Weight</th>
-                    <th>Total</th>
                     <th style="width:36px;"></th>
                 </tr>
                 </thead>
@@ -822,6 +871,11 @@
                             <div title="{{ $order->formatted_shipping_address ?: $order->shipping_address }}">
                                 <div style="font-size:0.80rem; font-weight:700; line-height:1.2; color:var(--color-text); white-space:nowrap; max-width:130px; overflow:hidden; text-overflow:ellipsis;">{{ $order->extracted_city }}</div>
                                 <div style="font-size:0.70rem; color:var(--color-text-muted); line-height:1.1; margin-top:1px;">{{ $order->extracted_pincode }}</div>
+                            </div>
+                        </td>
+                        <td>
+                            <div style="font-size:0.80rem; font-weight:600; color:var(--color-text); line-height:1.2; white-space:nowrap;">
+                                {{ $order->zone ?: ($order->extracted_zone ?: '—') }}
                             </div>
                         </td>
                         <td>
@@ -984,9 +1038,6 @@
                                     </div>
                                 @endif
                             </div>
-                        </td>
-                        <td style="font-family:'IBM Plex Mono',monospace; font-size:.80rem; font-weight:700; white-space:nowrap;">
-                            ₹{{ number_format((float) $order->amount, 2) }}
                         </td>
                         <td style="text-align:right;">
                             <div class="options-dropdown" style="position:relative; display:inline-block;">
@@ -2269,6 +2320,18 @@
         const menu = document.getElementById('options-menu-' + id);
         if (menu.style.display === 'none' || !menu.style.display) {
             menu.style.display = 'block';
+            const rect = menu.getBoundingClientRect();
+            if (window.innerHeight - rect.bottom < 10 && rect.top > rect.height) {
+                menu.style.top = 'auto';
+                menu.style.bottom = '100%';
+                menu.style.marginTop = '0';
+                menu.style.marginBottom = '2px';
+            } else {
+                menu.style.top = '100%';
+                menu.style.bottom = 'auto';
+                menu.style.marginTop = '2px';
+                menu.style.marginBottom = '0';
+            }
         } else {
             menu.style.display = 'none';
         }
@@ -3357,6 +3420,69 @@
         document.body.appendChild(toast);
         setTimeout(() => { toast.style.opacity = '0'; toast.style.transition = 'opacity 300ms'; setTimeout(() => toast.remove(), 300); }, 4000);
     }
+
+    /* ── Zone Header Dropdown Filter ─────────────────── */
+    window.toggleZoneFilterDropdown = function(e) {
+        if (e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+        const menu = document.getElementById('zone-filter-menu');
+        if (!menu) return;
+        const isHidden = menu.style.display === 'none' || menu.style.display === '';
+        menu.style.display = isHidden ? 'block' : 'none';
+    };
+
+    window.toggleAllHeaderZones = function(checked) {
+        document.querySelectorAll('.zone-filter-item').forEach(cb => cb.checked = checked);
+    };
+
+    window.onHeaderZoneFilterChange = function() {
+        const total = document.querySelectorAll('.zone-filter-item').length;
+        const checkedCount = document.querySelectorAll('.zone-filter-item:checked').length;
+        const allCb = document.getElementById('header-select-all-zones');
+        if (allCb) {
+            allCb.checked = (total > 0 && checkedCount === total);
+        }
+    };
+
+    window.clearZoneFilter = function() {
+        document.querySelectorAll('.zone-filter-item').forEach(cb => cb.checked = false);
+        const allCb = document.getElementById('header-select-all-zones');
+        if (allCb) allCb.checked = false;
+        applyZoneFilter();
+    };
+
+    window.applyZoneFilter = function() {
+        const checkedZones = Array.from(document.querySelectorAll('.zone-filter-item:checked')).map(cb => cb.value);
+        const filterForm = document.getElementById('filter-form');
+        if (!filterForm) return;
+
+        // Remove any existing hidden zone inputs
+        filterForm.querySelectorAll('input[name="zones[]"]').forEach(el => el.remove());
+        filterForm.querySelectorAll('input[name="zone"]').forEach(el => el.remove());
+
+        // Append new hidden inputs
+        checkedZones.forEach(zoneVal => {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = 'zones[]';
+            input.value = zoneVal;
+            filterForm.appendChild(input);
+        });
+
+        filterForm.submit();
+    };
+
+    document.addEventListener('click', function(e) {
+        const menu = document.getElementById('zone-filter-menu');
+        const btn = document.getElementById('zone-filter-btn');
+        if (menu && menu.style.display === 'block') {
+            if (!menu.contains(e.target) && (!btn || !btn.contains(e.target))) {
+                menu.style.display = 'none';
+            }
+        }
+    });
 
 })();
 

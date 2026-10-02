@@ -51,6 +51,7 @@ final class OrderService implements OrderServiceInterface
         'height' => ['height', 'ht'],
         'weight' => ['weight', 'wt', 'weight_in_grams', 'weight_grams'],
         'amount' => ['amount', 'grand_total', 'subtotal', 'total', 'order_amount', 'price'],
+        'zone' => ['zone', 'courier_zone', 'shipping_zone', 'delivery_zone', 'order_zone', 'zonename', 'zone_name'],
         'status' => ['status', 'order_status'],
         'notes' => ['notes', 'note', 'remarks', 'comment'],
         'courier_name' => ['courier_name', 'courier'],
@@ -404,6 +405,12 @@ final class OrderService implements OrderServiceInterface
             }
 
             // Standard Defaults
+            $rawZone = isset($mapped['zone']) && trim((string) $mapped['zone']) !== '' ? trim((string) $mapped['zone']) : null;
+            if ($rawZone === null && ! empty($mapped['pincode'])) {
+                $state = Order::getStateFromPincode((string) $mapped['pincode']);
+                $rawZone = Order::getZoneFromState($state) ?: null;
+            }
+            $mapped['zone'] = $rawZone;
             $mapped['status'] = $this->normalizeOption($mapped['status'] ?? null, ['pending', 'processing', 'confirmed', 'cancelled', 'completed'], 'pending');
             $mapped['shipment_status'] = 'not_booked';
             $mapped['shipping_cost'] = 0.00;
