@@ -446,7 +446,6 @@ class BlueDartService
             return [
                 'success' => true,
                 'awb' => $mockAwb,
-                'label_pdf_content' => base64_decode('JVBERi0xLjQKMSAwIG9iago8PAovVHlwZSAvQ2F0YWxvZwovUGFnZXMgMiAwIFIKPj4KZW5kb2JqCjIgMCBvYmoKPDwKL1R5cGUgL1BhZ2VzCi9LaWRzIFszIDAgUl0KL0NvdW50IDEKPj4KZW5kb2JqCjMgMCBvYmoKPDwKL1R5cGUgL1BhZ2UKL1BhcmVudCAyIDAgUgovTWVkaWFCb3ggWzAgMCA1OTUgODQyXQovQ29udGVudHMgNCAwIFIKPj4KZW5kb2JqCjQgMCBvYmoKPDwKL0xlbmd0aCA1Ngo+PgpzdHJlYW0KQlQgL0YxIDEyIFRmIDcwIDcwMCBUZCAoTW9jayBCbHVlIERhcnQgVUFUIExhYmVsKSBUaiBFVAplbmRzdHJlYW0KZW5kb2JqCnhyZWYKMCA1CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAxNSAwMDAwMCBuIAowMDAwMDAwMDY4IDAwMDAwIG4gCjAwMDAwMDAxMTkgMDAwMDAgbIAowMDAwMDAwMTczIDAwMDAwIG4gCnRyYWlsZXIKPDwKL1NpemUgNQovUm9vdCAxIDAgUgo+PgpzdGFydHhyZWYKMjc2CiUlRU9G'),
                 'destination_area' => 'PNQ',
                 'destination_loc' => 'PNQ',
                 'raw_response' => [],
@@ -492,14 +491,9 @@ class BlueDartService
                 }
 
                 if (! empty($data['AWBNo'])) {
-                    $labelPdf = ! empty($data['AWBPrintContent'])
-                        ? base64_decode($data['AWBPrintContent'])
-                        : null;
-
                     return [
                         'success' => true,
                         'awb' => $data['AWBNo'],
-                        'label_pdf_content' => $labelPdf,
                         'destination_area' => $data['DestinationArea'] ?? '',
                         'destination_loc' => $data['DestinationLocation'] ?? '',
                         'raw_response' => $raw,
@@ -508,9 +502,17 @@ class BlueDartService
                 }
             }
 
+            $errorMessage = 'Blue Dart gateway returned HTTP '.$response->status().': '.$response->body();
+            if (! empty($raw['error-response'][0]['Status']) && is_array($raw['error-response'][0]['Status'])) {
+                $statusInfos = array_filter(array_column($raw['error-response'][0]['Status'], 'StatusInformation'));
+                if (! empty($statusInfos)) {
+                    $errorMessage = 'Blue Dart Error: '.implode('; ', $statusInfos);
+                }
+            }
+
             return [
                 'success' => false,
-                'message' => 'Blue Dart gateway returned HTTP '.$response->status().': '.$response->body(),
+                'message' => $errorMessage,
                 'raw_response' => $raw,
             ];
         } catch (\Throwable $e) {
@@ -526,7 +528,7 @@ class BlueDartService
     /**
      * Prepare a single WayBillGenerationRequest object array for an order (used for single & bulk waybill generation).
      *
-     * @param  array  $booking  ['pincode', 'length', 'width', 'height', 'weight', 'product_code', 'sub_product_code']
+     * @param  array  $booking  ['pincode', 'length', 'width', 'height', 'weight', 'product_code', 'sub_product_code', 'pieces']
      */
     public function prepareWaybillData(
         array $partner,
@@ -534,100 +536,194 @@ class BlueDartService
         Order $order,
         ?Warehouse $warehouse = null
     ): array {
-        // ── Shipper (our warehouse) ─────────────────────────────────────────
-        $shipperName = $warehouse?->name ?? config('app.name').' Warehouse';
-        $shipperAddr1 = $warehouse ? substr($warehouse->address_street ?? '', 0, 35) : '';
-        $shipperAddr2 = $warehouse ? substr($warehouse->address_optional ?? '', 0, 35) : '';
-        $shipperPincode = $warehouse?->address_pincode ?? '412201';
-        $shipperCity = $warehouse?->address_city ?? '';
-        $shipperPhone = $warehouse?->phone ?? '';
-        $shipperEmail = $warehouse?->email ?? '';
+        if ($warehouse === null) {
+            $warehouse = Warehouse::where('warehouse_id', $partner['warehouse_id'] ?? null)->first()
+                ?? Warehouse::where('is_default', true)->first()
+                ?? Warehouse::first();
+        }
 
-        // ── Consignee (customer) ───────────────────────────────────────────
-        $pincode = $booking['pincode'] ?? $order->extracted_pincode ?? $order->pincode;
-        $city = $order->extracted_city ?? $order->city ?? '';
+        // ── Shipper & Return (warehouse details) ─────────────────────────────
+        $originArea = $partner['origin_area'] ?? 'PNQ';
+        $customerCode = $partner['client_code'] ?? '065041';
+        $shipperName = substr($warehouse?->address_title ?? $warehouse?->name ?? 'Plantsguru Theur', 0, 35);
+        $sender = substr($warehouse?->name ?? 'Harendra', 0, 35);
+
+        if ($warehouse) {
+            $line1 = trim($warehouse->address_line_one ?? '');
+            $line2 = trim($warehouse->address_line_two ?? '');
+
+            $shipperAddr1 = substr($line1, 0, 35);
+            $remLine1 = strlen($line1) > 35 ? trim(substr($line1, 35)) : '';
+
+            if (! empty($remLine1)) {
+                $combinedRem = trim($remLine1.' '.$line2);
+                $shipperAddr2 = substr($combinedRem, 0, 35);
+                $shipperAddr3 = substr($combinedRem, 35, 35);
+            } else {
+                $shipperAddr2 = substr($line2, 0, 35);
+                $shipperAddr3 = strlen($line2) > 35 ? substr($line2, 35, 35) : '';
+            }
+        } else {
+            $shipperAddr1 = 'GAT No. 589, Infront of Jijau';
+            $shipperAddr2 = 'Garden, Solapur - Pune Hwy';
+            $shipperAddr3 = 'Theur, Kunjirwadi';
+        }
+
+        $shipperPincode = (string) ($warehouse?->pin_code ?? $partner['pincode'] ?? '412201');
+        $shipperPhone = preg_replace('/\D/', '', (string) ($warehouse?->alternate_phone ?? $warehouse?->phone ?? '8668383708'));
+        $shipperMobile = preg_replace('/\D/', '', (string) ($warehouse?->phone ?? $warehouse?->alternate_phone ?? '8668383708'));
+        $shipperEmail = (string) ($warehouse?->email ?? '');
+
+        // ── Consignee (customer details) ────────────────────────────────────
+        $pincode = $booking['pincode'] ?? $order->extracted_pincode ?? $order->pincode ?? '';
         $custName = substr($order->customer_name ?? '', 0, 35);
+        $custAddr1 = '';
+        $custAddr2 = '';
+        $custAddr3 = '';
         if (! empty($order->address_line1)) {
             $custAddr1 = substr($order->address_line1, 0, 35);
             $custAddr2 = substr($order->address_line2 ?? '', 0, 35);
             $custAddr3 = substr($order->landmark ?? '', 0, 35);
         } else {
-            $custAddr1 = substr($order->shipping_address ?? '', 0, 35);
-            $custAddr2 = substr($order->shipping_address ?? '', 35, 35);
-            $custAddr3 = substr($order->shipping_address ?? '', 70, 35);
+            $fullAddress = $order->shipping_address ?? '';
+            $custAddr1 = substr($fullAddress, 0, 35);
         }
-        $custPhone = preg_replace('/\D/', '', $order->customer_phone ?? '');
+        $custPhone = preg_replace('/\D/', '', (string) ($order->customer_phone ?? ''));
+        $custPhone2 = preg_replace('/\D/', '', (string) ($order->alternate_phone ?? ''));
 
-        // ── Dimensions (cm) ────────────────────────────────────────────────
-        $length = floatval($booking['length'] ?? 1);
-        $width = floatval($booking['width'] ?? 1);
-        $height = floatval($booking['height'] ?? 1);
+        // ── Dimensions & Weight ─────────────────────────────────────────────
+        $length = floatval($booking['length'] ?? 10);
+        $width = floatval($booking['width'] ?? 10);
+        $height = floatval($booking['height'] ?? 10);
         $weightKg = floatval($booking['weight'] ?? 500) > 20 ? floatval($booking['weight']) / 1000 : floatval($booking['weight'] ?? 0.5);
 
-        // ── Product / Sub-product ──────────────────────────────────────────
+        // ── Product / Sub-product / PackType ────────────────────────────────
         $productCode = $partner['product_code'] ?? 'E';
         $subProductCode = $partner['sub_product_code'] ?? '';
-        // ── Pickup schedule ────────────────────────────────────────────────
+        $packType = $partner['pack_type'] ?? '';
+
+        // ── Pickup schedule ─────────────────────────────────────────────────
         $milliseconds = time() * 1000;
         $pickupDate = '/Date('.$milliseconds.')/';
         $pickupTime = now()->format('H').'00';
 
-        $itemCount = (isset($order->items) && method_exists($order->items, 'count')) ? max(1, $order->items->count()) : 1;
+        // ── Order Items & Commodities ───────────────────────────────────────
+        $orderItems = $order->relationLoaded('items') ? $order->items : $order->items()->get();
+
+        if (! $orderItems || $orderItems->isEmpty()) {
+            throw new \RuntimeException("Item cannot be empty for Order #{$order->order_number}.");
+        }
+
+        $invoiceNo = preg_replace('/[^a-zA-Z0-9]/', '', (string) ($order->order_number ?? $order->id));
+        if (empty($invoiceNo)) {
+            $invoiceNo = (string) $order->id;
+        }
+        
+        $invoiceNo = substr($invoiceNo, 0, 20);
+        $itemDetails = [];
+        foreach ($orderItems as $item) {
+            $sku = (string) ($item->sku ?? 'PLANT-'.($item->id ?? 1));
+            $name = (string) ($item->product_name ?? 'Plant Product');
+            $qty = max(1, intval($item->quantity ?? 1));
+            $unitPrice = floatval($item->unit_price ?? ($item->line_total ? ($item->line_total / $qty) : 0));
+            $totalValue = floatval($item->line_total ?? ($unitPrice * $qty));
+
+            $desc1 = substr($name, 0, 30);
+            $desc2 = strlen($name) > 30 ? substr($name, 30, 30) : '';
+
+            $itemDetails[] = [
+                'InvoiceNumber' => $invoiceNo,
+                'ItemID' => substr($sku, 0, 30),
+                'ItemName' => substr($name, 0, 50),
+                'ProductDesc1' => $desc1,
+                'ProductDesc2' => $desc2,
+                'Itemquantity' => $qty,
+                'ItemValue' => round($unitPrice, 2),
+                'TotalValue' => round($totalValue, 2),
+                'SKUNumber' => substr($sku, 0, 50),
+            ];
+        }
+
+        $comm1 = substr($orderItems->get(0)?->sku ?? $orderItems->get(0)?->product_name ?? 'Plants & Garden Products', 0, 50);
 
         return [
             'Shipper' => [
-                'ShipperCode' => $partner['client_code'] ?? '',
-                'CustomerCode' => $partner['client_code'] ?? '',
-                'Name' => $shipperName,
-                'Address1' => $shipperAddr1,
-                'Address2' => $shipperAddr2,
-                'Address3' => '',
-                'City' => $shipperCity,
-                'Pincode' => $shipperPincode,
-                'Mobile' => $shipperPhone,
-                'Telephone' => $shipperPhone,
-                'EmailID' => $shipperEmail,
-                'GSTIN' => $partner['gstin'] ?? '',
+                'OriginArea' => $originArea,
+                'CustomerCode' => $customerCode,
+                'CustomerName' => $shipperName,
+                'CustomerAddress1' => $shipperAddr1,
+                'CustomerAddress2' => $shipperAddr2,
+                'CustomerAddress3' => $shipperAddr3,
+                'CustomerPincode' => $shipperPincode,
+                'CustomerTelephone' => $shipperPhone,
+                'CustomerMobile' => $shipperMobile,
+                'CustomerEmailID' => $shipperEmail,
+                'IsToPayCustomer' => false,
+                'Sender' => $sender,
+                'VendorCode' => '',
             ],
             'Consignee' => [
-                'ConsigneeCode' => '',
-                'Name' => $custName,
-                'Address1' => $custAddr1,
-                'Address2' => $custAddr2,
-                'Address3' => $custAddr3,
-                'City' => substr($city, 0, 30),
-                'Pincode' => $pincode,
-                'State' => '',
-                'Country' => 'India',
-                'Mobile' => $custPhone,
-                'Telephone' => $custPhone,
-                'EmailID' => $order->customer_email ?? '',
-                'GSTIN' => '',
+                'ConsigneeName' => $custName,
+                'ConsigneeAddress1' => $custAddr1,
+                'ConsigneeAddress2' => $custAddr2,
+                'ConsigneeAddress3' => $custAddr3,
+                'ConsigneeAddressType' => 'R',
+                'ConsigneeAttention' => '',
+                'ConsigneePincode' => (string) $pincode,
+                'ConsigneeMobile' => $custPhone,
+                'ConsigneeTelephone' => $custPhone2,
+                'ConsigneeEmailID' => $order->customer_email ?? '',
+                'ConsigneeGSTNumber' => '',
+                'ConsigneeLatitude' => '',
+                'ConsigneeLongitude' => '',
+                'ConsigneeMaskedContactNumber' => '',
             ],
             'Services' => [
+                'AWBNo' => '',
                 'ProductCode' => $productCode,
                 'SubProductCode' => $subProductCode,
-                'SpecialServiceType' => '',
-                'CreditReferenceNo' => $order->order_number,
-                'AWBNo' => '',
+                'ProductType' => 1,
+                'PieceCount' => (string) max(1, intval($booking['pieces'] ?? 1)),
+                'ActualWeight' => number_format($weightKg, 2, '.', ''),
+                'DeclaredValue' => round(floatval($order->grand_total ?? $order->amount ?? 0), 2),
+                'PackType' => $packType,
+                'InvoiceNo' => $invoiceNo,
+                'CreditReferenceNo' => $invoiceNo,
                 'PickupDate' => $pickupDate,
                 'PickupTime' => $pickupTime,
-                'Pieces' => 1,
-                'ActualWeight' => round($weightKg, 2),
-                'CollectableAmount' => 0,
-                'DeclaredValue' => floatval($order->grand_total ?? $order->amount ?? 0),
-                'CommodityDetail' => 'Plants & Garden Products',
-                'InvoiceNo' => $order->order_number,
-                'ItemCount' => $itemCount,
                 'Dimensions' => [
                     [
+                        'Length' => round($length, 2),
                         'Breadth' => round($width, 2),
                         'Height' => round($height, 2),
-                        'Length' => round($length, 2),
                         'Count' => 1,
                     ],
                 ],
+                'Commodity' => [
+                    'CommodityDetail1' => $comm1,
+                ],
+                'ECCN' => '',
                 'PDFOutputNotRequired' => false,
+                'RegisterPickup' => false,
+                'SpecialInstruction' => '',
+                'ItemCount' => count($itemDetails),
+                'itemdtl' => $itemDetails,
+                'noOfDCGiven' => 0,
+                'CollectableAmount' => 0,
+            ],
+            'Returnadds' => [
+                'ManifestNumber' => '',
+                'ReturnAddress1' => $shipperAddr1,
+                'ReturnAddress2' => $shipperAddr2,
+                'ReturnAddress3' => $shipperAddr3,
+                'ReturnPincode' => (string) $shipperPincode,
+                'ReturnTelephone' => '',
+                'ReturnMobile' => $shipperMobile,
+                'ReturnContact' => $sender,
+                'ReturnEmailID' => $shipperEmail,
+                'ReturnLatitude' => '',
+                'ReturnLongitude' => '',
+                'ReturnMaskedContactNumber' => '',
             ],
         ];
     }

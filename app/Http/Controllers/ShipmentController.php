@@ -742,7 +742,7 @@ final class ShipmentController extends Controller
                     $order = $booking['order'];
                     $courier = $booking['courier_name'];
                     $awb = null;
-                    $labelPdfContent = null;
+                    // $labelPdfContent = null;
                     $awbResponse = null;
 
                     // Sync items for this order if provided or if empty
@@ -807,7 +807,7 @@ final class ShipmentController extends Controller
                             throw new \RuntimeException($bookResult['message']);
                         }
                         $awb = $bookResult['awb'];
-                        $labelPdfContent = $bookResult['label_pdf_content'] ?? null;
+                        // $labelPdfContent = $bookResult['label_pdf_content'] ?? null;
                         $awbResponse = $bookResult['raw_response'] ?? [];
                         Log::info("createShipment: Blue Dart booked successfully for Order ID: {$order->id}, AWB: {$awb}");
                     }
@@ -893,7 +893,7 @@ final class ShipmentController extends Controller
                     ]);
 
                     // Generate Shipping Label PDF
-                    $this->documents->generateLabel($order, $labelPdfContent);
+                    $this->documents->generateLabel($order, null);
 
                     $results[] = [
                         'order_id' => $order->id,
@@ -1525,6 +1525,7 @@ final class ShipmentController extends Controller
         }
 
         $results = [];
+        $failed = [];
 
         $json = Setting::getValue('courier_partners', '[]');
         $partners = json_decode($json, true) ?: [];
@@ -1558,347 +1559,419 @@ final class ShipmentController extends Controller
             }
         }
 
-        DB::transaction(function () use ($bluedartList, $marutiList, $shipmozoList, $partners, &$results) {
-            // ── 1. Process Blue Dart Bulk API ─────────────────────────────────
-            if (! empty($bluedartList)) {
-                $firstPartner = $bluedartList[0]['partner'] ?? null;
-                $activePartner = $this->resolveActivePartnerConfig($firstPartner, $partners, 'blue');
-                $warehouse = Warehouse::where('warehouse_id', $activePartner['warehouse_id'] ?? null)->first();
+        // ── 1. Process Blue Dart Bulk API ─────────────────────────────────
+        if (! empty($bluedartList)) {
+            try {
+                DB::transaction(function () use ($bluedartList, $partners, &$results) {
+                    $firstPartner = $bluedartList[0]['partner'] ?? null;
+                    $activePartner = $this->resolveActivePartnerConfig($firstPartner, $partners, 'blue');
+                    $warehouse = Warehouse::where('warehouse_id', $activePartner['warehouse_id'] ?? null)->first();
 
-                $items = [];
-                foreach ($bluedartList as $b) {
-                    $items[] = [
-                        'order' => $b['order'],
-                        'booking' => $b,
-                        'warehouse' => $warehouse,
-                    ];
-                }
-
-                Log::info('bulkCreateShipments: Processing '.count($items).' orders via Blue Dart Bulk API.');
-                $bulkRes = $this->blueDart->generateBulkWaybills($activePartner, $items);
-                if (! $bulkRes['success']) {
-                    Log::error('bulkCreateShipments: Blue Dart bulk booking failed: '.($bulkRes['message'] ?? ''));
-                    throw new \RuntimeException($bulkRes['message'] ?? 'Blue Dart bulk booking failed.');
-                }
-
-                $rawResults = $bulkRes['results'] ?? [];
-                foreach ($bluedartList as $idx => $b) {
-                    $order = $b['order'];
-                    $courier = $b['courier_name'];
-                    $resItem = $rawResults[$idx] ?? [];
-                    $awb = $resItem['AWBNo'] ?? $resItem['awb'] ?? null;
-
-                    $labelPdfContent = ! empty($resItem['AWBPrintContent']) ? base64_decode($resItem['AWBPrintContent']) : null;
-
-                    $pickupPincode = (string) ($warehouse?->pincode ?? $activePartner['pincode'] ?? 412201);
-                    $originState = Order::getStateFromPincode($pickupPincode);
-                    $destState = $order->extracted_state ?: Order::getStateFromPincode((string) $b['pincode']);
-
-                    $rateDetails = $this->blueDart->calculateRate(
-                        $activePartner,
-                        $pickupPincode,
-                        (string) $b['pincode'],
-                        $b['weight'],
-                        $b['length'],
-                        $b['width'],
-                        $b['height'],
-                        false, // isCod
-                        0.0,   // orderAmount
-                        false, // isRvp
-                        $originState,
-                        $destState
-                    );
-                    $shippingCost = round(floatval($rateDetails['rate'] ?? 0), 2);
-
-                    $log = ShipmentLog::create([
-                        'order_id' => $order->id,
-                        'shipment_status' => 'booked',
-                        'tracking_number' => $awb,
-                        'courier_name' => $courier,
-                        'pickup_date' => now()->toDateString(),
-                        'awb_response' => $resItem,
-                        'remarks' => 'Shipment booked via Blue Dart Bulk API.',
-                        'metadata' => [
-                            'pincode' => $b['pincode'],
-                            'rate' => $shippingCost,
-                            'dimensions' => ['length' => $b['length'], 'width' => $b['width'], 'height' => $b['height']],
-                            'weight' => $b['weight'],
-                            'booked_by' => auth()->id(),
-                        ],
-                    ]);
-
-                    $orderStatus = $order->status === 'pending' ? 'processing' : $order->status;
-                    $order->update([
-                        'status' => $orderStatus,
-                        'courier_name' => $courier,
-                        'shipment_status' => 'booked',
-                        'shipment_id' => $log->id,
-                        'shipping_cost' => $shippingCost,
-                        'length' => $b['length'],
-                        'width' => $b['width'],
-                        'height' => $b['height'],
-                        'weight' => $b['weight'],
-                        'pincode' => $b['pincode'],
-                    ]);
-
-                    $this->documents->generateLabel($order, $labelPdfContent);
-
-                    $results[] = [
-                        'order_id' => $order->id,
-                        'order_number' => $order->order_number,
-                        'tracking_number' => $awb,
-                        'courier_name' => $courier,
-                        'rate' => $shippingCost,
-                        'label_ready' => true,
-                        'tracking_url' => $order->tracking_url,
-                    ];
-                }
-            }
-
-            // ── 2. Process Shree Maruti Bulk API ──────────────────────────────
-            if (! empty($marutiList)) {
-                $firstPartner = $marutiList[0]['partner'] ?? null;
-                $activePartner = $this->resolveActivePartnerConfig($firstPartner, $partners, 'maruti');
-
-                $authRes = $this->shreeMaruti->authenticate($activePartner);
-                if (! $authRes['success'] || empty($authRes['token'])) {
-                    $env = $activePartner['active_environment'] ?? 'test';
-                    if ($env === 'test' || app()->environment('testing')) {
-                        $token = 'mock-maruti-token-123';
-                    } else {
-                        Log::error('bulkCreateShipments: Shree Maruti auth failed.');
-                        throw new \RuntimeException('Shree Maruti Auth Error: '.($authRes['message'] ?? 'Failed to authenticate.'));
-                    }
-                } else {
-                    $token = $authRes['token'];
-                }
-
-                $bookingsData = [];
-                $assignedAwbs = [];
-                $assignedIds = [];
-
-                foreach ($marutiList as $b) {
-                    $order = $b['order'];
-                    $awbRecord = MarutiAwb::query()
-                        ->where('status', 'available')
-                        ->whereNotIn('id', $assignedIds)
-                        ->orderBy('id', 'asc')
-                        ->first();
-                    if (! $awbRecord) {
-                        Log::error("bulkCreateShipments: No available AWB in inventory for Order #{$order->id}.");
-                        throw new \RuntimeException("No available AWB in Shree Maruti inventory for Order #{$order->id}.");
-                    }
-
-                    $assignedIds[] = $awbRecord->id;
-                    $docRefNo = $awbRecord->awb_number;
-                    $bookingData = $this->shreeMaruti->prepareBookingData($order, $docRefNo, $b);
-                    $bookingsData[] = $bookingData;
-
-                    $assignedAwbs[$order->id] = [
-                        'record' => $awbRecord,
-                        'docRefNo' => $docRefNo,
-                        'booking' => $b,
-                    ];
-                }
-
-                Log::info('bulkCreateShipments: Processing '.count($bookingsData).' orders via Shree Maruti Bulk API.');
-                $bulkRes = $this->shreeMaruti->insertBulkBooking($activePartner, $token, $bookingsData);
-                $resultsByDoc = $bulkRes['results_by_doc'] ?? [];
-
-                if (! $bulkRes['success'] && empty($resultsByDoc)) {
-                    Log::error('bulkCreateShipments: Shree Maruti bulk booking failed.');
-                    throw new \RuntimeException('Shree Maruti Bulk Booking Error: '.($bulkRes['message'] ?? 'Failed to insert bulk booking.'));
-                }
-
-                $anyMarutiSuccess = false;
-                $marutiErrors = [];
-
-                foreach ($marutiList as $b) {
-                    $order = $b['order'];
-                    $courier = $b['courier_name'];
-                    $awbInfo = $assignedAwbs[$order->id];
-                    $awbRecord = $awbInfo['record'];
-                    $awb = $awbInfo['docRefNo'];
-
-                    $itemResult = $resultsByDoc[$awb] ?? null;
-                    $itemSuccess = $itemResult ? ($itemResult['success'] ?? false) : ($bulkRes['success'] ?? false);
-                    $itemMsg = $itemResult ? ($itemResult['message'] ?? 'Booking failed.') : ($bulkRes['message'] ?? 'Booking failed.');
-
-                    if (! $itemSuccess) {
-                        Log::error("bulkCreateShipments: Shree Maruti booking failed for Order #{$order->id} (AWB #{$awb}): {$itemMsg}");
-                        $isDuplicateAwb = (
-                            stripos($itemMsg, 'already exist') !== false ||
-                            stripos($itemMsg, 'already exists') !== false ||
-                            stripos($itemMsg, 'already booked') !== false ||
-                            stripos($itemMsg, 'duplicate') !== false ||
-                            (stripos($itemMsg, 'reference number') !== false && stripos($itemMsg, 'exist') !== false)
-                        );
-                        if ($isDuplicateAwb) {
-                            $awbRecord->update(['status' => 'cancelled', 'order_id' => $order->id, 'assigned_at' => now()]);
-                        } else {
-                            $awbRecord->update(['status' => 'available', 'order_id' => null, 'assigned_at' => null]);
+                    $items = [];
+                    foreach ($bluedartList as $b) {
+                        $bOrder = $b['order'];
+                        if ($bOrder->items()->count() === 0) {
+                            foreach ($bOrder->resolvePlantItems() as $pItem) {
+                                $bOrder->items()->create([
+                                    'product_name' => $pItem['product_name'],
+                                    'sku' => $pItem['sku'],
+                                    'quantity' => $pItem['quantity'],
+                                    'unit_price' => $pItem['unit_price'],
+                                    'line_total' => $pItem['line_total'],
+                                ]);
+                            }
                         }
-                        $marutiErrors[] = "Order #{$order->order_number}: ".trim($itemMsg);
-
-                        continue;
+                        $items[] = [
+                            'order' => $bOrder,
+                            'booking' => $b,
+                            'warehouse' => $warehouse,
+                        ];
                     }
 
-                    $anyMarutiSuccess = true;
-
-                    $awbRecord->update([
-                        'status' => 'used',
-                        'order_id' => $order->id,
-                        'assigned_at' => now(),
-                    ]);
-
-                    $pickupPin = intval($activePartner['pincode'] ?? 412201);
-                    $rateRes = $this->shreeMaruti->calculateRate($activePartner, $token, [
-                        'from_pincode' => $pickupPin,
-                        'to_pincode' => $b['pincode'],
-                        'weight_grams' => $b['weight'],
-                        'length' => $b['length'] ?? 10,
-                        'width' => $b['width'] ?? 10,
-                        'height' => $b['height'] ?? 10,
-                    ]);
-                    $shippingCost = ($rateRes['success'] ?? false) ? round(floatval($rateRes['rate'] ?? 0), 2) : 0.00;
-
-                    $log = ShipmentLog::create([
-                        'order_id' => $order->id,
-                        'shipment_status' => 'booked',
-                        'tracking_number' => $awb,
-                        'courier_name' => $courier,
-                        'pickup_date' => now()->toDateString(),
-                        'awb_response' => $itemResult['raw'] ?? ($bulkRes['data'] ?? []),
-                        'remarks' => 'Shipment booked via Shree Maruti Bulk API.',
-                        'metadata' => [
-                            'pincode' => $b['pincode'],
-                            'rate' => $shippingCost,
-                            'dimensions' => ['length' => $b['length'], 'width' => $b['width'], 'height' => $b['height']],
-                            'weight' => $b['weight'],
-                            'booked_by' => auth()->id(),
-                        ],
-                    ]);
-
-                    $orderStatus = $order->status === 'pending' ? 'processing' : $order->status;
-                    $order->update([
-                        'status' => $orderStatus,
-                        'courier_name' => $courier,
-                        'shipment_status' => 'booked',
-                        'shipment_id' => $log->id,
-                        'shipping_cost' => $shippingCost,
-                        'length' => $b['length'],
-                        'width' => $b['width'],
-                        'height' => $b['height'],
-                        'weight' => $b['weight'],
-                        'pincode' => $b['pincode'],
-                    ]);
-
-                    $this->documents->generateLabel($order, null);
-
-                    $results[] = [
-                        'order_id' => $order->id,
-                        'order_number' => $order->order_number,
-                        'tracking_number' => $awb,
-                        'courier_name' => $courier,
-                        'rate' => $shippingCost,
-                        'label_ready' => true,
-                        'tracking_url' => $order->tracking_url,
-                    ];
-                }
-
-                if (! $anyMarutiSuccess && ! empty($marutiErrors)) {
-                    throw new \RuntimeException('Shree Maruti Bulk Booking Error: '.implode(' | ', $marutiErrors));
-                }
-            }
-
-            // ── 3. Process Shipmozo & Individual Couriers via Existing Loop ─────
-            if (! empty($shipmozoList)) {
-                foreach ($shipmozoList as $booking) {
-                    $order = $booking['order'];
-                    $courier = $booking['courier_name'];
-                    $awb = null;
-                    $labelPdfContent = null;
-
-                    $activePartner = $this->resolveActivePartnerConfig($booking['partner'] ?? null, $partners, 'shipmozo');
-
-                    Log::info("bulkCreateShipments: Booking via Shipmozo API for Order ID: {$order->id}");
-                    $bookResult = $this->shipmozo->generateWaybill($activePartner, $booking, $order);
-                    if (! $bookResult['success']) {
-                        Log::error("bulkCreateShipments: Shipmozo booking failed for Order ID {$order->id}: ".$bookResult['message']);
-                        throw new \RuntimeException($bookResult['message']);
-                    }
-                    $awb = $bookResult['awb'];
-                    $awbResponse = $bookResult['raw_response'] ?? [];
-
-                    // Fallback for non-integrated couriers
-                    if (! $awb) {
-                        $awb = 'PENDING-'.strtoupper(substr(preg_replace('/\s+/', '', $courier), 0, 4)).'-'.mt_rand(100000, 999999);
+                    Log::info('bulkCreateShipments: Processing '.count($items).' orders via Blue Dart Bulk API.');
+                    $bulkRes = $this->blueDart->generateBulkWaybills($activePartner, $items);
+                    if (! $bulkRes['success']) {
+                        Log::error('bulkCreateShipments: Blue Dart bulk booking failed: '.($bulkRes['message'] ?? ''));
+                        throw new \RuntimeException($bulkRes['message'] ?? 'Blue Dart bulk booking failed.');
                     }
 
-                    $shippingCost = floatval($bookResult['rate'] ?? 0);
-                    if ($shippingCost <= 0) {
-                        $rateCalc = $this->calculateRateForOrder($booking['length'], $booking['width'], $booking['height'], $booking['weight'], $booking['pincode'], $courier, 412201, $order->id);
-                        $shippingCost = round(floatval($rateCalc['rate'] ?? 0), 2);
-                    } else {
-                        $shippingCost = round($shippingCost, 2);
-                    }
+                    $rawResults = $bulkRes['results'] ?? [];
+                    foreach ($bluedartList as $idx => $b) {
+                        $order = $b['order'];
+                        $courier = $b['courier_name'];
+                        $resItem = $rawResults[$idx] ?? [];
+                        $awb = $resItem['AWBNo'] ?? $resItem['awb'] ?? null;
+                        $pickupPincode = (string) ($warehouse?->pincode ?? $activePartner['pincode'] ?? 412201);
+                        $originState = Order::getStateFromPincode($pickupPincode);
+                        $destState = $order->extracted_state ?: Order::getStateFromPincode((string) $b['pincode']);
 
-                    $log = ShipmentLog::create([
-                        'order_id' => $order->id,
-                        'shipment_status' => 'booked',
-                        'tracking_number' => $awb,
-                        'courier_name' => $courier,
-                        'pickup_date' => now()->toDateString(),
-                        'awb_response' => $awbResponse ?? null,
-                        'remarks' => 'Shipment booked via Bulk Shipment.',
-                        'metadata' => [
-                            'pincode' => $booking['pincode'],
-                            'rate' => $shippingCost,
-                            'dimensions' => [
-                                'length' => $booking['length'],
-                                'width' => $booking['width'],
-                                'height' => $booking['height'],
+                        $rateDetails = $this->blueDart->calculateRate(
+                            $activePartner,
+                            $pickupPincode,
+                            (string) $b['pincode'],
+                            $b['weight'],
+                            $b['length'],
+                            $b['width'],
+                            $b['height'],
+                            false, // isCod
+                            0.0,   // orderAmount
+                            false, // isRvp
+                            $originState,
+                            $destState
+                        );
+                        $shippingCost = round(floatval($rateDetails['rate'] ?? 0), 2);
+
+                        $log = ShipmentLog::create([
+                            'order_id' => $order->id,
+                            'shipment_status' => 'booked',
+                            'tracking_number' => $awb,
+                            'courier_name' => $courier,
+                            'pickup_date' => now()->toDateString(),
+                            'awb_response' => $resItem,
+                            'remarks' => 'Shipment booked via Blue Dart Bulk API.',
+                            'metadata' => [
+                                'pincode' => $b['pincode'],
+                                'rate' => $shippingCost,
+                                'dimensions' => ['length' => $b['length'], 'width' => $b['width'], 'height' => $b['height']],
+                                'weight' => $b['weight'],
+                                'booked_by' => auth()->id(),
                             ],
-                            'weight' => $booking['weight'],
-                            'booked_by' => auth()->id(),
-                        ],
-                    ]);
+                        ]);
 
-                    $orderStatus = $order->status === 'pending' ? 'processing' : $order->status;
-                    $order->update([
-                        'status' => $orderStatus,
-                        'courier_name' => $courier,
-                        'shipment_status' => 'booked',
-                        'shipment_id' => $log->id,
-                        'shipping_cost' => $shippingCost,
-                        'length' => $booking['length'],
-                        'width' => $booking['width'],
-                        'height' => $booking['height'],
-                        'weight' => $booking['weight'],
-                        'pincode' => $booking['pincode'],
-                    ]);
+                        $orderStatus = $order->status === 'pending' ? 'processing' : $order->status;
+                        $order->update([
+                            'status' => $orderStatus,
+                            'courier_name' => $courier,
+                            'shipment_status' => 'booked',
+                            'shipment_id' => $log->id,
+                            'shipping_cost' => $shippingCost,
+                            'length' => $b['length'],
+                            'width' => $b['width'],
+                            'height' => $b['height'],
+                            'weight' => $b['weight'],
+                            'pincode' => $b['pincode'],
+                        ]);
 
-                    $this->documents->generateLabel($order, null);
+                        $this->documents->generateLabel($order, null);
 
-                    $results[] = [
-                        'order_id' => $order->id,
-                        'order_number' => $order->order_number,
-                        'tracking_number' => $awb,
-                        'courier_name' => $courier,
-                        'rate' => $shippingCost,
-                        'label_ready' => true,
-                        'tracking_url' => $order->tracking_url,
+                        $results[] = [
+                            'order_id' => $order->id,
+                            'order_number' => $order->order_number,
+                            'tracking_number' => $awb,
+                            'courier_name' => $courier,
+                            'rate' => $shippingCost,
+                            'label_ready' => true,
+                            'tracking_url' => $order->tracking_url,
+                        ];
+                    }
+                });
+            } catch (\Throwable $e) {
+                Log::error("bulkCreateShipments: Blue Dart batch failed: {$e->getMessage()}");
+                foreach ($bluedartList as $b) {
+                    $failed[] = [
+                        'order_id' => $b['order']->id,
+                        'order_number' => $b['order']->order_number,
+                        'courier_name' => $b['courier_name'],
+                        'error' => $e->getMessage(),
                     ];
                 }
             }
-        });
+        }
 
-        Log::info('bulkCreateShipments: Successfully completed bulk booking for '.count($results).' shipments.');
+        // ── 2. Process Shree Maruti Bulk API ──────────────────────────────
+        if (! empty($marutiList)) {
+            try {
+                DB::transaction(function () use ($marutiList, $partners, &$results, &$failed) {
+                    $firstPartner = $marutiList[0]['partner'] ?? null;
+                    $activePartner = $this->resolveActivePartnerConfig($firstPartner, $partners, 'maruti');
+
+                    $authRes = $this->shreeMaruti->authenticate($activePartner);
+                    if (! $authRes['success'] || empty($authRes['token'])) {
+                        $env = $activePartner['active_environment'] ?? 'test';
+                        if ($env === 'test' || app()->environment('testing')) {
+                            $token = 'mock-maruti-token-123';
+                        } else {
+                            Log::error('bulkCreateShipments: Shree Maruti auth failed.');
+                            throw new \RuntimeException('Shree Maruti Auth Error: '.($authRes['message'] ?? 'Failed to authenticate.'));
+                        }
+                    } else {
+                        $token = $authRes['token'];
+                    }
+
+                    $bookingsData = [];
+                    $assignedAwbs = [];
+                    $assignedIds = [];
+
+                    foreach ($marutiList as $b) {
+                        $order = $b['order'];
+                        $awbRecord = MarutiAwb::query()
+                            ->where('status', 'available')
+                            ->whereNotIn('id', $assignedIds)
+                            ->orderBy('id', 'asc')
+                            ->first();
+                        if (! $awbRecord) {
+                            Log::error("bulkCreateShipments: No available AWB in inventory for Order #{$order->id}.");
+                            throw new \RuntimeException("No available AWB in Shree Maruti inventory for Order #{$order->id}.");
+                        }
+
+                        $assignedIds[] = $awbRecord->id;
+                        $docRefNo = $awbRecord->awb_number;
+                        $bookingData = $this->shreeMaruti->prepareBookingData($order, $docRefNo, $b);
+                        $bookingsData[] = $bookingData;
+
+                        $assignedAwbs[$order->id] = [
+                            'record' => $awbRecord,
+                            'docRefNo' => $docRefNo,
+                            'booking' => $b,
+                        ];
+                    }
+
+                    Log::info('bulkCreateShipments: Processing '.count($bookingsData).' orders via Shree Maruti Bulk API.');
+                    $bulkRes = $this->shreeMaruti->insertBulkBooking($activePartner, $token, $bookingsData);
+                    $resultsByDoc = $bulkRes['results_by_doc'] ?? [];
+
+                    if (! $bulkRes['success'] && empty($resultsByDoc)) {
+                        Log::error('bulkCreateShipments: Shree Maruti bulk booking failed.');
+                        throw new \RuntimeException('Shree Maruti Bulk Booking Error: '.($bulkRes['message'] ?? 'Failed to insert bulk booking.'));
+                    }
+
+                    $anyMarutiSuccess = false;
+                    $marutiErrors = [];
+
+                    foreach ($marutiList as $b) {
+                        $order = $b['order'];
+                        $courier = $b['courier_name'];
+                        $awbInfo = $assignedAwbs[$order->id];
+                        $awbRecord = $awbInfo['record'];
+                        $awb = $awbInfo['docRefNo'];
+
+                        $itemResult = $resultsByDoc[$awb] ?? null;
+                        $itemSuccess = $itemResult ? ($itemResult['success'] ?? false) : ($bulkRes['success'] ?? false);
+                        $itemMsg = $itemResult ? ($itemResult['message'] ?? 'Booking failed.') : ($bulkRes['message'] ?? 'Booking failed.');
+
+                        if (! $itemSuccess) {
+                            Log::error("bulkCreateShipments: Shree Maruti booking failed for Order #{$order->id} (AWB #{$awb}): {$itemMsg}");
+                            $isDuplicateAwb = (
+                                stripos($itemMsg, 'already exist') !== false ||
+                                stripos($itemMsg, 'already exists') !== false ||
+                                stripos($itemMsg, 'already booked') !== false ||
+                                stripos($itemMsg, 'duplicate') !== false ||
+                                (stripos($itemMsg, 'reference number') !== false && stripos($itemMsg, 'exist') !== false)
+                            );
+                            if ($isDuplicateAwb) {
+                                $awbRecord->update(['status' => 'cancelled', 'order_id' => $order->id, 'assigned_at' => now()]);
+                            } else {
+                                $awbRecord->update(['status' => 'available', 'order_id' => null, 'assigned_at' => null]);
+                            }
+                            $marutiErrors[] = "Order #{$order->order_number}: ".trim($itemMsg);
+                            $failed[] = [
+                                'order_id' => $order->id,
+                                'order_number' => $order->order_number,
+                                'courier_name' => $courier,
+                                'error' => trim($itemMsg),
+                            ];
+
+                            continue;
+                        }
+
+                        $anyMarutiSuccess = true;
+
+                        $awbRecord->update([
+                            'status' => 'used',
+                            'order_id' => $order->id,
+                            'assigned_at' => now(),
+                        ]);
+
+                        $pickupPin = intval($activePartner['pincode'] ?? 412201);
+                        $rateRes = $this->shreeMaruti->calculateRate($activePartner, $token, [
+                            'from_pincode' => $pickupPin,
+                            'to_pincode' => $b['pincode'],
+                            'weight_grams' => $b['weight'],
+                            'length' => $b['length'] ?? 10,
+                            'width' => $b['width'] ?? 10,
+                            'height' => $b['height'] ?? 10,
+                        ]);
+                        $shippingCost = ($rateRes['success'] ?? false) ? round(floatval($rateRes['rate'] ?? 0), 2) : 0.00;
+
+                        $log = ShipmentLog::create([
+                            'order_id' => $order->id,
+                            'shipment_status' => 'booked',
+                            'tracking_number' => $awb,
+                            'courier_name' => $courier,
+                            'pickup_date' => now()->toDateString(),
+                            'awb_response' => $itemResult['raw'] ?? ($bulkRes['data'] ?? []),
+                            'remarks' => 'Shipment booked via Shree Maruti Bulk API.',
+                            'metadata' => [
+                                'pincode' => $b['pincode'],
+                                'rate' => $shippingCost,
+                                'dimensions' => ['length' => $b['length'], 'width' => $b['width'], 'height' => $b['height']],
+                                'weight' => $b['weight'],
+                                'booked_by' => auth()->id(),
+                            ],
+                        ]);
+
+                        $orderStatus = $order->status === 'pending' ? 'processing' : $order->status;
+                        $order->update([
+                            'status' => $orderStatus,
+                            'courier_name' => $courier,
+                            'shipment_status' => 'booked',
+                            'shipment_id' => $log->id,
+                            'shipping_cost' => $shippingCost,
+                            'length' => $b['length'],
+                            'width' => $b['width'],
+                            'height' => $b['height'],
+                            'weight' => $b['weight'],
+                            'pincode' => $b['pincode'],
+                        ]);
+
+                        $this->documents->generateLabel($order, null);
+
+                        $results[] = [
+                            'order_id' => $order->id,
+                            'order_number' => $order->order_number,
+                            'tracking_number' => $awb,
+                            'courier_name' => $courier,
+                            'rate' => $shippingCost,
+                            'label_ready' => true,
+                            'tracking_url' => $order->tracking_url,
+                        ];
+                    }
+
+                    if (! $anyMarutiSuccess && ! empty($marutiErrors)) {
+                        throw new \RuntimeException('Shree Maruti Bulk Booking Error: '.implode(' | ', $marutiErrors));
+                    }
+                });
+            } catch (\Throwable $e) {
+                Log::error("bulkCreateShipments: Shree Maruti batch failed: {$e->getMessage()}");
+                foreach ($marutiList as $b) {
+                    $alreadyFailed = collect($failed)->contains('order_id', $b['order']->id);
+                    if (! $alreadyFailed) {
+                        $failed[] = [
+                            'order_id' => $b['order']->id,
+                            'order_number' => $b['order']->order_number,
+                            'courier_name' => $b['courier_name'],
+                            'error' => $e->getMessage(),
+                        ];
+                    }
+                }
+            }
+        }
+
+        // ── 3. Process Shipmozo & Individual Couriers Sequentially ─────────
+        if (! empty($shipmozoList)) {
+            foreach ($shipmozoList as $booking) {
+                $order = $booking['order'];
+                $courier = $booking['courier_name'];
+
+                try {
+                    DB::transaction(function () use ($booking, $order, $courier, $partners, &$results) {
+                        $activePartner = $this->resolveActivePartnerConfig($booking['partner'] ?? null, $partners, 'shipmozo');
+
+                        Log::info("bulkCreateShipments: Booking via Shipmozo API for Order ID: {$order->id}");
+                        $bookResult = $this->shipmozo->generateWaybill($activePartner, $booking, $order);
+                        if (! ($bookResult['success'] ?? false)) {
+                            Log::error("bulkCreateShipments: Shipmozo booking failed for Order ID {$order->id}: ".($bookResult['message'] ?? 'Unknown error'));
+                            throw new \RuntimeException($bookResult['message'] ?? 'Shipmozo booking failed.');
+                        }
+                        $awb = $bookResult['awb'] ?? null;
+                        $awbResponse = $bookResult['raw_response'] ?? [];
+
+                        // Fallback for non-integrated couriers
+                        if (! $awb) {
+                            $awb = 'PENDING-'.strtoupper(substr(preg_replace('/\s+/', '', $courier), 0, 4)).'-'.mt_rand(100000, 999999);
+                        }
+
+                        $shippingCost = floatval($bookResult['rate'] ?? 0);
+                        if ($shippingCost <= 0) {
+                            $rateCalc = $this->calculateRateForOrder($booking['length'], $booking['width'], $booking['height'], $booking['weight'], $booking['pincode'], $courier, 412201, $order->id);
+                            $shippingCost = round(floatval($rateCalc['rate'] ?? 0), 2);
+                        } else {
+                            $shippingCost = round($shippingCost, 2);
+                        }
+
+                        $log = ShipmentLog::create([
+                            'order_id' => $order->id,
+                            'shipment_status' => 'booked',
+                            'tracking_number' => $awb,
+                            'courier_name' => $courier,
+                            'pickup_date' => now()->toDateString(),
+                            'awb_response' => $awbResponse ?? null,
+                            'remarks' => 'Shipment booked via Bulk Shipment.',
+                            'metadata' => [
+                                'pincode' => $booking['pincode'],
+                                'rate' => $shippingCost,
+                                'dimensions' => [
+                                    'length' => $booking['length'],
+                                    'width' => $booking['width'],
+                                    'height' => $booking['height'],
+                                ],
+                                'weight' => $booking['weight'],
+                                'booked_by' => auth()->id(),
+                            ],
+                        ]);
+
+                        $orderStatus = $order->status === 'pending' ? 'processing' : $order->status;
+                        $order->update([
+                            'status' => $orderStatus,
+                            'courier_name' => $courier,
+                            'shipment_status' => 'booked',
+                            'shipment_id' => $log->id,
+                            'shipping_cost' => $shippingCost,
+                            'length' => $booking['length'],
+                            'width' => $booking['width'],
+                            'height' => $booking['height'],
+                            'weight' => $booking['weight'],
+                            'pincode' => $booking['pincode'],
+                        ]);
+
+                        $this->documents->generateLabel($order, null);
+
+                        $results[] = [
+                            'order_id' => $order->id,
+                            'order_number' => $order->order_number,
+                            'tracking_number' => $awb,
+                            'courier_name' => $courier,
+                            'rate' => $shippingCost,
+                            'label_ready' => true,
+                            'tracking_url' => $order->tracking_url,
+                        ];
+                    });
+                } catch (\Throwable $e) {
+                    Log::error("bulkCreateShipments: Exception while booking Shipmozo order #{$order->id}: {$e->getMessage()}");
+                    $failed[] = [
+                        'order_id' => $order->id,
+                        'order_number' => $order->order_number,
+                        'courier_name' => $courier,
+                        'error' => $e->getMessage(),
+                    ];
+                }
+            }
+        }
+
+        $bookedCount = count($results);
+        $failedCount = count($failed);
+
+        Log::info("bulkCreateShipments: Completed bulk booking. Success: {$bookedCount}, Failed: {$failedCount}.");
+
+        if ($bookedCount === 0 && $failedCount > 0) {
+            return response()->json([
+                'success' => false,
+                'message' => 'All shipment bookings failed.',
+                'results' => [],
+                'failed' => $failed,
+            ], 422);
+        }
+
+        $message = "{$bookedCount} shipment(s) booked successfully.";
+        if ($failedCount > 0) {
+            $message .= " {$failedCount} shipment(s) failed.";
+        }
 
         return response()->json([
             'success' => true,
-            'message' => count($results).' shipments booked successfully.',
+            'message' => $message,
             'results' => $results,
+            'failed' => $failed,
         ]);
     }
 

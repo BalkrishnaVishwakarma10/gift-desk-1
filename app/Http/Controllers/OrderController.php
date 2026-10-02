@@ -108,6 +108,7 @@ final class OrderController extends Controller
     public function index(Request $request): View
     {
         $filters = $request->only(['project_name', 'printing_status', 'shipment_status', 'target_date_filter', 'dob_filter', 'search', 'zone', 'zones']);
+        $perPage = (int) $request->input('per_page', 100);
         session(['orders_last_url' => $request->fullUrl()]);
 
         $existingZones = Order::query()->whereNotNull('zone')->where('zone', '!=', '')->distinct()->orderBy('zone')->pluck('zone')->toArray();
@@ -115,7 +116,7 @@ final class OrderController extends Controller
         $availableZones = array_values(array_unique(array_filter(array_merge($defaultZones, $existingZones))));
 
         return view('orders.index', [
-            'orders' => $this->orders->paginate($filters),
+            'orders' => $this->orders->paginate($filters, $perPage),
             'projects' => Project::query()->orderBy('name')->get(),
             'warehouses' => Warehouse::query()->orderBy('name')->get(),
             'availableZones' => $availableZones,
@@ -1092,6 +1093,154 @@ final class OrderController extends Controller
         ]);
 
         return view('orders.shipment_success', compact('order'));
+    }
+
+    public function manualBooking(Request $request, Order $order): JsonResponse
+    {
+        $validated = $request->validate([
+            'courier_name' => ['required', 'string', 'max:100'],
+            'awb_number' => ['required', 'string', 'max:100'],
+            'tracking_url' => ['nullable', 'string', 'max:500'],
+            'shipping_cost' => ['nullable', 'numeric', 'min:0'],
+            'booking_date' => ['nullable', 'date'],
+            'length' => ['nullable', 'numeric', 'min:0'],
+            'width' => ['nullable', 'numeric', 'min:0'],
+            'height' => ['nullable', 'numeric', 'min:0'],
+            'weight' => ['nullable', 'numeric', 'min:0'],
+            'remarks' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $courierName = trim($validated['courier_name']);
+        $awbNumber = trim($validated['awb_number']);
+        $bookingDate = ! empty($validated['booking_date']) ? $validated['booking_date'] : now()->toDateString();
+        $shippingCost = isset($validated['shipping_cost']) && $validated['shipping_cost'] !== null
+            ? round(floatval($validated['shipping_cost']), 2)
+            : ($order->shipping_cost ? floatval($order->shipping_cost) : null);
+        $remarks = trim((string) ($validated['remarks'] ?? ''));
+
+        $trackingUrl = $this->resolveTrackingUrl(
+            $courierName,
+            $awbNumber,
+            $validated['tracking_url'] ?? null
+        );
+
+        $prevOrder = $order->toArray();
+
+        // 1. Create ShipmentLog record
+        $log = ShipmentLog::create([
+            'order_id' => $order->id,
+            'shipment_status' => 'booked',
+            'tracking_number' => $awbNumber,
+            'courier_name' => $courierName,
+            'remarks' => $remarks ?: 'Manually booked.',
+            'pickup_date' => $bookingDate,
+            'metadata' => [
+                'manual' => true,
+                'shipping_cost' => $shippingCost,
+                'rate' => $shippingCost,
+                'dimensions' => [
+                    'length' => $validated['length'] ?? $order->length,
+                    'width' => $validated['width'] ?? $order->width,
+                    'height' => $validated['height'] ?? $order->height,
+                ],
+                'weight' => $validated['weight'] ?? $order->weight,
+                'booked_by' => auth()->id(),
+                'booked_by_name' => auth()->user()?->name,
+            ],
+        ]);
+
+        // 2. Update Order
+        $newStatus = $order->status === 'pending' ? 'processing' : $order->status;
+        $updateData = [
+            'status' => $newStatus,
+            'shipment_status' => 'booked',
+            'courier_name' => $courierName,
+            'awb_number' => $awbNumber,
+            'tracking_url' => $trackingUrl,
+            'shipment_id' => $log->id,
+            'shipped_at' => $order->shipped_at ?: $bookingDate,
+        ];
+
+        if ($shippingCost !== null) {
+            $updateData['shipping_cost'] = $shippingCost;
+        }
+        if (isset($validated['length']) && $validated['length'] !== null && floatval($validated['length']) > 0) {
+            $updateData['length'] = floatval($validated['length']);
+        }
+        if (isset($validated['width']) && $validated['width'] !== null && floatval($validated['width']) > 0) {
+            $updateData['width'] = floatval($validated['width']);
+        }
+        if (isset($validated['height']) && $validated['height'] !== null && floatval($validated['height']) > 0) {
+            $updateData['height'] = floatval($validated['height']);
+        }
+        if (isset($validated['weight']) && $validated['weight'] !== null && floatval($validated['weight']) > 0) {
+            $updateData['weight'] = floatval($validated['weight']);
+        }
+
+        $order->update($updateData);
+
+        // 3. Record Activity Log
+        $this->activityLogger->record(
+            module: 'orders',
+            action: 'manual_booking',
+            previousValue: $prevOrder,
+            newValue: $order->fresh()->toArray(),
+            status: 'success',
+            metadata: [
+                'order_id' => $order->id,
+                'order_number' => $order->order_number,
+                'courier_name' => $courierName,
+                'awb_number' => $awbNumber,
+                'tracking_url' => $trackingUrl,
+                'shipping_cost' => $shippingCost,
+                'summary' => "Manual booking recorded for Order #{$order->order_number} ({$courierName} - AWB: {$awbNumber})",
+            ]
+        );
+
+        $fresh = $order->fresh();
+
+        return response()->json([
+            'success' => true,
+            'message' => "Order #{$order->order_number} manually booked successfully.",
+            'order' => [
+                'id' => $fresh->id,
+                'order_number' => $fresh->order_number,
+                'status' => $fresh->status,
+                'shipment_status' => $fresh->shipment_status,
+                'courier_name' => $fresh->courier_name,
+                'awb_number' => $fresh->awb_number,
+                'tracking_url' => $fresh->tracking_url,
+                'shipping_cost' => $fresh->shipping_cost,
+                'length' => floatval($fresh->length),
+                'width' => floatval($fresh->width),
+                'height' => floatval($fresh->height),
+                'weight' => floatval($fresh->weight),
+                'shipped_at' => $fresh->shipped_at ? $fresh->shipped_at->format('Y-m-d') : null,
+            ],
+        ]);
+    }
+
+    private function resolveTrackingUrl(string $courier, string $awb, ?string $providedUrl = null): string
+    {
+        if (! empty($providedUrl) && filter_var($providedUrl, FILTER_VALIDATE_URL)) {
+            return $providedUrl;
+        }
+
+        $courierLower = strtolower(trim($courier));
+        if (str_contains($courierLower, 'maruti') || str_contains($courierLower, 'shree')) {
+            return "https://www.shreemaruticourier.com/track-consignment/?consignment_no={$awb}";
+        }
+        if (str_contains($courierLower, 'bluedart') || str_contains($courierLower, 'blue')) {
+            return "https://www.bluedart.com/tracking?handler=tracking&awb={$awb}";
+        }
+        if (str_contains($courierLower, 'mozo') || str_contains($courierLower, 'shipmozo')) {
+            return "https://shipmozo.com/track?awb={$awb}";
+        }
+        if (str_contains($courierLower, 'delhivery')) {
+            return "https://www.delhivery.com/track/package/{$awb}";
+        }
+
+        return "https://www.google.com/search?q=track+package+{$awb}";
     }
 
     public function exportReport(Request $request)

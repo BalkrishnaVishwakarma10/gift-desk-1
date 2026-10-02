@@ -131,6 +131,7 @@ Route::middleware('auth')->group(static function (): void {
     Route::post('/orders/{order}/invoice', [DocumentController::class, 'invoice'])->name('orders.invoice');
     Route::get('/orders/{order}/shipment', [OrderController::class, 'shipmentForm'])->name('orders.shipment.form');
     Route::post('/orders/{order}/shipment', [OrderController::class, 'bookShipment'])->name('orders.shipment.book');
+    Route::post('/orders/{order}/manual-booking', [OrderController::class, 'manualBooking'])->name('orders.manual-booking');
 
     // Redesigned Shipment Module routes (Admin & Back Office)
     Route::get('/shipments', [ShipmentController::class, 'index'])->name('shipments.index');
