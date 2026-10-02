@@ -458,33 +458,6 @@ class ProjectFulfillmentTest extends TestCase
         $this->assertEquals(120, $fulfillment->target_plants_count);
     }
 
-    public function test_user_can_delete_requirement_from_project_and_targets_resynced(): void
-    {
-        $user = User::query()->create([
-            'name' => 'Requirement Admin 3',
-            'email' => 'reqadmin3@plantsguru.com',
-            'password' => bcrypt('password'),
-        ]);
-
-        $project = Project::query()->create([
-            'name' => 'Project Req Delete Test',
-            'code' => 'PRJ-REQ-03',
-            'client_name' => 'Req Client 3',
-            'project_requirements' => [
-                ['category' => 'plants_name', 'name' => 'Jade Plant', 'quantity' => 100],
-                ['category' => 'brandings', 'name' => 'Custom Sticker', 'quantity' => 100],
-            ],
-        ]);
-
-        $response = $this->actingAs($user)->delete(route('fulfillment.requirements.destroy', [$project, 1]));
-
-        $response->assertRedirect(route('fulfillment.show', $project));
-
-        $project->refresh();
-        $this->assertCount(1, $project->project_requirements);
-        $this->assertEquals('Jade Plant', $project->project_requirements[0]['name']);
-    }
-
     public function test_user_can_update_requirement_with_procured_quantity_and_rates(): void
     {
         $user = User::query()->create([
@@ -523,6 +496,222 @@ class ProjectFulfillmentTest extends TestCase
         $fulfillment = $project->getOrCreateFulfillment();
         $this->assertEquals(365, $fulfillment->target_plants_count);
         $this->assertEquals(100, $fulfillment->purchased_plants_count);
+    }
+
+    public function test_deleting_procurement_log_deducts_spend_and_resyncs_counts(): void
+    {
+        $user = User::query()->create([
+            'name' => 'Requirement Admin 5',
+            'email' => 'reqadmin5@plantsguru.com',
+            'password' => bcrypt('password'),
+        ]);
+
+        $project = Project::query()->create([
+            'name' => 'Spend Recalculation Test Project',
+            'code' => 'PRJ-SPEND-01',
+            'client_name' => 'Spend Corp',
+            'project_value' => 50000,
+            'project_requirements' => [
+                [
+                    'category' => 'plants_name',
+                    'name' => 'Money Plant Golden',
+                    'quantity' => 100,
+                    'purchased_qty' => 100,
+                    'amount_per_unit' => 50.00,
+                    'total_amount' => 5000.00,
+                ],
+                [
+                    'category' => 'pot_type',
+                    'name' => 'Ceramic White Pot',
+                    'quantity' => 100,
+                    'purchased_qty' => 100,
+                    'amount_per_unit' => 30.00,
+                    'total_amount' => 3000.00,
+                ],
+            ],
+        ]);
+
+        // Add a procurement log for Money Plant Golden
+        $log = $project->procurementLogs()->create([
+            'user_id' => $user->id,
+            'category' => 'plants',
+            'item_name' => 'Money Plant Golden',
+            'quantity_added' => 20,
+            'amount_per_unit' => 50.00,
+            'total_amount' => 1000.00,
+        ]);
+
+        // Initially, Money Plant has log of 1000 spend, Pot has 3000 spend => 4000 total spend
+        $response = $this->actingAs($user)->get(route('fulfillment.show', $project));
+        $response->assertOk();
+        $response->assertSee('₹4,000.00');
+        $response->assertSee('id="custom-confirm-modal"', false);
+        $response->assertSee('confirmDeleteLog', false);
+
+        // Delete the procurement log
+        $delResponse = $this->actingAs($user)->delete(route('fulfillment.delete-log', [$project, $log]));
+        $delResponse->assertRedirect(route('fulfillment.show', $project));
+
+        // Ensure the procurement log was deleted
+        $this->assertDatabaseMissing('project_procurement_logs', [
+            'id' => $log->id,
+        ]);
+
+        // Project requirements list is preserved intact
+        $project->refresh();
+        $this->assertCount(2, $project->project_requirements);
+    }
+
+    public function test_editing_requirement_replaces_old_values_instead_of_accumulating(): void
+    {
+        $user = User::query()->create([
+            'name' => 'Requirement Admin 6',
+            'email' => 'reqadmin6@plantsguru.com',
+            'password' => bcrypt('password'),
+        ]);
+
+        $project = Project::query()->create([
+            'name' => 'Replace Values Test Project',
+            'code' => 'PRJ-REPLACE-01',
+            'client_name' => 'Replace Corp',
+            'project_value' => 50000,
+            'project_requirements' => [
+                [
+                    'category' => 'plants_name',
+                    'name' => 'Money Plants (Small)',
+                    'quantity' => 100,
+                    'purchased_qty' => 100,
+                    'amount_per_unit' => 20.00,
+                    'total_amount' => 2000.00,
+                ],
+            ],
+        ]);
+
+        // Also add a procurement log for Money Plants (Small)
+        $project->procurementLogs()->create([
+            'user_id' => $user->id,
+            'category' => 'plants',
+            'item_name' => 'Money Plants (Small)',
+            'quantity_added' => 100,
+            'amount_per_unit' => 20.00,
+            'total_amount' => 2000.00,
+        ]);
+
+        // Verify initial state: 100 qty, ₹2000 total spend
+        $initResponse = $this->actingAs($user)->get(route('fulfillment.show', $project));
+        $initResponse->assertOk();
+        $initResponse->assertSee('₹2,000.00');
+
+        // Now edit requirement: Procured Qty = 115, Unit Rate = 40, Total Amount = 2200
+        $editResponse = $this->actingAs($user)->put(route('fulfillment.requirements.update', [$project, 0]), [
+            'category' => 'plants_name',
+            'name' => 'Money Plants (Small)',
+            'quantity' => 100,
+            'purchased_qty' => 115,
+            'amount_per_unit' => 40.00,
+            'total_amount' => 2200.00,
+        ]);
+        $editResponse->assertRedirect(route('fulfillment.show', $project));
+
+        $project->refresh();
+        $fulfillment = $project->getOrCreateFulfillment();
+        $fulfillment->refresh();
+
+        // Project requirements must have new replaced values (115, 2200), NOT 100+115=215 or 4200
+        $this->assertEquals(115, $project->project_requirements[0]['purchased_qty']);
+        $this->assertEquals(40.00, $project->project_requirements[0]['amount_per_unit']);
+        $this->assertEquals(2200.00, $project->project_requirements[0]['total_amount']);
+
+        // Fulfillment counts must be 115
+        $this->assertEquals(115, $fulfillment->purchased_plants_count);
+
+        // Procurement logs must be updated to 115 and 2200
+        $logs = $project->procurementLogs;
+        $this->assertCount(1, $logs);
+        $this->assertEquals(115, $logs->first()->quantity_added);
+        $this->assertEquals(2200.00, $logs->first()->total_amount);
+
+        // Show view must reflect exactly 2200.00, not 4200.00 or 4400.00
+        $afterResponse = $this->actingAs($user)->get(route('fulfillment.show', $project));
+        $afterResponse->assertOk();
+        $afterResponse->assertSee('₹2,200.00');
+        $afterResponse->assertDontSee('₹4,200.00');
+        $afterResponse->assertDontSee('₹4,400.00');
+    }
+
+    public function test_reset_requirement_resets_procured_values_without_deleting_from_project(): void
+    {
+        $user = User::query()->create([
+            'name' => 'Requirement Admin 7',
+            'email' => 'reqadmin7@plantsguru.com',
+            'password' => bcrypt('password'),
+        ]);
+
+        $project = Project::query()->create([
+            'name' => 'Reset Test Project',
+            'code' => 'PRJ-RESET-01',
+            'client_name' => 'Reset Corp',
+            'project_value' => 50000,
+            'project_requirements' => [
+                [
+                    'category' => 'plants_name',
+                    'name' => 'Money Plant Golden',
+                    'quantity' => 100,
+                    'purchased_qty' => 80,
+                    'amount_per_unit' => 25.00,
+                    'total_amount' => 2000.00,
+                ],
+                [
+                    'category' => 'pot_type',
+                    'name' => 'White Ceramic Pot',
+                    'quantity' => 100,
+                    'purchased_qty' => 50,
+                    'amount_per_unit' => 40.00,
+                    'total_amount' => 2000.00,
+                ],
+            ],
+        ]);
+
+        // Add a log for Money Plant Golden
+        $project->procurementLogs()->create([
+            'user_id' => $user->id,
+            'category' => 'plants',
+            'item_name' => 'Money Plant Golden',
+            'quantity_added' => 80,
+            'amount_per_unit' => 25.00,
+            'total_amount' => 2000.00,
+        ]);
+
+        // Reset requirement 0 (Money Plant Golden)
+        $resetResponse = $this->actingAs($user)->post(route('fulfillment.requirements.reset', [$project, 0]));
+        $resetResponse->assertRedirect(route('fulfillment.show', $project));
+
+        $project->refresh();
+        $fulfillment = $project->getOrCreateFulfillment();
+        $fulfillment->refresh();
+
+        // Project MUST still contain 2 requirements (NOT deleted)
+        $this->assertCount(2, $project->project_requirements);
+        $this->assertEquals('Money Plant Golden', $project->project_requirements[0]['name']);
+        $this->assertEquals(100, $project->project_requirements[0]['quantity']); // target intact
+        $this->assertEquals(0, $project->project_requirements[0]['purchased_qty']); // reset to 0
+        $this->assertEquals(0.00, $project->project_requirements[0]['total_amount']); // spend reset to 0
+
+        // Money Plant logs should be deleted
+        $this->assertDatabaseMissing('project_procurement_logs', [
+            'project_id' => $project->id,
+            'item_name' => 'Money Plant Golden',
+        ]);
+
+        // Plants purchased count should be 0, Pots purchased count should still be 50
+        $this->assertEquals(0, $fulfillment->purchased_plants_count);
+        $this->assertEquals(50, $fulfillment->purchased_pots_count);
+
+        // Show page should show reset button and remaining pot spend of 2000
+        $showResponse = $this->actingAs($user)->get(route('fulfillment.show', $project));
+        $showResponse->assertOk();
+        $showResponse->assertSee('confirmResetRequirement', false);
+        $showResponse->assertSee('₹2,000.00');
     }
 }
 

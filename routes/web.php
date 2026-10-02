@@ -101,7 +101,7 @@ Route::middleware('auth')->group(static function (): void {
         Route::put('/fulfillment/{project}', [FulfillmentController::class, 'update'])->name('fulfillment.update');
         Route::post('/fulfillment/{project}/requirements', [FulfillmentController::class, 'storeRequirement'])->name('fulfillment.requirements.store');
         Route::put('/fulfillment/{project}/requirements/{index}', [FulfillmentController::class, 'updateRequirement'])->name('fulfillment.requirements.update');
-        Route::delete('/fulfillment/{project}/requirements/{index}', [FulfillmentController::class, 'destroyRequirement'])->name('fulfillment.requirements.destroy');
+        Route::post('/fulfillment/{project}/requirements/{index}/reset', [FulfillmentController::class, 'resetRequirement'])->name('fulfillment.requirements.reset');
         Route::post('/fulfillment/{project}/log', [FulfillmentController::class, 'logProcurement'])->name('fulfillment.log-procurement');
         Route::put('/fulfillment/{project}/log/{log}', [FulfillmentController::class, 'updateProcurementLog'])->name('fulfillment.update-log');
         Route::delete('/fulfillment/{project}/log/{log}', [FulfillmentController::class, 'deleteProcurementLog'])->name('fulfillment.delete-log');

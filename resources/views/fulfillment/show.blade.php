@@ -82,8 +82,20 @@
                     ],
                 ];
 
-                foreach ($project->procurementLogs as $log) {
-                    $cat = strtolower((string) $log->category);
+                $progressItems = $fulfillment->requirements_progress ?? [];
+                if (empty($progressItems)) {
+                    foreach ($project->requirements_list as $r) {
+                        $progressItems[] = [
+                            'category' => $r['category'] ?? 'other',
+                            'name' => $r['name'] ?? '',
+                            'spend_amount' => (float) ($r['total_amount'] ?? 0.0),
+                            'purchased_qty' => (int) ($r['purchased_qty'] ?? 0),
+                        ];
+                    }
+                }
+
+                foreach ($progressItems as $prog) {
+                    $cat = strtolower((string) ($prog['category'] ?? ''));
                     $key = match(true) {
                         stripos($cat, 'plant') !== false => 'plants',
                         stripos($cat, 'pot') !== false => 'pots',
@@ -91,8 +103,11 @@
                         stripos($cat, 'brand') !== false => 'branding',
                         default => 'other',
                     };
-                    $categorySpend[$key]['amount'] += (float) $log->total_amount;
-                    $categorySpend[$key]['count'] += 1;
+                    $spend = (float) ($prog['spend_amount'] ?? 0.0);
+                    $categorySpend[$key]['amount'] += $spend;
+                    if ($spend > 0 || !empty($prog['purchased_qty']) || !empty($prog['target_qty'])) {
+                        $categorySpend[$key]['count'] += 1;
+                    }
                 }
 
                 $totalSpend = array_sum(array_column($categorySpend, 'amount'));
@@ -101,11 +116,13 @@
                 $remainingBudget = max(0, $projectValue - $totalSpend);
                 $isOverBudget = $totalSpend > $projectValue && $projectValue > 0;
             @endphp
-            <div class="card" style="padding: 12px 16px; border-radius: 10px; border: 1.5px solid var(--color-border); background: var(--color-surface);">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 10px;">
+            <div class="card" style="padding: 16px 20px; border-radius: 12px; border: 1.5px solid var(--color-border); background: var(--color-surface);">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 14px;">
                     <div>
-                        <div style="font-size: 0.72rem; font-weight: 700; color: var(--color-text-muted); text-transform: uppercase;">Project Fulfillment Status</div>
-                        <div style="font-size: 0.82rem; color: var(--color-text-muted); margin-top: 1px;">Client: <strong style="color: var(--color-text);">{{ $project->client_name ?: 'N/A' }}</strong> &bull; Total Orders: <strong style="color: var(--color-text);">{{ $totalOrders }}</strong></div>
+                        <div style="font-size: 0.72rem; font-weight: 700; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.5px;">Project Fulfillment Status</div>
+                        <div style="font-size: 0.84rem; color: var(--color-text-muted); margin-top: 3px;">
+                            Client: <a href="{{ route('projects.show', $project) }}" style="color: var(--color-text); text-decoration: none; font-weight: 700;" onmouseover="this.style.textDecoration='underline';" onmouseout="this.style.textDecoration='none';" title="View Project Details">{{ $project->client_name ?: 'N/A' }}</a> &bull; Total Orders: <strong style="color: var(--color-text);">{{ $totalOrders }}</strong>
+                        </div>
                     </div>
 
                     <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0; white-space: nowrap;">
@@ -122,69 +139,20 @@
                     </div>
                 </div>
 
-                <!-- Progress Meters Grid -->
-                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; border-top: 1px solid var(--color-border); padding-top: 20px;">
-                    <div>
-                        <div style="display: flex; justify-content: space-between; font-size: 0.82rem; font-weight: 600; margin-bottom: 6px;">
-                            <span>Plants Procurement</span>
-                            <span style="color: var(--color-brand-strong);">{{ $fulfillment->plants_progress_percent }}%</span>
-                        </div>
-                        <div style="background: var(--color-border); height: 8px; border-radius: 4px; overflow: hidden;">
-                            <div style="width: {{ $fulfillment->plants_progress_percent }}%; background: var(--color-brand-strong); height: 100%;"></div>
-                        </div>
-                        <div style="font-size: 0.76rem; color: var(--color-text-muted); margin-top: 4px;">{{ $fulfillment->purchased_plants_count }} / {{ $fulfillment->target_plants_count }} plants</div>
-                    </div>
-
-                    <div>
-                        <div style="display: flex; justify-content: space-between; font-size: 0.82rem; font-weight: 600; margin-bottom: 6px;">
-                            <span>Pots Readiness</span>
-                            <span style="color: #3b82f6;">{{ $fulfillment->pots_progress_percent }}%</span>
-                        </div>
-                        <div style="background: var(--color-border); height: 8px; border-radius: 4px; overflow: hidden;">
-                            <div style="width: {{ $fulfillment->pots_progress_percent }}%; background: #3b82f6; height: 100%;"></div>
-                        </div>
-                        <div style="font-size: 0.76rem; color: var(--color-text-muted); margin-top: 4px;">{{ $fulfillment->purchased_pots_count }} / {{ $fulfillment->target_pots_count }} pots</div>
-                    </div>
-
-                    <div>
-                        <div style="display: flex; justify-content: space-between; font-size: 0.82rem; font-weight: 600; margin-bottom: 6px;">
-                            <span>Boxes Readiness</span>
-                            <span style="color: #f59e0b;">{{ $fulfillment->boxes_progress_percent }}%</span>
-                        </div>
-                        <div style="background: var(--color-border); height: 8px; border-radius: 4px; overflow: hidden;">
-                            <div style="width: {{ $fulfillment->boxes_progress_percent }}%; background: #f59e0b; height: 100%;"></div>
-                        </div>
-                        <div style="font-size: 0.76rem; color: var(--color-text-muted); margin-top: 4px;">{{ $fulfillment->purchased_boxes_count }} / {{ $fulfillment->target_boxes_count }} boxes</div>
-                    </div>
-
-                    <div>
-                        @php
-                            $shippedCount = $booked + $manifested + $inTransit + $delivered;
-                            $dispatchPct = $totalOrders > 0 ? (int) round(($shippedCount / $totalOrders) * 100) : 0;
-                        @endphp
-                        <div style="display: flex; justify-content: space-between; font-size: 0.82rem; font-weight: 600; margin-bottom: 6px;">
-                            <span>Courier Dispatch</span>
-                            <span style="color: #10b981;">{{ $dispatchPct }}%</span>
-                        </div>
-                        <div style="background: var(--color-border); height: 8px; border-radius: 4px; overflow: hidden;">
-                            <div style="width: {{ $dispatchPct }}%; background: #10b981; height: 100%;"></div>
-                        </div>
-                        <div style="font-size: 0.76rem; color: var(--color-text-muted); margin-top: 4px;">{{ $shippedCount }} / {{ $totalOrders }} orders</div>
-                    </div>
-
-                    <div onclick="openSpendBreakdownModal()" style="cursor: pointer; padding: 6px 10px; margin: -6px -10px; border-radius: 8px; transition: all 150ms ease; border: 1px solid transparent;" onmouseover="this.style.background='var(--color-background-soft, #f8fafc)'; this.style.borderColor='var(--color-border)';" onmouseout="this.style.background='transparent'; this.style.borderColor='transparent';" title="Click to view category-wise spend breakdown">
+                <!-- Total Spend Bar Section (Budget, Percent, Bar, Breakdown) -->
+                <div style="border-top: 1px solid var(--color-border); padding-top: 14px;">
+                    <div onclick="openSpendBreakdownModal()" style="cursor: pointer; padding: 10px 14px; border-radius: 8px; transition: all 150ms ease; border: 1px solid var(--color-border); background: var(--color-background-soft);" onmouseover="this.style.background='rgba(99, 102, 241, 0.04)'; this.style.borderColor='rgba(99, 102, 241, 0.35)';" onmouseout="this.style.background='var(--color-background-soft)'; this.style.borderColor='var(--color-border)';" title="Click to view category-wise spend breakdown">
                         <div style="display: flex; justify-content: space-between; font-size: 0.82rem; font-weight: 600; margin-bottom: 6px; align-items: center;">
                             <span style="display: inline-flex; align-items: center; gap: 5px; color: var(--color-text);">
                                 <span>Total Spend Amount</span>
-                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#6366f1" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
                             </span>
-                            <span style="color: #6366f1; font-weight: 700;">{{ $spendPercent }}%</span>
+                            <span id="summary-spend-percent" style="color: #6366f1; font-weight: 700;">{{ $spendPercent }}%</span>
                         </div>
                         <div style="background: var(--color-border); height: 8px; border-radius: 4px; overflow: hidden;">
-                            <div style="width: {{ $spendPercent }}%; background: #6366f1; height: 100%;"></div>
+                            <div id="summary-spend-bar" style="width: {{ $spendPercent }}%; background: #6366f1; height: 100%;"></div>
                         </div>
                         <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.76rem; margin-top: 5px;">
-                            <span style="color: var(--color-text-muted);">₹{{ number_format($totalSpend, 2) }} / ₹{{ number_format($projectValue, 2) }} budget</span>
+                            <span id="summary-spend-text" style="color: var(--color-text-muted);">₹{{ number_format($totalSpend, 2) }} / ₹{{ number_format($projectValue, 2) }} budget</span>
                             <span style="font-size: 0.70rem; font-weight: 700; color: #6366f1; background: rgba(99, 102, 241, 0.08); padding: 1px 6px; border-radius: 4px; border: 1px solid rgba(99, 102, 241, 0.25); display: inline-flex; align-items: center; gap: 3px;">
                                 Breakdown ↗
                             </span>
@@ -297,7 +265,18 @@
                                         $reqTotalSpend = (float) ($req['total_amount'] ?? $spendAmount);
                                     @endphp
 
-                                    <tr>
+                                    @php
+                                        $catGroup = match(true) {
+                                            stripos($catKey, 'plant') !== false => 'plants',
+                                            stripos($catKey, 'pot') !== false => 'pots',
+                                            stripos($catKey, 'box') !== false || stripos($catKey, 'pack') !== false => 'boxes',
+                                            stripos($catKey, 'brand') !== false => 'branding',
+                                            default => 'other',
+                                        };
+                                        $unitLabel = $catKey === 'plants_name' ? 'plants' : ($catKey === 'master_box_type' || $catKey === 'sub_box_type' ? 'boxes' : ($catKey === 'pot_size' || $catKey === 'pot_type' ? 'pots' : 'units'));
+                                    @endphp
+
+                                    <tr class="req-row" data-idx="{{ $idx }}" data-cat="{{ $catGroup }}" data-target-qty="{{ $targetQty }}" data-unit-rate="{{ $reqUnitRate }}" data-orig-spend="{{ $spendAmount }}" data-orig-qty="{{ $purchasedQty }}" data-unit-label="{{ $unitLabel }}">
                                         <td>
                                             <span class="badge {{ $meta['badgeClass'] }}">
                                                 {{ $meta['label'] }}
@@ -305,7 +284,7 @@
                                             <input type="hidden" name="requirements_progress[{{ $idx }}][category]" value="{{ $catKey }}">
                                             <input type="hidden" name="requirements_progress[{{ $idx }}][name]" value="{{ $req['name'] }}">
                                             <input type="hidden" name="requirements_progress[{{ $idx }}][target_qty]" value="{{ $targetQty }}">
-                                            <input type="hidden" name="requirements_progress[{{ $idx }}][spend_amount]" value="{{ $spendAmount }}">
+                                            <input type="hidden" class="req-spend-input" name="requirements_progress[{{ $idx }}][spend_amount]" value="{{ $spendAmount }}">
                                         </td>
 
                                         <td style="font-weight: 600; color: var(--color-text); font-size: 0.84rem;">
@@ -322,10 +301,10 @@
                                         </td>
 
                                         <td>
-                                            <input type="number" name="requirements_progress[{{ $idx }}][purchased_qty]" value="{{ $purchasedQty }}" min="0" style="width: 80px; height: 24px; padding: 2px 6px; border: 1px solid var(--color-border); border-radius: 4px; font-size: 0.84rem; font-weight: 600; background: var(--color-surface); color: var(--color-text); box-sizing: border-box;">
+                                            <input type="number" class="req-purchased-qty-input" name="requirements_progress[{{ $idx }}][purchased_qty]" value="{{ $purchasedQty }}" min="0" oninput="recalculateDynamicSpend()" style="width: 80px; height: 24px; padding: 2px 6px; border: 1px solid var(--color-border); border-radius: 4px; font-size: 0.84rem; font-weight: 600; background: var(--color-surface); color: var(--color-text); box-sizing: border-box;">
                                         </td>
 
-                                        <td style="font-weight: 600; color: var(--color-text); font-size: 0.84rem; font-family:'IBM Plex Mono',monospace;">
+                                        <td class="req-spend-display" style="font-weight: 600; color: var(--color-text); font-size: 0.84rem; font-family:'IBM Plex Mono',monospace;">
                                             ₹{{ number_format($spendAmount, 2) }}
                                         </td>
 
@@ -333,15 +312,15 @@
                                             <div style="display: flex; flex-direction: column; gap: 2px;">
                                                 <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.76rem; font-weight: 700;">
                                                     <span class="muted" style="font-size: 0.74rem;">{{ $meta['label'] }}</span>
-                                                    <span style="color: {{ $barColor }};">{{ $progressPct }}%</span>
+                                                    <span class="req-progress-pct" style="color: {{ $barColor }};">{{ $progressPct }}%</span>
                                                 </div>
 
                                                 <div style="background: #e2e8f0; height: 5px; border-radius: 3px; overflow: hidden; width: 100%;">
-                                                    <div style="width: {{ $progressPct }}%; background: {{ $barColor }}; height: 100%; border-radius: 3px; transition: width 0.3s ease;"></div>
+                                                    <div class="req-progress-bar" style="width: {{ $progressPct }}%; background: {{ $barColor }}; height: 100%; border-radius: 3px; transition: width 0.3s ease;"></div>
                                                 </div>
 
-                                                <div class="muted" style="font-size: 0.72rem;">
-                                                    {{ $purchasedQty }} / {{ $targetQty }} {{ $catKey === 'plants_name' ? 'plants' : ($catKey === 'master_box_type' || $catKey === 'sub_box_type' ? 'boxes' : ($catKey === 'pot_size' || $catKey === 'pot_type' ? 'pots' : 'units')) }}
+                                                <div class="req-progress-text muted" style="font-size: 0.72rem;">
+                                                    {{ $purchasedQty }} / {{ $targetQty }} {{ $unitLabel }}
                                                 </div>
                                             </div>
                                         </td>
@@ -352,9 +331,11 @@
                                                     onclick="openEditReqModal({{ $idx }}, '{{ addslashes($catKey) }}', '{{ addslashes($req['name'] ?? '') }}', {{ $targetQty }}, {{ $purchasedQty }}, {{ $reqUnitRate }}, {{ $reqTotalSpend }}, '{{ route('fulfillment.requirements.update', [$project, $idx]) }}')">
                                                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                                                 </button>
-                                                <button type="button" class="btn" title="Delete Requirement" style="height: 28px; width: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid rgba(239, 68, 68, 0.3); background: rgba(239, 68, 68, 0.06); color: #ef4444; border-radius: 4px; cursor: pointer;"
-                                                    onclick="confirmDeleteRequirement('{{ route('fulfillment.requirements.destroy', [$project, $idx]) }}', '{{ addslashes($req['name'] ?? 'Requirement') }}')">
-                                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                                                <button type="button" class="btn" title="Reset Procured Values" style="height: 28px; width: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid rgba(245, 158, 11, 0.4); background: rgba(245, 158, 11, 0.08); color: #d97706; border-radius: 4px; cursor: pointer; transition: all 0.15s ease;"
+                                                    onmouseover="this.style.background='rgba(245, 158, 11, 0.18)'; this.style.borderColor='rgba(245, 158, 11, 0.6)';"
+                                                    onmouseout="this.style.background='rgba(245, 158, 11, 0.08)'; this.style.borderColor='rgba(245, 158, 11, 0.4)';"
+                                                    onclick="confirmResetRequirement('{{ route('fulfillment.requirements.reset', [$project, $idx]) }}', '{{ addslashes($req['name'] ?? 'Requirement') }}')">
+                                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
                                                 </button>
                                             </div>
                                         </td>
@@ -615,9 +596,15 @@
                         </div>
                     </div>
 
-                    <div style="font-size: 0.76rem; color: var(--color-text-muted); text-align: right; line-height: 1.35; flex-shrink: 0;">
-                        Logged by <strong style="color: var(--color-text);">{{ $log->user->name ?? 'User' }}</strong><br>
-                        <span>{{ $log->created_at ? $log->created_at->format('d M Y, h:i A') : '—' }}</span>
+                    <div style="display: flex; align-items: center; gap: 12px; flex-shrink: 0;">
+                        <div style="font-size: 0.76rem; color: var(--color-text-muted); text-align: right; line-height: 1.35;">
+                            Logged by <strong style="color: var(--color-text);">{{ $log->user->name ?? 'User' }}</strong><br>
+                            <span>{{ $log->created_at ? $log->created_at->format('d M Y, h:i A') : '—' }}</span>
+                        </div>
+                        <button type="button" class="btn" title="Delete Procurement Entry" style="height: 28px; width: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid rgba(239, 68, 68, 0.3); background: rgba(239, 68, 68, 0.06); color: #ef4444; border-radius: 4px; cursor: pointer;"
+                            onclick="confirmDeleteLog('{{ route('fulfillment.delete-log', [$project, $log]) }}', '{{ addslashes($log->item_name) }} (+{{ $log->quantity_added }})')">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                        </button>
                     </div>
                 </div>
             @empty
@@ -895,8 +882,13 @@
     </div>
 </div>
 
-<!-- Hidden Delete Requirement Form -->
-<form id="delete-requirement-form" method="POST" action="" style="display: none;">
+<!-- Hidden Reset Requirement Form -->
+<form id="reset-requirement-form" method="POST" action="" style="display: none;">
+    @csrf
+</form>
+
+<!-- Hidden Delete Log Form -->
+<form id="delete-log-form" method="POST" action="" style="display: none;">
     @csrf
     @method('DELETE')
 </form>
@@ -926,10 +918,10 @@
             <!-- Total Spent -->
             <div style="padding: 14px 16px; border-radius: 10px; border: 1.5px solid rgba(99, 102, 241, 0.25); background: rgba(99, 102, 241, 0.04);">
                 <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: #6366f1; letter-spacing: 0.5px; margin-bottom: 4px;">Total Spent</div>
-                <div style="font-size: 1.35rem; font-weight: 800; color: var(--color-text); font-family: 'IBM Plex Mono', monospace;">
+                <div id="modal-total-spend" style="font-size: 1.35rem; font-weight: 800; color: var(--color-text); font-family: 'IBM Plex Mono', monospace;">
                     ₹{{ number_format($totalSpend, 2) }}
                 </div>
-                <div style="font-size: 0.75rem; color: var(--color-text-muted); margin-top: 4px;">
+                <div id="modal-spend-percent-text" style="font-size: 0.75rem; color: var(--color-text-muted); margin-top: 4px;">
                     <strong>{{ $spendPercent }}%</strong> of budget utilized
                 </div>
             </div>
@@ -937,7 +929,7 @@
             <!-- Project Budget -->
             <div style="padding: 14px 16px; border-radius: 10px; border: 1.5px solid var(--color-border); background: var(--color-background-soft);">
                 <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--color-text-muted); letter-spacing: 0.5px; margin-bottom: 4px;">Project Budget</div>
-                <div style="font-size: 1.35rem; font-weight: 800; color: var(--color-text); font-family: 'IBM Plex Mono', monospace;">
+                <div id="modal-project-budget" style="font-size: 1.35rem; font-weight: 800; color: var(--color-text); font-family: 'IBM Plex Mono', monospace;">
                     ₹{{ number_format($projectValue, 2) }}
                 </div>
                 <div style="font-size: 0.75rem; color: var(--color-text-muted); margin-top: 4px;">
@@ -946,14 +938,14 @@
             </div>
 
             <!-- Budget Remaining / Over -->
-            <div style="padding: 14px 16px; border-radius: 10px; border: 1.5px solid {{ $isOverBudget ? 'rgba(239, 68, 68, 0.35)' : 'rgba(16, 185, 129, 0.35)' }}; background: {{ $isOverBudget ? 'rgba(239, 68, 68, 0.05)' : 'rgba(16, 185, 129, 0.05)' }};">
-                <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: {{ $isOverBudget ? '#dc2626' : '#059669' }}; letter-spacing: 0.5px; margin-bottom: 4px;">
+            <div id="modal-budget-card" style="padding: 14px 16px; border-radius: 10px; border: 1.5px solid {{ $isOverBudget ? 'rgba(239, 68, 68, 0.35)' : 'rgba(16, 185, 129, 0.35)' }}; background: {{ $isOverBudget ? 'rgba(239, 68, 68, 0.05)' : 'rgba(16, 185, 129, 0.05)' }};">
+                <div id="modal-budget-remaining-title" style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: {{ $isOverBudget ? '#dc2626' : '#059669' }}; letter-spacing: 0.5px; margin-bottom: 4px;">
                     {{ $isOverBudget ? 'Budget Exceeded' : 'Budget Remaining' }}
                 </div>
-                <div style="font-size: 1.35rem; font-weight: 800; color: {{ $isOverBudget ? '#dc2626' : '#059669' }}; font-family: 'IBM Plex Mono', monospace;">
+                <div id="modal-budget-remaining-amount" style="font-size: 1.35rem; font-weight: 800; color: {{ $isOverBudget ? '#dc2626' : '#059669' }}; font-family: 'IBM Plex Mono', monospace;">
                     ₹{{ number_format($isOverBudget ? ($totalSpend - $projectValue) : $remainingBudget, 2) }}
                 </div>
-                <div style="font-size: 0.75rem; color: var(--color-text-muted); margin-top: 4px;">
+                <div id="modal-budget-remaining-subtext" style="font-size: 0.75rem; color: var(--color-text-muted); margin-top: 4px;">
                     @if($isOverBudget)
                         <span style="color: #dc2626; font-weight: 600;">⚠️ ₹{{ number_format($totalSpend - $projectValue, 2) }} over limit</span>
                     @else
@@ -994,14 +986,14 @@
                                     </span>
                                 @endif
                             </td>
-                            <td style="padding: 11px 14px; text-align: center; font-size: 0.8rem; color: var(--color-text);">
+                            <td id="modal-cat-count-{{ $catKey }}" style="padding: 11px 14px; text-align: center; font-size: 0.8rem; color: var(--color-text);">
                                 @if($catKey === 'shipping')
                                     <span style="font-weight: 600;">{{ $catData['count'] }}</span> <span style="font-size: 0.72rem; color: var(--color-text-muted);">orders</span>
                                 @else
                                     <span style="font-weight: 600;">{{ $catData['count'] }}</span> <span style="font-size: 0.72rem; color: var(--color-text-muted);">logs</span>
                                 @endif
                             </td>
-                            <td style="padding: 11px 14px; text-align: right; font-family: 'IBM Plex Mono', monospace; font-weight: 700; color: {{ $catData['amount'] > 0 ? 'var(--color-text)' : 'var(--color-text-muted)' }}; font-size: 0.90rem;">
+                            <td id="modal-cat-amount-{{ $catKey }}" style="padding: 11px 14px; text-align: right; font-family: 'IBM Plex Mono', monospace; font-weight: 700; color: {{ $catData['amount'] > 0 ? 'var(--color-text)' : 'var(--color-text-muted)' }}; font-size: 0.90rem;">
                                 ₹{{ number_format($catData['amount'], 2) }}
                             </td>
                         </tr>
@@ -1012,10 +1004,10 @@
                         <td colspan="2" style="padding: 12px 14px; color: var(--color-text);">
                             Total Project Expenditure
                         </td>
-                        <td style="padding: 12px 14px; text-align: center; font-size: 0.82rem; color: var(--color-text);">
+                        <td id="modal-cat-total-count" style="padding: 12px 14px; text-align: center; font-size: 0.82rem; color: var(--color-text);">
                             {{ array_sum(array_column($categorySpend, 'count')) }} entries
                         </td>
-                        <td style="padding: 12px 14px; text-align: right; font-family: 'IBM Plex Mono', monospace; font-size: 1rem; color: #6366f1;">
+                        <td id="modal-cat-total-spend" style="padding: 12px 14px; text-align: right; font-family: 'IBM Plex Mono', monospace; font-size: 1rem; color: #6366f1;">
                             ₹{{ number_format($totalSpend, 2) }}
                         </td>
                     </tr>
@@ -1037,6 +1029,163 @@
 
 @push('scripts')
 <script>
+    window.PROJECT_VALUE = {{ (float) ($project->project_value ?? 0) }};
+    window.SHIPPING_SPEND = {{ (float) $shippingSpend }};
+
+    function formatIndianMoney(amount) {
+        return Number(amount || 0).toLocaleString('en-IN', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+        });
+    }
+
+    function recalculateDynamicSpend() {
+        const rows = document.querySelectorAll('.req-row');
+        const categorySpend = {
+            plants: 0,
+            pots: 0,
+            boxes: 0,
+            branding: 0,
+            other: 0,
+            shipping: window.SHIPPING_SPEND || 0
+        };
+
+        const categoryCounts = {
+            plants: { purchased: 0, target: 0 },
+            pots: { purchased: 0, target: 0 },
+            boxes: { purchased: 0, target: 0 }
+        };
+
+        rows.forEach(row => {
+            const cat = row.dataset.cat || 'other';
+            const targetQty = parseFloat(row.dataset.targetQty) || 0;
+            let unitRate = parseFloat(row.dataset.unitRate) || 0;
+            const origSpend = parseFloat(row.dataset.origSpend) || 0;
+            const origQty = parseFloat(row.dataset.origQty) || 0;
+            const unitLabel = row.dataset.unitLabel || 'units';
+
+            const qtyInput = row.querySelector('.req-purchased-qty-input');
+            const spendInput = row.querySelector('.req-spend-input');
+            const spendDisplay = row.querySelector('.req-spend-display');
+            const progressPctSpan = row.querySelector('.req-progress-pct');
+            const progressBar = row.querySelector('.req-progress-bar');
+            const progressText = row.querySelector('.req-progress-text');
+
+            const purchasedQty = qtyInput ? (parseFloat(qtyInput.value) || 0) : 0;
+
+            // Calculate item spend
+            let itemSpend = 0;
+            if (unitRate > 0) {
+                itemSpend = purchasedQty * unitRate;
+            } else if (origQty > 0 && origSpend > 0) {
+                unitRate = origSpend / origQty;
+                itemSpend = purchasedQty * unitRate;
+            } else {
+                itemSpend = 0;
+            }
+
+            // Update row spend input & display
+            if (spendInput) spendInput.value = itemSpend.toFixed(2);
+            if (spendDisplay) spendDisplay.textContent = '₹' + formatIndianMoney(itemSpend);
+
+            // Update row progress
+            const rowPct = targetQty > 0 ? Math.min(100, Math.round((purchasedQty / targetQty) * 100)) : (purchasedQty > 0 ? 100 : 0);
+            let barColor = '#94a3b8';
+            if (rowPct >= 100) {
+                barColor = '#10b981';
+            } else if (rowPct > 0) {
+                barColor = '#0284c7';
+            }
+            if (progressPctSpan) {
+                progressPctSpan.textContent = rowPct + '%';
+                progressPctSpan.style.color = barColor;
+            }
+            if (progressBar) {
+                progressBar.style.width = rowPct + '%';
+                progressBar.style.background = barColor;
+            }
+            if (progressText) {
+                progressText.textContent = purchasedQty + ' / ' + targetQty + ' ' + unitLabel;
+            }
+
+            // Aggregate category spend
+            if (categorySpend.hasOwnProperty(cat)) {
+                categorySpend[cat] += itemSpend;
+            } else {
+                categorySpend.other += itemSpend;
+            }
+
+            // Aggregate category counts for top meters
+            if (categoryCounts[cat]) {
+                categoryCounts[cat].purchased += purchasedQty;
+                categoryCounts[cat].target += targetQty;
+            }
+        });
+
+        // Compute total spend
+        let totalSpend = 0;
+        for (const k in categorySpend) {
+            totalSpend += categorySpend[k];
+        }
+
+        const projectBudget = window.PROJECT_VALUE || 0;
+        const spendPct = projectBudget > 0 ? Math.min(100, Math.round((totalSpend / projectBudget) * 100)) : 0;
+        const remainingBudget = Math.max(0, projectBudget - totalSpend);
+        const isOverBudget = totalSpend > projectBudget && projectBudget > 0;
+
+        // Update Top Summary: Total Spend
+        const sumSpendPct = document.getElementById('summary-spend-percent');
+        const sumSpendBar = document.getElementById('summary-spend-bar');
+        const sumSpendText = document.getElementById('summary-spend-text');
+        if (sumSpendPct) sumSpendPct.textContent = spendPct + '%';
+        if (sumSpendBar) sumSpendBar.style.width = spendPct + '%';
+        if (sumSpendText) sumSpendText.textContent = '₹' + formatIndianMoney(totalSpend) + ' / ₹' + formatIndianMoney(projectBudget) + ' budget';
+
+        // Update Spend Breakdown Modal
+        const modalTotalSpend = document.getElementById('modal-total-spend');
+        const modalSpendPctText = document.getElementById('modal-spend-percent-text');
+        const modalBudgetCard = document.getElementById('modal-budget-card');
+        const modalBudgetTitle = document.getElementById('modal-budget-remaining-title');
+        const modalBudgetAmount = document.getElementById('modal-budget-remaining-amount');
+        const modalBudgetSubtext = document.getElementById('modal-budget-remaining-subtext');
+
+        if (modalTotalSpend) modalTotalSpend.textContent = '₹' + formatIndianMoney(totalSpend);
+        if (modalSpendPctText) modalSpendPctText.innerHTML = '<strong>' + spendPct + '%</strong> of budget utilized';
+
+        if (modalBudgetCard) {
+            modalBudgetCard.style.borderColor = isOverBudget ? 'rgba(239, 68, 68, 0.35)' : 'rgba(16, 185, 129, 0.35)';
+            modalBudgetCard.style.background = isOverBudget ? 'rgba(239, 68, 68, 0.05)' : 'rgba(16, 185, 129, 0.05)';
+        }
+        if (modalBudgetTitle) {
+            modalBudgetTitle.textContent = isOverBudget ? 'Budget Exceeded' : 'Budget Remaining';
+            modalBudgetTitle.style.color = isOverBudget ? '#dc2626' : '#059669';
+        }
+        if (modalBudgetAmount) {
+            modalBudgetAmount.textContent = '₹' + formatIndianMoney(isOverBudget ? (totalSpend - projectBudget) : remainingBudget);
+            modalBudgetAmount.style.color = isOverBudget ? '#dc2626' : '#059669';
+        }
+        if (modalBudgetSubtext) {
+            if (isOverBudget) {
+                modalBudgetSubtext.innerHTML = '<span style="color: #dc2626; font-weight: 600;">⚠️ ₹' + formatIndianMoney(totalSpend - projectBudget) + ' over limit</span>';
+            } else {
+                const availPct = projectBudget > 0 ? Math.round((remainingBudget / projectBudget) * 100) : 0;
+                modalBudgetSubtext.textContent = availPct + '% available funds';
+            }
+        }
+
+        // Update category rows in breakdown table
+        for (const cat in categorySpend) {
+            const catAmountEl = document.getElementById('modal-cat-amount-' + cat);
+            if (catAmountEl) {
+                catAmountEl.textContent = '₹' + formatIndianMoney(categorySpend[cat]);
+                catAmountEl.style.color = categorySpend[cat] > 0 ? 'var(--color-text)' : 'var(--color-text-muted)';
+            }
+        }
+
+        const modalFooterTotal = document.getElementById('modal-cat-total-spend');
+        if (modalFooterTotal) modalFooterTotal.textContent = '₹' + formatIndianMoney(totalSpend);
+    }
+
     const projectRequirementsByCategory = @json($requirementsByCategory);
 
     function populateLogItemsForCategory(category, selectedItemName = null) {
@@ -1179,11 +1328,51 @@
         document.getElementById('edit-requirement-modal').style.display = 'none';
     }
 
-    function confirmDeleteRequirement(deleteUrl, name) {
-        if (confirm(`Are you sure you want to delete the requirement "${name}"? Fulfillment targets will be re-synchronized automatically.`)) {
-            const form = document.getElementById('delete-requirement-form');
-            form.action = deleteUrl;
-            form.submit();
+    function confirmResetRequirement(resetUrl, name) {
+        if (typeof window.customConfirm === 'function') {
+            window.customConfirm({
+                title: 'Reset Procurement',
+                message: `Are you sure you want to reset the procured quantity and spend for "${name}" back to 0? The requirement will remain configured in the project.`,
+                confirmText: 'Reset',
+                cancelText: 'Cancel',
+                isDanger: false,
+            }, function(confirmed) {
+                if (confirmed) {
+                    const form = document.getElementById('reset-requirement-form');
+                    form.action = resetUrl;
+                    form.submit();
+                }
+            });
+        } else {
+            if (confirm(`Are you sure you want to reset the procured quantity and spend for "${name}" back to 0? The requirement will remain configured in the project.`)) {
+                const form = document.getElementById('reset-requirement-form');
+                form.action = resetUrl;
+                form.submit();
+            }
+        }
+    }
+
+    function confirmDeleteLog(deleteUrl, name) {
+        if (typeof window.customConfirm === 'function') {
+            window.customConfirm({
+                title: 'Delete Procurement Entry',
+                message: `Are you sure you want to delete the procurement entry for "${name}"? Spend and counts will be recalculated automatically.`,
+                confirmText: 'Delete',
+                cancelText: 'Cancel',
+                isDanger: true,
+            }, function(confirmed) {
+                if (confirmed) {
+                    const form = document.getElementById('delete-log-form');
+                    form.action = deleteUrl;
+                    form.submit();
+                }
+            });
+        } else {
+            if (confirm(`Are you sure you want to delete the procurement entry for "${name}"?`)) {
+                const form = document.getElementById('delete-log-form');
+                form.action = deleteUrl;
+                form.submit();
+            }
         }
     }
 
@@ -1284,6 +1473,12 @@
             closeEditReqModal();
             closeOrdersModal();
             closeSpendBreakdownModal();
+        }
+    });
+
+    document.addEventListener('DOMContentLoaded', function() {
+        if (typeof recalculateDynamicSpend === 'function') {
+            recalculateDynamicSpend();
         }
     });
 </script>
