@@ -188,7 +188,7 @@
             .section-head { @apply flex items-center justify-between gap-3; margin: 8px 0 5px; }
             .section-head h2 { @apply m-0 font-bold; font-size: 0.95rem; }
             .section-head p { @apply m-0; color: var(--color-muted); font-size: .78rem; }
-            .table-wrap { @apply overflow-x-auto; }
+            .table-wrap { @apply overflow-x-auto; min-height: 380px; }
             table { @apply w-full border-collapse; min-width: 720px; font-size: 0.84rem; }
             th, td {
                 @apply px-2.5 py-1.5 text-left border-b;

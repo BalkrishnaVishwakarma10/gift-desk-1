@@ -270,8 +270,8 @@ select.form-control:not([multiple]) {
                 </label>
             </div>
 
-            {{-- City & Pincode (Grid 2) --}}
-            <div class="form-grid-2">
+            {{-- City, Pincode & Zone (Grid 3) --}}
+            <div class="form-grid-3">
                 <label class="form-label">
                     <span>City</span>
                     <input class="form-control @error('city') field-invalid @enderror" type="text" name="city" value="{{ old('city', $order->city ?? '') }}" placeholder="e.g. Mumbai">
@@ -282,6 +282,19 @@ select.form-control:not([multiple]) {
                     <span>Pincode</span>
                     <input class="form-control @error('pincode') field-invalid @enderror" type="text" name="pincode" value="{{ old('pincode', $order->pincode ?? '') }}" placeholder="e.g. 400001">
                     @error('pincode')<small class="input-error">{{ $message }}</small>@enderror
+                </label>
+
+                <label class="form-label">
+                    <span>Zone <span style="font-weight: normal; color: var(--color-muted); font-size: 0.8rem;">(optional)</span></span>
+                    <input class="form-control @error('zone') field-invalid @enderror" type="text" name="zone" list="zone-suggestions" value="{{ old('zone', $order->zone ?? '') }}" placeholder="e.g. West, North, South, East">
+                    <datalist id="zone-suggestions">
+                        <option value="North">
+                        <option value="South">
+                        <option value="East">
+                        <option value="West">
+                        <option value="North East">
+                    </datalist>
+                    @error('zone')<small class="input-error">{{ $message }}</small>@enderror
                 </label>
             </div>
 

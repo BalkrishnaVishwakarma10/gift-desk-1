@@ -12,7 +12,7 @@ interface OrderRepositoryInterface
 {
     public function findById(int $id): ?Order;
 
-    public function search(array $filters = [], int $perPage = 50): LengthAwarePaginator;
+    public function search(array $filters = [], int $perPage = 100): LengthAwarePaginator;
 
     public function create(array $data): Order;
 

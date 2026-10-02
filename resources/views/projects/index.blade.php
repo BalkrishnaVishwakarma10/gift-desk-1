@@ -53,6 +53,9 @@
         }
         tr.is-selected { background: var(--color-brand-soft); }
 
+        /* ── Table Wrap min-height ────────────────────── */
+        .table-wrap { min-height: 380px !important; }
+
         /* ── Action Dropdown ───────────────────────────── */
         .dropdown-menu {
             display: none;
@@ -263,6 +266,18 @@
         const menu = document.getElementById('options-menu-' + id);
         if (menu.style.display === 'none' || !menu.style.display) {
             menu.style.display = 'block';
+            const rect = menu.getBoundingClientRect();
+            if (window.innerHeight - rect.bottom < 10 && rect.top > rect.height) {
+                menu.style.top = 'auto';
+                menu.style.bottom = '100%';
+                menu.style.marginTop = '0';
+                menu.style.marginBottom = '4px';
+            } else {
+                menu.style.top = '100%';
+                menu.style.bottom = 'auto';
+                menu.style.marginTop = '4px';
+                menu.style.marginBottom = '0';
+            }
         } else {
             menu.style.display = 'none';
         }

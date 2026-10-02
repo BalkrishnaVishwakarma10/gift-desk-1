@@ -65,6 +65,7 @@ final class Order extends Model
         'weight',
         'city',
         'pincode',
+        'zone',
         'amount',
         'awb_number',
         'tracking_url',
@@ -472,6 +473,13 @@ final class Order extends Model
                     if ($normalized) {
                         $order->target_date = $normalized;
                     }
+                }
+            }
+
+            if (empty($order->zone) && ! empty($order->pincode)) {
+                $state = self::getStateFromPincode((string) $order->pincode);
+                if (! empty($state) && $state !== 'Unknown') {
+                    $order->zone = self::getZoneFromState($state) ?: null;
                 }
             }
         });
@@ -898,6 +906,55 @@ final class Order extends Model
         }
 
         return $mappings[$prefix] ?? 'Unknown';
+    }
+
+    public static function getZoneFromState(string $stateName): string
+    {
+        $state = strtolower(str_replace([' ', '-', '&', '_'], '', $stateName));
+
+        $regions = [
+            'North' => ['delhi', 'haryana', 'punjab', 'chandigarh', 'himachalpradesh', 'uttarpradesh', 'uttarakhand', 'rajasthan', 'jammuandkashmir', 'jammukashmir', 'jammu', 'kashmir', 'ladakh'],
+            'East' => ['bihar', 'odisha', 'orissa', 'westbengal', 'jharkhand'],
+            'West' => ['maharashtra', 'goa', 'madhyapradesh', 'chhattisgarh', 'gujarat', 'diudaman', 'dadranagarhaveli'],
+            'South' => ['karnataka', 'tamilnadu', 'kerala', 'andhrapradesh', 'telangana', 'pondicherry', 'puducherry'],
+            'North East' => ['nagaland', 'mizoram', 'manipur', 'meghalaya', 'arunachalpradesh', 'tripura', 'sikkim', 'assam', 'northeaststates'],
+        ];
+
+        foreach ($regions as $region => $states) {
+            if (in_array($state, $states, true)) {
+                return $region;
+            }
+        }
+
+        return '';
+    }
+
+    public static function getPincodePrefixesForZone(string $zone): array
+    {
+        $normalized = strtolower(trim($zone));
+
+        return match ($normalized) {
+            'north' => ['11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24', '25', '26', '27', '28', '30', '31', '32', '33', '34'],
+            'west' => ['36', '37', '38', '39', '40', '41', '42', '43', '44', '45', '46', '47', '48', '49'],
+            'south' => ['50', '51', '52', '53', '56', '57', '58', '59', '60', '61', '62', '63', '64', '67', '68', '69'],
+            'east' => ['70', '71', '72', '73', '74', '75', '76', '77', '80', '81', '82', '83', '84', '85'],
+            'north east', 'northeast', 'ne' => ['78', '79', '737'],
+            default => [],
+        };
+    }
+
+    public function getExtractedZoneAttribute(): string
+    {
+        if (! empty($this->zone)) {
+            return $this->zone;
+        }
+
+        $state = $this->extracted_state;
+        if (! empty($state) && $state !== 'Unknown') {
+            return self::getZoneFromState($state);
+        }
+
+        return '';
     }
 
     public function getExtractedStateAttribute(): string

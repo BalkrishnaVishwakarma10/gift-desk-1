@@ -6,13 +6,101 @@
 @push('head')
 <style type="text/tailwindcss">
     @layer components {
-        /* ── Table Styling ───────────────────────────── */
+        /* ── Bulk action bar ───────────────────────────── */
+        #bulk-bar {
+            @apply fixed bottom-0 left-0 right-0 z-40 flex items-center gap-3 px-6 py-4;
+            background: var(--color-ink);
+            transform: translateY(100%);
+            transition: transform 240ms cubic-bezier(.4,0,.2,1);
+            box-shadow: 0 -4px 24px rgba(16,24,38,.22);
+        }
+        #bulk-bar.is-visible { transform: translateY(0); }
+        #bulk-bar-count {
+            @apply text-sm font-semibold shrink-0;
+            color: rgba(255,255,255,.85);
+        }
+        #bulk-bar .bulk-divider {
+            @apply h-6 w-px shrink-0;
+            background: rgba(255,255,255,.14);
+        }
+        .bulk-btn {
+            @apply inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium border cursor-pointer;
+            background: rgba(255,255,255,.08);
+            border-color: rgba(255,255,255,.14);
+            color: #fff;
+            transition: background 140ms ease;
+        }
+        .bulk-btn:hover { background: rgba(255,255,255,.16); }
+        .bulk-btn-danger {
+            background: rgba(179,38,30,.25);
+            border-color: rgba(179,38,30,.4);
+            color: #fca5a5;
+        }
+        .bulk-btn-danger:hover { background: rgba(179,38,30,.4); }
+        #bulk-bar-cancel {
+            @apply ml-auto inline-flex items-center gap-1.5 text-sm cursor-pointer;
+            color: rgba(255,255,255,.55);
+            background: transparent;
+            border: none;
+            transition: color 120ms ease;
+        }
+        #bulk-bar-cancel:hover { color: #fff; }
+
+        /* ── Checkboxes ────────────────────────────────── */
+        .order-cb {
+            @apply w-4 h-4 rounded cursor-pointer;
+            accent-color: var(--color-brand);
+        }
+        tr.is-selected { background: var(--color-brand-soft); }
+
+        /* ── Action Dropdown ───────────────────────────── */
+        .dropdown-menu {
+            display: none;
+            position: absolute;
+            right: 0;
+            top: 100%;
+            margin-top: 2px;
+            background: var(--color-surface);
+            border: 1px solid var(--color-border);
+            border-radius: 6px;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.1);
+            z-index: 100;
+            min-width: 150px;
+            overflow: hidden;
+            text-align: left;
+        }
+        .dropdown-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 10px;
+            font-size: 0.78rem;
+            color: var(--color-text);
+            text-decoration: none;
+            transition: background 120ms ease;
+            cursor: pointer;
+            border: none;
+            background: none;
+            width: 100%;
+        }
+        .dropdown-item:hover {
+            background: var(--color-surface-alt);
+        }
+        .dropdown-item-danger {
+            color: var(--color-danger);
+        }
+        .dropdown-item-danger:hover {
+            background: var(--color-danger-soft);
+        }
+
+        /* ── Compact Minimal Table Styles ──────────────── */
+        .table-wrap { min-height: 380px !important; }
         .section-head { margin: 12px 0 8px !important; }
         .section-head h2 { font-size: 1.05rem !important; font-weight: 700 !important; }
         .section-head p { font-size: 0.82rem !important; }
 
         .table-wrap {
-            min-height: 280px;
+            min-height: 380px;
         }
         .table-wrap table {
             width: 100%;
@@ -439,6 +527,18 @@
             menu.style.display = 'none';
         } else {
             menu.style.display = 'block';
+            const rect = menu.getBoundingClientRect();
+            if (window.innerHeight - rect.bottom < 10 && rect.top > rect.height) {
+                menu.style.top = 'auto';
+                menu.style.bottom = '100%';
+                menu.style.marginTop = '0';
+                menu.style.marginBottom = '2px';
+            } else {
+                menu.style.top = '100%';
+                menu.style.bottom = 'auto';
+                menu.style.marginTop = '2px';
+                menu.style.marginBottom = '0';
+            }
         }
     };
 
