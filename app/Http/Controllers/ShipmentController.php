@@ -742,7 +742,7 @@ final class ShipmentController extends Controller
                     $order = $booking['order'];
                     $courier = $booking['courier_name'];
                     $awb = null;
-                    $labelPdfContent = null;
+                    // $labelPdfContent = null;
                     $awbResponse = null;
 
                     // Sync items for this order if provided or if empty
@@ -807,7 +807,7 @@ final class ShipmentController extends Controller
                             throw new \RuntimeException($bookResult['message']);
                         }
                         $awb = $bookResult['awb'];
-                        $labelPdfContent = $bookResult['label_pdf_content'] ?? null;
+                        // $labelPdfContent = $bookResult['label_pdf_content'] ?? null;
                         $awbResponse = $bookResult['raw_response'] ?? [];
                         Log::info("createShipment: Blue Dart booked successfully for Order ID: {$order->id}, AWB: {$awb}");
                     }
@@ -893,7 +893,7 @@ final class ShipmentController extends Controller
                     ]);
 
                     // Generate Shipping Label PDF
-                    $this->documents->generateLabel($order, $labelPdfContent);
+                    $this->documents->generateLabel($order, null);
 
                     $results[] = [
                         'order_id' => $order->id,
@@ -1601,9 +1601,6 @@ final class ShipmentController extends Controller
                         $courier = $b['courier_name'];
                         $resItem = $rawResults[$idx] ?? [];
                         $awb = $resItem['AWBNo'] ?? $resItem['awb'] ?? null;
-
-                        $labelPdfContent = ! empty($resItem['AWBPrintContent']) ? base64_decode($resItem['AWBPrintContent']) : null;
-
                         $pickupPincode = (string) ($warehouse?->pincode ?? $activePartner['pincode'] ?? 412201);
                         $originState = Order::getStateFromPincode($pickupPincode);
                         $destState = $order->extracted_state ?: Order::getStateFromPincode((string) $b['pincode']);
@@ -1655,7 +1652,7 @@ final class ShipmentController extends Controller
                             'pincode' => $b['pincode'],
                         ]);
 
-                        $this->documents->generateLabel($order, $labelPdfContent);
+                        $this->documents->generateLabel($order, null);
 
                         $results[] = [
                             'order_id' => $order->id,
