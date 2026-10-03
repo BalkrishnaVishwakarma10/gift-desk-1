@@ -339,8 +339,8 @@ final class BlueDartIntegrationTest extends TestCase
         $this->assertEquals('TEST_CLIENT_CODE', $data['Shipper']['CustomerCode']);
         $this->assertEquals('John Customer', $data['Consignee']['ConsigneeName']);
         $this->assertEquals('411001', $data['Consignee']['ConsigneePincode']);
-        $this->assertEquals('BD-ORD-101', $data['Services']['CreditReferenceNo']);
-        $this->assertEquals('BD-ORD-101', $data['Services']['InvoiceNo']);
+        $this->assertEquals('BDORD101', $data['Services']['CreditReferenceNo']);
+        $this->assertEquals('BDORD101', $data['Services']['InvoiceNo']);
         $this->assertArrayHasKey('Commodity', $data['Services']);
         $this->assertArrayHasKey('itemdtl', $data['Services']);
         $this->assertNotEmpty($data['Services']['itemdtl']);
