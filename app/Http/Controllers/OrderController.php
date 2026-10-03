@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Enums\NormalizedShipmentStatus;
 use App\Exceptions\OrderImportValidationException;
 use App\Http\Requests\Order\ImportOrdersRequest;
 use App\Http\Requests\Order\StoreOrderRequest;
@@ -381,7 +382,12 @@ final class OrderController extends Controller
                 }
 
                 // 2. BlueDart / Shipmozo scans format
-                $scans = $raw['scans'] ?? ($raw['data']['tracking'] ?? ($raw['data']['scans'] ?? null));
+                $scans = $raw['scans']
+                    ?? ($raw['data']['tracking']
+                    ?? ($raw['data']['scans']
+                    ?? ($raw['data']['scan_detail']
+                    ?? ($raw['data']['scan_details'] ?? null))));
+
                 if (is_array($scans) && ! empty($scans)) {
                     foreach ($scans as $scan) {
                         if (! is_array($scan)) {
@@ -390,7 +396,7 @@ final class OrderController extends Controller
                         $label = $scan['status'] ?? ($scan['label'] ?? ($scan['scantype'] ?? 'Scan Update'));
                         $ts = $scan['scan_date_time'] ?? ($scan['date'] ?? ($scan['timestamp'] ?? null));
                         $location = $scan['location'] ?? ($scan['scancity'] ?? ($scan['city'] ?? ''));
-                        $description = $scan['description'] ?? ($scan['scandetail'] ?? ($scan['remark'] ?? ($scan['activity'] ?? '')));
+                        $description = $scan['description'] ?? ($scan['scandetail'] ?? ($scan['remark'] ?? ($scan['activity'] ?? ($scan['status'] ?? ''))));
 
                         $dateObj = null;
                         if (! empty($ts)) {
@@ -406,11 +412,15 @@ final class OrderController extends Controller
                         $key = strtoupper((string) $label).'|'.($ts ?: ($dateObj ? $dateObj->toIso8601String() : '')).'|'.strtoupper((string) $location);
                         if (! isset($seenKeys[$key])) {
                             $seenKeys[$key] = true;
-                            $statusCodeUpper = strtoupper(str_replace(' ', '_', (string) $label));
-                            $statusBadge = match ($statusCodeUpper) {
-                                'DELIVERED' => 'success',
-                                'OUT_FOR_DELIVERY', 'OFD' => 'info',
-                                'RTO', 'CANCELLED', 'UNDELIVERED', 'NDR' => 'danger',
+                            $norm = NormalizedShipmentStatus::fromRawStatus((string) $label);
+                            $statusBadge = match ($norm) {
+                                NormalizedShipmentStatus::DELIVERED => 'success',
+                                NormalizedShipmentStatus::CANCELLED,
+                                NormalizedShipmentStatus::RETURNED,
+                                NormalizedShipmentStatus::UNDELIVERED,
+                                NormalizedShipmentStatus::DELIVERY_ATTEMPTED,
+                                NormalizedShipmentStatus::EXCEPTION,
+                                NormalizedShipmentStatus::DELAYED => 'danger',
                                 default => 'info',
                             };
 

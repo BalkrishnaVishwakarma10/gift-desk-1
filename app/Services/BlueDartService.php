@@ -65,12 +65,8 @@ class BlueDartService
     {
         return [
             'Api_type' => $apiType,
-            'Area' => $partner['origin_area'] ?? '',
-            'Customercode' => $partner['client_code'] ?? '',
-            'IsAdmin' => 'false',
             'LicenceKey' => $partner['licence_key'] ?? '',
             'LoginID' => $partner['login_id'] ?? '',
-            'Version' => '1.0',
         ];
     }
 
@@ -422,7 +418,7 @@ class BlueDartService
      *
      * @param  array  $partner  — Active courier partner settings
      * @param  array  $booking  — ['weight', 'length', 'width', 'height', 'pincode', 'product_code']
-     * @return array ['success', 'awb', 'label_pdf_content', 'raw_response', 'message']
+     * @return array ['success', 'awb', 'raw_response', 'message']
      */
     public function generateWaybill(
         array $partner,
@@ -766,10 +762,7 @@ class BlueDartService
 
         $payload = [
             'Request' => $requestObjects,
-            'Profile' => [
-                'ClientID' => $partner['client_code'] ?? '',
-                'ApiType' => 'S',
-            ],
+            'Profile' => $this->profile($partner, 'S'),
         ];
 
         Log::info('[BlueDart] generateBulkWaybills: Sending bulk waybill request to URL: '.$url, [
@@ -854,9 +847,6 @@ class BlueDartService
                     'Profile' => $this->profile($partner, 'S'),
                     'Request' => [
                         'AWBNo' => $awb,
-                        'WaybillType' => 'D',
-                        'CustomerCode' => $partner['client_code'] ?? '',
-                        'Remarks' => $reason,
                     ],
                 ]);
 

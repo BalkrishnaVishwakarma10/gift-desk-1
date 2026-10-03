@@ -19,7 +19,7 @@ class ShipmozoService
 
     public const DEFAULT_BASE_URL = self::DEFAULT_PROD_URL;
 
-    private const PATH_TRACKING = '/track';
+    private const PATH_TRACKING = '/track-order';
 
     private const PATH_RATE_CALCULATOR = '/rate-calculator';
 
@@ -133,18 +133,24 @@ class ShipmozoService
                 ])
                 ->withHeaders($this->headers($partner))
                 ->timeout(15)
-                ->post($url, [
-                    'awb' => $awb,
+                ->get($url, [
+                    'awb_number' => $awb,
                 ]);
 
             $data = $response->json() ?? [];
 
             if ($response->successful()) {
-                Log::info("[Shipmozo] trackShipment: Tracking check successful for AWB: {$awb}. Response status: ".($data['status'] ?? $data['data']['status'] ?? 'N/A'));
+                $status = $data['data']['current_status']
+                    ?? $data['data']['order_status']
+                    ?? $data['status']
+                    ?? $data['data']['status']
+                    ?? 'In Transit';
+
+                Log::info("[Shipmozo] trackShipment: Tracking check successful for AWB: {$awb}. Response status: {$status}");
 
                 return [
                     'success' => true,
-                    'status' => $data['status'] ?? $data['data']['status'] ?? 'In Transit',
+                    'status' => $status,
                     'raw_response' => $data,
                 ];
             }
