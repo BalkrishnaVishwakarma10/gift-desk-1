@@ -51,6 +51,7 @@ final class TrackingEventDTO implements Arrayable
             str_contains($haystack, 'OUT FOR') ||
             str_contains($haystack, 'FORWARDED TO') ||
             str_contains($haystack, 'LEFT') ||
+            str_contains($haystack, 'CALL PLACED TO CONSIGNEE') ||
             preg_match('/\bOUT\b/', $haystack)
         ) {
             return 'OUT';
@@ -60,7 +61,8 @@ final class TrackingEventDTO implements Arrayable
             str_contains($haystack, 'INSCAN') ||
             str_contains($haystack, 'ARRIVED') ||
             str_contains($haystack, 'ARRIVAL') ||
-            str_contains($haystack, 'RECEIVED AT') ||
+            str_contains($haystack, 'RECEIVED') ||
+            str_contains($haystack, 'RECIEVED') ||
             str_contains($haystack, 'REACHED AT') ||
             str_contains($haystack, 'ENTRY') ||
             preg_match('/\bIN\b/', $haystack)

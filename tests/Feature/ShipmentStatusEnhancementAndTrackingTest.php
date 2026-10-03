@@ -24,6 +24,7 @@ final class ShipmentStatusEnhancementAndTrackingTest extends TestCase
         $this->assertContains('ndr', OrderService::SHIPMENT_SEQUENCE);
 
         $this->assertSame('ofd', NormalizedShipmentStatus::OUT_FOR_DELIVERY->toOrderShipmentStatus());
+        $this->assertSame(NormalizedShipmentStatus::OUT_FOR_DELIVERY, NormalizedShipmentStatus::fromRawStatus('Call placed to consignee'));
         $this->assertSame('ndr', NormalizedShipmentStatus::DELIVERY_ATTEMPTED->toOrderShipmentStatus());
         $this->assertSame('ndr', NormalizedShipmentStatus::UNDELIVERED->toOrderShipmentStatus());
     }

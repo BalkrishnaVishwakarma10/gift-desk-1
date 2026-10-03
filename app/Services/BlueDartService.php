@@ -762,10 +762,7 @@ class BlueDartService
 
         $payload = [
             'Request' => $requestObjects,
-            'Profile' => [
-                'ClientID' => $partner['client_code'] ?? '',
-                'ApiType' => 'S',
-            ],
+            'Profile' => $this->profile($partner, 'S'),
         ];
 
         Log::info('[BlueDart] generateBulkWaybills: Sending bulk waybill request to URL: '.$url, [

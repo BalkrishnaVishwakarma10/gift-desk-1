@@ -352,7 +352,11 @@ final class Order extends Model
                     }
                 }
 
-                $scans = $raw['scans'] ?? ($raw['data']['tracking'] ?? ($raw['data']['scans'] ?? []));
+                $scans = $raw['scans']
+                    ?? ($raw['data']['tracking']
+                    ?? ($raw['data']['scans']
+                    ?? ($raw['data']['scan_detail']
+                    ?? ($raw['data']['scan_details'] ?? []))));
                 if (is_array($scans)) {
                     foreach ($scans as $scan) {
                         $scanStatus = strtoupper((string) ($scan['status'] ?? ($scan['scandetail'] ?? ($scan['scantype'] ?? ''))));

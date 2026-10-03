@@ -77,7 +77,8 @@ enum NormalizedShipmentStatus: string
         if (
             str_contains($status, 'OUT FOR DELIVERY') ||
             str_contains($status, 'OFD') ||
-            str_contains($status, 'WITH COURIER FOR DELIVERY')
+            str_contains($status, 'WITH COURIER FOR DELIVERY') ||
+            str_contains($status, 'CALL PLACED TO CONSIGNEE')
         ) {
             return self::OUT_FOR_DELIVERY;
         }
@@ -118,7 +119,7 @@ enum NormalizedShipmentStatus: string
         if (
             str_contains($status, 'PICKED UP') ||
             str_contains($status, 'PICKUP') ||
-            str_contains($status, 'MANIFESTED') ||
+            str_contains($status, 'MANIFEST') ||
             str_contains($status, 'BOOKED') ||
             str_contains($status, 'ORDER CONFIRMED') ||
             str_contains($status, 'READY FOR DISPATCH')
@@ -129,14 +130,18 @@ enum NormalizedShipmentStatus: string
         // 8. Hub scans
         if (
             str_contains($status, 'AT HUB') ||
+            str_contains($status, 'HUB') ||
             str_contains($status, 'INSCAN') ||
             str_contains($status, 'OUTSCAN') ||
-            str_contains($status, 'REACHED AT') ||
-            str_contains($status, 'ARRIVED AT') ||
-            str_contains($status, 'DEPARTED FROM') ||
+            str_contains($status, 'REACHED') ||
+            str_contains($status, 'ARRIVED') ||
+            str_contains($status, 'DEPARTED') ||
             str_contains($status, 'FACILITY') ||
             str_contains($status, 'BRANCH') ||
-            str_contains($status, 'SORTING')
+            str_contains($status, 'SORTING') ||
+            str_contains($status, 'CENTER') ||
+            str_contains($status, 'RECIEVED') ||
+            str_contains($status, 'RECEIVED')
         ) {
             return self::AT_HUB;
         }
