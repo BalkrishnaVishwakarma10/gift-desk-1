@@ -288,7 +288,13 @@ final class ShipmentMovementAnalyzer
     {
         $events = [];
         $rawEvents = $rawResponse['events']
-            ?? ($rawResponse['data']['events'] ?? ($rawResponse['data']['tracking_history'] ?? ($rawResponse['tracking_history'] ?? ($rawResponse['history'] ?? ($rawResponse['activities'] ?? [])))));
+            ?? ($rawResponse['data']['events']
+            ?? ($rawResponse['data']['scan_detail']
+            ?? ($rawResponse['data']['scan_details']
+            ?? ($rawResponse['data']['tracking_history']
+            ?? ($rawResponse['tracking_history']
+            ?? ($rawResponse['history']
+            ?? ($rawResponse['activities'] ?? [])))))));
 
         if (is_array($rawEvents)) {
             foreach ($rawEvents as $ev) {
@@ -467,7 +473,8 @@ final class ShipmentMovementAnalyzer
             ?? ($rawResponse['ExpectedDeliveryDate']
             ?? ($rawResponse['ExpectedDateDelivery']
             ?? ($rawResponse['edd']
-            ?? ($rawResponse['expected_delivery_date'] ?? null))));
+            ?? ($rawResponse['expected_delivery_date']
+            ?? ($rawResponse['data']['expected_delivery_date'] ?? null)))));
 
         if ($eddStr && is_string($eddStr)) {
             try {

@@ -161,4 +161,139 @@ class ShipmozoDraftShipmentTest extends TestCase
             return true;
         });
     }
+
+    public function test_it_tracks_shipmozo_shipment_via_get_track_order_endpoint(): void
+    {
+        $partner = [
+            'name' => 'Shipmozo',
+            'active_environment' => 'production',
+            'api_base_url' => 'https://shipping-api.com/app/api/v1',
+            'public_key' => 'mock_pub_key',
+            'private_key' => 'mock_priv_key',
+        ];
+
+        $mockResponse = [
+            'result' => '1',
+            'message' => 'Success',
+            'data' => [
+                'order_id' => '56146AP388554456642',
+                'refrence_id' => 'INTH-294',
+                'awb_number' => '22785510657204',
+                'rto_awb_number' => '',
+                'courier' => 'Delhivery Surface 10kg MPS',
+                'order_status' => 'SCHEDULED',
+                'expected_delivery_date' => '2026-10-09 18:29:59',
+                'current_status' => 'In-Transit',
+                'status_time' => '2026-10-03 09:23:39',
+                'scan_detail' => [
+                    [
+                        'date' => '2026-10-03 09:23:46',
+                        'status' => 'weight captured',
+                        'location' => 'Pune_Fursungi_L (Maharashtra)',
+                    ],
+                    [
+                        'date' => '2026-10-03 09:23:39',
+                        'status' => 'Shipment Recieved at Origin Center',
+                        'location' => 'Pune_Fursungi_L (Maharashtra)',
+                    ],
+                ],
+            ],
+        ];
+
+        Http::fake([
+            'https://shipping-api.com/app/api/v1/track-order*' => Http::response($mockResponse, 200),
+        ]);
+
+        $service = new ShipmozoService;
+        $res = $service->trackShipment($partner, '22785510657204');
+
+        $this->assertTrue($res['success']);
+        $this->assertEquals('In-Transit', $res['status']);
+        $this->assertEquals('56146AP388554456642', $res['raw_response']['data']['order_id']);
+
+        Http::assertSent(function (Request $request) {
+            return $request->method() === 'GET'
+                && str_contains($request->url(), 'track-order')
+                && $request->hasHeader('public-key', 'mock_pub_key')
+                && $request->hasHeader('private-key', 'mock_priv_key')
+                && str_contains($request->url(), 'awb_number=22785510657204');
+        });
+    }
+
+    public function test_it_handles_shipmozo_tracking_scan_detail_statuses_and_timeline(): void
+    {
+        $user = User::factory()->create();
+        $order = Order::factory()->create([
+            'courier_name' => 'Shipmozo',
+            'awb_number' => '22785510657204',
+            'shipment_status' => 'in_transit',
+            'status' => 'processing',
+        ]);
+
+        $mockScanDetails = [
+            ['date' => '2026-10-09 14:20:00', 'status' => 'Delivered to consignee - Code Verified delivery', 'location' => 'Mumbai'],
+            ['date' => '2026-10-09 10:15:00', 'status' => 'Call placed to consignee', 'location' => 'Mumbai'],
+            ['date' => '2026-10-09 08:30:00', 'status' => 'Out for delivery', 'location' => 'Mumbai Hub'],
+            ['date' => '2026-10-08 22:00:00', 'status' => 'Shipment Received at Facility', 'location' => 'Mumbai Hub'],
+            ['date' => '2026-10-08 18:00:00', 'status' => 'Bag Received at Facility', 'location' => 'Thane Hub'],
+            ['date' => '2026-10-08 14:00:00', 'status' => 'Trip Arrived', 'location' => 'Thane Hub'],
+            ['date' => '2026-10-08 09:00:00', 'status' => 'Vehicle Departed', 'location' => 'Pune Hub'],
+            ['date' => '2026-10-07 20:00:00', 'status' => 'Bag Added To Trip', 'location' => 'Pune Hub'],
+            ['date' => '2026-10-07 19:00:00', 'status' => 'Bag Removed', 'location' => 'Pune Hub'],
+            ['date' => '2026-10-07 18:00:00', 'status' => 'Added to Bag', 'location' => 'Pune Hub'],
+            ['date' => '2026-10-07 15:00:00', 'status' => 'weight captured', 'location' => 'Pune Fursungi'],
+            ['date' => '2026-10-07 12:00:00', 'status' => 'Shipment Recieved at Origin Center', 'location' => 'Pune Fursungi'],
+            ['date' => '2026-10-07 10:00:00', 'status' => 'Shipment picked up', 'location' => 'Pune Warehouse'],
+            ['date' => '2026-10-07 08:00:00', 'status' => 'Manifest uploaded', 'location' => 'Pune Warehouse'],
+        ];
+
+        $rawResponse = [
+            'result' => '1',
+            'message' => 'Success',
+            'data' => [
+                'order_id' => '56146AP388554456642',
+                'awb_number' => '22785510657204',
+                'order_status' => 'DELIVERED',
+                'current_status' => 'Delivered to consignee - Code Verified delivery',
+                'expected_delivery_date' => '2026-10-09 18:00:00',
+                'scan_detail' => $mockScanDetails,
+            ],
+        ];
+
+        $order->shipmentLogs()->create([
+            'shipment_status' => 'delivered',
+            'tracking_number' => '22785510657204',
+            'courier_name' => 'Shipmozo',
+            'remarks' => 'Live tracking status updated: Delivered to consignee - Code Verified delivery',
+            'awb_response' => $rawResponse,
+        ]);
+
+        // Test orders.show view renders all scan details
+        $response = $this->actingAs($user)->get(route('orders.show', $order));
+        $response->assertOk();
+        $response->assertViewIs('orders.show');
+        $response->assertSee('Tracking Timeline');
+
+        // Assert all status labels are rendered in the tracking timeline
+        $response->assertSee('Delivered to consignee - Code Verified delivery');
+        $response->assertSee('Call placed to consignee');
+        $response->assertSee('Out for delivery');
+        $response->assertSee('Shipment Received at Facility');
+        $response->assertSee('Bag Received at Facility');
+        $response->assertSee('Trip Arrived');
+        $response->assertSee('Vehicle Departed');
+        $response->assertSee('Bag Added To Trip');
+        $response->assertSee('Bag Removed');
+        $response->assertSee('Added to Bag');
+        $response->assertSee('weight captured');
+        $response->assertSee('Shipment Recieved at Origin Center');
+        $response->assertSee('Shipment picked up');
+        $response->assertSee('Manifest uploaded');
+
+        // Verify delivered date attribute
+        $order->update(['shipment_status' => 'delivered']);
+        $this->assertNotNull($order->fresh()->delivered_at_date);
+        $this->assertEquals('2026-10-09 14:20:00', $order->fresh()->delivered_at_date->format('Y-m-d H:i:s'));
+    }
 }
+
