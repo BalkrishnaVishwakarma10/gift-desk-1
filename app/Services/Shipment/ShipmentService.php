@@ -101,12 +101,16 @@ final class ShipmentService implements ShipmentServiceInterface
         $partner = null;
         $result = null;
 
-        if (str_contains($courier, 'bluedart') || str_contains($courier, 'blue')) {
+        $isBlueDart = str_contains($courier, 'bluedart') || str_contains($courier, 'blue') || str_contains($courier, 'dart');
+        $isMaruti = str_contains($courier, 'maruti') || str_contains($courier, 'shree');
+
+        $json = Setting::getValue('courier_partners', '[]');
+        $partners = json_decode($json, true) ?: [];
+
+        if ($isBlueDart) {
             // Resolve Blue Dart partner settings
-            $json = Setting::getValue('courier_partners', '[]');
-            $partners = json_decode($json, true) ?: [];
             $partner = collect($partners)->first(function ($p) {
-                return stripos($p['name'] ?? '', 'blue') !== false;
+                return stripos($p['name'] ?? '', 'blue') !== false || stripos($p['name'] ?? '', 'dart') !== false;
             });
 
             if (! $partner) {
@@ -115,32 +119,17 @@ final class ShipmentService implements ShipmentServiceInterface
                 return null;
             }
 
+            $env = $partner['active_environment'] ?? 'production';
+            $envConfig = is_array($partner[$env] ?? null) ? $partner[$env] : ($partner['production'] ?? ($partner['test'] ?? []));
+            $flatPartner = array_merge($partner, $envConfig);
+
             // Call Blue Dart tracking
             $blueDart = resolve(BlueDartService::class);
-            $result = $blueDart->trackShipment($partner, $awb);
-        } elseif (str_contains($courier, 'shipmozo') || str_contains($courier, 'mozo')) {
-            // Resolve Shipmozo partner settings
-            $json = Setting::getValue('courier_partners', '[]');
-            $partners = json_decode($json, true) ?: [];
-            $partner = collect($partners)->first(function ($p) {
-                return stripos($p['name'] ?? '', 'mozo') !== false;
-            });
-
-            if (! $partner) {
-                Log::warning("[ShipmentService] No Shipmozo settings config found to sync AWB {$awb}");
-
-                return null;
-            }
-
-            // Call Shipmozo tracking
-            $shipmozo = resolve(ShipmozoService::class);
-            $result = $shipmozo->trackShipment($partner, $awb);
-        } elseif (str_contains($courier, 'maruti')) {
+            $result = $blueDart->trackShipment($flatPartner, $awb);
+        } elseif ($isMaruti) {
             // Resolve Shree Maruti partner settings
-            $json = Setting::getValue('courier_partners', '[]');
-            $partners = json_decode($json, true) ?: [];
             $partner = collect($partners)->first(function ($p) {
-                return stripos($p['name'] ?? '', 'maruti') !== false;
+                return stripos($p['name'] ?? '', 'maruti') !== false || stripos($p['name'] ?? '', 'shree') !== false;
             });
 
             if (! $partner) {
@@ -149,11 +138,15 @@ final class ShipmentService implements ShipmentServiceInterface
                 return null;
             }
 
+            $env = $partner['active_environment'] ?? 'production';
+            $envConfig = is_array($partner[$env] ?? null) ? $partner[$env] : ($partner['production'] ?? ($partner['test'] ?? []));
+            $flatPartner = array_merge($partner, $envConfig);
+
             // Call Shree Maruti tracking
             $shreeMaruti = resolve(ShreeMarutiService::class);
-            $authRes = $shreeMaruti->authenticate($partner);
+            $authRes = $shreeMaruti->authenticate($flatPartner);
             if ($authRes['success'] && ! empty($authRes['token'])) {
-                $trackRes = $shreeMaruti->trackShipmentAll($partner, $authRes['token'], $awb);
+                $trackRes = $shreeMaruti->trackShipmentAll($flatPartner, $authRes['token'], $awb);
                 if ($trackRes['success']) {
                     $d = $trackRes['data'] ?? [];
                     $deliveryStatus = $trackRes['status']
@@ -169,6 +162,25 @@ final class ShipmentService implements ShipmentServiceInterface
                     ];
                 }
             }
+        } else {
+            // Default all other couriers (Delhivery, Smartr, DTDC, Ecom Express, etc.) to Shipmozo
+            $partner = collect($partners)->first(function ($p) {
+                return stripos($p['name'] ?? '', 'mozo') !== false;
+            }) ?? collect($partners)->firstWhere('is_active', true);
+
+            if (! $partner) {
+                Log::warning("[ShipmentService] No Shipmozo settings config found to sync AWB {$awb}");
+
+                return null;
+            }
+
+            $env = $partner['active_environment'] ?? 'production';
+            $envConfig = is_array($partner[$env] ?? null) ? $partner[$env] : ($partner['production'] ?? ($partner['test'] ?? []));
+            $flatPartner = array_merge($partner, $envConfig);
+
+            // Call Shipmozo tracking
+            $shipmozo = resolve(ShipmozoService::class);
+            $result = $shipmozo->trackShipment($flatPartner, $awb);
         }
 
         if ($result && ! empty($result['success']) && ! empty($result['status'])) {

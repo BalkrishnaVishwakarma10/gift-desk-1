@@ -210,12 +210,14 @@ final class ShipmentMovementAnalyzer
             return $this->extractBlueDartEvents($rawResponse, $shipmentId);
         }
 
-        if (str_contains($lowerCourier, 'shipmozo') || str_contains($lowerCourier, 'mozo')) {
-            return $this->extractShipmozoEvents($rawResponse, $shipmentId);
+        if (str_contains($lowerCourier, 'maruti') || str_contains($lowerCourier, 'shree')) {
+            return $this->extractShreeMarutiEvents($rawResponse, $shipmentId);
         }
 
-        if (str_contains($lowerCourier, 'maruti')) {
-            return $this->extractShreeMarutiEvents($rawResponse, $shipmentId);
+        // Try Shipmozo event extraction for all other couriers or Shipmozo responses
+        $events = $this->extractShipmozoEvents($rawResponse, $shipmentId);
+        if (! empty($events)) {
+            return $events;
         }
 
         return $this->extractGenericEvents($rawResponse, $courier, $shipmentId);

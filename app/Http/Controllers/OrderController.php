@@ -393,7 +393,7 @@ final class OrderController extends Controller
                         if (! is_array($scan)) {
                             continue;
                         }
-                        $label = $scan['status'] ?? ($scan['label'] ?? ($scan['scantype'] ?? 'Scan Update'));
+                        $label = $scan['status'] ?? ($scan['label'] ?? ($scan['scantype'] ?? ($scan['activity'] ?? 'Scan Update')));
                         $ts = $scan['scan_date_time'] ?? ($scan['date'] ?? ($scan['timestamp'] ?? null));
                         $location = $scan['location'] ?? ($scan['scancity'] ?? ($scan['city'] ?? ''));
                         $description = $scan['description'] ?? ($scan['scandetail'] ?? ($scan['remark'] ?? ($scan['activity'] ?? ($scan['status'] ?? ''))));
