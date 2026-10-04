@@ -1081,37 +1081,31 @@ final class ShipmentController extends Controller
         $partners = json_decode($json, true) ?: [];
         $activePartner = collect($partners)->firstWhere('is_active', true);
 
-        if (stripos($courierName, 'blue') !== false) {
-            $partner = collect($partners)->first(fn ($p) => stripos($p['name'] ?? '', 'blue') !== false)
+        if (stripos($courierName, 'blue') !== false || stripos($courierName, 'dart') !== false) {
+            $partner = collect($partners)->first(fn ($p) => stripos($p['name'] ?? '', 'blue') !== false || stripos($p['name'] ?? '', 'dart') !== false)
                     ?? $activePartner
                     ?? ['active_environment' => 'production'];
-            $result = $this->blueDart->trackShipment($partner, $awb);
-        } elseif (stripos($courierName, 'maruti') !== false) {
-            $partner = collect($partners)->first(fn ($p) => stripos($p['name'] ?? '', 'maruti') !== false)
+            $env = $partner['active_environment'] ?? 'production';
+            $envConfig = is_array($partner[$env] ?? null) ? $partner[$env] : ($partner['production'] ?? ($partner['test'] ?? []));
+            $flatPartner = array_merge($partner, $envConfig);
+            $result = $this->blueDart->trackShipment($flatPartner, $awb);
+        } elseif (stripos($courierName, 'maruti') !== false || stripos($courierName, 'shree') !== false) {
+            $partner = collect($partners)->first(fn ($p) => stripos($p['name'] ?? '', 'maruti') !== false || stripos($p['name'] ?? '', 'shree') !== false)
                     ?? $activePartner
                     ?? ['active_environment' => 'test'];
-            $result = $this->shreeMaruti->trackShipment($partner, $awb);
-        } elseif (stripos($courierName, 'shipmozo') !== false) {
-            $partner = collect($partners)->first(fn ($p) => stripos($p['name'] ?? '', 'shipmozo') !== false)
+            $env = $partner['active_environment'] ?? 'production';
+            $envConfig = is_array($partner[$env] ?? null) ? $partner[$env] : ($partner['production'] ?? ($partner['test'] ?? []));
+            $flatPartner = array_merge($partner, $envConfig);
+            $result = $this->shreeMaruti->trackShipment($flatPartner, $awb);
+        } else {
+            // Default all other couriers to Shipmozo
+            $partner = collect($partners)->first(fn ($p) => stripos($p['name'] ?? '', 'mozo') !== false)
                     ?? $activePartner
                     ?? ['active_environment' => 'production'];
-            $result = $this->shipmozo->trackShipment($partner, $awb);
-        } else {
-            // Fallback by active partner configuration
-            $partnerName = $activePartner['name'] ?? '';
-            if (stripos($partnerName, 'maruti') !== false) {
-                $result = $this->shreeMaruti->trackShipment($activePartner, $awb);
-            } elseif (stripos($partnerName, 'blue') !== false) {
-                $result = $this->blueDart->trackShipment($activePartner, $awb);
-            } elseif ($activePartner) {
-                $result = $this->shipmozo->trackShipment($activePartner, $awb);
-            } else {
-                $result = [
-                    'success' => true,
-                    'status' => 'In Transit',
-                    'message' => 'Tracking information fetched.',
-                ];
-            }
+            $env = $partner['active_environment'] ?? 'production';
+            $envConfig = is_array($partner[$env] ?? null) ? $partner[$env] : ($partner['production'] ?? ($partner['test'] ?? []));
+            $flatPartner = array_merge($partner, $envConfig);
+            $result = $this->shipmozo->trackShipment($flatPartner, $awb);
         }
 
         // If order exists, sync status & movement analysis to DB
