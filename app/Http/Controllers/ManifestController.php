@@ -46,10 +46,12 @@ final class ManifestController extends Controller
      */
     public function index(Request $request): View
     {
+        $activeProjectId = session('active_project_id') ?: ($request->filled('project_id') ? $request->project_id : null);
+
         $baseQuery = Manifest::query()
             ->with(['project', 'creator', 'items.order'])
             ->withCount('items')
-            ->when($request->filled('project_id'), fn ($q) => $q->where('project_id', $request->project_id))
+            ->when($activeProjectId, fn ($q) => $q->where('project_id', $activeProjectId))
             ->when($request->filled('courier'), fn ($q) => $q->where('courier_name', 'like', '%'.$request->courier.'%'))
             ->when($request->filled('search'), function ($q) use ($request) {
                 $term = trim($request->search);
