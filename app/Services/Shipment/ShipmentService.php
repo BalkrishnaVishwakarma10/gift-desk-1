@@ -183,7 +183,8 @@ final class ShipmentService implements ShipmentServiceInterface
             $result = $shipmozo->trackShipment($flatPartner, $awb);
         }
 
-        if ($result && ! empty($result['success']) && ! empty($result['status'])) {
+        // Only update shipment status if tracking response is successful, has NO error, and returned a valid status
+        if ($result && ! empty($result['success']) && ! empty($result['status']) && ! in_array(strtolower($result['status']), ['unknown', 'error', 'failed', 'null'], true)) {
             $liveStatus = $result['status'];
             $rawResponse = $result['raw_response'] ?? $result;
 

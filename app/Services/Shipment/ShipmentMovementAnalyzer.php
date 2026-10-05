@@ -229,19 +229,32 @@ final class ShipmentMovementAnalyzer
     private function extractBlueDartEvents(array $rawResponse, ?int $shipmentId): array
     {
         $events = [];
+        $shipmentData = $rawResponse['ShipmentData'] ?? null;
+        if (is_array($shipmentData) && isset($shipmentData['Shipment'])) {
+            $shipmentData = is_array($shipmentData['Shipment']) && isset($shipmentData['Shipment'][0])
+                ? $shipmentData['Shipment'][0]
+                : $shipmentData['Shipment'];
+        } elseif (is_array($shipmentData) && isset($shipmentData[0]) && is_array($shipmentData[0])) {
+            $shipmentData = $shipmentData[0];
+        }
+
         $scans = $rawResponse['scans']
-            ?? ($rawResponse['ShipmentData']['Scans']['ScanDetail'] ?? ($rawResponse['ShipmentData']['Scans'] ?? []));
+            ?? ($shipmentData['Scans']['ScanDetail'] ?? ($shipmentData['Scans'] ?? ($rawResponse['ShipmentData']['Scans']['ScanDetail'] ?? ($rawResponse['ShipmentData']['Scans'] ?? []))));
 
         if (! is_array($scans)) {
             return $events;
         }
 
         // Support single scan vs list
-        if (isset($scans['Scan'])) {
+        if (isset($scans['Scan']) || isset($scans['ScanDetail'])) {
             $scans = [$scans];
         }
 
-        foreach ($scans as $s) {
+        foreach ($scans as $item) {
+            $s = is_array($item) && isset($item['ScanDetail']) && is_array($item['ScanDetail'])
+                ? $item['ScanDetail']
+                : $item;
+
             if (! is_array($s)) {
                 continue;
             }
