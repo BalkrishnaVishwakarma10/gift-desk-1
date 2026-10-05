@@ -109,6 +109,11 @@ final class OrderController extends Controller
     public function index(Request $request): View
     {
         $filters = $request->only(['project_name', 'printing_status', 'shipment_status', 'target_date_filter', 'dob_filter', 'search', 'zone', 'zones']);
+        if (session()->has('active_project_id')) {
+            $filters['project_id'] = session('active_project_id');
+        } elseif ($request->filled('project_id')) {
+            $filters['project_id'] = $request->input('project_id');
+        }
         $perPage = (int) $request->input('per_page', 100);
         session(['orders_last_url' => $request->fullUrl()]);
 
