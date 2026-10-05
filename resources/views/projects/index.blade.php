@@ -51,6 +51,16 @@
             @apply w-4 h-4 rounded cursor-pointer;
             accent-color: var(--color-brand);
         }
+        .clickable-project-row {
+            cursor: pointer;
+            transition: background-color 140ms ease;
+        }
+        .clickable-project-row:hover {
+            background-color: rgba(47, 109, 79, 0.05) !important;
+        }
+        .clickable-project-row.is-selected {
+            background-color: var(--color-brand-soft) !important;
+        }
         tr.is-selected { background: var(--color-brand-soft); }
 
         /* ── Table Wrap min-height ────────────────────── */
@@ -161,14 +171,14 @@
                 </thead>
                 <tbody>
                 @forelse ($projects as $project)
-                    <tr data-id="{{ $project->id }}">
+                    <tr class="clickable-project-row" data-href="{{ route('projects.select', $project) }}" data-id="{{ $project->id }}">
                         @if(auth()->user()?->isAdmin())
-                            <td>
-                                <input type="checkbox" class="project-cb row-cb" name="ids[]" value="{{ $project->id }}">
+                            <td onclick="event.stopPropagation()">
+                                <input type="checkbox" class="project-cb row-cb" name="ids[]" value="{{ $project->id }}" onclick="event.stopPropagation()">
                             </td>
                         @endif
                         <td>
-                            <strong>{{ $project->name }}</strong>
+                            <strong style="color: var(--color-brand-strong); font-weight: 600;">{{ $project->name }}</strong>
                             <div class="muted" style="font-size:0.8rem; margin-top:2px;">{{ Str::limit($project->description, 60) ?: 'No description' }}</div>
                         </td>
                         <td style="font-family:'IBM Plex Mono',monospace; font-size:0.85rem;">{{ $project->code }}</td>
@@ -192,8 +202,8 @@
                             <div class="muted" style="font-size:0.8rem;">{{ optional($project->start_date)->format('d M Y') ?: 'Not started' }}</div>
                             <div class="muted" style="font-size:0.8rem; margin-top:2px;">{{ optional($project->end_date)->format('d M Y') ?: 'No end date' }}</div>
                         </td>
-                        <td style="text-align:right;">
-                            <div class="options-dropdown" style="position:relative; display:inline-block;">
+                        <td style="text-align:right;" onclick="event.stopPropagation()">
+                            <div class="options-dropdown" style="position:relative; display:inline-block;" onclick="event.stopPropagation()">
                                 <button type="button" class="btn btn-icon options-trigger" style="height: 22px; width: 26px; padding: 0; font-size: 0.70rem; font-weight: bold; border-radius: 4px; cursor: pointer; background: var(--color-surface); border: 1px solid var(--color-border); color: var(--color-text); line-height: 1;" onclick="toggleOptionsDropdown(event, {{ $project->id }})">
                                     •••
                                 </button>
@@ -376,6 +386,19 @@
         observer.observe(bulkBar, { attributes: true, attributeFilter: ['class'] });
     }
 @endif
+
+    // ── Clickable row navigation (for all users) ─────────────────────
+    document.querySelectorAll('.clickable-project-row').forEach(function (row) {
+        row.addEventListener('click', function (e) {
+            if (e.target.closest('input, button, a, .dropdown-menu, .options-trigger, .options-dropdown')) {
+                return;
+            }
+            const href = row.getAttribute('data-href');
+            if (href) {
+                window.location.href = href;
+            }
+        });
+    });
 })();
 </script>
 @endpush
