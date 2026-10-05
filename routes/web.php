@@ -107,8 +107,10 @@ Route::middleware('auth')->group(static function (): void {
         Route::delete('/fulfillment/{project}/log/{log}', [FulfillmentController::class, 'deleteProcurementLog'])->name('fulfillment.delete-log');
     });
 
-    // Projects: View Only for Back Office (Index & Show)
+    // Projects: View Only for Back Office (Index & Show) & Selection
     Route::get('/projects', [ProjectController::class, 'index'])->name('projects.index');
+    Route::get('/projects/clear-active', [ProjectController::class, 'clearActive'])->name('projects.clear-active');
+    Route::get('/projects/{project}/select', [ProjectController::class, 'select'])->name('projects.select');
     Route::get('/projects/{project}', [ProjectController::class, 'show'])->name('projects.show');
 
     // Orders: View and Shipment Actions (Admin & Back Office)
