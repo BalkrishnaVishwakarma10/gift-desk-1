@@ -815,7 +815,7 @@
             const showInput = currentOptions.showInput || false;
 
             titleEl.textContent = title;
-            msgEl.textContent = message;
+            msgEl.innerHTML = message;
             submitBtn.textContent = confirmText;
             cancelBtn.textContent = cancelText;
             currentCallback = callback || (currentOptions && (currentOptions.onConfirm || currentOptions.callback));
@@ -878,15 +878,22 @@
                 }
             }
 
+            const isAlert = Boolean(currentOptions && currentOptions.alertOnly);
+            const callbackToRun = currentCallback;
+            const optionsToUse = currentOptions;
+            const inputVal = inputField.value.trim();
+
             modal.style.opacity = '0';
             card.style.transform = 'scale(0.95)';
             setTimeout(() => {
                 modal.style.display = 'none';
-                if (confirmed && typeof currentCallback === 'function') {
-                    if (currentOptions && currentOptions.showInput) {
-                        currentCallback(inputField.value.trim());
-                    } else {
-                        currentCallback(true);
+                if (typeof callbackToRun === 'function') {
+                    if (optionsToUse && optionsToUse.showInput) {
+                        if (confirmed) {
+                            callbackToRun(inputVal);
+                        }
+                    } else if (isAlert || confirmed) {
+                        callbackToRun(confirmed);
                     }
                 }
                 currentCallback = null;
@@ -898,6 +905,11 @@
         submitBtn.addEventListener('click', () => closeConfirm(true));
         modal.addEventListener('click', (e) => {
             if (e.target === modal) closeConfirm(false);
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && modal.style.display === 'flex') {
+                closeConfirm(false);
+            }
         });
 
         // Global forms submit interceptor
