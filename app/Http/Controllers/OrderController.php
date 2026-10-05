@@ -182,6 +182,9 @@ final class OrderController extends Controller
             ];
         }
 
+        $defaultWh = \App\Models\Warehouse::query()->where('is_default', true)->first() ?? \App\Models\Warehouse::query()->first();
+        $warehouseLocation = $defaultWh?->address_title ?: ($defaultWh?->name ?: 'Plantsguru Warehouse');
+
         // 2. Shipment Booked event
         $bookingLog = $shipmentLogs->first(fn ($l) => $l->shipment_status === 'booked')
             ?? $shipmentLogs->sortBy('created_at')->first(fn ($l) => ! empty($l->tracking_number));
@@ -205,7 +208,7 @@ final class OrderController extends Controller
                     'type' => 'lifecycle',
                     'label' => 'Shipment Booked',
                     'action' => 'Shipment Booked',
-                    'location' => $bookingCourier,
+                    'location' => $warehouseLocation,
                     'timestamp' => $bookingDate?->toIso8601String(),
                     'date' => $bookingDate,
                     'description' => $bookingDesc,
@@ -219,6 +222,7 @@ final class OrderController extends Controller
         // 4. Shipment Manifested event
         $manifestObj = $order->manifest ?: $order->manifestItem?->manifest;
         $manifestIdVal = $manifestObj?->id ?? $order->manifest_id;
+        $manifestLocation = $manifestObj?->pickup_location ?: $warehouseLocation;
         $manifestLog = $shipmentLogs->first(fn ($l) => in_array($l->shipment_status, ['manifested', 'shipped'], true));
         $isManifested = $manifestObj !== null
             || ! empty($order->manifest_id)
@@ -243,7 +247,7 @@ final class OrderController extends Controller
                     'type' => 'lifecycle',
                     'label' => 'Shipment Manifested',
                     'action' => 'Shipment Manifested',
-                    'location' => 'Warehouse Handover',
+                    'location' => $manifestLocation,
                     'timestamp' => $carbonManifestDate?->toIso8601String(),
                     'date' => $carbonManifestDate,
                     'description' => $manifestDesc,
@@ -267,6 +271,12 @@ final class OrderController extends Controller
                     default => 'Shipment ' . ucwords(str_replace('_', ' ', $logStatus)),
                 };
 
+                $logLocation = match ($logStatus) {
+                    'manifested' => $manifestLocation,
+                    'booked', 'manifest_pending', 'cancelled' => $warehouseLocation,
+                    default => $warehouseLocation,
+                };
+
                 $logDate = $log->created_at ?? now();
                 $key = 'INTERNAL_LOG_'.$log->id.'|'.$logDate->toIso8601String();
                 if (! isset($seenKeys[$key])) {
@@ -275,7 +285,7 @@ final class OrderController extends Controller
                         'type' => 'lifecycle',
                         'label' => $label,
                         'action' => $label,
-                        'location' => $log->courier_name ?: 'Warehouse',
+                        'location' => $logLocation,
                         'timestamp' => $logDate->toIso8601String(),
                         'date' => $logDate,
                         'description' => $log->remarks ?: ($log->cancel_reason ? 'Reason: '.$log->cancel_reason : $label),
@@ -382,21 +392,41 @@ final class OrderController extends Controller
                 }
 
                 // 2. BlueDart / Shipmozo scans format
+                $shipmentData = $raw['ShipmentData'] ?? null;
+                if (is_array($shipmentData) && isset($shipmentData['Shipment'])) {
+                    $shipmentData = is_array($shipmentData['Shipment']) && isset($shipmentData['Shipment'][0])
+                        ? $shipmentData['Shipment'][0]
+                        : $shipmentData['Shipment'];
+                } elseif (is_array($shipmentData) && isset($shipmentData[0]) && is_array($shipmentData[0])) {
+                    $shipmentData = $shipmentData[0];
+                }
+
                 $scans = $raw['scans']
                     ?? ($raw['data']['tracking']
                     ?? ($raw['data']['scans']
                     ?? ($raw['data']['scan_detail']
-                    ?? ($raw['data']['scan_details'] ?? null))));
+                    ?? ($raw['data']['scan_details']
+                    ?? ($shipmentData['Scans']['ScanDetail'] ?? ($shipmentData['Scans'] ?? null))))));
 
                 if (is_array($scans) && ! empty($scans)) {
-                    foreach ($scans as $scan) {
+                    // Normalise single item vs array
+                    if (isset($scans['Scan']) || isset($scans['ScanDetail']) || isset($scans['status']) || isset($scans['activity'])) {
+                        $scans = [$scans];
+                    }
+                    foreach ($scans as $item) {
+                        $scan = is_array($item) && isset($item['ScanDetail']) && is_array($item['ScanDetail'])
+                            ? $item['ScanDetail']
+                            : $item;
+
                         if (! is_array($scan)) {
                             continue;
                         }
-                        $label = $scan['status'] ?? ($scan['label'] ?? ($scan['scantype'] ?? ($scan['activity'] ?? 'Scan Update')));
-                        $ts = $scan['scan_date_time'] ?? ($scan['date'] ?? ($scan['timestamp'] ?? null));
-                        $location = $scan['location'] ?? ($scan['scancity'] ?? ($scan['city'] ?? ''));
-                        $description = $scan['description'] ?? ($scan['scandetail'] ?? ($scan['remark'] ?? ($scan['activity'] ?? ($scan['status'] ?? ''))));
+                        $label = $scan['Scan'] ?? ($scan['status'] ?? ($scan['label'] ?? ($scan['scantype'] ?? ($scan['activity'] ?? 'Scan Update'))));
+                        $scanDate = $scan['ScanDate'] ?? '';
+                        $scanTime = $scan['ScanTime'] ?? '';
+                        $ts = ! empty($scanDate) ? trim("{$scanDate} {$scanTime}") : ($scan['scan_date_time'] ?? ($scan['date'] ?? ($scan['timestamp'] ?? null)));
+                        $location = $scan['ScannedLocation'] ?? ($scan['location'] ?? ($scan['scancity'] ?? ($scan['city'] ?? '')));
+                        $description = $scan['Scan'] ?? ($scan['description'] ?? ($scan['scandetail'] ?? ($scan['remark'] ?? ($scan['activity'] ?? ($scan['status'] ?? '')))));
 
                         $dateObj = null;
                         if (! empty($ts)) {

@@ -54,6 +54,21 @@ enum NormalizedShipmentStatus: string
 
         $status = strtoupper(trim($rawStatus));
 
+        // 0. Explicit error, not-found, or invalid statuses
+        if (
+            str_contains($status, 'NOT FOUND') ||
+            str_contains($status, 'NO RECORD') ||
+            str_contains($status, 'INVALID') ||
+            str_contains($status, 'ERROR') ||
+            str_contains($status, 'MISMATCH') ||
+            str_contains($status, 'NO DATA') ||
+            str_contains($status, 'UNAVAILABLE') ||
+            str_contains($status, 'UNKNOWN') ||
+            str_contains($status, 'FAILED')
+        ) {
+            return self::UNKNOWN;
+        }
+
         // 1. Terminal Delivered
         if (str_contains($status, 'DELIVERED') && ! str_contains($status, 'UNDELIVERED')) {
             return self::DELIVERED;

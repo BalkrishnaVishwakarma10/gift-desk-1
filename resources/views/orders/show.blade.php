@@ -521,7 +521,7 @@
             </span>
         </h3>
 
-        <div class="table-wrap">
+        <div class="table-wrap" style="min-height: auto; overflow-x: auto;">
             <table style="min-width: 100%; font-size: 0.84rem;">
                 <thead>
                     <tr>
@@ -712,53 +712,62 @@
         })
         .then(response => response.json())
         .then(data => {
-            const statusText = data.status || data.tracking_status || data.message || 'Updated';
-            if (data.success || data.status || data.tracking_status) {
+            btn.disabled = false;
+            btn.innerHTML = origContent;
+
+            if (data.success) {
+                const rawStatus = data.status || data.tracking_status || 'Updated';
+                const formattedStatus = rawStatus.replace(/_/g, ' ').toUpperCase();
+                const successMsg = `Order #${orderId} live tracking updated successfully.<br><div style="margin-top:8px; font-size:0.95rem; font-weight:700; color:var(--color-brand, #16a34a);">Current Status: ${formattedStatus}</div>`;
+                
                 if (typeof window.customConfirm === 'function') {
                     window.customConfirm({
                         title: 'Tracking Status Updated',
-                        message: `Order #${orderId} tracking status: <strong>${statusText}</strong>`,
+                        message: successMsg,
                         alertOnly: true,
                         confirmText: 'OK',
                         isDanger: false
+                    }, function() {
+                        window.location.reload();
                     });
                 } else {
-                    alert(`Tracking status: ${statusText}`);
+                    alert(`Tracking status: ${formattedStatus}`);
+                    window.location.reload();
                 }
-                btn.disabled = false;
-                btn.innerHTML = origContent;
-                setTimeout(() => window.location.reload(), 800);
             } else {
+                const errorMsg = data.message || 'Not able to track shipment.';
+                const noticeMsg = `<strong>${errorMsg}</strong><br><span style="color:#6b7280; font-size:12px; margin-top:6px; display:inline-block;">Shipment status kept at current status.</span>`;
+                
                 if (typeof window.customConfirm === 'function') {
                     window.customConfirm({
-                        title: 'Update Notice',
-                        message: data.message || 'Tracking status check completed with no changes.',
+                        title: 'Tracking Notice',
+                        message: noticeMsg,
                         alertOnly: true,
                         confirmText: 'OK',
-                        isDanger: false
+                        isDanger: true
                     });
                 } else {
-                    alert('Failed to refresh status: ' + (data.message || 'Unknown error'));
+                    alert(errorMsg);
                 }
-                btn.disabled = false;
-                btn.innerHTML = origContent;
             }
         })
         .catch(err => {
             console.error(err);
+            btn.disabled = false;
+            btn.innerHTML = origContent;
+            
+            const errMsg = 'Not able to track shipment. Please try again.';
             if (typeof window.customConfirm === 'function') {
                 window.customConfirm({
                     title: 'Error',
-                    message: 'Failed to refresh status. Please try again.',
+                    message: errMsg,
                     alertOnly: true,
                     confirmText: 'OK',
                     isDanger: true
                 });
             } else {
-                alert('Failed to refresh status. Please try again.');
+                alert(errMsg);
             }
-            btn.disabled = false;
-            btn.innerHTML = origContent;
         });
     }
 

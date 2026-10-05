@@ -1042,19 +1042,19 @@ class BlueDartService
 
             return [
                 'success' => false,
-                'message' => 'Failed to authenticate with Blue Dart.',
+                'message' => 'Not able to track shipment: Failed to authenticate with Blue Dart.',
             ];
         }
 
-        $loginId = $partner['login_id'];
-        $licenceKey = $partner['tracking_licence_key'];
+        $loginId = $partner['login_id'] ?? '';
+        $licenceKey = $partner['tracking_licence_key'] ?? ($partner['licence_key'] ?? '');
 
         if (empty($loginId) || empty($licenceKey)) {
             Log::warning('[BlueDart] trackShipment: Login ID or Tracking Licence Key missing.', ['awb' => $awb]);
 
             return [
                 'success' => false,
-                'message' => 'Tracking Login ID or Licence Key not found.',
+                'message' => 'Not able to track shipment: Tracking Login ID or Licence Key not configured.',
             ];
         }
 
@@ -1100,14 +1100,15 @@ class BlueDartService
 
             return [
                 'success' => false,
-                'message' => 'Blue Dart tracking returned HTTP '.$response->status(),
+                'message' => 'Not able to track shipment (HTTP '.$response->status().')',
+                'raw_response' => $raw,
             ];
         } catch (\Throwable $e) {
             Log::error('[BlueDart] trackShipment: Exception occurred.', ['error' => $e->getMessage(), 'awb' => $awb]);
 
             return [
                 'success' => false,
-                'message' => 'Connection error: '.$e->getMessage(),
+                'message' => 'Not able to track shipment: '.$e->getMessage(),
             ];
         }
     }
@@ -1121,19 +1122,47 @@ class BlueDartService
     {
         $shipmentData = $raw['ShipmentData'] ?? $raw;
 
-        if (is_array($shipmentData) && isset($shipmentData[0]) && is_array($shipmentData[0])) {
+        if (is_array($shipmentData) && isset($shipmentData['Shipment'])) {
+            $shipmentData = is_array($shipmentData['Shipment']) && isset($shipmentData['Shipment'][0])
+                ? $shipmentData['Shipment'][0]
+                : $shipmentData['Shipment'];
+        } elseif (is_array($shipmentData) && isset($shipmentData[0]) && is_array($shipmentData[0])) {
             $shipmentData = $shipmentData[0];
         }
 
+        // Check if Blue Dart returned an error in the response body
+        if (! empty($shipmentData['Error']) || ! empty($raw['Error'])) {
+            $errorMsg = (string) ($shipmentData['Error'] ?? $raw['Error']);
+            Log::warning("[BlueDart] Tracking error for AWB {$awb}: {$errorMsg}");
+
+            return [
+                'success' => false,
+                'awb' => $awb,
+                'status' => 'Unknown',
+                'raw_status' => $errorMsg,
+                'message' => 'Not able to track shipment: '.$errorMsg,
+                'origin' => '',
+                'destination' => '',
+                'pickup_date' => '',
+                'expected_delivery' => '',
+                'receiver' => '',
+                'scans' => [],
+                'events' => [],
+                'data' => $raw,
+                'raw_response' => $raw,
+            ];
+        }
+
         $topStatus = trim((string) ($shipmentData['Status'] ?? ''));
+        $upperTop = strtoupper($topStatus);
         $scans = [];
         $seenScanKeys = [];
 
-        $statusStr = 'In Transit';
+        $statusStr = $topStatus ? 'In Transit' : 'Unknown';
         $rawStatus = $topStatus;
 
         // 1. First check if top-level <Status> is DELIVERED before processing scans
-        $isDelivered = $topStatus && str_contains(strtoupper($topStatus), 'DELIVERED');
+        $isDelivered = $topStatus && str_contains($upperTop, 'DELIVERED') && ! str_contains($upperTop, 'UNDELIVERED');
         if ($isDelivered) {
             $statusStr = 'Delivered';
             $rawStatus = $topStatus;
@@ -1145,10 +1174,14 @@ class BlueDartService
 
         if (is_array($rawScans)) {
             // Normalise single item vs array
-            if (isset($rawScans['Scan'])) {
+            if (isset($rawScans['Scan']) || isset($rawScans['ScanDetail'])) {
                 $rawScans = [$rawScans];
             }
-            foreach ($rawScans as $scan) {
+            foreach ($rawScans as $item) {
+                $scan = is_array($item) && isset($item['ScanDetail']) && is_array($item['ScanDetail'])
+                    ? $item['ScanDetail']
+                    : $item;
+
                 if (! is_array($scan)) {
                     continue;
                 }
@@ -1212,10 +1245,29 @@ class BlueDartService
             }
         }
 
-        $isSuccess = $httpSuccessful && (! empty($topStatus) || ! empty($scans) || ! empty($raw));
+        $isSuccess = $httpSuccessful && (! empty($topStatus) || ! empty($scans));
+
+        if (! $isSuccess) {
+            return [
+                'success' => false,
+                'awb' => $awb,
+                'status' => 'Unknown',
+                'raw_status' => $rawStatus ?: 'No tracking information found',
+                'message' => 'Not able to track shipment: No tracking information found',
+                'origin' => '',
+                'destination' => '',
+                'pickup_date' => '',
+                'expected_delivery' => '',
+                'receiver' => '',
+                'scans' => [],
+                'events' => [],
+                'data' => $raw,
+                'raw_response' => $raw,
+            ];
+        }
 
         return [
-            'success' => $isSuccess,
+            'success' => true,
             'awb' => $awb,
             'status' => $statusStr,
             'raw_status' => $rawStatus,

@@ -252,4 +252,130 @@ final class OrderTimelineTest extends TestCase
         $response->assertSee('Shipment being processed at the hub (ORIGIN HUB)');
         $response->assertSee('Order has been confirmed (ORIGIN BRANCH)');
     }
+
+    public function test_it_displays_bluedart_tracking_events_in_tracking_timeline(): void
+    {
+        $user = User::query()->create([
+            'name' => 'Support Agent',
+            'email' => 'agent_bd@example.com',
+            'password' => Hash::make('password123'),
+        ]);
+
+        $project = Project::query()->create([
+            'name' => 'Project Blue',
+            'code' => 'PBD-001',
+            'client_name' => 'Client BD',
+            'status' => 'active',
+        ]);
+
+        $order = Order::query()->create([
+            'project_id' => $project->id,
+            'order_number' => 'ORD-BD-300',
+            'customer_name' => 'Ramesh Kumar',
+            'customer_phone' => '9876543210',
+            'shipping_address' => 'Mumbai, Maharashtra',
+            'pincode' => '400001',
+            'order_date' => '2026-08-01',
+            'status' => 'processing',
+            'shipment_status' => 'in_transit',
+            'courier_name' => 'Blue Dart',
+            'awb_number' => '53690851395',
+        ]);
+
+        // Create ShipmentLog with Blue Dart tracking scans
+        ShipmentLog::query()->create([
+            'order_id' => $order->id,
+            'shipment_status' => 'in_transit',
+            'tracking_number' => '53690851395',
+            'courier_name' => 'Blue Dart',
+            'remarks' => 'Live tracking status updated: In Transit',
+            'awb_response' => [
+                'success' => true,
+                'status' => 'In Transit',
+                'raw_status' => 'IN TRANSIT',
+                'scans' => [
+                    [
+                        'Scan' => 'SHIPMENT IN TRANSIT',
+                        'ScanDate' => '02-Oct-2026',
+                        'ScanTime' => '14:30',
+                        'ScannedLocation' => 'PUNE HUB',
+                    ],
+                    [
+                        'Scan' => 'SHIPMENT PICKED UP',
+                        'ScanDate' => '01-Oct-2026',
+                        'ScanTime' => '18:00',
+                        'ScannedLocation' => 'THEUR PUNE',
+                    ],
+                ],
+            ],
+        ]);
+
+        $response = $this->actingAs($user)->get(route('orders.show', $order));
+
+        $response->assertStatus(200);
+        $response->assertViewIs('orders.show');
+        $response->assertSee('Tracking Timeline');
+        $response->assertSee('SHIPMENT IN TRANSIT');
+        $response->assertSee('SHIPMENT PICKED UP');
+        $response->assertSee('PUNE HUB');
+        $response->assertSee('THEUR PUNE');
+    }
+
+    public function test_it_displays_warehouse_location_for_manifest_and_booking_events_instead_of_courier_name(): void
+    {
+        $user = User::query()->create([
+            'name' => 'Manager User',
+            'email' => 'manager@example.com',
+            'password' => Hash::make('password123'),
+        ]);
+
+        $project = Project::query()->create([
+            'name' => 'Project Delta',
+            'code' => 'PD-001',
+            'client_name' => 'Client D',
+            'status' => 'active',
+        ]);
+
+        $manifest = Manifest::query()->create([
+            'pickup_location' => 'Main Facility Warehouse',
+            'courier_name' => 'Delhivery Surface 10kg MPS',
+            'status' => 'manifested',
+            'total_orders' => 1,
+            'created_by' => $user->id,
+            'manifest_date' => now(),
+        ]);
+
+        $order = Order::query()->create([
+            'project_id' => $project->id,
+            'order_number' => 'ORD-DEL-500',
+            'customer_name' => 'Delhivery Customer',
+            'customer_phone' => '9123456780',
+            'shipping_address' => 'Pune, Maharashtra',
+            'pincode' => '411001',
+            'order_date' => '2026-10-01',
+            'status' => 'manifested',
+            'shipment_status' => 'manifested',
+            'manifest_id' => $manifest->id,
+            'courier_name' => 'Delhivery Surface 10kg MPS',
+            'awb_number' => 'DEL123456789',
+        ]);
+
+        // Manifest shipment log
+        ShipmentLog::query()->create([
+            'order_id' => $order->id,
+            'shipment_status' => 'manifested',
+            'tracking_number' => 'DEL123456789',
+            'courier_name' => 'Delhivery Surface 10kg MPS',
+            'remarks' => 'Order manifested and handed over via Manifest #8',
+        ]);
+
+        $response = $this->actingAs($user)->get(route('orders.show', $order));
+
+        $response->assertStatus(200);
+        $response->assertSee('Tracking Timeline');
+        $response->assertSee('Shipment Manifested');
+        // Location should be warehouse pickup location, NOT the courier partner name
+        $response->assertSee('Location: Main Facility Warehouse');
+        $response->assertDontSee('Location: Delhivery Surface 10kg MPS');
+    }
 }

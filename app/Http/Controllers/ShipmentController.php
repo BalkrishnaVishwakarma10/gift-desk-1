@@ -1108,15 +1108,27 @@ final class ShipmentController extends Controller
             $result = $this->shipmozo->trackShipment($flatPartner, $awb);
         }
 
-        // If order exists, sync status & movement analysis to DB
+        // If tracking response had an error or issue, return not able to track and keep last update only
+        if (empty($result['success'])) {
+            return response()->json([
+                'success' => false,
+                'message' => $result['message'] ?? 'Not able to track shipment.',
+                'order_id' => $order?->id,
+                'status' => $order?->shipment_status,
+                'raw_response' => $result['raw_response'] ?? ($result['data'] ?? $result),
+            ]);
+        }
+
+        // If order exists and tracking response was successful with no errors, sync status & movement analysis to DB
         if ($order) {
             $shippingService = $shipping ?: resolve(ShipmentServiceInterface::class);
             $newStatus = $shippingService->syncTrackingStatus($order);
             if ($newStatus) {
                 $result['status'] = $newStatus;
             }
-            $result['is_stuck'] = $order->fresh()->is_stuck;
-            $result['stuck_reason'] = $order->fresh()->stuck_reason;
+            $freshOrder = $order->fresh();
+            $result['is_stuck'] = $freshOrder->is_stuck;
+            $result['stuck_reason'] = $freshOrder->stuck_reason;
         }
 
         return response()->json($result);

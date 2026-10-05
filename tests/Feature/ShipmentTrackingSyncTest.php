@@ -394,4 +394,133 @@ final class ShipmentTrackingSyncTest extends TestCase
         $inTransitOrder->refresh();
         $this->assertSame('in_transit', $inTransitOrder->shipment_status);
     }
+
+    public function test_it_does_not_update_shipment_status_when_tracking_returns_error(): void
+    {
+        $order = Order::query()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-ERR-TEST-1',
+            'customer_name' => 'Error Test Customer',
+            'order_date' => '2026-07-22',
+            'status' => 'confirmed',
+            'shipment_status' => 'manifested',
+            'courier_name' => 'Blue Dart',
+            'awb_number' => '53690873176',
+        ]);
+        $order->shipmentLogs()->create([
+            'shipment_status' => 'manifested',
+            'tracking_number' => '53690873176',
+            'courier_name' => 'Blue Dart',
+        ]);
+
+        $this->mock(BlueDartService::class, function (MockInterface $mock) {
+            $mock->shouldReceive('trackShipment')
+                ->once()
+                ->andReturn([
+                    'success' => false,
+                    'status' => 'Unknown',
+                    'message' => 'Not able to track shipment: License Mismatch',
+                    'raw_response' => ['ShipmentData' => ['Error' => 'License Mismatch']],
+                ]);
+        });
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/shipments/track', [
+                'order_id' => $order->id,
+                'awb' => '53690873176',
+            ]);
+
+        $response->assertStatus(200)
+            ->assertJson([
+                'success' => false,
+                'message' => 'Not able to track shipment: License Mismatch',
+                'status' => 'manifested',
+            ]);
+
+        $order->refresh();
+        $this->assertSame('manifested', $order->shipment_status);
+    }
+
+    public function test_it_updates_shipment_status_when_tracking_returns_no_error(): void
+    {
+        $order = Order::query()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-SUCCESS-TEST-1',
+            'customer_name' => 'Success Test Customer',
+            'order_date' => '2026-07-22',
+            'status' => 'confirmed',
+            'shipment_status' => 'manifested',
+            'courier_name' => 'Blue Dart',
+            'awb_number' => '53690873176',
+        ]);
+        $order->shipmentLogs()->create([
+            'shipment_status' => 'manifested',
+            'tracking_number' => '53690873176',
+            'courier_name' => 'Blue Dart',
+        ]);
+
+        $this->mock(BlueDartService::class, function (MockInterface $mock) {
+            $mock->shouldReceive('trackShipment')
+                ->andReturn([
+                    'success' => true,
+                    'status' => 'In Transit',
+                    'scans' => [
+                        [
+                            'Scan' => 'Shipment Connected to Hub',
+                            'ScanDate' => '04-Oct-2026',
+                            'ScanTime' => '14:30',
+                            'ScannedLocation' => 'PUNE HUB',
+                        ],
+                    ],
+                    'raw_response' => [
+                        'ShipmentData' => [
+                            'Shipment' => [
+                                [
+                                    'Status' => 'In Transit',
+                                    'Scans' => [
+                                        [
+                                            'ScanDetail' => [
+                                                'Scan' => 'Shipment Connected to Hub',
+                                                'ScanDate' => '04-Oct-2026',
+                                                'ScanTime' => '14:30',
+                                                'ScannedLocation' => 'PUNE HUB',
+                                            ],
+                                        ],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ]);
+        });
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/shipments/track', [
+                'order_id' => $order->id,
+                'awb' => '53690873176',
+            ]);
+
+        $response->assertStatus(200)
+            ->assertJson([
+                'success' => true,
+                'status' => 'in_transit',
+            ]);
+
+        $order->refresh();
+        $this->assertSame('in_transit', $order->shipment_status);
+    }
+
+    public function test_it_parses_live_bluedart_tracking_response_payload(): void
+    {
+        $raw = json_decode('{"ShipmentData":{"Shipment":[{"PickUpDate":"03 October 2026","Origin":"PUNE, INDIA","Status":"In Transit. Await delivery information","Destination":"PATNA, INDIA","SenderName":"Harendra","StatusTime":"","RefNo":"INTH285","DestionationAreaCode":"PAT","CustomerCode":"065041","ProductType":"Non Documents","Service":"Surface Line","WaybillNo":"53690851395","Weight":"16.0","ExpectedDelivery":"09 October 2026","OriginAreaCode":"PNQ","StatusType":"IT","PickUpTime":"1100","ToAttention":"Abinav Kumar","Prodcode":"E","CustomerName":"MIXER LABS IT SERVICES PVT LTD","Scans":[{"ScanDetail":{"ScanType":"UD","ScannedLocation":"HINJEWADI WAREHOUSE, KONDHWA, MAHARASHTRA","ScanCode":"003","ScanDate":"05-Oct-2026","Scan":"SHIPMENT FURTHER CONNECTED ","ScanTime":"13:05","ScanGroupType":"S"}},{"ScanDetail":{"ScanType":"UD","ScannedLocation":"HINJEWADI WAREHOUSE, KONDHWA, MAHARASHTRA","ScanCode":"001","ScanDate":"04-Oct-2026","Scan":"SHIPMENT ARRIVED ","ScanTime":"23:54","ScanGroupType":"S"}},{"ScanDetail":{"ScanType":"UD","ScannedLocation":"HINJEWADI WAREHOUSE, KONDHWA, MAHARASHTRA","ScanCode":"014","ScanDate":"04-Oct-2026","Scan":"PAPER WORK INSCAN ","ScanTime":"23:14","ScanGroupType":"S"}},{"ScanDetail":{"ScanType":"UD","ScannedLocation":"URULIKANCHAN, URULIKANCHAN, MAHARASHTRA","ScanCode":"001","ScanDate":"03-Oct-2026","Scan":"SHIPMENT ARRIVED ","ScanTime":"16:16","ScanGroupType":"S"}},{"ScanDetail":{"ScanType":"PU","ScannedLocation":"MAGARPATTA CITY PUD, PUNE, MAHARASHTRA","ScanCode":"030","ScanDate":"03-Oct-2026","Scan":"Online shipment booked ","ScanTime":"12:48","ScanGroupType":"S"}}]}]}}', true);
+
+        $blueDartService = resolve(BlueDartService::class);
+        $result = $blueDartService->parseTrackingResponse($raw, '53690851395', true);
+
+        $this->assertTrue($result['success']);
+        $this->assertSame('In Transit', $result['status']);
+        $this->assertCount(5, $result['scans']);
+        $this->assertSame('SHIPMENT FURTHER CONNECTED', $result['scans'][0]['Scan']);
+        $this->assertSame('HINJEWADI WAREHOUSE, KONDHWA, MAHARASHTRA', $result['scans'][0]['ScannedLocation']);
+    }
 }
