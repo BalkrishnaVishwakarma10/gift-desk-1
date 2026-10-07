@@ -98,7 +98,9 @@ final class ShipmentController extends Controller
                 $originState = $wh->state ?? '';
             }
         }
-        Log::info('Pickup Pincode: ', ['pincode' => $pickupPincode]);
+        if (config('app.debug')) {
+            Log::info('Pickup Pincode: ', ['pincode' => $pickupPincode]);
+        }
 
         // Load all configured partners
         $json = Setting::getValue('courier_partners', '[]');
@@ -110,7 +112,7 @@ final class ShipmentController extends Controller
             $name = $partner['name'] ?? '';
 
             // Resolve active environment credentials
-            $env = $partner['active_environment'] ?? 'production';
+            $env = $partner['active_environment'] ?? config('app.courier_default_env', 'production');
             $envConfig = $partner[$env] ?? $partner['production'] ?? [];
 
             // Build a flat partner array with credentials for this environment
@@ -426,30 +428,9 @@ final class ShipmentController extends Controller
             ];
         }
 
-        $json = Setting::getValue('courier_partners', '[]');
-        $partners = json_decode($json, true) ?: [];
-
-        $targetPartner = null;
-        if ($courier !== 'auto') {
-            $cleanCourier = strtolower(str_replace(' ', '', $courier));
-            $targetPartner = collect($partners)->first(function ($p) use ($cleanCourier) {
-                $cleanName = strtolower(str_replace(' ', '', $p['name'] ?? ''));
-
-                return stripos($cleanName, $cleanCourier) !== false || stripos($cleanCourier, $cleanName) !== false;
-            });
-        }
-        if (! $targetPartner) {
-            $targetPartner = collect($partners)->firstWhere('is_active', true);
-        }
-
-        $activePartner = null;
-        if ($targetPartner) {
-            $env = $targetPartner['active_environment'] ?? 'production';
-            $envConfig = $targetPartner[$env] ?? $targetPartner['production'] ?? [];
-            $activePartner = array_merge($targetPartner, $envConfig, [
-                'id' => $targetPartner['id'] ?? '',
-                'name' => $targetPartner['name'] ?? '',
-            ]);
+        $activePartner = ($courier !== 'auto') ? Setting::getCourierPartner($courier) : null;
+        if (! $activePartner) {
+            $activePartner = Setting::getActiveCourierPartner();
         }
 
         $couriers = [];
@@ -662,35 +643,21 @@ final class ShipmentController extends Controller
         $errors = [];
         $ordersToBook = [];
 
+        // Pre-load all orders in one query to avoid N+1
+        $ordersById = Order::whereIn('id', $orderIds)->get()->keyBy('id');
+
         // Validate each order
         foreach ($orderIds as $id) {
-            $order = Order::find($id);
+            $order = $ordersById->get($id);
             if (! $order) {
                 $errors[$id][] = 'Order not found';
 
                 continue;
             }
 
-            // Customer Name
-            if (empty(trim($order->customer_name ?? ''))) {
-                $errors[$id][] = 'Customer Name is required';
-            }
-
-            // Customer Phone
-            $phone = trim($order->customer_phone ?? '');
-            if (empty($phone)) {
-                $errors[$id][] = 'Mobile number is required';
-            }
-
-            // Shipping Address
-            if (empty(trim($order->shipping_address ?? ''))) {
-                $errors[$id][] = 'Shipping Address is required';
-            }
-
-            // Pincode
-            $pincode = trim($order->pincode ?? '');
-            if (empty($pincode) || ! preg_match('/^\d{6}$/', $pincode)) {
-                $errors[$id][] = 'Valid 6-digit Pincode is required';
+            $validationErrors = $this->validateOrderForShipment($order);
+            if (! empty($validationErrors)) {
+                $errors[$id] = array_merge($errors[$id] ?? [], $validationErrors);
             }
 
             // Weight & Dimensions
@@ -704,6 +671,7 @@ final class ShipmentController extends Controller
             }
 
             // Courier Serviceability
+            $pincode = trim($order->pincode ?? '');
             if (empty($errors[$id])) {
                 $rateResult = $this->calculateRateForOrder($length, $width, $height, $weight, $pincode, $courierSelection, 412201, $id);
                 if (! $rateResult['serviceable']) {
@@ -777,24 +745,9 @@ final class ShipmentController extends Controller
                     Log::info("createShipment: Starting booking for Order ID: {$order->id}, Number: {$order->order_number}, Courier: {$courier}");
 
                     // Resolve the partner config for this specific courier selection
-                    $targetPartner = null;
-                    if ($courier !== 'auto') {
-                        $cleanCourier = strtolower(str_replace(' ', '', $courier));
-                        $targetPartner = collect($partners)->first(function ($p) use ($cleanCourier) {
-                            $cleanName = strtolower(str_replace(' ', '', $p['name'] ?? ''));
-
-                            return stripos($cleanName, $cleanCourier) !== false || stripos($cleanCourier, $cleanName) !== false;
-                        });
-                    }
-
-                    $activePartner = null;
-                    if ($targetPartner) {
-                        $env = $targetPartner['active_environment'] ?? 'production';
-                        $envConfig = $targetPartner[$env] ?? $targetPartner['production'] ?? [];
-                        $activePartner = array_merge($targetPartner, $envConfig, [
-                            'id' => $targetPartner['id'] ?? '',
-                            'name' => $targetPartner['name'] ?? '',
-                        ]);
+                    $activePartner = ($courier !== 'auto') ? Setting::getCourierPartner($courier) : null;
+                    if (! $activePartner) {
+                        $activePartner = Setting::getActiveCourierPartner();
                     }
 
                     // ── Book via Blue Dart API ─────────────────────────────────
@@ -827,17 +780,10 @@ final class ShipmentController extends Controller
 
                     // ── Book via Shipmozo API ──────────────────────────────────
                     if (! $awb) {
-                        $shipmozoPartner = collect($partners)->first(fn ($p) => stripos($p['name'] ?? '', 'shipmozo') !== false);
-                        if ($shipmozoPartner) {
+                        $activeShipmozo = Setting::getCourierPartner('shipmozo');
+                        if ($activeShipmozo) {
                             Log::info("createShipment: Booking via Shipmozo API for Order ID: {$order->id}");
-                            $env = $shipmozoPartner['active_environment'] ?? 'production';
-                            $envConfig = $shipmozoPartner[$env] ?? $shipmozoPartner['production'] ?? [];
-                            $activePartner = array_merge($shipmozoPartner, $envConfig, [
-                                'id' => $shipmozoPartner['id'] ?? '',
-                                'name' => $shipmozoPartner['name'] ?? '',
-                            ]);
-
-                            $bookResult = $this->shipmozo->generateWaybill($activePartner, $booking, $order);
+                            $bookResult = $this->shipmozo->generateWaybill($activeShipmozo, $booking, $order);
                             if (! $bookResult['success']) {
                                 Log::error("createShipment: Shipmozo booking failed for Order ID {$order->id}: ".$bookResult['message']);
                                 throw new \RuntimeException($bookResult['message']);
@@ -956,23 +902,20 @@ final class ShipmentController extends Controller
         $courierName = $order->courier_name ?: ($latestLog?->courier_name ?? '');
         $awbToCancel = $order->awb_number ?: ($latestLog?->tracking_number ?? '');
 
-        $json = Setting::getValue('courier_partners', '[]');
-        $partners = json_decode($json, true) ?: [];
         $apiCancelResult = null;
 
         if (stripos($courierName, 'blue') !== false) {
             // Blue Dart Cancellation
-            $partner = collect($partners)->first(fn ($p) => stripos($p['name'] ?? '', 'blue') !== false)
-                    ?? collect($partners)->firstWhere('is_active', true);
+            $partner = Setting::getCourierPartner('bluedart') ?? Setting::getActiveCourierPartner();
 
             if ($partner && $awbToCancel) {
                 $apiCancelResult = $this->blueDart->cancelWaybill($partner, $awbToCancel, $reason);
             }
         } elseif (stripos($courierName, 'maruti') !== false) {
             // Shree Maruti Cancellation
-            $partner = collect($partners)->first(fn ($p) => stripos($p['name'] ?? '', 'maruti') !== false)
-                    ?? collect($partners)->firstWhere('is_active', true)
-                    ?? ['active_environment' => 'test'];
+            $partner = Setting::getCourierPartner('maruti')
+                    ?? Setting::getActiveCourierPartner()
+                    ?? ['active_environment' => config('app.courier_default_env', 'production')];
 
             if ($awbToCancel) {
                 $apiCancelResult = $this->shreeMaruti->cancelWaybill($partner, $awbToCancel);
@@ -986,10 +929,9 @@ final class ShipmentController extends Controller
                     'order_id' => $order->id,
                     'assigned_at' => now(),
                 ]);
-        } elseif (! empty($courierName) && (stripos($courierName, 'shipmozo') !== false || collect($partners)->firstWhere('is_active', true))) {
+        } elseif (! empty($courierName)) {
             // Shipmozo Cancellation
-            $partner = collect($partners)->first(fn ($p) => stripos($p['name'] ?? '', 'shipmozo') !== false)
-                    ?? collect($partners)->firstWhere('is_active', true);
+            $partner = Setting::getCourierPartner('shipmozo') ?? Setting::getActiveCourierPartner();
 
             if ($partner) {
                 $shipId = $order->ship_id;
@@ -1077,34 +1019,21 @@ final class ShipmentController extends Controller
             $courierName = $latestLog->courier_name ?? '';
         }
 
-        $json = Setting::getValue('courier_partners', '[]');
-        $partners = json_decode($json, true) ?: [];
-        $activePartner = collect($partners)->firstWhere('is_active', true);
-
         if (stripos($courierName, 'blue') !== false || stripos($courierName, 'dart') !== false) {
-            $partner = collect($partners)->first(fn ($p) => stripos($p['name'] ?? '', 'blue') !== false || stripos($p['name'] ?? '', 'dart') !== false)
-                    ?? $activePartner
-                    ?? ['active_environment' => 'production'];
-            $env = $partner['active_environment'] ?? 'production';
-            $envConfig = is_array($partner[$env] ?? null) ? $partner[$env] : ($partner['production'] ?? ($partner['test'] ?? []));
-            $flatPartner = array_merge($partner, $envConfig);
+            $flatPartner = Setting::getCourierPartner('bluedart')
+                    ?? Setting::getActiveCourierPartner()
+                    ?? ['active_environment' => config('app.courier_default_env', 'production')];
             $result = $this->blueDart->trackShipment($flatPartner, $awb);
         } elseif (stripos($courierName, 'maruti') !== false || stripos($courierName, 'shree') !== false) {
-            $partner = collect($partners)->first(fn ($p) => stripos($p['name'] ?? '', 'maruti') !== false || stripos($p['name'] ?? '', 'shree') !== false)
-                    ?? $activePartner
-                    ?? ['active_environment' => 'test'];
-            $env = $partner['active_environment'] ?? 'production';
-            $envConfig = is_array($partner[$env] ?? null) ? $partner[$env] : ($partner['production'] ?? ($partner['test'] ?? []));
-            $flatPartner = array_merge($partner, $envConfig);
+            $flatPartner = Setting::getCourierPartner('maruti')
+                    ?? Setting::getActiveCourierPartner()
+                    ?? ['active_environment' => config('app.courier_default_env', 'production')];
             $result = $this->shreeMaruti->trackShipment($flatPartner, $awb);
         } else {
             // Default all other couriers to Shipmozo
-            $partner = collect($partners)->first(fn ($p) => stripos($p['name'] ?? '', 'mozo') !== false)
-                    ?? $activePartner
-                    ?? ['active_environment' => 'production'];
-            $env = $partner['active_environment'] ?? 'production';
-            $envConfig = is_array($partner[$env] ?? null) ? $partner[$env] : ($partner['production'] ?? ($partner['test'] ?? []));
-            $flatPartner = array_merge($partner, $envConfig);
+            $flatPartner = Setting::getCourierPartner('shipmozo')
+                    ?? Setting::getActiveCourierPartner()
+                    ?? ['active_environment' => config('app.courier_default_env', 'production')];
             $result = $this->shipmozo->trackShipment($flatPartner, $awb);
         }
 
@@ -1188,38 +1117,15 @@ final class ShipmentController extends Controller
         }
 
         // Resolve partner configurations once
-        $json = Setting::getValue('courier_partners', '[]');
-        $partners = json_decode($json, true) ?: [];
-
-        // 1. Shipmozo Configuration
-        $rawShipmozoPartner = collect($partners)->first(function ($p) {
-            return stripos($p['name'] ?? '', 'shipmozo') !== false;
-        });
-        $shipmozoPartner = null;
-        if ($rawShipmozoPartner) {
-            $env = $rawShipmozoPartner['active_environment'] ?? 'production';
-            $envConfig = $rawShipmozoPartner[$env] ?? $rawShipmozoPartner['production'] ?? [];
-            $shipmozoPartner = array_merge($rawShipmozoPartner, $envConfig, [
-                'id' => $rawShipmozoPartner['id'] ?? '',
-                'name' => $rawShipmozoPartner['name'] ?? '',
-            ]);
+        $shipmozoPartner = Setting::getCourierPartner('shipmozo');
+        $blueDartPartner = Setting::getCourierPartner('bluedart');
+        if ($blueDartPartner && ! ($blueDartPartner['is_active'] ?? true)) {
+            $blueDartPartner = null;
         }
 
-        // 2. Blue Dart Configuration
-        $rawBlueDartPartner = collect($partners)->first(function ($p) {
-            return stripos($p['name'] ?? '', 'blue') !== false || stripos($p['name'] ?? '', 'dart') !== false;
-        });
-        $blueDartPartner = null;
-        if ($rawBlueDartPartner && ($rawBlueDartPartner['is_active'] ?? true)) {
-            $env = $rawBlueDartPartner['active_environment'] ?? 'production';
-            $envConfig = $rawBlueDartPartner[$env] ?? $rawBlueDartPartner['production'] ?? [];
-            $blueDartPartner = array_merge($rawBlueDartPartner, $envConfig, [
-                'id' => $rawBlueDartPartner['id'] ?? '',
-                'name' => $rawBlueDartPartner['name'] ?? '',
-            ]);
+        if (config('app.debug')) {
+            Log::info('checkAllRates: Starting rates check for '.count($orders).' orders. Pickup Pincode: '.$pickupPincode);
         }
-
-        Log::info('checkAllRates: Starting rates check for '.count($orders).' orders. Pickup Pincode: '.$pickupPincode);
 
         foreach ($orders as $o) {
             $orderId = (int) $o['id'];
@@ -1229,13 +1135,101 @@ final class ShipmentController extends Controller
             $weight = floatval($o['weight']);
             $pincode = trim($o['pincode']);
 
-            Log::info("checkAllRates: Processing Order ID: {$orderId}, Pincode: {$pincode}, Weight: {$weight}g, Dimensions: {$length}x{$width}x{$height}");
+            if (config('app.debug')) {
+                Log::info("checkAllRates: Processing Order ID: {$orderId}, Pincode: {$pincode}, Weight: {$weight}g, Dimensions: {$length}x{$width}x{$height}");
+            }
 
             if ($length <= 0 || $width <= 0 || $height <= 0 || $weight <= 0 || ! preg_match('/^\d{6}$/', $pincode)) {
                 Log::warning("checkAllRates: Skipping invalid inputs for Order ID {$orderId}");
                 $results[$orderId] = [];
 
                 continue;
+            }
+
+            // Pre-compute inner cached value outside outer closure to avoid nested Cache::remember
+            $bdResult = null;
+            if ($blueDartPartner) {
+                try {
+                    $weightGrams = $weight; // DB stores grams
+                    $subCacheKey = 'rate_bluedart_v2_'.md5("{$pickupPincode}_{$pincode}_{$weightGrams}_{$length}_{$width}_{$height}");
+
+                    $bdResult = Cache::remember($subCacheKey, 120, function () use ($blueDartPartner, $pincode, $pickupPincode, $weightGrams, $length, $width, $height) {
+                        $originState = Order::getStateFromPincode((string) $pickupPincode);
+                        $destState = Order::getStateFromPincode((string) $pincode);
+
+                        // Calculate rate via Blue Dart matrix
+                        $rateDetails = $this->blueDart->calculateRate(
+                            $blueDartPartner,
+                            (string) $pickupPincode,
+                            (string) $pincode,
+                            $weightGrams,
+                            $length,
+                            $width,
+                            $height,
+                            false, // isCod
+                            0.0,   // orderAmount
+                            false, // isRvp
+                            $originState,
+                            $destState
+                        );
+
+                        $isServiceable = $rateDetails['serviceable'] ?? true;
+                        $bdZone = $rateDetails['zone'] ?? 1;
+                        $etaDays = match ($bdZone) {
+                            1 => 2,
+                            2 => 3,
+                            3 => 4,
+                            4 => 5,
+                            5 => 7,
+                            default => 3
+                        };
+                        $etaStr = "ETA {$etaDays} Days";
+
+                        // Optionally query live APIGEE transit time if credentials exist
+                        try {
+                            if (! empty($blueDartPartner['public_key']) || ! empty($blueDartPartner['password'])) {
+                                $liveServiceable = $this->blueDart->checkServiceability($blueDartPartner, $pincode, 'E', '', '');
+                                if ($liveServiceable) {
+                                    $transit = $this->blueDart->getTransitTime(
+                                        $blueDartPartner,
+                                        (string) $pickupPincode,
+                                        $pincode,
+                                        'E',
+                                        ''
+                                    );
+                                    if ($transit && ! empty($transit['expected_delivery'])) {
+                                        $rawDelivery = $transit['expected_delivery'];
+                                        if (preg_match('/^\d+$/', $rawDelivery)) {
+                                            $etaDays = (int) $rawDelivery;
+                                        } elseif (preg_match('/(\d+)\s*days?/i', $rawDelivery, $matches)) {
+                                            $etaDays = (int) $matches[1];
+                                        } else {
+                                            try {
+                                                $expectedDate = Carbon::parse($rawDelivery);
+                                                $today = Carbon::today();
+                                                $etaDays = (int) max(1, $today->diffInDays($expectedDate));
+                                            } catch (\Throwable $e) {
+                                                // keep zone etaDays
+                                            }
+                                        }
+                                        $etaStr = "ETA {$etaDays} Days";
+                                    }
+                                }
+                            }
+                        } catch (\Throwable $e) {
+                            Log::info('checkAllRates Blue Dart live transit query fallback: '.$e->getMessage());
+                        }
+
+                        return [
+                            'serviceable' => $isServiceable,
+                            'rate' => round(floatval($rateDetails['rate'] ?? 0), 2),
+                            'eta' => $etaStr,
+                            'eta_days' => $etaDays,
+                        ];
+                    });
+                } catch (\Throwable $e) {
+                    Log::error("checkAllRates: Blue Dart rate error for Order ID {$orderId}: ".$e->getMessage());
+                }
             }
 
             $cacheKey = 'suggested_rates_order_v2_'.md5(json_encode([
@@ -1248,101 +1242,19 @@ final class ShipmentController extends Controller
                 'w_pin' => $pickupPincode,
             ]));
 
-            $orderCouriers = Cache::remember($cacheKey, 120, function () use ($o, $orderId, $length, $width, $height, $weight, $pincode, $pickupPincode, $blueDartPartner, $shipmozoPartner, $partners) {
+            $orderCouriers = Cache::remember($cacheKey, 120, function () use ($o, $orderId, $length, $width, $height, $weight, $pincode, $pickupPincode, $bdResult, $shipmozoPartner) {
                 $orderCouriers = [];
 
-                // Query Blue Dart if configured & active
-                if ($blueDartPartner) {
-                    try {
-                        $weightGrams = $weight; // DB stores grams
-                        $subCacheKey = 'rate_bluedart_v2_'.md5("{$pickupPincode}_{$pincode}_{$weightGrams}_{$length}_{$width}_{$height}");
-
-                        $bdResult = Cache::remember($subCacheKey, 120, function () use ($blueDartPartner, $pincode, $pickupPincode, $weightGrams, $length, $width, $height) {
-                            $originState = Order::getStateFromPincode((string) $pickupPincode);
-                            $destState = Order::getStateFromPincode((string) $pincode);
-
-                            // Calculate rate via Blue Dart matrix
-                            $rateDetails = $this->blueDart->calculateRate(
-                                $blueDartPartner,
-                                (string) $pickupPincode,
-                                (string) $pincode,
-                                $weightGrams,
-                                $length,
-                                $width,
-                                $height,
-                                false, // isCod
-                                0.0,   // orderAmount
-                                false, // isRvp
-                                $originState,
-                                $destState
-                            );
-
-                            $isServiceable = $rateDetails['serviceable'] ?? true;
-                            $bdZone = $rateDetails['zone'] ?? 1;
-                            $etaDays = match ($bdZone) {
-                                1 => 2,
-                                2 => 3,
-                                3 => 4,
-                                4 => 5,
-                                5 => 7,
-                                default => 3
-                            };
-                            $etaStr = "ETA {$etaDays} Days";
-
-                            // Optionally query live APIGEE transit time if credentials exist
-                            try {
-                                if (! empty($blueDartPartner['public_key']) || ! empty($blueDartPartner['password'])) {
-                                    $liveServiceable = $this->blueDart->checkServiceability($blueDartPartner, $pincode, 'E', '', '');
-                                    if ($liveServiceable) {
-                                        $transit = $this->blueDart->getTransitTime(
-                                            $blueDartPartner,
-                                            (string) $pickupPincode,
-                                            $pincode,
-                                            'E',
-                                            ''
-                                        );
-                                        if ($transit && ! empty($transit['expected_delivery'])) {
-                                            $rawDelivery = $transit['expected_delivery'];
-                                            if (preg_match('/^\d+$/', $rawDelivery)) {
-                                                $etaDays = (int) $rawDelivery;
-                                            } elseif (preg_match('/(\d+)\s*days?/i', $rawDelivery, $matches)) {
-                                                $etaDays = (int) $matches[1];
-                                            } else {
-                                                try {
-                                                    $expectedDate = Carbon::parse($rawDelivery);
-                                                    $today = Carbon::today();
-                                                    $etaDays = (int) max(1, $today->diffInDays($expectedDate));
-                                                } catch (\Throwable $e) {
-                                                    // keep zone etaDays
-                                                }
-                                            }
-                                            $etaStr = "ETA {$etaDays} Days";
-                                        }
-                                    }
-                                }
-                            } catch (\Throwable $e) {
-                                Log::info('checkAllRates Blue Dart live transit query fallback: '.$e->getMessage());
-                            }
-
-                            return [
-                                'serviceable' => $isServiceable,
-                                'rate' => round(floatval($rateDetails['rate'] ?? 0), 2),
-                                'eta' => $etaStr,
-                                'eta_days' => $etaDays,
-                            ];
-                        });
-
-                        $orderCouriers[] = [
-                            'name' => 'Blue Dart',
-                            'partner' => 'Blue Dart',
-                            'serviceable' => $bdResult['serviceable'] ?? true,
-                            'rate' => $bdResult['rate'] ?? 0,
-                            'eta' => $bdResult['eta'] ?? 'ETA 3 Days',
-                            'eta_days' => $bdResult['eta_days'] ?? 3,
-                        ];
-                    } catch (\Throwable $e) {
-                        Log::error("checkAllRates: Blue Dart rate error for Order ID {$orderId}: ".$e->getMessage());
-                    }
+                // Use pre-computed Blue Dart result
+                if ($bdResult) {
+                    $orderCouriers[] = [
+                        'name' => 'Blue Dart',
+                        'partner' => 'Blue Dart',
+                        'serviceable' => $bdResult['serviceable'] ?? true,
+                        'rate' => $bdResult['rate'] ?? 0,
+                        'eta' => $bdResult['eta'] ?? 'ETA 3 Days',
+                        'eta_days' => $bdResult['eta_days'] ?? 3,
+                    ];
                 }
 
                 // Query live Shipmozo if configured
@@ -1350,10 +1262,14 @@ final class ShipmentController extends Controller
                     try {
                         $weightGrams = $weight; // DB now stores grams
                         $orderAmt = floatval(($o['grand_total'] ?? 0) > 0 ? $o['grand_total'] : (($o['amount'] ?? 0) > 0 ? $o['amount'] : 1000));
-                        Log::info("checkAllRates: Querying live rates from Shipmozo for Order ID {$orderId}");
+                        if (config('app.debug')) {
+                            Log::info("checkAllRates: Querying live rates from Shipmozo for Order ID {$orderId}");
+                        }
                         $apiCouriers = $this->shipmozo->fetchRates($shipmozoPartner, $pickupPincode, (int) $pincode, $weightGrams, $length, $width, $height, $orderAmt);
                         if (! empty($apiCouriers)) {
-                            Log::info('checkAllRates: Successfully retrieved '.count($apiCouriers)." couriers from Shipmozo API for Order ID {$orderId}");
+                            if (config('app.debug')) {
+                                Log::info('checkAllRates: Successfully retrieved '.count($apiCouriers)." couriers from Shipmozo API for Order ID {$orderId}");
+                            }
                             foreach ($apiCouriers as $apiCourier) {
                                 $orderCouriers[] = [
                                     'name' => $apiCourier['name'] ?? 'Unknown Courier',
@@ -1371,17 +1287,9 @@ final class ShipmentController extends Controller
                 }
 
                 // Query live Shree Maruti if configured
-                $marutiPartner = collect($partners)->first(function ($p) {
-                    return stripos($p['name'] ?? '', 'maruti') !== false || stripos($p['name'] ?? '', 'shree') !== false;
-                });
-                if ($marutiPartner && ($marutiPartner['is_active'] ?? false)) {
+                $activeMaruti = Setting::getCourierPartner('maruti');
+                if ($activeMaruti && ($activeMaruti['is_active'] ?? false)) {
                     try {
-                        $env = $marutiPartner['active_environment'] ?? 'production';
-                        $envConfig = $marutiPartner[$env] ?? $marutiPartner['production'] ?? [];
-                        $activeMaruti = array_merge($marutiPartner, $envConfig, [
-                            'id' => $marutiPartner['id'] ?? '',
-                            'name' => $marutiPartner['name'] ?? '',
-                        ]);
                         $authRes = $this->shreeMaruti->authenticate($activeMaruti);
                         if ($authRes['success'] && ! empty($authRes['token'])) {
                             $rateRes = $this->shreeMaruti->calculateRate($activeMaruti, $authRes['token'], [
@@ -1473,9 +1381,13 @@ final class ShipmentController extends Controller
         $errors = [];
         $ordersToBook = [];
 
+        // Pre-load all orders in one query to avoid N+1
+        $orderIds = collect($shipmentsData)->pluck('order_id')->filter()->unique()->values()->all();
+        $ordersById = Order::whereIn('id', $orderIds)->get()->keyBy('id');
+
         foreach ($shipmentsData as $idx => $data) {
             $id = $data['order_id'];
-            $order = Order::find($id);
+            $order = $ordersById->get($id);
 
             if (! $order) {
                 $errors[$id][] = 'Order not found';
@@ -1489,26 +1401,12 @@ final class ShipmentController extends Controller
                 continue;
             }
 
-            // Customer Name
-            if (empty(trim($order->customer_name ?? ''))) {
-                $errors[$id][] = 'Customer Name is required';
+            $validationErrors = $this->validateOrderForShipment($order);
+            if (! empty($validationErrors)) {
+                $errors[$id] = array_merge($errors[$id] ?? [], $validationErrors);
             }
 
-            // Customer Phone
-            if (empty(trim($order->customer_phone ?? ''))) {
-                $errors[$id][] = 'Mobile number is required';
-            }
-
-            // Shipping Address
-            if (empty(trim($order->shipping_address ?? ''))) {
-                $errors[$id][] = 'Shipping Address is required';
-            }
-
-            // Pincode
             $pincode = trim($order->pincode ?? '');
-            if (empty($pincode) || ! preg_match('/^\d{6}$/', $pincode)) {
-                $errors[$id][] = 'Valid 6-digit Pincode is required';
-            }
 
             if (empty($errors[$id])) {
                 $ordersToBook[] = [
@@ -1987,15 +1885,46 @@ final class ShipmentController extends Controller
     private function resolveActivePartnerConfig(?array $targetPartner, array $partners, string $keyword): array
     {
         if (! $targetPartner) {
-            $targetPartner = collect($partners)->first(fn ($p) => stripos($p['name'] ?? '', $keyword) !== false) ?? [];
+            $targetPartner = Setting::getCourierPartner($keyword)
+                ?? collect($partners)->first(fn ($p) => stripos($p['name'] ?? '', $keyword) !== false)
+                ?? [];
         }
-        $env = $targetPartner['active_environment'] ?? 'production';
+        $env = $targetPartner['active_environment'] ?? config('app.courier_default_env', 'production');
         $envConfig = $targetPartner[$env] ?? $targetPartner['production'] ?? [];
 
         return array_merge($targetPartner, $envConfig, [
             'id' => $targetPartner['id'] ?? '',
             'name' => $targetPartner['name'] ?? '',
         ]);
+    }
+
+    /**
+     * Validates a single order's required fields before shipment booking.
+     * Returns an array of error strings, empty if valid.
+     */
+    private function validateOrderForShipment(Order $order): array
+    {
+        $errors = [];
+
+        if (empty(trim($order->customer_name ?? ''))) {
+            $errors[] = 'Customer Name is required';
+        }
+
+        $phone = trim($order->customer_phone ?? '');
+        if (empty($phone)) {
+            $errors[] = 'Mobile number is required';
+        }
+
+        if (empty(trim($order->shipping_address ?? ''))) {
+            $errors[] = 'Shipping Address is required';
+        }
+
+        $pincode = trim($order->pincode ?? '');
+        if (empty($pincode) || ! preg_match('/^\d{6}$/', $pincode)) {
+            $errors[] = 'Valid 6-digit Pincode is required';
+        }
+
+        return $errors;
     }
 
     public function syncTrackingStatus(

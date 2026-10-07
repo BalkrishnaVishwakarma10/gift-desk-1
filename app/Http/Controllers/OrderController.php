@@ -12,6 +12,7 @@ use App\Http\Requests\Order\UpdateOrderRequest;
 use App\Models\ActivityLog;
 use App\Models\Order;
 use App\Models\Project;
+use App\Models\Setting;
 use App\Models\ShipmentLog;
 use App\Models\User;
 use App\Models\Warehouse;
@@ -108,7 +109,29 @@ final class OrderController extends Controller
 
     public function index(Request $request): View
     {
-        $filters = $request->only(['project_name', 'printing_status', 'shipment_status', 'target_date_filter', 'dob_filter', 'search', 'zone', 'zones']);
+        $filters = $request->only([
+            'project_name',
+            'printing_status',
+            'printing_statuses',
+            'shipment_status',
+            'shipment_statuses',
+            'courier_partner',
+            'courier_name',
+            'target_date_filter',
+            'dob_filter',
+            'search',
+            'zone',
+            'zones',
+            'date',
+            'order_date',
+            'from_date',
+            'to_date',
+        ]);
+        if (session()->has('active_project_id')) {
+            $filters['project_id'] = session('active_project_id');
+        } elseif ($request->filled('project_id')) {
+            $filters['project_id'] = $request->input('project_id');
+        }
         $perPage = (int) $request->input('per_page', 100);
         session(['orders_last_url' => $request->fullUrl()]);
 
@@ -116,11 +139,74 @@ final class OrderController extends Controller
         $defaultZones = ['North', 'South', 'East', 'West', 'North East'];
         $availableZones = array_values(array_unique(array_filter(array_merge($defaultZones, $existingZones))));
 
+        $settingsPartners = json_decode(Setting::getValue('courier_partners', '[]'), true) ?: [];
+        $settingsCourierNames = collect($settingsPartners)->pluck('name')->filter()->toArray();
+        $allowedPartners = ['Bluedart', 'Shipmozo', 'Shree Maruti'];
+        $availableCouriers = array_values(array_intersect($allowedPartners, array_unique(array_filter(array_merge($allowedPartners, $settingsCourierNames)))));
+        if (empty($availableCouriers)) {
+            $availableCouriers = $allowedPartners;
+        }
+        sort($availableCouriers);
+
+        $baseCountQuery = Order::query()
+            ->when($filters['project_id'] ?? null, fn ($q, $pId) => $q->where('project_id', $pId))
+            ->when($filters['project_name'] ?? null, fn ($q, $name) => $q->whereHas('project', fn ($pq) => $pq->where('name', 'like', '%'.$name.'%')));
+
+        $totalOrderCount = (clone $baseCountQuery)->count();
+
+        $shipmentCountsRaw = (clone $baseCountQuery)
+            ->selectRaw("
+                SUM(CASE WHEN shipment_status = 'not_booked' OR shipment_status IS NULL OR shipment_status = '' THEN 1 ELSE 0 END) as `not_booked`,
+                SUM(CASE WHEN shipment_status = 'booked' THEN 1 ELSE 0 END) as `booked`,
+                SUM(CASE WHEN shipment_status = 'manifested' THEN 1 ELSE 0 END) as `manifested`,
+                SUM(CASE WHEN shipment_status = 'in_transit' THEN 1 ELSE 0 END) as `in_transit`,
+                SUM(CASE WHEN LOWER(shipment_status) = 'ofd' THEN 1 ELSE 0 END) as `ofd`,
+                SUM(CASE WHEN shipment_status = 'delivered' THEN 1 ELSE 0 END) as `delivered`,
+                SUM(CASE WHEN LOWER(shipment_status) = 'ndr' THEN 1 ELSE 0 END) as `ndr`,
+                SUM(CASE WHEN LOWER(shipment_status) = 'rto' THEN 1 ELSE 0 END) as `rto`,
+                SUM(CASE WHEN shipment_status = 'cancelled' THEN 1 ELSE 0 END) as `cancelled`,
+                SUM(CASE WHEN is_stuck = 1 AND (shipment_status IS NULL OR LOWER(shipment_status) NOT IN ('delivered', 'cancelled', 'rto')) THEN 1 ELSE 0 END) as `no_movement`
+            ")
+            ->first();
+
+        $shipmentStatusCounts = [
+            'not_booked'  => (int) ($shipmentCountsRaw->not_booked ?? 0),
+            'booked'      => (int) ($shipmentCountsRaw->booked ?? 0),
+            'manifested'  => (int) ($shipmentCountsRaw->manifested ?? 0),
+            'in_transit'  => (int) ($shipmentCountsRaw->in_transit ?? 0),
+            'ofd'         => (int) ($shipmentCountsRaw->ofd ?? 0),
+            'delivered'   => (int) ($shipmentCountsRaw->delivered ?? 0),
+            'ndr'         => (int) ($shipmentCountsRaw->ndr ?? 0),
+            'rto'         => (int) ($shipmentCountsRaw->rto ?? 0),
+            'cancelled'   => (int) ($shipmentCountsRaw->cancelled ?? 0),
+            'no_movement' => (int) ($shipmentCountsRaw->no_movement ?? 0),
+        ];
+
+        $labelCountsRaw = (clone $baseCountQuery)
+            ->selectRaw("
+                SUM(CASE WHEN printing_status = 'not_printed' OR printing_status IS NULL OR printing_status = '' THEN 1 ELSE 0 END) as `not_printed`,
+                SUM(CASE WHEN printing_status = 'generated' THEN 1 ELSE 0 END) as `generated`,
+                SUM(CASE WHEN printing_status = 'downloaded' THEN 1 ELSE 0 END) as `downloaded`,
+                SUM(CASE WHEN printing_status = 'printed' THEN 1 ELSE 0 END) as `printed`
+            ")
+            ->first();
+
+        $labelStatusCounts = [
+            'not_printed' => (int) ($labelCountsRaw->not_printed ?? 0),
+            'generated'   => (int) ($labelCountsRaw->generated ?? 0),
+            'downloaded'  => (int) ($labelCountsRaw->downloaded ?? 0),
+            'printed'     => (int) ($labelCountsRaw->printed ?? 0),
+        ];
+
         return view('orders.index', [
             'orders' => $this->orders->paginate($filters, $perPage),
             'projects' => Project::query()->orderBy('name')->get(),
             'warehouses' => Warehouse::query()->orderBy('name')->get(),
             'availableZones' => $availableZones,
+            'availableCouriers' => $availableCouriers,
+            'shipmentStatusCounts' => $shipmentStatusCounts,
+            'labelStatusCounts' => $labelStatusCounts,
+            'totalOrderCount' => $totalOrderCount,
         ]);
     }
 
@@ -1061,7 +1147,7 @@ final class OrderController extends Controller
 
         $this->orders->update($order, $data);
 
-        $freshOrder = Order::find($order->id);
+        $freshOrder = $order->fresh();
 
         return response()->json([
             'success' => true,

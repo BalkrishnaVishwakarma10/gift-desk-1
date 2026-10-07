@@ -53,10 +53,15 @@
                 <h2>Scan AWB / Order Number</h2>
                 <p>Type or scan the barcode — press <kbd>Enter</kbd> or click <strong>Scan</strong> to add.</p>
             </div>
-            <span class="scan-count-pill">
-                <span class="pulse-dot"></span>
-                <span id="scan-counter">0</span> scanned
-            </span>
+            <div style="display:flex; align-items:center; gap:8px;">
+                <span id="courier-pill" class="scan-count-pill" style="display:none; background:var(--color-surface-alt); color:var(--color-text); border:1px solid var(--color-border);">
+                    Courier: <strong id="locked-courier-name" style="color:var(--color-brand-strong); margin-left:4px;"></strong>
+                </span>
+                <span class="scan-count-pill">
+                    <span class="pulse-dot"></span>
+                    <span id="scan-counter">0</span> scanned
+                </span>
+            </div>
         </div>
         <div style="display:flex; gap:10px; align-items:flex-end;">
             <label style="flex:1; margin:0;">
@@ -89,6 +94,7 @@
                 <th>Courier Partner</th>
                 <th>Packaging Status</th>
                 <th>Scan Time</th>
+                <th style="text-align:center;">Action</th>
             </tr>
             </thead>
             <tbody id="scan-tbody"></tbody>
@@ -98,7 +104,7 @@
     {{-- Finalize --}}
     <form method="POST" action="{{ route('manifest.store') }}" id="manifest-form">
         @csrf
-        <input type="hidden" name="manifest_id" id="manifest-id-input" value="">
+        <div id="manifest-order-inputs"></div>
         <div style="display:flex; justify-content:flex-end; gap:10px;">
             <a class="btn" href="{{ route('manifest.index') }}">Cancel</a>
             <button class="btn btn-primary" id="manifest-btn" type="submit" disabled style="padding-left:20px; padding-right:20px;">
@@ -117,24 +123,27 @@
 @push('scripts')
 <script>
 (function () {
-    const csrfToken   = document.querySelector('meta[name="csrf-token"]').content;
-    const scanUrl     = "{{ route('manifest.scan') }}";
+    const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
+    const scanUrl   = "{{ route('manifest.scan') }}";
 
-    const scanCard        = document.getElementById('scan-card');
-    const awbInput        = document.getElementById('awb-input');
-    const scanBtn         = document.getElementById('scan-btn');
-    const scanTbody       = document.getElementById('scan-tbody');
-    const scanCounter     = document.getElementById('scan-counter');
-    const scanTableWrap   = document.getElementById('scan-table-wrap');
-    const tableHead       = document.getElementById('table-head');
-    const manifestForm    = document.getElementById('manifest-form');
-    const manifestBtn     = document.getElementById('manifest-btn');
-    const manifestIdInput = document.getElementById('manifest-id-input');
-    const toast           = document.getElementById('scan-toast');
+    const scanCard          = document.getElementById('scan-card');
+    const awbInput          = document.getElementById('awb-input');
+    const scanBtn           = document.getElementById('scan-btn');
+    const scanTbody         = document.getElementById('scan-tbody');
+    const scanCounter       = document.getElementById('scan-counter');
+    const scanTableWrap     = document.getElementById('scan-table-wrap');
+    const tableHead         = document.getElementById('table-head');
+    const manifestForm      = document.getElementById('manifest-form');
+    const manifestBtn       = document.getElementById('manifest-btn');
+    const orderInputsWrap   = document.getElementById('manifest-order-inputs');
+    const toast             = document.getElementById('scan-toast');
+    const courierPill       = document.getElementById('courier-pill');
+    const lockedCourierName = document.getElementById('locked-courier-name');
 
-    let manifestId  = null;
-    let scanCount   = 0;
-    const scannedAwbs = new Set();
+    let scanCount       = 0;
+    let lockedCourier   = null;
+    let lockedProjectId = null;
+    const scannedAwbs   = new Set();
 
     // Auto-focus input on page load
     awbInput.focus();
@@ -145,7 +154,7 @@
     // Finalize Handover with custom confirmation modal
     manifestForm.addEventListener('submit', function (e) {
         e.preventDefault();
-        if (!manifestIdInput.value || scanCount === 0) {
+        if (scanCount === 0) {
             showToast('Please scan at least one order before finalizing.', 'error');
             return;
         }
@@ -185,17 +194,57 @@
         fetch(scanUrl, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken },
-            body: JSON.stringify({ awb, manifest_id: manifestId }),
+            body: JSON.stringify({
+                awb: awb,
+                current_courier: lockedCourier,
+                current_project_id: lockedProjectId
+            }),
         })
         .then(r => r.json().then(data => ({ ok: r.ok, data })))
         .then(({ ok, data }) => {
             if (data.success) {
-                manifestId = data.manifest_id;
-                manifestIdInput.value = manifestId;
+                if (data.project_id && !lockedProjectId) {
+                    lockedProjectId = data.project_id;
+                }
+                if (data.courier_name && !lockedCourier) {
+                    lockedCourier = data.courier_name;
+                    lockedCourierName.textContent = lockedCourier;
+                    courierPill.style.display = 'inline-flex';
+                }
                 appendRow(data.item);
                 scannedAwbs.add(awb);
+                if (data.item.order_number) scannedAwbs.add(data.item.order_number);
+                if (data.item.awb_number) scannedAwbs.add(data.item.awb_number);
                 showToast(`✓ Order #${data.item.order_number} added.`, 'success');
                 awbInput.value = '';
+            } else if (data.courier_mismatch) {
+                // Show Alert Popup for courier mismatch
+                const title = 'Courier Mismatch';
+                const msg = data.message || `Currently you are scanning for ${data.current_courier}. If you want to scan any other courier, you need to open a new manifest scan.`;
+                if (typeof window.customConfirm === 'function') {
+                    window.customConfirm({
+                        title: title,
+                        message: msg,
+                        confirmText: 'Open New Manifest Scan',
+                        cancelText: 'Continue Current Scan',
+                        isDanger: false
+                    }, function () {
+                        window.location.href = "{{ route('manifest.create') }}";
+                    });
+                } else if (typeof window.customAlert === 'function') {
+                    window.customAlert({
+                        title: title,
+                        message: msg,
+                        confirmText: 'OK',
+                        isDanger: false
+                    }, function () {
+                        awbInput.focus();
+                        awbInput.select();
+                    });
+                } else {
+                    alert(msg);
+                }
+                awbInput.select();
             } else if (data.already_manifested || (data.message && data.message.toLowerCase().includes('already manifested'))) {
                 // Show Alert Popup for already manifested shipment
                 if (typeof window.customAlert === 'function') {
@@ -249,6 +298,19 @@
         tableHead.style.display = '';
         manifestBtn.disabled = false;
 
+        // Append hidden input for form submission
+        if (item.id && orderInputsWrap) {
+            let existingInp = document.getElementById(`order-inp-${item.id}`);
+            if (!existingInp) {
+                const hiddenInp = document.createElement('input');
+                hiddenInp.type = 'hidden';
+                hiddenInp.name = 'order_ids[]';
+                hiddenInp.value = item.id;
+                hiddenInp.id = `order-inp-${item.id}`;
+                orderInputsWrap.appendChild(hiddenInp);
+            }
+        }
+
         let displayStatus = (item.shipment_status || '').replace(/_/g, ' ');
         if (item.shipment_status === 'booked' || item.shipment_status === 'manifest_pending') {
             displayStatus = 'Pending';
@@ -267,10 +329,73 @@
             <td>${esc(item.courier_name)}</td>
             <td><span class="badge ${cls}">${esc(displayStatus)}</span></td>
             <td class="muted" style="font-size:.85rem;">${esc(item.scanned_at)}</td>
+            <td style="text-align:center;">
+                <button type="button" class="btn btn-sm remove-scan-btn" data-order-id="${item.id}" data-awb="${esc(item.awb_number)}" data-order-number="${esc(item.order_number)}" title="Remove scanned order" style="color:var(--color-danger); padding:3px 8px; font-size:0.8rem; border:1px solid rgba(220,38,38,0.25); background:transparent; border-radius:6px; cursor:pointer; display:inline-flex; align-items:center; gap:4px;">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2M10 11v6M14 11v6"/></svg>
+                    Remove
+                </button>
+            </td>
         `;
         scanTbody.prepend(tr);
         requestAnimationFrame(() => tr.style.opacity = '1');
     }
+
+    // Handle Remove Scanned Order click
+    scanTbody.addEventListener('click', function (e) {
+        const btn = e.target.closest('.remove-scan-btn');
+        if (!btn) return;
+
+        const orderId = btn.getAttribute('data-order-id');
+        const awb = btn.getAttribute('data-awb');
+        const orderNumber = btn.getAttribute('data-order-number');
+        const row = btn.closest('tr');
+
+        const doRemove = function () {
+            // Remove hidden form input
+            const hiddenInp = document.getElementById(`order-inp-${orderId}`);
+            if (hiddenInp) hiddenInp.remove();
+
+            row.style.opacity = '0';
+            setTimeout(() => {
+                row.remove();
+                scannedAwbs.delete(awb);
+                if (orderNumber) scannedAwbs.delete(orderNumber);
+                scanCount = Math.max(0, scanCount - 1);
+                scanCounter.textContent = scanCount;
+
+                // Re-index remaining rows
+                const rows = scanTbody.querySelectorAll('tr');
+                rows.forEach((r, idx) => {
+                    const numCell = r.querySelector('td:first-child');
+                    if (numCell) numCell.textContent = rows.length - idx;
+                });
+
+                if (scanCount === 0) {
+                    scanTableWrap.style.display = 'none';
+                    tableHead.style.display = 'none';
+                    manifestBtn.disabled = true;
+                    lockedCourier = null;
+                    lockedProjectId = null;
+                    courierPill.style.display = 'none';
+                    lockedCourierName.textContent = '';
+                }
+                showToast(`✓ Order #${orderNumber} removed.`, 'success');
+                awbInput.focus();
+            }, 220);
+        };
+
+        if (typeof window.customConfirm === 'function') {
+            window.customConfirm({
+                title: 'Remove Scanned Order',
+                message: `Are you sure you want to remove Order #${orderNumber} (${awb}) from this manifest?`,
+                confirmText: 'Yes, Remove',
+                cancelText: 'Cancel',
+                isDanger: true
+            }, doRemove);
+        } else if (confirm(`Remove Order #${orderNumber} (${awb}) from this manifest?`)) {
+            doRemove();
+        }
+    });
 
     function showToast(msg, type) {
         toast.textContent = msg;

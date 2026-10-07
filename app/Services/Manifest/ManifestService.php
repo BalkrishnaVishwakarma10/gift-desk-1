@@ -85,6 +85,21 @@ final class ManifestService implements ManifestServiceInterface
             ]);
         }
 
+        // Enforce single courier per manifest
+        $orderCourier = trim($order->courier_name ?: ($order->latestShipmentLog?->courier_name ?? ''));
+        if (! empty($manifest->courier_name) && ! empty($orderCourier)) {
+            if (! self::areCouriersMatching($manifest->courier_name, $orderCourier)) {
+                $currentCourierDisplay = self::getCanonicalCourierDisplay($manifest->courier_name);
+                throw ValidationException::withMessages([
+                    'courier' => "Currently you are scanning for {$currentCourierDisplay}. If you want to scan any other courier, you need to open a new manifest scan.",
+                ]);
+            }
+        } elseif (empty($manifest->courier_name) && ! empty($orderCourier)) {
+            $manifest->forceFill([
+                'courier_name' => self::getCanonicalCourierDisplay($orderCourier),
+            ])->save();
+        }
+
         $item = ManifestItem::query()->create([
             'manifest_id' => $manifest->id,
             'order_id' => $order->id,
@@ -93,6 +108,57 @@ final class ManifestService implements ManifestServiceInterface
         ]);
 
         return $item->load('order.project');
+    }
+
+    public static function getCanonicalCourierDisplay(?string $courier): string
+    {
+        $courier = trim($courier ?? '');
+        $lower = strtolower($courier);
+
+        if (str_contains($lower, 'blue') || str_contains($lower, 'dart')) {
+            return 'Blue Dart';
+        }
+
+        if (str_contains($lower, 'maruti') || str_contains($lower, 'shree')) {
+            return 'Shree Maruti';
+        }
+
+        return $courier ?: 'Unknown Courier';
+    }
+
+    public static function areCouriersMatching(?string $courierA, ?string $courierB): bool
+    {
+        $a = trim($courierA ?? '');
+        $b = trim($courierB ?? '');
+
+        if ($a === '' || $b === '') {
+            return true;
+        }
+
+        if (strcasecmp($a, $b) === 0) {
+            return true;
+        }
+
+        $lowerA = strtolower($a);
+        $lowerB = strtolower($b);
+
+        $isBlueA = str_contains($lowerA, 'blue') || str_contains($lowerA, 'dart');
+        $isBlueB = str_contains($lowerB, 'blue') || str_contains($lowerB, 'dart');
+        if ($isBlueA || $isBlueB) {
+            return $isBlueA && $isBlueB;
+        }
+
+        $isMarutiA = str_contains($lowerA, 'maruti') || str_contains($lowerA, 'shree');
+        $isMarutiB = str_contains($lowerB, 'maruti') || str_contains($lowerB, 'shree');
+        if ($isMarutiA || $isMarutiB) {
+            return $isMarutiA && $isMarutiB;
+        }
+
+        // For other couriers, match after stripping non-alphanumeric characters
+        $cleanA = preg_replace('/[^a-z0-9]/', '', $lowerA);
+        $cleanB = preg_replace('/[^a-z0-9]/', '', $lowerB);
+
+        return $cleanA === $cleanB;
     }
 
     /**
@@ -172,7 +238,10 @@ final class ManifestService implements ManifestServiceInterface
         $couriers = $items->map(function ($item) {
             return $item->order?->courier_name ?: ($item->order?->latest_shipment_log?->courier_name ?: null);
         })->filter()->unique();
-        $courierName = $couriers->isNotEmpty() ? $couriers->implode(', ') : ($manifest->courier_name ?? null);
+
+        $courierName = ! empty($manifest->courier_name)
+            ? $manifest->courier_name
+            : ($couriers->isNotEmpty() ? self::getCanonicalCourierDisplay($couriers->first()) : null);
 
         $wh = Warehouse::where('is_default', true)->first() ?? Warehouse::first();
         $pickupLocation = (! empty($manifest->pickup_location) && $manifest->pickup_location !== 'Main Warehouse')

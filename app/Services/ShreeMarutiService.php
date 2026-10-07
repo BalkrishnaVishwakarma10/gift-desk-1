@@ -201,10 +201,12 @@ final class ShreeMarutiService
 
         $url = self::GROWDESK_TOKEN_URL;
 
-        Log::info('[ShreeMaruti Growdesk Token] Requesting token from Growdesk.', [
-            'url' => $url,
-            'client_code' => $cfg['client_code'] ?? '',
-        ]);
+        if (config('app.debug')) {
+            Log::info('[ShreeMaruti Growdesk Token] Requesting token from Growdesk.', [
+                'url' => $url,
+                'client_code' => $cfg['client_code'] ?? '',
+            ]);
+        }
 
         try {
             $headers = [
@@ -223,7 +225,9 @@ final class ShreeMarutiService
                     ->post($url);
             }
 
-            Log::info('[ShreeMaruti Growdesk Token] Response received.');
+            if (config('app.debug')) {
+                Log::info('[ShreeMaruti Growdesk Token] Response received.');
+            }
 
             if ($response->successful()) {
                 $data = $response->json() ?: [];
@@ -387,15 +391,19 @@ final class ShreeMarutiService
             'data' => (object) [],
         ];
 
-        Log::info('[ShreeMaruti v6] getStateMaster: Requesting state data.', ['url' => $url]);
+        if (config('app.debug')) {
+            Log::info('[ShreeMaruti v6] getStateMaster: Requesting state data.', ['url' => $url]);
+        }
 
         try {
             $response = $this->postWithAuth($partner, $url, $payload, $authToken, 15);
 
-            Log::info('[ShreeMaruti v6] getStateMaster: Response received.', [
-                'status' => $response->status(),
-                'body' => $response->body(),
-            ]);
+            if (config('app.debug')) {
+                Log::info('[ShreeMaruti v6] getStateMaster: Response received.', [
+                    'status' => $response->status(),
+                    'body' => $response->body(),
+                ]);
+            }
 
             $json = $response->json() ?? [];
             $stateList = $json['state_data'] ?? ($json['data']['state_data'] ?? []);
@@ -484,15 +492,19 @@ final class ShreeMarutiService
             ],
         ];
 
-        Log::info('[ShreeMaruti v6] calculateRate: Requesting rate quote.', ['url' => $url, 'payload' => $payload, 'volumetric_weight_grams' => $volumetricGrams, 'effective_weight' => $wt]);
+        if (config('app.debug')) {
+            Log::info('[ShreeMaruti v6] calculateRate: Requesting rate quote.', ['url' => $url, 'payload' => $payload, 'volumetric_weight_grams' => $volumetricGrams, 'effective_weight' => $wt]);
+        }
 
         try {
             $response = $this->postWithAuth($partner, $url, $payload, $authToken, 15);
 
-            Log::info('[ShreeMaruti v6] calculateRate: Response received.', [
-                'status' => $response->status(),
-                'body' => $response->body(),
-            ]);
+            if (config('app.debug')) {
+                Log::info('[ShreeMaruti v6] calculateRate: Response received.', [
+                    'status' => $response->status(),
+                    'body' => $response->body(),
+                ]);
+            }
 
             $resJson = $response->json() ?? [];
             $isSuccess = $response->successful() && (($resJson['success'] ?? '0') === '1' || strtolower((string) ($resJson['message'] ?? '')) === 'success');

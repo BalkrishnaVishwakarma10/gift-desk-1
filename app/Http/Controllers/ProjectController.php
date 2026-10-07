@@ -55,6 +55,20 @@ final class ProjectController extends Controller
         return view('projects.show', compact('project'));
     }
 
+    public function select(Project $project): RedirectResponse
+    {
+        session(['active_project_id' => $project->id]);
+
+        return redirect()->route('orders.index');
+    }
+
+    public function clearActive(): RedirectResponse
+    {
+        session()->forget('active_project_id');
+
+        return redirect()->route('projects.index');
+    }
+
     public function destroy(Project $project): RedirectResponse
     {
         $this->projects->delete($project);

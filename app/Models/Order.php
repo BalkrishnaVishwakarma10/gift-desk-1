@@ -746,17 +746,10 @@ final class Order extends Model
             $destState = $this->extracted_state;
             $destCity = $this->extracted_city;
 
-            // Retrieve settings
-            $json = Setting::getValue('courier_partners', '[]');
-            $partners = json_decode($json, true) ?: [];
-
-            $bluedartPartner = collect($partners)->first(function ($p) {
-                return stripos($p['name'] ?? '', 'blue') !== false;
-            });
-
-            $shipmozoPartner = collect($partners)->first(function ($p) {
-                return stripos($p['name'] ?? '', 'shipmozo') !== false;
-            });
+            // Retrieve settings via centralized helper
+            $bluedartPartner = Setting::getCourierPartner('bluedart');
+            $shipmozoPartner = Setting::getCourierPartner('shipmozo');
+            $marutiPartner   = Setting::getCourierPartner('maruti');
 
             $options = [];
 
@@ -829,20 +822,11 @@ final class Order extends Model
                 }
             }
 
-            $marutiPartner = collect($partners)->first(function ($p) {
-                return stripos($p['name'] ?? '', 'maruti') !== false || stripos($p['name'] ?? '', 'shree') !== false;
-            });
-
             // 3. Shree Maruti Calculation
             if ($marutiPartner && ($marutiPartner['is_active'] ?? false)) {
                 try {
                     $marutiService = resolve(ShreeMarutiService::class);
-                    $env = $marutiPartner['active_environment'] ?? 'production';
-                    $envConfig = $marutiPartner[$env] ?? $marutiPartner['production'] ?? [];
-                    $activeMaruti = array_merge($marutiPartner, $envConfig, [
-                        'id' => $marutiPartner['id'] ?? '',
-                        'name' => $marutiPartner['name'] ?? '',
-                    ]);
+                    $activeMaruti = $marutiPartner;
                     $authRes = $marutiService->authenticate($activeMaruti);
                     if ($authRes['success'] && ! empty($authRes['token'])) {
                         $rateRes = $marutiService->calculateRate($activeMaruti, $authRes['token'], [
@@ -883,30 +867,34 @@ final class Order extends Model
 
     public static function getStateFromPincode(string $pincode): string
     {
+        static $mappings = null;
+        if ($mappings === null) {
+            $mappings = [
+                '11' => 'Delhi',
+                '12' => 'Haryana', '13' => 'Haryana',
+                '14' => 'Punjab', '15' => 'Punjab',
+                '16' => 'Chandigarh',
+                '17' => 'Himachal Pradesh',
+                '18' => 'Jammu and Kashmir', '19' => 'Jammu and Kashmir',
+                '20' => 'Uttar Pradesh', '21' => 'Uttar Pradesh', '22' => 'Uttar Pradesh', '23' => 'Uttar Pradesh', '24' => 'Uttar Pradesh', '25' => 'Uttar Pradesh', '26' => 'Uttar Pradesh', '27' => 'Uttar Pradesh', '28' => 'Uttar Pradesh',
+                '30' => 'Rajasthan', '31' => 'Rajasthan', '32' => 'Rajasthan', '33' => 'Rajasthan', '34' => 'Rajasthan',
+                '36' => 'Gujarat', '37' => 'Gujarat', '38' => 'Gujarat', '39' => 'Gujarat',
+                '40' => 'Maharashtra', '41' => 'Maharashtra', '42' => 'Maharashtra', '43' => 'Maharashtra', '44' => 'Maharashtra',
+                '45' => 'Madhya Pradesh', '46' => 'Madhya Pradesh', '47' => 'Madhya Pradesh', '48' => 'Madhya Pradesh',
+                '49' => 'Chhattisgarh',
+                '50' => 'Andhra Pradesh', '51' => 'Andhra Pradesh', '52' => 'Andhra Pradesh', '53' => 'Andhra Pradesh',
+                '56' => 'Karnataka', '57' => 'Karnataka', '58' => 'Karnataka', '59' => 'Karnataka',
+                '60' => 'Tamil Nadu', '61' => 'Tamil Nadu', '62' => 'Tamil Nadu', '63' => 'Tamil Nadu', '64' => 'Tamil Nadu',
+                '67' => 'Kerala', '68' => 'Kerala', '69' => 'Kerala',
+                '70' => 'West Bengal', '71' => 'West Bengal', '72' => 'West Bengal', '73' => 'West Bengal', '74' => 'West Bengal',
+                '75' => 'Odisha', '76' => 'Odisha', '77' => 'Odisha',
+                '78' => 'Assam',
+                '79' => 'North East States',
+                '80' => 'Bihar', '81' => 'Bihar', '82' => 'Bihar', '83' => 'Bihar', '84' => 'Bihar', '85' => 'Bihar',
+            ];
+        }
+
         $prefix = substr(trim($pincode), 0, 2);
-        $mappings = [
-            '11' => 'Delhi',
-            '12' => 'Haryana', '13' => 'Haryana',
-            '14' => 'Punjab', '15' => 'Punjab',
-            '16' => 'Chandigarh',
-            '17' => 'Himachal Pradesh',
-            '18' => 'Jammu and Kashmir', '19' => 'Jammu and Kashmir',
-            '20' => 'Uttar Pradesh', '21' => 'Uttar Pradesh', '22' => 'Uttar Pradesh', '23' => 'Uttar Pradesh', '24' => 'Uttar Pradesh', '25' => 'Uttar Pradesh', '26' => 'Uttar Pradesh', '27' => 'Uttar Pradesh', '28' => 'Uttar Pradesh',
-            '30' => 'Rajasthan', '31' => 'Rajasthan', '32' => 'Rajasthan', '33' => 'Rajasthan', '34' => 'Rajasthan',
-            '36' => 'Gujarat', '37' => 'Gujarat', '38' => 'Gujarat', '39' => 'Gujarat',
-            '40' => 'Maharashtra', '41' => 'Maharashtra', '42' => 'Maharashtra', '43' => 'Maharashtra', '44' => 'Maharashtra',
-            '45' => 'Madhya Pradesh', '46' => 'Madhya Pradesh', '47' => 'Madhya Pradesh', '48' => 'Madhya Pradesh',
-            '49' => 'Chhattisgarh',
-            '50' => 'Andhra Pradesh', '51' => 'Andhra Pradesh', '52' => 'Andhra Pradesh', '53' => 'Andhra Pradesh',
-            '56' => 'Karnataka', '57' => 'Karnataka', '58' => 'Karnataka', '59' => 'Karnataka',
-            '60' => 'Tamil Nadu', '61' => 'Tamil Nadu', '62' => 'Tamil Nadu', '63' => 'Tamil Nadu', '64' => 'Tamil Nadu',
-            '67' => 'Kerala', '68' => 'Kerala', '69' => 'Kerala',
-            '70' => 'West Bengal', '71' => 'West Bengal', '72' => 'West Bengal', '73' => 'West Bengal', '74' => 'West Bengal',
-            '75' => 'Odisha', '76' => 'Odisha', '77' => 'Odisha',
-            '78' => 'Assam',
-            '79' => 'North East States',
-            '80' => 'Bihar', '81' => 'Bihar', '82' => 'Bihar', '83' => 'Bihar', '84' => 'Bihar', '85' => 'Bihar',
-        ];
         if (substr(trim($pincode), 0, 3) === '737') {
             return 'Sikkim';
         }
@@ -918,13 +906,16 @@ final class Order extends Model
     {
         $state = strtolower(str_replace([' ', '-', '&', '_'], '', $stateName));
 
-        $regions = [
-            'North' => ['delhi', 'haryana', 'punjab', 'chandigarh', 'himachalpradesh', 'uttarpradesh', 'uttarakhand', 'rajasthan', 'jammuandkashmir', 'jammukashmir', 'jammu', 'kashmir', 'ladakh'],
-            'East' => ['bihar', 'odisha', 'orissa', 'westbengal', 'jharkhand'],
-            'West' => ['maharashtra', 'goa', 'madhyapradesh', 'chhattisgarh', 'gujarat', 'diudaman', 'dadranagarhaveli'],
-            'South' => ['karnataka', 'tamilnadu', 'kerala', 'andhrapradesh', 'telangana', 'pondicherry', 'puducherry'],
-            'North East' => ['nagaland', 'mizoram', 'manipur', 'meghalaya', 'arunachalpradesh', 'tripura', 'sikkim', 'assam', 'northeaststates'],
-        ];
+        static $regions = null;
+        if ($regions === null) {
+            $regions = [
+                'North' => ['delhi', 'haryana', 'punjab', 'chandigarh', 'himachalpradesh', 'uttarpradesh', 'uttarakhand', 'rajasthan', 'jammuandkashmir', 'jammukashmir', 'jammu', 'kashmir', 'ladakh'],
+                'East' => ['bihar', 'odisha', 'orissa', 'westbengal', 'jharkhand'],
+                'West' => ['maharashtra', 'goa', 'madhyapradesh', 'chhattisgarh', 'gujarat', 'diudaman', 'dadranagarhaveli'],
+                'South' => ['karnataka', 'tamilnadu', 'kerala', 'andhrapradesh', 'telangana', 'pondicherry', 'puducherry'],
+                'North East' => ['nagaland', 'mizoram', 'manipur', 'meghalaya', 'arunachalpradesh', 'tripura', 'sikkim', 'assam', 'northeaststates'],
+            ];
+        }
 
         foreach ($regions as $region => $states) {
             if (in_array($state, $states, true)) {

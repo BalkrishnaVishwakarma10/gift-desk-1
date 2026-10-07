@@ -53,7 +53,7 @@ class BlueDartService
         if (! empty($stored)) {
             return $stored;
         }
-        $env = $partner['active_environment'] ?? 'test';
+        $env = $partner['active_environment'] ?? config('app.courier_default_env', 'production');
 
         return $env === 'production' ? self::BASE_PRODUCTION : self::BASE_UAT;
     }
@@ -101,7 +101,7 @@ class BlueDartService
      */
     public function getToken(array $partner): ?string
     {
-        $env = $partner['active_environment'] ?? 'production';
+        $env = $partner['active_environment'] ?? config('app.courier_default_env', 'production');
         $cacheKey = 'bluedart_token_'.($partner['id'] ?? 'default').'_'.$env;
 
         $cached = Cache::get($cacheKey);
@@ -190,15 +190,12 @@ class BlueDartService
 
         $url = $this->baseUrl($partner).self::PATH_SERVICEABILITY;
 
-        Log::info('[BlueDart] Base URL', ['url' => $url]);
-
-        $pCode = (! empty($partner['product_code'])) ? $partner['product_code'] : $productCode;
-        $subPCode = (! empty($partner['sub_product_code'])) ? $partner['sub_product_code'] : $subProductCode;
-        $pType = (! empty($partner['pack_type'])) ? $partner['pack_type'] : $packType;
-
-        Log::info('Product Code: ', ['pCode' => $pCode]);
-        Log::info('Sub Product Code: ', ['subPCode' => $subPCode]);
-        Log::info('Pack Type: ', ['pType' => $pType]);
+        if (config('app.debug')) {
+            Log::info('[BlueDart] Base URL', ['url' => $url]);
+            Log::info('Product Code: ', ['pCode' => $pCode]);
+            Log::info('Sub Product Code: ', ['subPCode' => $subPCode]);
+            Log::info('Pack Type: ', ['pType' => $pType]);
+        }
 
         try {
             $response = Http::withoutVerifying()
@@ -216,15 +213,19 @@ class BlueDartService
                     'profile' => $this->profile($partner, 'S'),
                 ]);
 
-            Log::info('[BlueDart] Serviceability response', [
-                'pincode' => $pincode,
-                'http' => $response->status(),
-                'body' => substr($response->body(), 0, 500),
-            ]);
+            if (config('app.debug')) {
+                Log::info('[BlueDart] Serviceability response', [
+                    'pincode' => $pincode,
+                    'http' => $response->status(),
+                    'body' => substr($response->body(), 0, 500),
+                ]);
+            }
 
             $body = $response->body();
             if (! $response->successful() || str_contains($body, 'UserDoesNotExists')) {
-                Log::info('[BlueDart] checkServiceability: User does not exist.');
+                if (config('app.debug')) {
+                    Log::info('[BlueDart] checkServiceability: User does not exist.');
+                }
 
                 return false;
             }
@@ -237,7 +238,9 @@ class BlueDartService
                 // Treat false / "false" / 0 / "0" / null / "" as non-error (serviceable)
                 $isErrorBool = filter_var($isError, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
                 if ($isErrorBool === false || ($isErrorBool === null && in_array($isError, [0, '0', '', null], true))) {
-                    Log::info('[BlueDart] Serviceability: IsError=false → serviceable', ['pincode' => $pincode]);
+                    if (config('app.debug')) {
+                        Log::info('[BlueDart] Serviceability: IsError=false → serviceable', ['pincode' => $pincode]);
+                    }
 
                     return true;
                 }
@@ -258,33 +261,39 @@ class BlueDartService
                 $pickupService = trim((string) ($ref['PickupService'] ?? ''));
 
                 if ($isError === true || (strtolower($deliveryService) === 'no' && strtolower($pickupService) === 'no')) {
-                    Log::info('[BlueDart] Serviceability: IsError is true or both services are No → not serviceable', [
-                        'pincode' => $pincode,
-                        'IsError' => $isError,
-                        'DeliveryService' => $deliveryService,
-                        'PickupService' => $pickupService,
-                    ]);
+                    if (config('app.debug')) {
+                        Log::info('[BlueDart] Serviceability: IsError is true or both services are No → not serviceable', [
+                            'pincode' => $pincode,
+                            'IsError' => $isError,
+                            'DeliveryService' => $deliveryService,
+                            'PickupService' => $pickupService,
+                        ]);
+                    }
 
                     return false;
                 }
 
                 if ($isError === false && strtolower($deliveryService) === 'yes' && (strtolower($pickupService) === 'yes' || strtolower($pickupService) === 'no')) {
-                    Log::info('[BlueDart] Serviceability: IsError is false, DeliveryService is Yes, PickupService is valid → serviceable', [
-                        'pincode' => $pincode,
-                        'IsError' => $isError,
-                        'DeliveryService' => $deliveryService,
-                        'PickupService' => $pickupService,
-                    ]);
+                    if (config('app.debug')) {
+                        Log::info('[BlueDart] Serviceability: IsError is false, DeliveryService is Yes, PickupService is valid → serviceable', [
+                            'pincode' => $pincode,
+                            'IsError' => $isError,
+                            'DeliveryService' => $deliveryService,
+                            'PickupService' => $pickupService,
+                        ]);
+                    }
 
                     return true;
                 }
 
                 // Has a pincode service center code → serviceable
                 if (! empty($ref['PincodeServiceCenterCode'])) {
-                    Log::info('[BlueDart] Serviceability: PincodeServiceCenterCode present → serviceable', [
-                        'pincode' => $pincode,
-                        'code' => $ref['PincodeServiceCenterCode'],
-                    ]);
+                    if (config('app.debug')) {
+                        Log::info('[BlueDart] Serviceability: PincodeServiceCenterCode present → serviceable', [
+                            'pincode' => $pincode,
+                            'code' => $ref['PincodeServiceCenterCode'],
+                        ]);
+                    }
 
                     return true;
                 }
@@ -292,7 +301,9 @@ class BlueDartService
 
             // ── Strategy 3: Error message empty = serviceable ────────────────
             if (array_key_exists('ErrorMessage', $data) && empty($data['ErrorMessage'])) {
-                Log::info('[BlueDart] Serviceability: empty ErrorMessage → serviceable', ['pincode' => $pincode]);
+                if (config('app.debug')) {
+                    Log::info('[BlueDart] Serviceability: empty ErrorMessage → serviceable', ['pincode' => $pincode]);
+                }
 
                 return true;
             }
@@ -352,21 +363,27 @@ class BlueDartService
                     'profile' => $this->profile($partner, 'S'),
                 ]);
 
-            Log::info('[BlueDart] Transit Time Response', [
-                'http_status' => $response->status(),
-                'body' => $response->body(),
-            ]);
+            if (config('app.debug')) {
+                Log::info('[BlueDart] Transit Time Response', [
+                    'http_status' => $response->status(),
+                    'body' => $response->body(),
+                ]);
+            }
 
             $body = $response->body();
             if (! $response->successful() || str_contains($body, 'UserDoesNotExists')) {
-                Log::info('[BlueDart] Transit Time: User does not exist.');
+                if (config('app.debug')) {
+                    Log::info('[BlueDart] Transit Time: User does not exist.');
+                }
 
                 return null;
             }
 
             if ($response->successful()) {
                 $data = $response->json();
-                Log::info('[BlueDart] Transit Time Parsed JSON', $data);
+                if (config('app.debug')) {
+                    Log::info('[BlueDart] Transit Time Parsed JSON', $data);
+                }
                 $ref = $data['GetDomesticTransitTimeForPinCodeandProductResult'] ?? [];
 
                 if (! empty($ref)) {
@@ -383,13 +400,15 @@ class BlueDartService
                         $expectedPOD === null ||
                         $serviceCenter === null
                     ) {
-                        Log::info('[BlueDart] Transit Time: Not serviceable based on criteria', [
-                            'IsError' => $isError,
-                            'ErrorMessage' => $errorMessage,
-                            'ExpectedDateDelivery' => $expectedDelivery,
-                            'ExpectedDatePOD' => $expectedPOD,
-                            'ServiceCenter' => $serviceCenter,
-                        ]);
+                        if (config('app.debug')) {
+                            Log::info('[BlueDart] Transit Time: Not serviceable based on criteria', [
+                                'IsError' => $isError,
+                                'ErrorMessage' => $errorMessage,
+                                'ExpectedDateDelivery' => $expectedDelivery,
+                                'ExpectedDatePOD' => $expectedPOD,
+                                'ServiceCenter' => $serviceCenter,
+                            ]);
+                        }
 
                         return null;
                     }
@@ -1343,7 +1362,7 @@ class BlueDartService
         $zone = $zoningMatrix[$originRegion][$destRegion] ?? 1;
 
         // 3. Retrieve settings or default values
-        $env = $partner['active_environment'] ?? 'production';
+        $env = $partner['active_environment'] ?? config('app.courier_default_env', 'production');
         $fields = $partner[$env] ?? $partner['production'] ?? [];
 
         $fuelSurchargePercent = floatval($fields['fuel_surcharge'] ?? 20);

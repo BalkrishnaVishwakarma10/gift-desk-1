@@ -107,8 +107,10 @@ Route::middleware('auth')->group(static function (): void {
         Route::delete('/fulfillment/{project}/log/{log}', [FulfillmentController::class, 'deleteProcurementLog'])->name('fulfillment.delete-log');
     });
 
-    // Projects: View Only for Back Office (Index & Show)
+    // Projects: View Only for Back Office (Index & Show) & Selection
     Route::get('/projects', [ProjectController::class, 'index'])->name('projects.index');
+    Route::get('/projects/clear-active', [ProjectController::class, 'clearActive'])->name('projects.clear-active');
+    Route::get('/projects/{project}/select', [ProjectController::class, 'select'])->name('projects.select');
     Route::get('/projects/{project}', [ProjectController::class, 'show'])->name('projects.show');
 
     // Orders: View and Shipment Actions (Admin & Back Office)
@@ -150,6 +152,7 @@ Route::middleware('auth')->group(static function (): void {
     Route::get('/manifest', [ManifestController::class, 'index'])->name('manifest.index');
     Route::get('/manifest/create', [ManifestController::class, 'create'])->name('manifest.create');
     Route::post('/manifest/scan', [ManifestController::class, 'scan'])->name('manifest.scan');
+    Route::post('/manifest/remove-item', [ManifestController::class, 'removeItem'])->name('manifest.remove-item');
     Route::post('/manifest', [ManifestController::class, 'store'])->name('manifest.store');
     Route::get('/manifest/{manifest}', [ManifestController::class, 'show'])->name('manifest.show');
     Route::get('/manifest/{manifest}/download-receipt', [ManifestController::class, 'downloadReceipt'])->name('manifest.download-receipt');
