@@ -11,4 +11,5 @@ return [
     'faker_locale' => 'en_IN',
     'key' => env('APP_KEY'),
     'cipher' => 'AES-256-CBC',
+    'courier_default_env' => env('COURIER_DEFAULT_ENV', 'production'),
 ];

@@ -249,7 +249,9 @@
 
     {{-- Filter Bar --}}
     <div class="card" style="padding: 8px 14px; margin-bottom: 12px; border: 1.5px solid var(--color-border); background: var(--color-surface); border-radius: 8px;">
-        <form method="GET" action="{{ route('manifest.index') }}" style="display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin: 0;">
+        <form id="manifest-filter-form" method="GET" action="{{ route('manifest.index') }}" style="display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin: 0;">
+            <input type="hidden" name="from_date" id="manifest-filter-from-date" value="{{ request('from_date', request('date')) }}">
+            <input type="hidden" name="to_date" id="manifest-filter-to-date" value="{{ request('to_date') }}">
             {{-- Search --}}
             <label style="flex: 1; min-width: 180px; max-width: 260px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted); margin: 0;">
                 <span>Search</span>
@@ -282,6 +284,65 @@
                     @endforeach
                 </select>
             </label>
+
+            {{-- Date Filter (Calendar Symbol Button + Dropdown Just Below) --}}
+            @php
+                $mHasDateFilter = request()->filled('from_date') || request()->filled('to_date') || request()->filled('date');
+            @endphp
+            <div style="position: relative; display: inline-flex; align-items: flex-end; flex-shrink: 0;">
+                <button type="button"
+                        id="manifest-date-filter-btn"
+                        onclick="toggleDateFilterMenu(event)"
+                        style="width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; border: 1px solid {{ $mHasDateFilter ? 'var(--color-brand)' : 'var(--color-border)' }}; background: {{ $mHasDateFilter ? 'rgba(79, 70, 229, 0.08)' : 'var(--color-surface)' }}; color: {{ $mHasDateFilter ? 'var(--color-brand)' : 'var(--color-muted)' }}; cursor: pointer; transition: all 0.15s; position: relative;"
+                        title="Filter by Date"
+                        aria-label="Filter by Date">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect width="18" height="18" x="3" y="4" rx="2" ry="2"/>
+                        <line x1="16" x2="16" y1="2" y2="6"/>
+                        <line x1="8" x2="8" y1="2" y2="6"/>
+                        <line x1="3" x2="21" y1="10" y2="10"/>
+                    </svg>
+                    @if($mHasDateFilter)
+                        <span style="position: absolute; top: 3px; right: 3px; width: 5px; height: 5px; background: var(--color-brand); border-radius: 50%;"></span>
+                    @endif
+                </button>
+
+                {{-- Minimal Dropdown Popup Just Below Date Button --}}
+                <div id="manifest-date-filter-menu" style="display: none; position: absolute; left: 0; top: calc(100% + 5px); z-index: 1050; width: 280px; background: var(--color-surface, #ffffff); border: 1px solid var(--color-border, #e2e8f0); border-radius: 8px; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.12), 0 8px 10px -6px rgba(0, 0, 0, 0.08); padding: 12px 14px; text-transform: none; font-weight: normal; text-align: left;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--color-border, #f1f5f9);">
+                        <div>
+                            <span style="font-size: 0.82rem; font-weight: 700; color: var(--color-text, #0f172a);">Filter By Date</span>
+                            <span style="display: block; font-size: 0.70rem; color: var(--color-muted, #64748b); margin-top: 1px;">Select date range</span>
+                        </div>
+                        <button type="button" onclick="closeDateFilterMenu()" style="background: none; border: none; cursor: pointer; color: var(--color-muted); padding: 2px 4px; font-size: 1.1rem; line-height: 1; border-radius: 4px;" title="Close">&times;</button>
+                    </div>
+
+                    <div style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px;">
+                        <div>
+                            <label for="modal-from-date" style="display: block; font-size: 0.70rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted); margin-bottom: 2px;">From</label>
+                            <input type="date" id="modal-from-date" value="{{ request('from_date', request('date')) }}" style="width: 100%; height: 30px; padding: 0 8px; border-radius: 5px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); font-size: 0.78rem; box-sizing: border-box;">
+                        </div>
+                        <div>
+                            <label for="modal-to-date" style="display: block; font-size: 0.70rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted); margin-bottom: 2px;">To</label>
+                            <input type="date" id="modal-to-date" value="{{ request('to_date') }}" style="width: 100%; height: 30px; padding: 0 8px; border-radius: 5px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); font-size: 0.78rem; box-sizing: border-box;">
+                        </div>
+                    </div>
+
+                    <div style="display: flex; justify-content: space-between; align-items: center; padding-top: 8px; border-top: 1px solid var(--color-border, #f1f5f9);">
+                        <button type="button" onclick="clearDateFilter()" style="cursor: pointer; background: transparent; border: 1px solid var(--color-border); border-radius: 5px; padding: 4px 10px; font-size: 0.75rem; font-weight: 600; color: var(--color-muted);">
+                            Clear
+                        </button>
+                        <div style="display: flex; gap: 6px;">
+                            <button type="button" onclick="closeDateFilterMenu()" style="cursor: pointer; background: transparent; border: 1px solid var(--color-border); border-radius: 5px; padding: 4px 10px; font-size: 0.75rem; font-weight: 500; color: var(--color-text);">
+                                Cancel
+                            </button>
+                            <button type="button" onclick="applyDateFilter()" class="btn btn-primary" style="cursor: pointer; border-radius: 5px; padding: 4px 14px; font-size: 0.75rem; font-weight: 600;">
+                                Apply
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
 
             {{-- Status --}}
             <label style="flex: 1; min-width: 130px; max-width: 170px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted); margin: 0;">
@@ -449,6 +510,8 @@
     <div style="margin-top: 14px;">
         {{ $manifests->links() }}
     </div>
+
+
 
     {{-- Upload Receipt Popup Modal --}}
     <div id="upload-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-title">
@@ -707,6 +770,98 @@
             `;
         });
     });
+
+    /* ── Date Filter Dropdown ────────────────────────────── */
+    window.toggleDateFilterMenu = function(e) {
+        if (e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+        const menu = document.getElementById('manifest-date-filter-menu');
+        if (!menu) return;
+        const isHidden = menu.style.display === 'none' || menu.style.display === '';
+        menu.style.display = isHidden ? 'block' : 'none';
+    };
+
+    window.closeDateFilterMenu = function() {
+        const menu = document.getElementById('manifest-date-filter-menu');
+        if (menu) menu.style.display = 'none';
+    };
+
+    window.openDateFilterModal = window.toggleDateFilterMenu;
+    window.closeDateFilterModal = window.closeDateFilterMenu;
+
+    window.applyDateFilter = function() {
+        const fromVal = document.getElementById('modal-from-date')?.value || '';
+        const toVal = document.getElementById('modal-to-date')?.value || '';
+        const filterForm = document.getElementById('manifest-filter-form');
+        if (!filterForm) return;
+
+        let fromInput = document.getElementById('manifest-filter-from-date');
+        if (!fromInput) {
+            fromInput = document.createElement('input');
+            fromInput.type = 'hidden';
+            fromInput.name = 'from_date';
+            fromInput.id = 'manifest-filter-from-date';
+            filterForm.appendChild(fromInput);
+        }
+        fromInput.value = fromVal;
+
+        let toInput = document.getElementById('manifest-filter-to-date');
+        if (!toInput) {
+            toInput = document.createElement('input');
+            toInput.type = 'hidden';
+            toInput.name = 'to_date';
+            toInput.id = 'manifest-filter-to-date';
+            filterForm.appendChild(toInput);
+        }
+        toInput.value = toVal;
+
+        // Clear legacy single date input
+        const dInput = filterForm.querySelector('input[name="date"]');
+        if (dInput) dInput.remove();
+
+        filterForm.submit();
+    };
+
+    window.clearDateFilter = function() {
+        const fromInput = document.getElementById('modal-from-date');
+        const toInput = document.getElementById('modal-to-date');
+        if (fromInput) fromInput.value = '';
+        if (toInput) toInput.value = '';
+
+        const filterForm = document.getElementById('manifest-filter-form');
+        if (!filterForm) return;
+
+        const fFrom = document.getElementById('manifest-filter-from-date');
+        if (fFrom) fFrom.value = '';
+        const fTo = document.getElementById('manifest-filter-to-date');
+        if (fTo) fTo.value = '';
+
+        ['date', 'from_date', 'to_date'].forEach(name => {
+            const inp = filterForm.querySelector(`input[name="${name}"]`);
+            if (inp) inp.value = '';
+        });
+
+        filterForm.submit();
+    };
+
+    document.addEventListener('click', function(e) {
+        const menu = document.getElementById('manifest-date-filter-menu');
+        const btn = document.getElementById('manifest-date-filter-btn');
+        if (menu && menu.style.display === 'block') {
+            if (!menu.contains(e.target) && (!btn || !btn.contains(e.target))) {
+                menu.style.display = 'none';
+            }
+        }
+    });
+
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+            closeDateFilterMenu();
+        }
+    });
+
 })();
 </script>
 @endpush

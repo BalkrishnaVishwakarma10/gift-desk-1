@@ -62,6 +62,21 @@ final class AppServiceProvider extends ServiceProvider
 
         // 2. Register dynamic model auditing
         $this->registerAuditing();
+
+        // 3. Register global View Composer for active project
+        \Illuminate\Support\Facades\View::composer('layouts.app', static function ($view): void {
+            $activeProjectId = session('active_project_id');
+            $activeProject = null;
+
+            if ($activeProjectId) {
+                $activeProject = Project::find($activeProjectId);
+                if (! $activeProject) {
+                    session()->forget('active_project_id');
+                }
+            }
+
+            $view->with('activeProject', $activeProject);
+        });
     }
 
     private function registerAuditing(): void

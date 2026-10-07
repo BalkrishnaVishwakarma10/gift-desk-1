@@ -178,6 +178,12 @@
     @php
         $selectedZones = (array) request('zones', request('zone', []));
         $selectedZones = array_values(array_filter(is_array($selectedZones) ? $selectedZones : [$selectedZones]));
+
+        $selectedLabels = (array) request('printing_statuses', request('printing_status', []));
+        $selectedLabels = array_values(array_filter(is_array($selectedLabels) ? $selectedLabels : [$selectedLabels]));
+
+        $selectedShipments = (array) request('shipment_statuses', request('shipment_status', []));
+        $selectedShipments = array_values(array_filter(is_array($selectedShipments) ? $selectedShipments : [$selectedShipments]));
     @endphp
 
     {{-- ── Filter card ─────────────────────────────────── --}}
@@ -186,6 +192,14 @@
             @foreach($selectedZones as $sz)
                 <input type="hidden" name="zones[]" value="{{ $sz }}" class="form-zone-hidden">
             @endforeach
+            @foreach($selectedLabels as $sl)
+                <input type="hidden" name="printing_statuses[]" value="{{ $sl }}" class="form-label-hidden">
+            @endforeach
+            @foreach($selectedShipments as $ss)
+                <input type="hidden" name="shipment_statuses[]" value="{{ $ss }}" class="form-shipment-hidden">
+            @endforeach
+            <input type="hidden" name="from_date" id="filter-from-date" value="{{ request('from_date', request('date')) }}">
+            <input type="hidden" name="to_date" id="filter-to-date" value="{{ request('to_date') }}">
             <div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; width: 100%;">
                 {{-- Search --}}
                 <label style="flex: 1.5; min-width: 160px; max-width: 210px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
@@ -196,65 +210,87 @@
                     </div>
                 </label>
 
-                {{-- Project Name (replaces Project ID) --}}
-                <label style="flex: 1; min-width: 115px; max-width: 170px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
-                    <span>Project</span>
-                    <select name="project_name" style="width: 100%; height: 30px; padding: 0 20px 0 8px; border-radius: 5px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 6px center; background-size: 11px;">
-                        <option value="">All Projects</option>
-                        @foreach ($projects as $project)
-                            <option value="{{ $project->name }}"
-                                {{ request('project_name') === $project->name ? 'selected' : '' }}>
-                                {{ $project->name }}
+                {{-- Courier Partner --}}
+                <label style="flex: 1; min-width: 130px; max-width: 180px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
+                    <span>Courier Partner</span>
+                    <select name="courier_partner" style="width: 100%; height: 30px; padding: 0 20px 0 8px; border-radius: 5px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 6px center; background-size: 11px;">
+                        <option value="">All Couriers</option>
+                        @foreach ($availableCouriers ?? ['Bluedart', 'Shipmozo', 'Shree Maruti'] as $courier)
+                            @php
+                                $currentReq = request('courier_partner', request('courier_name', ''));
+                                $currLower = strtolower(trim((string)$currentReq));
+                                $optLower = strtolower(trim((string)$courier));
+                                $isSelected = ($currentReq === $courier)
+                                    || ($currLower !== '' && $currLower === $optLower)
+                                    || (str_contains($optLower, 'maruti') && (str_contains($currLower, 'maruti') || str_contains($currLower, 'shree')))
+                                    || (str_contains($optLower, 'blue') && (str_contains($currLower, 'blue') || str_contains($currLower, 'dart')))
+                                    || (str_contains($optLower, 'mozo') && (str_contains($currLower, 'mozo') || str_contains($currLower, 'shipmozo')));
+                            @endphp
+                            <option value="{{ $courier }}" {{ $isSelected ? 'selected' : '' }}>
+                                {{ $courier }}
                             </option>
                         @endforeach
                     </select>
                 </label>
 
-                {{-- Label Status --}}
-                <label style="flex: 1; min-width: 105px; max-width: 135px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
-                    <span>Label</span>
-                    <select name="printing_status" style="width: 100%; height: 30px; padding: 0 20px 0 8px; border-radius: 5px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 6px center; background-size: 11px;">
-                        <option value="">All Labels</option>
-                        <option value="not_printed" {{ request('printing_status') === 'not_printed' ? 'selected' : '' }}>Not Printed</option>
-                        <option value="generated"   {{ request('printing_status') === 'generated'   ? 'selected' : '' }}>Generated</option>
-                        <option value="downloaded"  {{ request('printing_status') === 'downloaded'  ? 'selected' : '' }}>Downloaded</option>
-                        <option value="printed"     {{ request('printing_status') === 'printed'     ? 'selected' : '' }}>Printed</option>
-                    </select>
-                </label>
-
-                {{-- Shipment Status --}}
-                <label style="flex: 1; min-width: 105px; max-width: 135px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
-                    <span>Shipment</span>
-                    <select name="shipment_status" style="width: 100%; height: 30px; padding: 0 20px 0 8px; border-radius: 5px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 6px center; background-size: 11px;">
-                        <option value="">All Shipments</option>
-                        <option value="not_booked"       {{ request('shipment_status') === 'not_booked'       ? 'selected' : '' }}>Pending</option>
-                        <option value="booked"           {{ request('shipment_status') === 'booked'           ? 'selected' : '' }}>Booked</option>
-                        <option value="manifested"       {{ request('shipment_status') === 'manifested'       ? 'selected' : '' }}>Manifested</option>
-                        <option value="in_transit"       {{ request('shipment_status') === 'in_transit'       ? 'selected' : '' }}>In Transit</option>
-                        <option value="ofd"              {{ in_array(request('shipment_status'), ['ofd', 'OFD'], true) ? 'selected' : '' }}>Out for Delivery</option>
-                        <option value="delivered"        {{ request('shipment_status') === 'delivered'        ? 'selected' : '' }}>Delivered</option>
-                        <option value="ndr"              {{ in_array(request('shipment_status'), ['ndr', 'NDR'], true) ? 'selected' : '' }}>NDR</option>
-                        <option value="RTO"              {{ in_array(request('shipment_status'), ['RTO', 'rto'], true) ? 'selected' : '' }}>RTO</option>
-                        <option value="cancelled"        {{ request('shipment_status') === 'cancelled'        ? 'selected' : '' }}>Cancelled</option>
-                        <option value="no_movement"      {{ request('shipment_status') === 'no_movement'      ? 'selected' : '' }}>No Movement</option>
-                    </select>
-                </label>
-
-                {{-- Target Date / Dispatch Due Filter --}}
+                {{-- Date Filter (Calendar Symbol Button + Dropdown Just Below) --}}
                 @php
-                    $activeTargetFilter = request('target_date_filter', request('dob_filter'));
+                    $hasDateFilter = request()->filled('from_date') || request()->filled('to_date') || request()->filled('date') || request()->filled('order_date');
                 @endphp
-                <label style="flex: 1; min-width: 125px; max-width: 165px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
-                    <span>Target Date / Due</span>
-                    <select name="target_date_filter" style="width: 100%; height: 30px; padding: 0 20px 0 8px; border-radius: 5px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 6px center; background-size: 11px;">
-                        <option value="">All Orders</option>
-                        <option value="due_soon"  {{ $activeTargetFilter === 'due_soon'  ? 'selected' : '' }}>Due for Shipping (6d)</option>
-                        <option value="overdue"   {{ $activeTargetFilter === 'overdue'   ? 'selected' : '' }}>Overdue Dispatch</option>
-                        <option value="due_today" {{ $activeTargetFilter === 'due_today' ? 'selected' : '' }}>Ship Today</option>
-                        <option value="upcoming"  {{ $activeTargetFilter === 'upcoming'  ? 'selected' : '' }}>Upcoming (7-12d)</option>
-                        <option value="all_target_dates" {{ in_array($activeTargetFilter, ['all_target_dates', 'all_dob'], true) ? 'selected' : '' }}>Has Target Date Set</option>
-                    </select>
-                </label>
+                <div style="position: relative; display: inline-flex; align-items: flex-end; flex-shrink: 0;">
+                    <button type="button"
+                            id="date-filter-btn"
+                            onclick="toggleDateFilterMenu(event)"
+                            style="width: 30px; height: 30px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; border: 1px solid {{ $hasDateFilter ? 'var(--color-brand)' : 'var(--color-border)' }}; background: {{ $hasDateFilter ? 'rgba(79, 70, 229, 0.08)' : 'var(--color-surface)' }}; color: {{ $hasDateFilter ? 'var(--color-brand)' : 'var(--color-muted)' }}; cursor: pointer; transition: all 0.15s; position: relative;"
+                            title="Filter by Date"
+                            aria-label="Filter by Date">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect width="18" height="18" x="3" y="4" rx="2" ry="2"/>
+                            <line x1="16" x2="16" y1="2" y2="6"/>
+                            <line x1="8" x2="8" y1="2" y2="6"/>
+                            <line x1="3" x2="21" y1="10" y2="10"/>
+                        </svg>
+                        @if($hasDateFilter)
+                            <span style="position: absolute; top: 3px; right: 3px; width: 5px; height: 5px; background: var(--color-brand); border-radius: 50%;"></span>
+                        @endif
+                    </button>
+
+                    {{-- Minimal Dropdown Popup Just Below Date Button --}}
+                    <div id="date-filter-menu" style="display: none; position: absolute; left: 0; top: calc(100% + 5px); z-index: 1050; width: 290px; background: var(--color-surface, #ffffff); border: 1px solid var(--color-border, #e2e8f0); border-radius: 10px; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.12), 0 8px 10px -6px rgba(0, 0, 0, 0.08); padding: 12px 14px; text-transform: none; font-weight: normal; text-align: left;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--color-border, #f1f5f9);">
+                            <div>
+                                <span style="font-size: 0.82rem; font-weight: 700; color: var(--color-text, #0f172a);">Filter By Date</span>
+                                <span style="display: block; font-size: 0.70rem; color: var(--color-muted, #64748b); margin-top: 1px;">Select date range</span>
+                            </div>
+                            <button type="button" onclick="closeDateFilterMenu()" style="background: none; border: none; cursor: pointer; color: var(--color-muted); padding: 2px 4px; font-size: 1.1rem; line-height: 1; border-radius: 4px;" title="Close">&times;</button>
+                        </div>
+
+                        <div style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px;">
+                            <div>
+                                <label for="modal-from-date" style="display: block; font-size: 0.70rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted); margin-bottom: 2px;">From</label>
+                                <input type="date" id="modal-from-date" value="{{ request('from_date', request('date')) }}" style="width: 100%; height: 30px; padding: 0 8px; border-radius: 5px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); font-size: 0.78rem; box-sizing: border-box;">
+                            </div>
+                            <div>
+                                <label for="modal-to-date" style="display: block; font-size: 0.70rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted); margin-bottom: 2px;">To</label>
+                                <input type="date" id="modal-to-date" value="{{ request('to_date') }}" style="width: 100%; height: 30px; padding: 0 8px; border-radius: 5px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); font-size: 0.78rem; box-sizing: border-box;">
+                            </div>
+                        </div>
+
+                        <div style="display: flex; justify-content: space-between; align-items: center; padding-top: 8px; border-top: 1px solid var(--color-border, #f1f5f9);">
+                            <button type="button" onclick="clearDateFilter()" style="cursor: pointer; background: transparent; border: 1px solid var(--color-border); border-radius: 5px; padding: 4px 10px; font-size: 0.75rem; font-weight: 600; color: var(--color-muted);">
+                                Clear
+                            </button>
+                            <div style="display: flex; gap: 6px;">
+                                <button type="button" onclick="closeDateFilterMenu()" style="cursor: pointer; background: transparent; border: 1px solid var(--color-border); border-radius: 5px; padding: 4px 10px; font-size: 0.75rem; font-weight: 500; color: var(--color-text);">
+                                    Cancel
+                                </button>
+                                <button type="button" onclick="applyDateFilter()" class="btn btn-primary" style="cursor: pointer; border-radius: 5px; padding: 4px 14px; font-size: 0.75rem; font-weight: 600;">
+                                    Apply
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
 
                 {{-- Action Buttons --}}
                 <div style="display: flex; gap: 5px; flex-shrink: 0; align-items: center;">
@@ -272,23 +308,47 @@
             </div>
 
             {{-- Active filter pills --}}
-            @if(request('search') || request('project_name') || request('printing_status') || request('shipment_status') || request('target_date_filter') || request('dob_filter') || !empty($selectedZones))
+            @if(request('search') || request('courier_partner') || request('courier_name') || request('from_date') || request('to_date') || request('date') || request('order_date') || !empty($selectedLabels) || !empty($selectedShipments) || !empty($selectedZones))
                 <div style="display:flex;align-items:center;justify-content:space-between;margin-top:12px;flex-wrap:wrap;gap:8px;">
                     <div style="display:flex;flex-wrap:wrap;gap:6px;">
                         @if(request('search'))
                             <span class="filter-active-pill">Search: {{ request('search') }}</span>
                         @endif
-                        @if(request('project_name'))
-                            <span class="filter-active-pill">Project: {{ request('project_name') }}</span>
+                        @if(request('courier_partner') || request('courier_name'))
+                            <span class="filter-active-pill">Courier: {{ request('courier_partner', request('courier_name')) }}</span>
                         @endif
-                        @if(request('printing_status'))
-                            <span class="filter-active-pill">Label: {{ str_replace('_',' ',request('printing_status')) }}</span>
+                        @if(request('from_date') && request('to_date'))
+                            <span class="filter-active-pill" style="display:inline-flex; align-items:center; gap:4px;">
+                                Date: {{ request('from_date') }} to {{ request('to_date') }}
+                                <a href="javascript:void(0)" onclick="clearDateFilter()" style="color:inherit; text-decoration:none; margin-left:3px; font-weight:bold;" title="Clear Date Filter">&times;</a>
+                            </span>
+                        @elseif(request('from_date'))
+                            <span class="filter-active-pill" style="display:inline-flex; align-items:center; gap:4px;">
+                                Date: From {{ request('from_date') }}
+                                <a href="javascript:void(0)" onclick="clearDateFilter()" style="color:inherit; text-decoration:none; margin-left:3px; font-weight:bold;" title="Clear Date Filter">&times;</a>
+                            </span>
+                        @elseif(request('to_date'))
+                            <span class="filter-active-pill" style="display:inline-flex; align-items:center; gap:4px;">
+                                Date: Up to {{ request('to_date') }}
+                                <a href="javascript:void(0)" onclick="clearDateFilter()" style="color:inherit; text-decoration:none; margin-left:3px; font-weight:bold;" title="Clear Date Filter">&times;</a>
+                            </span>
+                        @elseif(request('date') || request('order_date'))
+                            <span class="filter-active-pill" style="display:inline-flex; align-items:center; gap:4px;">
+                                Date: {{ request('date', request('order_date')) }}
+                                <a href="javascript:void(0)" onclick="clearDateFilter()" style="color:inherit; text-decoration:none; margin-left:3px; font-weight:bold;" title="Clear Date Filter">&times;</a>
+                            </span>
                         @endif
-                        @if(request('shipment_status'))
-                            <span class="filter-active-pill">Shipment: {{ request('shipment_status') === 'not_booked' ? 'Pending' : (request('shipment_status') === 'no_movement' ? 'No Movement' : (in_array(request('shipment_status'), ['ofd', 'OFD'], true) ? 'Out for Delivery' : (in_array(request('shipment_status'), ['ndr', 'NDR'], true) ? 'NDR (Non-Delivery Report)' : str_replace('_',' ',request('shipment_status'))))) }}</span>
+                        @if(!empty($selectedLabels))
+                            <span class="filter-active-pill" style="display:inline-flex; align-items:center; gap:4px;">
+                                Label: {{ implode(', ', array_map(fn($l) => ucwords(str_replace('_', ' ', $l)), $selectedLabels)) }}
+                                <a href="javascript:void(0)" onclick="clearLabelFilter()" style="color:inherit; text-decoration:none; margin-left:3px; font-weight:bold;" title="Clear Label Filter">&times;</a>
+                            </span>
                         @endif
-                        @if(request('target_date_filter') || request('dob_filter'))
-                            <span class="filter-active-pill">Target Date: {{ str_replace('_',' ',request('target_date_filter', request('dob_filter'))) }}</span>
+                        @if(!empty($selectedShipments))
+                            <span class="filter-active-pill" style="display:inline-flex; align-items:center; gap:4px;">
+                                Shipment: {{ implode(', ', array_map(fn($s) => $s === 'not_booked' ? 'Pending' : ($s === 'no_movement' ? 'No Movement' : (in_array(strtolower($s), ['ofd', 'ndr', 'rto']) ? strtoupper($s) : ucwords(str_replace('_', ' ', $s)))), $selectedShipments)) }}
+                                <a href="javascript:void(0)" onclick="clearShipmentFilter()" style="color:inherit; text-decoration:none; margin-left:3px; font-weight:bold;" title="Clear Shipment Filter">&times;</a>
+                            </span>
                         @endif
                         @if(!empty($selectedZones))
                             <span class="filter-active-pill" style="display:inline-flex; align-items:center; gap:4px;">
@@ -301,6 +361,8 @@
             @endif
         </form>
     </div>
+
+
 
     {{-- Export Report Modal --}}
     <div id="export-orders-modal" style="
@@ -366,7 +428,7 @@
                     <span>Shipment Status</span>
                     <select name="shipment_status" style="width:100%;">
                         <option value="all">All Statuses</option>
-                        <option value="not_booked">Pending (Not Booked)</option>
+                        <option value="not_booked">Pending</option>
                         <option value="booked">Booked</option>
                         <option value="manifest_pending">Manifest Pending</option>
                         <option value="manifested">Manifested</option>
@@ -1019,8 +1081,112 @@
                             </div>
                         </div>
                     </th>
-                    <th>Label Status</th>
-                    <th>Shipping Status</th>
+                    <th style="position: relative; width: 130px;">
+                        {{-- Integrated Dropdown Column Header for Label Status --}}
+                        <div style="position: relative; display: inline-block;">
+                            <button type="button" id="label-filter-btn" onclick="toggleLabelFilterDropdown(event)" style="background: transparent; border: none; padding: 0; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: {{ !empty($selectedLabels) ? 'var(--color-brand)' : 'var(--color-muted)' }}; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font-family: inherit;">
+                                <span>LABEL STATUS</span>
+                                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+                            </button>
+
+                            <div id="label-filter-menu" style="display: none; position: absolute; left: 0; top: 100%; margin-top: 6px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 8px; box-shadow: 0 8px 20px rgba(0,0,0,0.15); padding: 10px; z-index: 1000; min-width: 200px; text-transform: none; font-weight: normal; text-align: left;">
+                                <div style="font-size: 0.72rem; font-weight: 700; color: var(--color-muted); letter-spacing: 0.03em; text-transform: uppercase; margin-bottom: 6px; padding-bottom: 3px; border-bottom: 1px solid var(--color-border); display: flex; justify-content: space-between; align-items: center;">
+                                    <span>FILTER LABELS</span>
+                                    <span style="cursor: pointer; color: var(--color-brand); font-size: 0.70rem; font-weight: 600;" onclick="clearLabelFilter()">Reset</span>
+                                </div>
+                                @php
+                                    $availableLabels = [
+                                        'not_printed' => 'Not Printed',
+                                        'generated'   => 'Generated',
+                                        'downloaded'  => 'Downloaded',
+                                        'printed'     => 'Printed',
+                                    ];
+                                @endphp
+                                <label style="display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.81rem; padding: 3px 0; cursor: pointer; color: var(--color-text);">
+                                    <span style="display: inline-flex; align-items: center; gap: 6px;">
+                                        <input type="checkbox" id="header-select-all-labels" onchange="toggleAllHeaderLabels(this.checked)" {{ (count($selectedLabels) === count($availableLabels)) ? 'checked' : '' }} style="accent-color: var(--color-brand); width: 13px; height: 13px; cursor: pointer;">
+                                        <strong>Select All</strong>
+                                    </span>
+                                    <span style="font-size: 0.70rem; font-weight: 700; color: var(--color-muted); background: var(--color-surface-alt, rgba(0,0,0,0.05)); padding: 1px 6px; border-radius: 9999px;">{{ $totalOrderCount ?? 0 }}</span>
+                                </label>
+                                <div style="height: 1px; background: var(--color-border); margin: 4px 0;"></div>
+                                <div style="max-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px;">
+                                    @foreach($availableLabels as $lblVal => $lblText)
+                                        @php
+                                            $isLChecked = in_array((string)$lblVal, $selectedLabels, true);
+                                            $lblCount = $labelStatusCounts[$lblVal] ?? 0;
+                                        @endphp
+                                        <label style="display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.81rem; padding: 2px 0; cursor: pointer; color: var(--color-text);">
+                                            <span style="display: inline-flex; align-items: center; gap: 6px;">
+                                                <input type="checkbox" class="label-filter-item" value="{{ $lblVal }}" {{ $isLChecked ? 'checked' : '' }} onchange="onHeaderLabelFilterChange()" style="accent-color: var(--color-brand); width: 13px; height: 13px; cursor: pointer;">
+                                                <span>{{ $lblText }}</span>
+                                            </span>
+                                            <span style="font-size: 0.70rem; font-weight: 600; color: var(--color-muted); background: var(--color-surface-alt, rgba(0,0,0,0.05)); padding: 1px 6px; border-radius: 9999px;">{{ $lblCount }}</span>
+                                        </label>
+                                    @endforeach
+                                </div>
+                                <div style="margin-top: 8px; border-top: 1px solid var(--color-border); display: flex; justify-content: flex-end; gap: 6px; padding-top: 6px;">
+                                    <button type="button" class="btn btn-primary" onclick="applyLabelFilter()" style="padding: 3px 10px; font-size: 0.75rem; border-radius: 4px;">Apply</button>
+                                </div>
+                            </div>
+                        </div>
+                    </th>
+                    <th style="position: relative; width: 145px;">
+                        {{-- Integrated Dropdown Column Header for Shipping Status --}}
+                        <div style="position: relative; display: inline-block;">
+                            <button type="button" id="shipment-filter-btn" onclick="toggleShipmentFilterDropdown(event)" style="background: transparent; border: none; padding: 0; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: {{ !empty($selectedShipments) ? 'var(--color-brand)' : 'var(--color-muted)' }}; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font-family: inherit;">
+                                <span>SHIPPING STATUS</span>
+                                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+                            </button>
+
+                            <div id="shipment-filter-menu" style="display: none; position: absolute; left: 0; top: 100%; margin-top: 6px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 8px; box-shadow: 0 8px 20px rgba(0,0,0,0.15); padding: 10px; z-index: 1000; min-width: 230px; text-transform: none; font-weight: normal; text-align: left;">
+                                <div style="font-size: 0.72rem; font-weight: 700; color: var(--color-muted); letter-spacing: 0.03em; text-transform: uppercase; margin-bottom: 6px; padding-bottom: 3px; border-bottom: 1px solid var(--color-border); display: flex; justify-content: space-between; align-items: center;">
+                                    <span>FILTER SHIPMENTS</span>
+                                    <span style="cursor: pointer; color: var(--color-brand); font-size: 0.70rem; font-weight: 600;" onclick="clearShipmentFilter()">Reset</span>
+                                </div>
+                                @php
+                                    $availableShipmentStatuses = [
+                                        'not_booked'  => 'Pending',
+                                        'booked'      => 'Booked',
+                                        'manifested'  => 'Manifested',
+                                        'in_transit'  => 'In Transit',
+                                        'ofd'         => 'Out for Delivery',
+                                        'delivered'   => 'Delivered',
+                                        'ndr'         => 'NDR',
+                                        'rto'         => 'RTO',
+                                        'cancelled'   => 'Cancelled',
+                                        'no_movement' => 'No Movement',
+                                    ];
+                                @endphp
+                                <label style="display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.81rem; padding: 3px 0; cursor: pointer; color: var(--color-text);">
+                                    <span style="display: inline-flex; align-items: center; gap: 6px;">
+                                        <input type="checkbox" id="header-select-all-shipments" onchange="toggleAllHeaderShipments(this.checked)" {{ (count($selectedShipments) === count($availableShipmentStatuses)) ? 'checked' : '' }} style="accent-color: var(--color-brand); width: 13px; height: 13px; cursor: pointer;">
+                                        <strong>Select All</strong>
+                                    </span>
+                                    <span style="font-size: 0.70rem; font-weight: 700; color: var(--color-muted); background: var(--color-surface-alt, rgba(0,0,0,0.05)); padding: 1px 6px; border-radius: 9999px;">{{ $totalOrderCount ?? 0 }}</span>
+                                </label>
+                                <div style="height: 1px; background: var(--color-border); margin: 4px 0;"></div>
+                                <div style="max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px;">
+                                    @foreach($availableShipmentStatuses as $stVal => $stText)
+                                        @php
+                                            $isSChecked = in_array((string)$stVal, $selectedShipments, true);
+                                            $stCount = $shipmentStatusCounts[$stVal] ?? 0;
+                                        @endphp
+                                        <label style="display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.81rem; padding: 2px 0; cursor: pointer; color: var(--color-text);">
+                                            <span style="display: inline-flex; align-items: center; gap: 6px;">
+                                                <input type="checkbox" class="shipment-filter-item" value="{{ $stVal }}" {{ $isSChecked ? 'checked' : '' }} onchange="onHeaderShipmentFilterChange()" style="accent-color: var(--color-brand); width: 13px; height: 13px; cursor: pointer;">
+                                                <span>{{ $stText }}</span>
+                                            </span>
+                                            <span style="font-size: 0.70rem; font-weight: 600; color: var(--color-muted); background: var(--color-surface-alt, rgba(0,0,0,0.05)); padding: 1px 6px; border-radius: 9999px;">{{ $stCount }}</span>
+                                        </label>
+                                    @endforeach
+                                </div>
+                                <div style="margin-top: 8px; border-top: 1px solid var(--color-border); display: flex; justify-content: flex-end; gap: 6px; padding-top: 6px;">
+                                    <button type="button" class="btn btn-primary" onclick="applyShipmentFilter()" style="padding: 3px 10px; font-size: 0.75rem; border-radius: 4px;">Apply</button>
+                                </div>
+                            </div>
+                        </div>
+                    </th>
                     <th>Age</th>
                     <th>Dimensions & Weight</th>
                     <th style="width:36px;"></th>
@@ -4010,6 +4176,11 @@
         const menu = document.getElementById('zone-filter-menu');
         if (!menu) return;
         const isHidden = menu.style.display === 'none' || menu.style.display === '';
+        const lblMenu = document.getElementById('label-filter-menu');
+        if (lblMenu) lblMenu.style.display = 'none';
+        const shpMenu = document.getElementById('shipment-filter-menu');
+        if (shpMenu) shpMenu.style.display = 'none';
+
         menu.style.display = isHidden ? 'block' : 'none';
     };
 
@@ -4054,13 +4225,214 @@
         filterForm.submit();
     };
 
+    /* ── Label Status Header Dropdown Filter ───────────── */
+    window.toggleLabelFilterDropdown = function(e) {
+        if (e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+        const menu = document.getElementById('label-filter-menu');
+        if (!menu) return;
+        const isHidden = menu.style.display === 'none' || menu.style.display === '';
+        const zMenu = document.getElementById('zone-filter-menu');
+        if (zMenu) zMenu.style.display = 'none';
+        const shpMenu = document.getElementById('shipment-filter-menu');
+        if (shpMenu) shpMenu.style.display = 'none';
+
+        menu.style.display = isHidden ? 'block' : 'none';
+    };
+
+    window.toggleAllHeaderLabels = function(checked) {
+        document.querySelectorAll('.label-filter-item').forEach(cb => cb.checked = checked);
+    };
+
+    window.onHeaderLabelFilterChange = function() {
+        const total = document.querySelectorAll('.label-filter-item').length;
+        const checkedCount = document.querySelectorAll('.label-filter-item:checked').length;
+        const allCb = document.getElementById('header-select-all-labels');
+        if (allCb) {
+            allCb.checked = (total > 0 && checkedCount === total);
+        }
+    };
+
+    window.clearLabelFilter = function() {
+        document.querySelectorAll('.label-filter-item').forEach(cb => cb.checked = false);
+        const allCb = document.getElementById('header-select-all-labels');
+        if (allCb) allCb.checked = false;
+        applyLabelFilter();
+    };
+
+    window.applyLabelFilter = function() {
+        const checkedLabels = Array.from(document.querySelectorAll('.label-filter-item:checked')).map(cb => cb.value);
+        const filterForm = document.getElementById('filter-form');
+        if (!filterForm) return;
+
+        filterForm.querySelectorAll('input[name="printing_statuses[]"]').forEach(el => el.remove());
+        filterForm.querySelectorAll('input[name="printing_status"]').forEach(el => el.remove());
+
+        checkedLabels.forEach(val => {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = 'printing_statuses[]';
+            input.value = val;
+            filterForm.appendChild(input);
+        });
+
+        filterForm.submit();
+    };
+
+    /* ── Shipping Status Header Dropdown Filter ─────────── */
+    window.toggleShipmentFilterDropdown = function(e) {
+        if (e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+        const menu = document.getElementById('shipment-filter-menu');
+        if (!menu) return;
+        const isHidden = menu.style.display === 'none' || menu.style.display === '';
+        const zMenu = document.getElementById('zone-filter-menu');
+        if (zMenu) zMenu.style.display = 'none';
+        const lblMenu = document.getElementById('label-filter-menu');
+        if (lblMenu) lblMenu.style.display = 'none';
+
+        menu.style.display = isHidden ? 'block' : 'none';
+    };
+
+    window.toggleAllHeaderShipments = function(checked) {
+        document.querySelectorAll('.shipment-filter-item').forEach(cb => cb.checked = checked);
+    };
+
+    window.onHeaderShipmentFilterChange = function() {
+        const total = document.querySelectorAll('.shipment-filter-item').length;
+        const checkedCount = document.querySelectorAll('.shipment-filter-item:checked').length;
+        const allCb = document.getElementById('header-select-all-shipments');
+        if (allCb) {
+            allCb.checked = (total > 0 && checkedCount === total);
+        }
+    };
+
+    window.clearShipmentFilter = function() {
+        document.querySelectorAll('.shipment-filter-item').forEach(cb => cb.checked = false);
+        const allCb = document.getElementById('header-select-all-shipments');
+        if (allCb) allCb.checked = false;
+        applyShipmentFilter();
+    };
+
+    window.applyShipmentFilter = function() {
+        const checkedShipments = Array.from(document.querySelectorAll('.shipment-filter-item:checked')).map(cb => cb.value);
+        const filterForm = document.getElementById('filter-form');
+        if (!filterForm) return;
+
+        filterForm.querySelectorAll('input[name="shipment_statuses[]"]').forEach(el => el.remove());
+        filterForm.querySelectorAll('input[name="shipment_status"]').forEach(el => el.remove());
+
+        checkedShipments.forEach(val => {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = 'shipment_statuses[]';
+            input.value = val;
+            filterForm.appendChild(input);
+        });
+
+        filterForm.submit();
+    };
+
     document.addEventListener('click', function(e) {
-        const menu = document.getElementById('zone-filter-menu');
-        const btn = document.getElementById('zone-filter-btn');
-        if (menu && menu.style.display === 'block') {
-            if (!menu.contains(e.target) && (!btn || !btn.contains(e.target))) {
-                menu.style.display = 'none';
+        ['zone', 'label', 'shipment', 'date'].forEach(type => {
+            const menu = document.getElementById(`${type}-filter-menu`);
+            const btn = document.getElementById(`${type}-filter-btn`);
+            if (menu && menu.style.display === 'block') {
+                if (!menu.contains(e.target) && (!btn || !btn.contains(e.target))) {
+                    menu.style.display = 'none';
+                }
             }
+        });
+    });
+
+    /* ── Date Filter Dropdown ────────────────────────────── */
+    window.toggleDateFilterMenu = function(e) {
+        if (e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+        const menu = document.getElementById('date-filter-menu');
+        if (!menu) return;
+        const isHidden = menu.style.display === 'none' || menu.style.display === '';
+        ['zone', 'label', 'shipment'].forEach(type => {
+            const m = document.getElementById(`${type}-filter-menu`);
+            if (m) m.style.display = 'none';
+        });
+        menu.style.display = isHidden ? 'block' : 'none';
+    };
+
+    window.closeDateFilterMenu = function() {
+        const menu = document.getElementById('date-filter-menu');
+        if (menu) menu.style.display = 'none';
+    };
+
+    window.openDateFilterModal = window.toggleDateFilterMenu;
+    window.closeDateFilterModal = window.closeDateFilterMenu;
+
+    window.applyDateFilter = function() {
+        const fromVal = document.getElementById('modal-from-date')?.value || '';
+        const toVal = document.getElementById('modal-to-date')?.value || '';
+        const filterForm = document.getElementById('filter-form');
+        if (!filterForm) return;
+
+        let fromInput = document.getElementById('filter-from-date');
+        if (!fromInput) {
+            fromInput = document.createElement('input');
+            fromInput.type = 'hidden';
+            fromInput.name = 'from_date';
+            fromInput.id = 'filter-from-date';
+            filterForm.appendChild(fromInput);
+        }
+        fromInput.value = fromVal;
+
+        let toInput = document.getElementById('filter-to-date');
+        if (!toInput) {
+            toInput = document.createElement('input');
+            toInput.type = 'hidden';
+            toInput.name = 'to_date';
+            toInput.id = 'filter-to-date';
+            filterForm.appendChild(toInput);
+        }
+        toInput.value = toVal;
+
+        // Clear legacy single date inputs
+        ['date', 'order_date'].forEach(name => {
+            const el = filterForm.querySelector(`input[name="${name}"]`);
+            if (el) el.remove();
+        });
+
+        filterForm.submit();
+    };
+
+    window.clearDateFilter = function() {
+        const fromInput = document.getElementById('modal-from-date');
+        const toInput = document.getElementById('modal-to-date');
+        if (fromInput) fromInput.value = '';
+        if (toInput) toInput.value = '';
+
+        const filterForm = document.getElementById('filter-form');
+        if (!filterForm) return;
+
+        const fFrom = document.getElementById('filter-from-date');
+        if (fFrom) fFrom.value = '';
+        const fTo = document.getElementById('filter-to-date');
+        if (fTo) fTo.value = '';
+
+        ['date', 'order_date', 'from_date', 'to_date'].forEach(name => {
+            const inp = filterForm.querySelector(`input[name="${name}"]`);
+            if (inp) inp.value = '';
+        });
+
+        filterForm.submit();
+    };
+
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+            closeDateFilterMenu();
         }
     });
 
