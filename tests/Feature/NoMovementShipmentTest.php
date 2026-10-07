@@ -111,6 +111,96 @@ final class NoMovementShipmentTest extends TestCase
         $this->assertStringContainsString('Repeated IN/OUT scans at Pune Hub', $analysis['stuck_reason']);
     }
 
+    public function test_delhivery_same_location_progressing_statuses_not_flagged_as_stuck(): void
+    {
+        $order = Order::query()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-DELHIVERY-PROGRESS',
+            'customer_name' => 'John Doe',
+            'order_date' => '2026-10-06',
+            'status' => 'confirmed',
+            'shipment_status' => 'in_transit',
+            'courier_name' => 'Delhivery',
+            'awb_number' => 'DELH-998877',
+        ]);
+
+        // Real Delhivery sequence from user image: Trip Arrived -> Bag Received -> Bag Added -> Vehicle Departed
+        $scans = [
+            [
+                'Scan' => 'Trip Arrived',
+                'ScannedLocation' => 'Pune_BhamboliMIDC_H (Maharashtra)',
+                'ScanDateTime' => now()->subHours(8)->toIso8601String(),
+            ],
+            [
+                'Scan' => 'Bag Received at Facility',
+                'ScannedLocation' => 'Pune_BhamboliMIDC_H (Maharashtra)',
+                'ScanDateTime' => now()->subHours(6)->toIso8601String(),
+            ],
+            [
+                'Scan' => 'Bag Added To Trip',
+                'ScannedLocation' => 'Pune_BhamboliMIDC_H (Maharashtra)',
+                'ScanDateTime' => now()->subHours(4)->toIso8601String(),
+            ],
+            [
+                'Scan' => 'Vehicle Departed',
+                'ScannedLocation' => 'Pune_BhamboliMIDC_H (Maharashtra)',
+                'ScanDateTime' => now()->subHours(1)->toIso8601String(),
+            ],
+        ];
+
+        $analysis = $this->analyzer->analyzeAndApply($order, [
+            'status' => 'In Transit',
+            'scans' => $scans,
+        ], 'Delhivery');
+
+        $this->assertFalse($analysis['is_stuck']);
+        $this->assertNull($analysis['stuck_reason']);
+        $this->assertFalse($order->fresh()->is_stuck);
+        $this->assertSame('Pune_BhamboliMIDC_H (Maharashtra)', $order->fresh()->current_location);
+    }
+
+    public function test_same_location_repeated_identical_statuses_are_flagged_as_stuck(): void
+    {
+        $order = Order::query()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-REPEATED-STATUS',
+            'customer_name' => 'Jane Doe',
+            'order_date' => '2026-10-06',
+            'status' => 'confirmed',
+            'shipment_status' => 'in_transit',
+            'courier_name' => 'Delhivery',
+            'awb_number' => 'DELH-112233',
+        ]);
+
+        $scans = [
+            [
+                'Scan' => 'Bag Received at Facility',
+                'ScannedLocation' => 'Pune_BhamboliMIDC_H',
+                'ScanDateTime' => now()->subHours(10)->toIso8601String(),
+            ],
+            [
+                'Scan' => 'Bag Received at Facility',
+                'ScannedLocation' => 'Pune_BhamboliMIDC_H',
+                'ScanDateTime' => now()->subHours(6)->toIso8601String(),
+            ],
+            [
+                'Scan' => 'Bag Received at Facility',
+                'ScannedLocation' => 'Pune_BhamboliMIDC_H',
+                'ScanDateTime' => now()->subHours(2)->toIso8601String(),
+            ],
+        ];
+
+        $analysis = $this->analyzer->analyzeAndApply($order, [
+            'status' => 'In Transit',
+            'scans' => $scans,
+        ], 'Delhivery');
+
+        $this->assertTrue($analysis['is_stuck']);
+        $this->assertStringContainsString('Repeated identical scans', $analysis['stuck_reason']);
+        $this->assertStringContainsString('Pune_BhamboliMIDC_H', $analysis['stuck_reason']);
+        $this->assertTrue($order->fresh()->is_stuck);
+    }
+
     public function test_condition_3_it_flags_non_delivery_exception_status_held_too_long(): void
     {
         $order = Order::query()->create([

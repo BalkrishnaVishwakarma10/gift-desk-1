@@ -7,6 +7,8 @@ namespace App\Repositories\Eloquent;
 use App\Contracts\Repositories\OrderRepositoryInterface;
 use App\Models\Order;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Pagination\LengthAwarePaginator as ConcreteLengthAwarePaginator;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Collection;
 
 final class OrderRepository implements OrderRepositoryInterface
@@ -18,7 +20,7 @@ final class OrderRepository implements OrderRepositoryInterface
 
     public function search(array $filters = [], int $perPage = 50): LengthAwarePaginator
     {
-        return Order::query()
+        $query = Order::query()
             ->with(['project', 'labels', 'latestShipmentLog', 'manifest'])
             ->when($filters['project_id'] ?? null, fn ($query, $pId) => $query->where('project_id', $pId))
             ->when($filters['project_name'] ?? null, fn ($query, $name) => $query->whereHas(
@@ -242,15 +244,72 @@ final class OrderRepository implements OrderRepositoryInterface
                 });
             })
             ->when($filters['search'] ?? '', function ($query, string $term): void {
+                $term = trim($term);
+                if ($term === '') {
+                    return;
+                }
                 $query->where(function ($inner) use ($term): void {
                     $inner->where('order_number', 'like', '%'.$term.'%')
                         ->orWhere('customer_name', 'like', '%'.$term.'%')
-                        ->orWhere('customer_email', 'like', '%'.$term.'%');
+                        ->orWhere('customer_email', 'like', '%'.$term.'%')
+                        ->orWhere('awb_number', 'like', '%'.$term.'%')
+                        ->orWhere('customer_phone', 'like', '%'.$term.'%')
+                        ->orWhere('alternate_phone', 'like', '%'.$term.'%')
+                        ->orWhere('city', 'like', '%'.$term.'%');
                 });
-            })
-            ->latest('order_date')
-            ->paginate($perPage)
-            ->withQueryString();
+            });
+            $sort = $filters['sort'] ?? null;
+
+            if (in_array($sort, ['age_asc', 'age_desc'], true)) {
+                $allOrders = $query->with('shipmentLogs')->get();
+
+                $sorted = $allOrders->sort(function ($a, $b) use ($sort) {
+                    $ageA = $a->shipment_age_days;
+                    $ageB = $b->shipment_age_days;
+
+                    if ($ageA === null && $ageB === null) {
+                        return $b->id <=> $a->id;
+                    }
+                    if ($ageA === null) {
+                        return 1;
+                    }
+                    if ($ageB === null) {
+                        return -1;
+                    }
+                    if ($ageA === $ageB) {
+                        return $b->id <=> $a->id;
+                    }
+
+                    return $sort === 'age_asc' ? ($ageA <=> $ageB) : ($ageB <=> $ageA);
+                })->values();
+
+                $page = Paginator::resolveCurrentPage();
+                $items = $sorted->forPage($page, $perPage)->values();
+
+                return (new ConcreteLengthAwarePaginator(
+                    $items,
+                    $sorted->count(),
+                    $perPage,
+                    $page,
+                    [
+                        'path' => Paginator::resolveCurrentPath(),
+                    ]
+                ))->withQueryString();
+            }
+
+            return $query
+                ->when($sort, function ($query, string $sort): void {
+                    match ($sort) {
+                        'order_asc' => $query->orderBy('order_number', 'asc'),
+                        'order_desc' => $query->orderBy('order_number', 'desc'),
+                        'date_asc' => $query->orderByRaw('COALESCE(order_date, created_at) ASC')->orderBy('id', 'asc'),
+                        default => $query->latest('order_date')->latest('id'),
+                    };
+                }, function ($query): void {
+                    $query->latest('order_date')->latest('id');
+                })
+                ->paginate($perPage)
+                ->withQueryString();
     }
 
     public function create(array $data): Order

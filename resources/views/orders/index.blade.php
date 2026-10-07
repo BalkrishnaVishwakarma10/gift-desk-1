@@ -206,7 +206,7 @@
                     <span>Search</span>
                     <div style="position: relative;">
                         <svg style="position:absolute;left:8px;top:50%;transform:translateY(-50%);color:var(--color-muted);pointer-events:none;" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-                        <input type="text" name="search" value="{{ request('search') }}" placeholder="Search orders..." style="width: 100%; height: 30px; padding: 0 8px 0 28px; border-radius: 5px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem;">
+                        <input type="text" name="search" value="{{ request('search') }}" placeholder="Order #, AWB, Phone, Name..." style="width: 100%; height: 30px; padding: 0 8px 0 28px; border-radius: 5px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem;">
                     </div>
                 </label>
 
@@ -292,6 +292,66 @@
                     </div>
                 </div>
 
+                {{-- Symbolic Sort Button & Dropdown --}}
+                @php
+                    $currentSort = request('sort', 'date_desc');
+                    $hasCustomSort = $currentSort && $currentSort !== 'date_desc';
+                @endphp
+                <div style="position: relative; display: inline-flex; align-items: flex-end; flex-shrink: 0;">
+                    <input type="hidden" name="sort" id="order-sort-input" value="{{ $currentSort }}">
+                    <button type="button"
+                            id="sort-filter-btn"
+                            onclick="toggleSortFilterMenu(event)"
+                            style="width: 30px; height: 30px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; border: 1px solid {{ $hasCustomSort ? 'var(--color-brand)' : 'var(--color-border)' }}; background: {{ $hasCustomSort ? 'rgba(79, 70, 229, 0.08)' : 'var(--color-surface)' }}; color: {{ $hasCustomSort ? 'var(--color-brand)' : 'var(--color-muted)' }}; cursor: pointer; transition: all 0.15s; position: relative;"
+                            title="Sort Orders"
+                            aria-label="Sort Orders">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="m3 16 4 4 4-4"/>
+                            <path d="M7 20V4"/>
+                            <path d="m21 8-4-4-4 4"/>
+                            <path d="M17 4v16"/>
+                        </svg>
+                        @if($hasCustomSort)
+                            <span style="position: absolute; top: 3px; right: 3px; width: 5px; height: 5px; background: var(--color-brand); border-radius: 50%;"></span>
+                        @endif
+                    </button>
+
+                    {{-- Dropdown Popup Menu Just Below Sort Button --}}
+                    <div id="sort-filter-menu" style="display: none; position: absolute; left: 0; top: calc(100% + 5px); z-index: 1050; width: 210px; background: var(--color-surface, #ffffff); border: 1px solid var(--color-border, #e2e8f0); border-radius: 10px; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.12), 0 8px 10px -6px rgba(0, 0, 0, 0.08); padding: 10px 12px; text-transform: none; font-weight: normal; text-align: left;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--color-border, #f1f5f9);">
+                            <div>
+                                <span style="font-size: 0.82rem; font-weight: 700; color: var(--color-text, #0f172a);">Sort Orders</span>
+                            </div>
+                            <button type="button" onclick="closeSortFilterMenu()" style="background: none; border: none; cursor: pointer; color: var(--color-muted); padding: 2px 4px; font-size: 1.1rem; line-height: 1; border-radius: 4px;" title="Close">&times;</button>
+                        </div>
+
+                        <div style="display: flex; flex-direction: column; gap: 3px;">
+                            @php
+                                $sortList = [
+                                    'date_desc'  => 'Date (Newest first)',
+                                    'date_asc'   => 'Date (Oldest first)',
+                                    'order_asc'  => 'Order ID (A → Z)',
+                                    'order_desc' => 'Order ID (Z → A)',
+                                    'age_desc'   => 'Age (Highest first)',
+                                    'age_asc'    => 'Age (Lowest first)',
+                                ];
+                            @endphp
+                            @foreach($sortList as $sKey => $sLabel)
+                                <button type="button"
+                                        onclick="selectSortOption('{{ $sKey }}')"
+                                        style="display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; border-radius: 5px; border: none; background: {{ $currentSort === $sKey ? 'rgba(79, 70, 229, 0.08)' : 'transparent' }}; color: {{ $currentSort === $sKey ? 'var(--color-brand)' : 'var(--color-text)' }}; font-weight: {{ $currentSort === $sKey ? '700' : '500' }}; font-size: 0.78rem; cursor: pointer; text-align: left; transition: background 0.12s;"
+                                        onmouseover="if('{{ $currentSort }}' !== '{{ $sKey }}') this.style.background='var(--color-surface-alt, #f8fafc)';"
+                                        onmouseout="if('{{ $currentSort }}' !== '{{ $sKey }}') this.style.background='transparent';">
+                                    <span>{{ $sLabel }}</span>
+                                    @if($currentSort === $sKey)
+                                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="color: var(--color-brand);"><polyline points="20 6 9 17 4 12"/></svg>
+                                    @endif
+                                </button>
+                            @endforeach
+                        </div>
+                    </div>
+                </div>
+
                 {{-- Action Buttons --}}
                 <div style="display: flex; gap: 5px; flex-shrink: 0; align-items: center;">
                     <button class="btn btn-primary justify-center" type="submit" style="white-space: nowrap; height: 30px; padding: 0 12px; display: inline-flex; align-items: center; border-radius: 5px; font-size: 0.80rem; font-weight: 600;">
@@ -308,7 +368,7 @@
             </div>
 
             {{-- Active filter pills --}}
-            @if(request('search') || request('courier_partner') || request('courier_name') || request('from_date') || request('to_date') || request('date') || request('order_date') || !empty($selectedLabels) || !empty($selectedShipments) || !empty($selectedZones))
+            @if(request('search') || request('courier_partner') || request('courier_name') || request('from_date') || request('to_date') || request('date') || request('order_date') || (request('sort') && request('sort') !== 'date_desc') || !empty($selectedLabels) || !empty($selectedShipments) || !empty($selectedZones))
                 <div style="display:flex;align-items:center;justify-content:space-between;margin-top:12px;flex-wrap:wrap;gap:8px;">
                     <div style="display:flex;flex-wrap:wrap;gap:6px;">
                         @if(request('search'))
@@ -337,6 +397,18 @@
                                 Date: {{ request('date', request('order_date')) }}
                                 <a href="javascript:void(0)" onclick="clearDateFilter()" style="color:inherit; text-decoration:none; margin-left:3px; font-weight:bold;" title="Clear Date Filter">&times;</a>
                             </span>
+                        @endif
+                        @if(request('sort') && request('sort') !== 'date_desc')
+                            @php
+                                $sortLabels = [
+                                    'date_asc'   => 'Date: Oldest first',
+                                    'order_asc'  => 'Order ID: A → Z',
+                                    'order_desc' => 'Order ID: Z → A',
+                                    'age_desc'   => 'Age: Highest first',
+                                    'age_asc'    => 'Age: Lowest first',
+                                ];
+                            @endphp
+                            <span class="filter-active-pill">Sort: {{ $sortLabels[request('sort')] ?? request('sort') }}</span>
                         @endif
                         @if(!empty($selectedLabels))
                             <span class="filter-active-pill" style="display:inline-flex; align-items:center; gap:4px;">
@@ -4338,7 +4410,7 @@
     };
 
     document.addEventListener('click', function(e) {
-        ['zone', 'label', 'shipment', 'date'].forEach(type => {
+        ['zone', 'label', 'shipment', 'date', 'sort'].forEach(type => {
             const menu = document.getElementById(`${type}-filter-menu`);
             const btn = document.getElementById(`${type}-filter-btn`);
             if (menu && menu.style.display === 'block') {
@@ -4358,7 +4430,7 @@
         const menu = document.getElementById('date-filter-menu');
         if (!menu) return;
         const isHidden = menu.style.display === 'none' || menu.style.display === '';
-        ['zone', 'label', 'shipment'].forEach(type => {
+        ['zone', 'label', 'shipment', 'sort'].forEach(type => {
             const m = document.getElementById(`${type}-filter-menu`);
             if (m) m.style.display = 'none';
         });
@@ -4368,6 +4440,34 @@
     window.closeDateFilterMenu = function() {
         const menu = document.getElementById('date-filter-menu');
         if (menu) menu.style.display = 'none';
+    };
+
+    /* ── Sort Dropdown ───────────────────────────────────── */
+    window.toggleSortFilterMenu = function(e) {
+        if (e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+        const menu = document.getElementById('sort-filter-menu');
+        if (!menu) return;
+        const isHidden = menu.style.display === 'none' || menu.style.display === '';
+        ['zone', 'label', 'shipment', 'date'].forEach(type => {
+            const m = document.getElementById(`${type}-filter-menu`);
+            if (m) m.style.display = 'none';
+        });
+        menu.style.display = isHidden ? 'block' : 'none';
+    };
+
+    window.closeSortFilterMenu = function() {
+        const menu = document.getElementById('sort-filter-menu');
+        if (menu) menu.style.display = 'none';
+    };
+
+    window.selectSortOption = function(val) {
+        const input = document.getElementById('order-sort-input');
+        if (input) input.value = val;
+        const form = document.getElementById('filter-form');
+        if (form) form.submit();
     };
 
     window.openDateFilterModal = window.toggleDateFilterMenu;
@@ -4433,6 +4533,7 @@
     document.addEventListener('keydown', function(e) {
         if (e.key === 'Escape') {
             closeDateFilterMenu();
+            closeSortFilterMenu();
         }
     });
 
