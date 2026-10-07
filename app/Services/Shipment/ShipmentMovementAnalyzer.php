@@ -126,11 +126,10 @@ final class ShipmentMovementAnalyzer
             $detectionReasons[] = 'Movement loop detected: '.implode(' → ', $loop);
         }
 
-        // 2. Condition 2: Repeated In/Out scans at the same location
-        $repeatedScans = $this->countRepeatedScansAtLocation($sortedEvents, $currentLocation);
-        if ($repeatedScans >= (int) $thresholds['repeated_scan_count']) {
-            $locText = $currentLocation ? " at {$currentLocation}" : '';
-            $detectionReasons[] = "Repeated IN/OUT scans{$locText} ({$repeatedScans} scans)";
+        // 2. Condition 2: Repeated In/Out scans or identical repeating status at the same location
+        $repeatedAnalysis = $this->analyzeRepeatedScansAtLocation($sortedEvents, $currentLocation, (int) $thresholds['repeated_scan_count']);
+        if ($repeatedAnalysis['is_repeated']) {
+            $detectionReasons[] = $repeatedAnalysis['reason'];
         }
 
         // 3. Condition 3: Courier reports an exception / delivery attempted / delayed status for too long
@@ -212,6 +211,10 @@ final class ShipmentMovementAnalyzer
 
         if (str_contains($lowerCourier, 'maruti') || str_contains($lowerCourier, 'shree')) {
             return $this->extractShreeMarutiEvents($rawResponse, $shipmentId);
+        }
+
+        if (str_contains($lowerCourier, 'delhivery')) {
+            return $this->extractDelhiveryEvents($rawResponse, $shipmentId);
         }
 
         // Try Shipmozo event extraction for all other couriers or Shipmozo responses
@@ -437,6 +440,81 @@ final class ShipmentMovementAnalyzer
     }
 
     /**
+     * Extract Delhivery tracking events (supporting direct Delhivery API, timeline, scans, and aggregator payloads).
+     */
+    private function extractDelhiveryEvents(array $rawResponse, ?int $shipmentId): array
+    {
+        $events = [];
+
+        $shipmentData = $rawResponse['ShipmentData'] ?? null;
+        if (is_array($shipmentData) && isset($shipmentData['Shipment'])) {
+            $shipmentData = is_array($shipmentData['Shipment']) && isset($shipmentData['Shipment'][0])
+                ? $shipmentData['Shipment'][0]
+                : $shipmentData['Shipment'];
+        } elseif (is_array($shipmentData) && isset($shipmentData[0]) && is_array($shipmentData[0])) {
+            $first = $shipmentData[0];
+            $shipmentData = isset($first['Shipment']) ? $first['Shipment'] : $first;
+        }
+
+        $rawScans = $rawResponse['scans']
+            ?? ($rawResponse['events']
+            ?? ($rawResponse['timeline']
+            ?? ($rawResponse['activities']
+            ?? ($shipmentData['Scans'] ?? ($rawResponse['data']['scans'] ?? [])))));
+
+        if (! is_array($rawScans)) {
+            return $this->extractGenericEvents($rawResponse, 'Delhivery', $shipmentId);
+        }
+
+        if (isset($rawScans['Scan']) || isset($rawScans['ScanDetail'])) {
+            $rawScans = [$rawScans];
+        }
+
+        foreach ($rawScans as $item) {
+            $s = is_array($item) && isset($item['ScanDetail']) && is_array($item['ScanDetail'])
+                ? $item['ScanDetail']
+                : $item;
+
+            if (! is_array($s)) {
+                continue;
+            }
+
+            $scanText = trim((string) ($s['Scan'] ?? ($s['status'] ?? ($s['activity'] ?? ($s['note'] ?? ($s['title'] ?? ''))))));
+            $location = trim((string) ($s['ScannedLocation'] ?? ($s['location'] ?? ($s['Location'] ?? ($s['city'] ?? '')))));
+            $dateStr = trim((string) ($s['ScanDateTime'] ?? ($s['datetime'] ?? ($s['date'] ?? ($s['timestamp'] ?? ($s['time'] ?? ''))))));
+
+            if (! $scanText && ! $location) {
+                continue;
+            }
+
+            $eventDateTime = null;
+            if ($dateStr) {
+                try {
+                    $eventDateTime = Carbon::parse($dateStr);
+                } catch (\Throwable) {
+                    $eventDateTime = null;
+                }
+            }
+
+            $scanType = TrackingEventDTO::detectScanType($scanText);
+            $normalizedStatus = NormalizedShipmentStatus::fromRawStatus($scanText, 'Delhivery');
+
+            $events[] = new TrackingEventDTO(
+                shipmentId: $shipmentId,
+                courier: 'Delhivery',
+                rawStatus: $scanText,
+                normalizedStatus: $normalizedStatus,
+                location: $location,
+                eventDateTime: $eventDateTime,
+                scanType: $scanType,
+                description: $scanText,
+            );
+        }
+
+        return ! empty($events) ? $events : $this->extractGenericEvents($rawResponse, 'Delhivery', $shipmentId);
+    }
+
+    /**
      * Generic extractor for any custom or future courier partner.
      */
     private function extractGenericEvents(array $rawResponse, string $courier, ?int $shipmentId): array
@@ -450,9 +528,9 @@ final class ShipmentMovementAnalyzer
                     continue;
                 }
 
-                $desc = trim((string) ($item['description'] ?? ($item['status'] ?? ($item['activity'] ?? ''))));
-                $location = trim((string) ($item['location'] ?? ($item['city'] ?? '')));
-                $ts = trim((string) ($item['timestamp'] ?? ($item['date'] ?? ($item['datetime'] ?? ''))));
+                $desc = trim((string) ($item['description'] ?? ($item['status'] ?? ($item['activity'] ?? ($item['Scan'] ?? '')))));
+                $location = trim((string) ($item['location'] ?? ($item['city'] ?? ($item['ScannedLocation'] ?? ''))));
+                $ts = trim((string) ($item['timestamp'] ?? ($item['date'] ?? ($item['datetime'] ?? ($item['ScanDateTime'] ?? '')))));
 
                 $eventDateTime = null;
                 if ($ts) {
@@ -503,27 +581,85 @@ final class ShipmentMovementAnalyzer
     }
 
     /**
-     * Count repeated scans at the current location without progression.
+     * Analyze repeated scans at the current location.
+     * Differentiates between normal operational task progression (e.g. Trip Arrived -> Bag Received -> Bag Added -> Vehicle Departed)
+     * and genuinely stuck packages (identical repeating status or IN/OUT oscillation loops).
+     *
+     * @return array{is_repeated: bool, reason: ?string}
      */
-    private function countRepeatedScansAtLocation(Collection $sortedEvents, string $currentLocation): int
+    public function analyzeRepeatedScansAtLocation(Collection $sortedEvents, string $currentLocation, int $minRepeats = 3): array
     {
         if (! $currentLocation || $sortedEvents->isEmpty()) {
-            return 0;
+            return ['is_repeated' => false, 'reason' => null];
         }
 
-        // Count consecutive scans matching current location starting from the latest
-        $count = 0;
-        $reversed = $sortedEvents->reverse();
-
-        foreach ($reversed as $event) {
-            if (strcasecmp(trim($event->location), trim($currentLocation)) === 0) {
-                $count++;
+        // Gather consecutive scans at current location working backwards from the latest scan
+        $locationEvents = [];
+        foreach ($sortedEvents->reverse() as $event) {
+            if (strcasecmp(trim((string) $event->location), trim($currentLocation)) === 0) {
+                $locationEvents[] = $event;
             } else {
                 break;
             }
         }
 
-        return $count;
+        $locationEvents = array_reverse($locationEvents);
+        $totalAtLocation = count($locationEvents);
+
+        if ($totalAtLocation < 2) {
+            return ['is_repeated' => false, 'reason' => null];
+        }
+
+        // 1. Detect IN/OUT oscillation loop (e.g. INSCAN -> OUTSCAN -> INSCAN -> OUTSCAN at the same hub)
+        $inCount = 0;
+        $outCount = 0;
+        $hasInAfterOut = false;
+        $seenOut = false;
+
+        foreach ($locationEvents as $event) {
+            if ($event->isInScan()) {
+                $inCount++;
+                if ($seenOut) {
+                    $hasInAfterOut = true;
+                }
+            } elseif ($event->isOutScan()) {
+                $outCount++;
+                $seenOut = true;
+            }
+        }
+
+        if (($inCount >= 2 && $outCount >= 2) || ($hasInAfterOut && ($inCount + $outCount) >= 3)) {
+            return [
+                'is_repeated' => true,
+                'reason' => "Repeated IN/OUT scans at {$currentLocation} ({$totalAtLocation} scans)",
+            ];
+        }
+
+        // 2. Detect identical repeating status at the same location (e.g. same status repeated >= $minRepeats times)
+        $statusCounts = [];
+        foreach ($locationEvents as $event) {
+            $key = strtolower(trim((string) ($event->rawStatus ?: $event->description)));
+            if ($key !== '') {
+                $statusCounts[$key] = ($statusCounts[$key] ?? 0) + 1;
+            }
+        }
+
+        foreach ($statusCounts as $statusName => $count) {
+            if ($count >= $minRepeats) {
+                $displayName = ucwords($statusName);
+                return [
+                    'is_repeated' => true,
+                    'reason' => "Repeated identical scans ({$displayName}) at {$currentLocation} ({$count} times)",
+                ];
+            }
+        }
+
+        // If the scans at this location represent distinct operational milestones/tasks,
+        // it is normal progress and NOT considered stuck.
+        return [
+            'is_repeated' => false,
+            'reason' => null,
+        ];
     }
 
     /**
@@ -577,26 +713,54 @@ final class ShipmentMovementAnalyzer
     }
 
     /**
-     * Determine timestamp of the last location movement.
+     * Determine timestamp of the last location movement or operational progress.
      */
-    private function determineLastMovementAt(Collection $sortedEvents, string $currentLocation): ?Carbon
+    public function determineLastMovementAt(Collection $sortedEvents, string $currentLocation): ?Carbon
     {
         if ($sortedEvents->isEmpty()) {
             return null;
         }
 
-        // Find the earliest scan timestamp when the shipment first arrived at this current location
-        $firstScanAtCurrentLocation = null;
-        $reversed = $sortedEvents->reverse();
-
-        foreach ($reversed as $event) {
-            if (strcasecmp(trim($event->location), trim($currentLocation)) === 0) {
-                $firstScanAtCurrentLocation = $event->eventDateTime;
+        // Gather consecutive scans at current location working backwards from the latest scan
+        $locationEvents = [];
+        foreach ($sortedEvents->reverse() as $event) {
+            if (strcasecmp(trim((string) $event->location), trim($currentLocation)) === 0) {
+                $locationEvents[] = $event;
             } else {
                 break;
             }
         }
 
-        return $firstScanAtCurrentLocation ?: $sortedEvents->last()?->eventDateTime;
+        $locationEvents = array_reverse($locationEvents);
+
+        if (empty($locationEvents)) {
+            return $sortedEvents->last()?->eventDateTime;
+        }
+
+        // If only 1 event at this location, idle time starts from when it arrived
+        if (count($locationEvents) === 1) {
+            return $locationEvents[0]->eventDateTime;
+        }
+
+        // Check if there are distinct progressing operational statuses at this location
+        $statuses = array_map(function (TrackingEventDTO $e) {
+            return strtolower(trim((string) ($e->rawStatus ?: $e->description)));
+        }, $locationEvents);
+
+        $uniqueStatuses = array_unique(array_filter($statuses));
+
+        // If statuses have progressed through different operational tasks (more than 1 distinct status),
+        // the last movement/activity is the timestamp of the latest progressing scan.
+        if (count($uniqueStatuses) > 1) {
+            for ($i = count($locationEvents) - 1; $i >= 0; $i--) {
+                if ($locationEvents[$i]->eventDateTime) {
+                    return $locationEvents[$i]->eventDateTime;
+                }
+            }
+        }
+
+        // If all scans at this location have identical status without progression,
+        // idle time starts from the first scan of that repeated status.
+        return $locationEvents[0]->eventDateTime ?: $sortedEvents->last()?->eventDateTime;
     }
 }
