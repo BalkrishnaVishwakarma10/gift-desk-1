@@ -247,4 +247,146 @@ final class OrderColumnFilterTest extends TestCase
         $response->assertDontSee('ORD-AFTER-RANGE');
         $response->assertSee('Date: 2026-10-01 to 2026-10-08');
     }
+
+    public function test_search_orders_by_awb_phone_and_city(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        Order::factory()->create([
+            'order_number' => 'ORD-TARGET-AWB',
+            'awb_number' => 'AWB987654321',
+            'customer_phone' => '9111111111',
+            'city' => 'Delhi',
+        ]);
+        Order::factory()->create([
+            'order_number' => 'ORD-TARGET-PHONE',
+            'awb_number' => 'AWB111111111',
+            'customer_phone' => '9876543210',
+            'city' => 'Mumbai',
+        ]);
+        Order::factory()->create([
+            'order_number' => 'ORD-TARGET-CITY',
+            'awb_number' => 'AWB222222222',
+            'customer_phone' => '9222222222',
+            'city' => 'Bangalore',
+        ]);
+        Order::factory()->create([
+            'order_number' => 'ORD-OTHER',
+            'awb_number' => 'AWB333333333',
+            'customer_phone' => '9333333333',
+            'city' => 'Kolkata',
+        ]);
+
+        // 1. Search by AWB
+        $awbRes = $this->actingAs($admin)->get(route('orders.index', ['search' => '987654321']));
+        $awbRes->assertOk();
+        $awbRes->assertSee('ORD-TARGET-AWB');
+        $awbRes->assertDontSee('ORD-TARGET-CITY');
+        $awbRes->assertDontSee('ORD-OTHER');
+
+        // 2. Search by Phone
+        $phoneRes = $this->actingAs($admin)->get(route('orders.index', ['search' => '9876543210']));
+        $phoneRes->assertOk();
+        $phoneRes->assertSee('ORD-TARGET-PHONE');
+        $phoneRes->assertDontSee('ORD-TARGET-CITY');
+        $phoneRes->assertDontSee('ORD-OTHER');
+
+        // 3. Search by City
+        $cityRes = $this->actingAs($admin)->get(route('orders.index', ['search' => 'Bangalore']));
+        $cityRes->assertOk();
+        $cityRes->assertSee('ORD-TARGET-CITY');
+        $cityRes->assertDontSee('ORD-TARGET-AWB');
+        $cityRes->assertDontSee('ORD-OTHER');
+    }
+
+    public function test_quick_sort_dropdown_orders_by_order_id_date_and_age(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        // Check dropdown presence
+        $indexRes = $this->actingAs($admin)->get(route('orders.index'));
+        $indexRes->assertOk();
+        $indexRes->assertSee('name="sort"', false);
+        $indexRes->assertSee('value="date_desc"', false);
+        $indexRes->assertSee('value="order_asc"', false);
+        $indexRes->assertSee('value="age_desc"', false);
+
+        // Create 2 test orders with distinct dates and numbers
+        $ordA = Order::factory()->create([
+            'order_number' => 'ORD-AAA',
+            'order_date' => '2026-10-01 10:00:00',
+        ]);
+        $ordZ = Order::factory()->create([
+            'order_number' => 'ORD-ZZZ',
+            'order_date' => '2026-10-07 10:00:00',
+        ]);
+
+        // Test Order ID Ascending
+        $resAsc = $this->actingAs($admin)->get(route('orders.index', ['sort' => 'order_asc']));
+        $resAsc->assertOk();
+        $resAsc->assertSee('Sort: Order ID: A → Z');
+        $posA = strpos($resAsc->getContent(), 'ORD-AAA');
+        $posZ = strpos($resAsc->getContent(), 'ORD-ZZZ');
+        $this->assertLessThan($posZ, $posA);
+
+        // Test Order ID Descending
+        $resDesc = $this->actingAs($admin)->get(route('orders.index', ['sort' => 'order_desc']));
+        $resDesc->assertOk();
+        $resDesc->assertSee('Sort: Order ID: Z → A');
+        $posA = strpos($resDesc->getContent(), 'ORD-AAA');
+        $posZ = strpos($resDesc->getContent(), 'ORD-ZZZ');
+        $this->assertLessThan($posA, $posZ);
+
+        // Test Date Oldest First (date_asc)
+        $resDateAsc = $this->actingAs($admin)->get(route('orders.index', ['sort' => 'date_asc']));
+        $resDateAsc->assertOk();
+        $resDateAsc->assertSee('Sort: Date: Oldest first');
+        $posA = strpos($resDateAsc->getContent(), 'ORD-AAA');
+        $posZ = strpos($resDateAsc->getContent(), 'ORD-ZZZ');
+        $this->assertLessThan($posZ, $posA);
+
+        // Test Age Ascending & Descending with manifested orders
+        $project = \App\Models\Project::factory()->create();
+        $manifestYoung = \App\Models\Manifest::create([
+            'project_id' => $project->id,
+            'created_by' => $admin->id,
+            'status' => 'manifested',
+            'manifested_at' => now()->subDay(),
+        ]);
+        $manifestOld = \App\Models\Manifest::create([
+            'project_id' => $project->id,
+            'created_by' => $admin->id,
+            'status' => 'manifested',
+            'manifested_at' => now()->subDays(5),
+        ]);
+
+        $ordYoung = Order::factory()->create([
+            'order_number' => 'ORD-AGE-1DAY',
+            'shipment_status' => 'manifested',
+            'manifest_id' => $manifestYoung->id,
+            'project_id' => $project->id,
+        ]);
+        $ordOld = Order::factory()->create([
+            'order_number' => 'ORD-AGE-5DAYS',
+            'shipment_status' => 'manifested',
+            'manifest_id' => $manifestOld->id,
+            'project_id' => $project->id,
+        ]);
+
+        // Age (Lowest first) -> ORD-AGE-1DAY before ORD-AGE-5DAYS
+        $resAgeAsc = $this->actingAs($admin)->get(route('orders.index', ['sort' => 'age_asc']));
+        $resAgeAsc->assertOk();
+        $resAgeAsc->assertSee('Sort: Age: Lowest first');
+        $posYoung = strpos($resAgeAsc->getContent(), 'ORD-AGE-1DAY');
+        $posOld = strpos($resAgeAsc->getContent(), 'ORD-AGE-5DAYS');
+        $this->assertLessThan($posOld, $posYoung);
+
+        // Age (Highest first) -> ORD-AGE-5DAYS before ORD-AGE-1DAY
+        $resAgeDesc = $this->actingAs($admin)->get(route('orders.index', ['sort' => 'age_desc']));
+        $resAgeDesc->assertOk();
+        $resAgeDesc->assertSee('Sort: Age: Highest first');
+        $posYoung = strpos($resAgeDesc->getContent(), 'ORD-AGE-1DAY');
+        $posOld = strpos($resAgeDesc->getContent(), 'ORD-AGE-5DAYS');
+        $this->assertLessThan($posYoung, $posOld);
+    }
 }

@@ -126,6 +126,7 @@ final class OrderController extends Controller
             'order_date',
             'from_date',
             'to_date',
+            'sort',
         ]);
         if (session()->has('active_project_id')) {
             $filters['project_id'] = session('active_project_id');
@@ -231,31 +232,31 @@ final class OrderController extends Controller
         // Load all users to look up shipment log actions user names
         $users = User::all()->keyBy('id');
 
-        $timeline = [];
+        $systemEvents = [];
+        $courierEvents = [];
         $seenKeys = [];
 
         // 1. Order Created lifecycle event
-        if ($order->created_at) {
+        if ($order->created_at || $order->order_date) {
             $createLog = ActivityLog::query()
                 ->with(['user'])
+                ->where('module', 'Orders')
                 ->where(function ($query) use ($order) {
                     $query->where('new_value->id', $order->id)
-                        ->orWhere('previous_value->id', $order->id)
-                        ->orWhere('metadata->order_id', $order->id)
-                        ->orWhere('metadata->record_id', $order->id);
+                        ->orWhere('metadata->order_id', $order->id);
                 })
                 ->whereIn('action', ['create', 'import'])
                 ->oldest()
                 ->first();
 
-            $createdDate = $createLog?->created_at ?? $order->created_at;
+            // Sourced directly from orders table
+            $createdDate = $order->created_at ?? ($order->order_date ? \Carbon\Carbon::parse($order->order_date) : ($createLog?->created_at ?? now()));
             $createdUser = $createLog?->user?->name ?? 'System';
             $createAction = $createLog && $createLog->action === 'import' ? 'Order Imported' : 'Order Created';
-            $key = 'ORDER_CREATED|'.$createdDate->toIso8601String();
-            $seenKeys[$key] = true;
 
-            $timeline[] = [
+            $systemEvents[] = [
                 'type' => 'lifecycle',
+                'order_seq' => 1,
                 'label' => $createAction,
                 'action' => $createAction,
                 'user' => $createdUser,
@@ -287,25 +288,22 @@ final class OrderController extends Controller
             $bookingUser = $bookingUserId && $users->has($bookingUserId) ? $users->get($bookingUserId)->name : $bookingCourier;
 
             $bookingDesc = "Shipment booked via {$bookingCourier}" . ($bookingAwb ? " (AWB: {$bookingAwb})" : '');
-            $key = 'SHIPMENT_BOOKED|'.($bookingDate ? $bookingDate->toIso8601String() : '');
-            if (! isset($seenKeys[$key])) {
-                $seenKeys[$key] = true;
-                $timeline[] = [
-                    'type' => 'lifecycle',
-                    'label' => 'Shipment Booked',
-                    'action' => 'Shipment Booked',
-                    'location' => $warehouseLocation,
-                    'timestamp' => $bookingDate?->toIso8601String(),
-                    'date' => $bookingDate,
-                    'description' => $bookingDesc,
-                    'details' => $bookingDesc,
-                    'status' => 'info',
-                    'user' => $bookingUser,
-                ];
-            }
+            $systemEvents[] = [
+                'type' => 'lifecycle',
+                'order_seq' => 2,
+                'label' => 'Shipment Booked',
+                'action' => 'Shipment Booked',
+                'location' => $warehouseLocation,
+                'timestamp' => $bookingDate?->toIso8601String(),
+                'date' => $bookingDate,
+                'description' => $bookingDesc,
+                'details' => $bookingDesc,
+                'status' => 'info',
+                'user' => $bookingUser,
+            ];
         }
 
-        // 4. Shipment Manifested event
+        // 3. Shipment Manifested event (Single unique event showing actual manifest time)
         $manifestObj = $order->manifest ?: $order->manifestItem?->manifest;
         $manifestIdVal = $manifestObj?->id ?? $order->manifest_id;
         $manifestLocation = $manifestObj?->pickup_location ?: $warehouseLocation;
@@ -316,78 +314,71 @@ final class OrderController extends Controller
             || in_array(strtolower((string) $order->shipment_status), ['manifested', 'shipped', 'in_transit', 'ofd', 'ndr', 'delivered', 'rto'], true);
 
         if ($isManifested) {
-            $manifestDate = $manifestObj?->manifest_date
-                ?? $manifestObj?->manifested_at
+            $actualManifestDate = $manifestObj?->manifested_at
+                ?? $order->manifested_at_date
                 ?? $manifestObj?->created_at
                 ?? ($manifestLog?->created_at ?? ($order->shipped_at ?? $order->updated_at));
+
+            $carbonManifestDate = $actualManifestDate instanceof \Carbon\CarbonInterface
+                ? $actualManifestDate
+                : ($actualManifestDate ? \Carbon\Carbon::parse($actualManifestDate) : now());
 
             $manifestCode = $manifestIdVal ? 'MFT-'.str_pad((string) $manifestIdVal, 4, '0', STR_PAD_LEFT) : '';
             $manifestIdRef = $manifestIdVal ? "Manifest #{$manifestIdVal}" : '';
             $manifestDesc = 'Shipment manifested and handed over to courier'.($manifestCode ? " ({$manifestCode}" . ($manifestIdRef ? " · {$manifestIdRef}" : '') . ")" : '');
-            $carbonManifestDate = $manifestDate instanceof \Carbon\CarbonInterface ? $manifestDate : ($manifestDate ? \Carbon\Carbon::parse($manifestDate) : now());
 
-            $key = 'SHIPMENT_MANIFESTED|'.($carbonManifestDate ? $carbonManifestDate->toIso8601String() : '');
-            if (! isset($seenKeys[$key])) {
-                $seenKeys[$key] = true;
-                $timeline[] = [
-                    'type' => 'lifecycle',
-                    'label' => 'Shipment Manifested',
-                    'action' => 'Shipment Manifested',
-                    'location' => $manifestLocation,
-                    'timestamp' => $carbonManifestDate?->toIso8601String(),
-                    'date' => $carbonManifestDate,
-                    'description' => $manifestDesc,
-                    'details' => $manifestDesc,
-                    'status' => 'info',
-                    'user' => 'Warehouse',
-                ];
-            }
+            $systemEvents[] = [
+                'type' => 'lifecycle',
+                'order_seq' => 3,
+                'label' => 'Shipment Manifested',
+                'action' => 'Shipment Manifested',
+                'location' => $manifestLocation,
+                'timestamp' => $carbonManifestDate?->toIso8601String(),
+                'date' => $carbonManifestDate,
+                'description' => $manifestDesc,
+                'details' => $manifestDesc,
+                'status' => 'info',
+                'user' => 'Warehouse',
+            ];
         }
 
-        // 5. Internal Shipment Logs (e.g. Manifest Pending, In Transit updates, Cancellations)
+        // 4. Special internal shipment logs (excluding manifested and booked to prevent duplication)
         foreach ($shipmentLogs as $log) {
             if (empty($log->awb_response)) {
                 $logStatus = strtolower((string) $log->shipment_status);
+                if (in_array($logStatus, ['manifested', 'booked', 'shipped'], true)) {
+                    continue; // Skip duplicate manifest or booking entries
+                }
+
                 $label = match ($logStatus) {
                     'manifest_pending' => 'Shipment Manifest Pending',
-                    'in_transit' => 'Shipment In Transit',
                     'cancelled' => 'Shipment Booking Cancelled',
-                    'manifested' => 'Shipment Manifested',
-                    'booked' => 'Shipment Booked',
                     default => 'Shipment ' . ucwords(str_replace('_', ' ', $logStatus)),
                 };
 
                 $logLocation = match ($logStatus) {
                     'manifested' => $manifestLocation,
-                    'booked', 'manifest_pending', 'cancelled' => $warehouseLocation,
                     default => $warehouseLocation,
                 };
 
                 $logDate = $log->created_at ?? now();
-                $key = 'INTERNAL_LOG_'.$log->id.'|'.$logDate->toIso8601String();
-                if (! isset($seenKeys[$key])) {
-                    $seenKeys[$key] = true;
-                    $timeline[] = [
-                        'type' => 'lifecycle',
-                        'label' => $label,
-                        'action' => $label,
-                        'location' => $logLocation,
-                        'timestamp' => $logDate->toIso8601String(),
-                        'date' => $logDate,
-                        'description' => $log->remarks ?: ($log->cancel_reason ? 'Reason: '.$log->cancel_reason : $label),
-                        'details' => $log->remarks ?: $label,
-                        'status' => match ($logStatus) {
-                            'cancelled' => 'danger',
-                            'in_transit', 'manifested' => 'success',
-                            default => 'info',
-                        },
-                        'user' => $log->courier_name ?: 'Warehouse',
-                    ];
-                }
+                $systemEvents[] = [
+                    'type' => 'lifecycle',
+                    'order_seq' => 4,
+                    'label' => $label,
+                    'action' => $label,
+                    'location' => $logLocation,
+                    'timestamp' => $logDate->toIso8601String(),
+                    'date' => $logDate,
+                    'description' => $log->remarks ?: ($log->cancel_reason ? 'Reason: '.$log->cancel_reason : $label),
+                    'details' => $log->remarks ?: $label,
+                    'status' => $logStatus === 'cancelled' ? 'danger' : 'info',
+                    'user' => $log->courier_name ?: 'Warehouse',
+                ];
             }
         }
 
-        // 6. Activity Logs for Manifest Cancellation or other special actions
+        // 5. Activity Logs for Manifest Cancellation or other special actions
         $orderActivityLogs = ActivityLog::query()
             ->where(function ($query) use ($order) {
                 $query->where('metadata->order_id', $order->id)
@@ -400,29 +391,51 @@ final class OrderController extends Controller
             if ($actLog->action === 'cancel_manifest') {
                 $manifestId = $actLog->metadata['manifest_id'] ?? null;
                 $actDesc = $actLog->metadata['remarks'] ?? ($manifestId ? "Manifest #{$manifestId} cancelled — reverted to booked" : 'Manifest cancelled');
-                $key = 'ACT_LOG_'.$actLog->id;
-                if (! isset($seenKeys[$key])) {
-                    $seenKeys[$key] = true;
-                    $timeline[] = [
-                        'type' => 'activity',
-                        'label' => 'Manifest Cancelled',
-                        'action' => 'Manifest Cancelled',
-                        'location' => 'Warehouse',
-                        'timestamp' => $actLog->created_at->toIso8601String(),
-                        'date' => $actLog->created_at,
-                        'description' => $actDesc,
-                        'details' => $actDesc,
-                        'status' => 'warning',
-                        'user' => $actLog->user?->name ?? 'User',
-                    ];
-                }
+                $systemEvents[] = [
+                    'type' => 'activity',
+                    'order_seq' => 5,
+                    'label' => 'Manifest Cancelled',
+                    'action' => 'Manifest Cancelled',
+                    'location' => 'Warehouse',
+                    'timestamp' => $actLog->created_at->toIso8601String(),
+                    'date' => $actLog->created_at,
+                    'description' => $actDesc,
+                    'details' => $actDesc,
+                    'status' => 'warning',
+                    'user' => $actLog->user?->name ?? 'User',
+                ];
             }
         }
 
-        // 7. Courier Tracking Events (Scans & Updates)
+        // Sort system events strictly by lifecycle sequence:
+        // Order Created (1) -> Shipment Booked (2) -> Shipment Manifested (3) -> Other system events (4+)
+        usort($systemEvents, function ($a, $b) {
+            $seqA = $a['order_seq'] ?? 99;
+            $seqB = $b['order_seq'] ?? 99;
+
+            if ($seqA !== $seqB) {
+                return $seqA <=> $seqB;
+            }
+
+            $dateA = $a['date'] instanceof \Carbon\CarbonInterface ? $a['date'] : ($a['date'] ? \Carbon\Carbon::parse($a['date']) : null);
+            $dateB = $b['date'] instanceof \Carbon\CarbonInterface ? $b['date'] : ($b['date'] ? \Carbon\Carbon::parse($b['date']) : null);
+
+            if ($dateA && $dateB) {
+                return $dateA <=> $dateB;
+            }
+
+            return 0;
+        });
+
+        // 6. Courier Tracking Events (Scans & Updates)
+        $rawScanIndex = 0;
         foreach ($shipmentLogs as $log) {
             $raw = $log->awb_response;
             if (is_array($raw)) {
+                $isShipmozo = isset($raw['data']['scan_detail'])
+                    || isset($raw['data']['order_status'])
+                    || stripos((string) ($log->courier_name ?? ''), 'mozo') !== false;
+
                 // 1. Shree Maruti / Unified statuses format: data.statuses or statuses or events
                 $statuses = $raw['data']['statuses']
                     ?? $raw['statuses']
@@ -434,6 +447,7 @@ final class OrderController extends Controller
                         if (! is_array($st)) {
                             continue;
                         }
+                        $rawScanIndex++;
                         $label = $st['label'] ?? $st['status'] ?? ($st['statusCode'] ?? 'Tracking Update');
                         $ts = $st['timestamp'] ?? ($st['status_date'] ?? ($st['date'] ?? null));
                         $location = $st['location'] ?? ($st['city'] ?? '');
@@ -442,7 +456,11 @@ final class OrderController extends Controller
                         $dateObj = null;
                         if (! empty($ts)) {
                             try {
-                                $dateObj = \Carbon\Carbon::parse($ts);
+                                if (is_string($ts) && (str_contains($ts, 'Z') || preg_match('/[+-]\d{2}:?\d{2}$/', $ts))) {
+                                    $dateObj = \Carbon\Carbon::parse($ts)->setTimezone(config('app.timezone', 'Asia/Kolkata'));
+                                } else {
+                                    $dateObj = \Carbon\Carbon::parse($ts);
+                                }
                             } catch (\Throwable) {
                                 $dateObj = $log->created_at;
                             }
@@ -461,17 +479,18 @@ final class OrderController extends Controller
                                 default => 'info',
                             };
 
-                            $timeline[] = [
+                            $courierEvents[] = [
                                 'type' => 'tracking_event',
                                 'label' => $label,
                                 'action' => $label,
                                 'location' => $location,
-                                'timestamp' => $ts,
+                                'timestamp' => $dateObj ? $dateObj->toIso8601String() : $ts,
                                 'date' => $dateObj,
                                 'description' => $description,
                                 'details' => $description,
                                 'status' => $statusBadge,
                                 'user' => $log->courier_name ?: 'Courier',
+                                'raw_index' => $rawScanIndex,
                             ];
                         }
                     }
@@ -507,6 +526,7 @@ final class OrderController extends Controller
                         if (! is_array($scan)) {
                             continue;
                         }
+                        $rawScanIndex++;
                         $label = $scan['Scan'] ?? ($scan['status'] ?? ($scan['label'] ?? ($scan['scantype'] ?? ($scan['activity'] ?? 'Scan Update'))));
                         $scanDate = $scan['ScanDate'] ?? '';
                         $scanTime = $scan['ScanTime'] ?? '';
@@ -517,7 +537,13 @@ final class OrderController extends Controller
                         $dateObj = null;
                         if (! empty($ts)) {
                             try {
-                                $dateObj = \Carbon\Carbon::parse($ts);
+                                if ($isShipmozo && is_string($ts) && ! str_contains($ts, 'Z') && ! preg_match('/[+-]\d{2}:?\d{2}$/', $ts)) {
+                                    $dateObj = \Carbon\Carbon::parse($ts, 'UTC')->setTimezone(config('app.timezone', 'Asia/Kolkata'));
+                                } elseif (is_string($ts) && (str_contains($ts, 'Z') || preg_match('/[+-]\d{2}:?\d{2}$/', $ts))) {
+                                    $dateObj = \Carbon\Carbon::parse($ts)->setTimezone(config('app.timezone', 'Asia/Kolkata'));
+                                } else {
+                                    $dateObj = \Carbon\Carbon::parse($ts);
+                                }
                             } catch (\Throwable) {
                                 $dateObj = $log->created_at;
                             }
@@ -540,17 +566,18 @@ final class OrderController extends Controller
                                 default => 'info',
                             };
 
-                            $timeline[] = [
+                            $courierEvents[] = [
                                 'type' => 'tracking_event',
                                 'label' => $label,
                                 'action' => $label,
                                 'location' => $location,
-                                'timestamp' => $ts,
+                                'timestamp' => $dateObj ? $dateObj->toIso8601String() : $ts,
                                 'date' => $dateObj,
                                 'description' => $description,
                                 'details' => $description,
                                 'status' => $statusBadge,
                                 'user' => $log->courier_name ?: 'Courier',
+                                'raw_index' => $rawScanIndex,
                             ];
                         }
                     }
@@ -558,23 +585,30 @@ final class OrderController extends Controller
             }
         }
 
-        // Sort by date descending (latest first)
-        usort($timeline, function ($a, $b) {
+        // Sort courier events in descending order (latest courier event at top, earliest at bottom)
+        usort($courierEvents, function ($a, $b) {
             $dateA = $a['date'] instanceof \Carbon\CarbonInterface ? $a['date'] : ($a['date'] ? \Carbon\Carbon::parse($a['date']) : null);
             $dateB = $b['date'] instanceof \Carbon\CarbonInterface ? $b['date'] : ($b['date'] ? \Carbon\Carbon::parse($b['date']) : null);
 
             if ($dateA && $dateB) {
-                return $dateB <=> $dateA;
-            }
-            if ($dateA) {
-                return -1;
-            }
-            if ($dateB) {
-                return 1;
+                $cmp = $dateB <=> $dateA; // Descending: newest scan first
+                if ($cmp !== 0) {
+                    return $cmp;
+                }
             }
 
-            return 0;
+            // Tie breaker: preserve raw response order
+            return ($a['raw_index'] ?? 0) <=> ($b['raw_index'] ?? 0);
         });
+
+        // 7. Combine timeline:
+        // Top to bottom in UI:
+        // [Latest courier event -> Earliest courier event]
+        // [Shipment Manifested]
+        // [Shipment Booked]
+        // [Order Created] (Bottom-most event)
+        // When viewed from bottom up: Order Created -> Shipment Booked -> Shipment Manifested -> Courier events
+        $timeline = array_merge($courierEvents, array_reverse($systemEvents));
 
         return view('orders.show', compact('order', 'timeline'));
     }
