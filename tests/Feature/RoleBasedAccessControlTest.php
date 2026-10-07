@@ -210,8 +210,12 @@ final class RoleBasedAccessControlTest extends TestCase
 
     public function test_navigation_and_ui_elements_render_differently_per_role(): void
     {
-        // Admin layout rendering
-        $adminResp = $this->actingAs($this->admin)->get(route('dashboard'));
+        $project = \App\Models\Project::factory()->create();
+
+        // Admin layout rendering (with active project to verify project-scoped elements)
+        $adminResp = $this->actingAs($this->admin)
+            ->withSession(['active_project_id' => $project->id])
+            ->get(route('dashboard'));
         $adminResp->assertOk();
         $adminResp->assertSee('Fulfillment');
         $adminResp->assertSee('Activity Logs');

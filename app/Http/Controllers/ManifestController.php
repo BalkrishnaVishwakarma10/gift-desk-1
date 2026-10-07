@@ -16,6 +16,7 @@ use App\Models\Warehouse;
 use App\Services\BlueDartService;
 use App\Services\Contracts\ManifestServiceInterface;
 use App\Services\Logging\ActivityLogger;
+use App\Services\Manifest\ManifestService;
 use App\Services\ShipmozoService;
 use App\Services\ShreeMarutiService;
 use App\Support\Module;
@@ -53,6 +54,42 @@ final class ManifestController extends Controller
             ->withCount('items')
             ->when($activeProjectId, fn ($q) => $q->where('project_id', $activeProjectId))
             ->when($request->filled('courier'), fn ($q) => $q->where('courier_name', 'like', '%'.$request->courier.'%'))
+            ->when($request->filled('from_date'), function ($q) use ($request) {
+                $fromDate = $request->from_date;
+                $q->where(function ($inner) use ($fromDate) {
+                    $inner->whereDate('handover_at', '>=', $fromDate)
+                        ->orWhere(function ($mQ) use ($fromDate) {
+                            $mQ->whereNull('handover_at')->whereDate('manifested_at', '>=', $fromDate);
+                        })
+                        ->orWhere(function ($cQ) use ($fromDate) {
+                            $cQ->whereNull('handover_at')->whereNull('manifested_at')->whereDate('created_at', '>=', $fromDate);
+                        });
+                });
+            })
+            ->when($request->filled('to_date'), function ($q) use ($request) {
+                $toDate = $request->to_date;
+                $q->where(function ($inner) use ($toDate) {
+                    $inner->whereDate('handover_at', '<=', $toDate)
+                        ->orWhere(function ($mQ) use ($toDate) {
+                            $mQ->whereNull('handover_at')->whereDate('manifested_at', '<=', $toDate);
+                        })
+                        ->orWhere(function ($cQ) use ($toDate) {
+                            $cQ->whereNull('handover_at')->whereNull('manifested_at')->whereDate('created_at', '<=', $toDate);
+                        });
+                });
+            })
+            ->when(! $request->filled('from_date') && ! $request->filled('to_date') && $request->filled('date'), function ($q) use ($request) {
+                $date = $request->date;
+                $q->where(function ($inner) use ($date) {
+                    $inner->whereDate('handover_at', $date)
+                        ->orWhereDate('manifested_at', $date)
+                        ->orWhere(function ($fallback) use ($date) {
+                            $fallback->whereNull('handover_at')
+                                ->whereNull('manifested_at')
+                                ->whereDate('created_at', $date);
+                        });
+                });
+            })
             ->when($request->filled('search'), function ($q) use ($request) {
                 $term = trim($request->search);
                 $cleanId = preg_replace('/^mft-0*/i', '', $term);
@@ -99,7 +136,7 @@ final class ManifestController extends Controller
 
         $courierOptions = collect(['Blue Dart', 'Shree Maruti', 'Shipmozo'])
             ->merge(Manifest::query()->whereNotNull('courier_name')->where('courier_name', '!=', '')->pluck('courier_name'))
-            ->merge(Order::query()->whereNotNull('courier_name')->where('courier_name', '!=', '')->pluck('courier_name'))
+            // ->merge(Order::query()->whereNotNull('courier_name')->where('courier_name', '!=', '')->pluck('courier_name'))
             ->unique()
             ->filter()
             ->values();
@@ -123,8 +160,8 @@ final class ManifestController extends Controller
     }
 
     /**
-     * AJAX: look up an order by AWB/order number and add it to the manifest.
-     * Creates a draft manifest on the fly if none exists in session.
+     * AJAX: look up an order by AWB/order number and validate it for manifesting.
+     * Does not create a draft manifest in DB until handover is confirmed.
      */
     public function scan(Request $request): JsonResponse
     {
@@ -132,6 +169,8 @@ final class ManifestController extends Controller
             'awb' => ['required', 'string', 'max:100'],
             'project_id' => ['nullable', 'integer', 'exists:projects,id'],
             'manifest_id' => ['nullable', 'integer', 'exists:manifests,id'],
+            'current_courier' => ['nullable', 'string', 'max:100'],
+            'current_project_id' => ['nullable', 'integer', 'exists:projects,id'],
         ]);
 
         try {
@@ -139,7 +178,7 @@ final class ManifestController extends Controller
 
             // Locate order across all projects
             $order = Order::query()
-                ->with(['project', 'manifestItem.manifest'])
+                ->with(['project', 'manifestItem.manifest', 'latestShipmentLog'])
                 ->where(function ($q) use ($awb) {
                     $q->where('order_number', $awb)
                         ->orWhere('awb_number', $awb)
@@ -185,7 +224,9 @@ final class ManifestController extends Controller
                 ], 422);
             }
 
-            // Reuse or create a draft manifest for this scan session
+            $orderCourier = trim($order->courier_name ?: ($order->latestShipmentLog?->courier_name ?? ''));
+
+            // Legacy / explicit draft manifest flow (if manifest_id is provided)
             if (! empty($validated['manifest_id'])) {
                 $manifest = Manifest::query()->findOrFail($validated['manifest_id']);
 
@@ -199,53 +240,213 @@ final class ManifestController extends Controller
                         'message' => "Order #{$order->order_number} belongs to project \"{$orderProjectName}\". This manifest is for project \"{$manifestProjectName}\".",
                     ], 422);
                 }
-            } else {
-                $manifest = $this->manifestService->createDraft((int) $order->project_id);
+
+                $item = $this->manifestService->scan($manifest, $awb);
+
+                return response()->json([
+                    'success' => true,
+                    'manifest_id' => $manifest->id,
+                    'courier_name' => $manifest->courier_name ?: ($order->courier_name ?? '—'),
+                    'item' => [
+                        'id' => $order->id,
+                        'project_id' => $order->project_id,
+                        'order_number' => $order->order_number,
+                        'customer_name' => $order->customer_name,
+                        'awb_number' => $order->awb_number ?? $awb,
+                        'courier_name' => $order->courier_name ?? '—',
+                        'shipment_status' => $order->shipment_status,
+                        'scanned_at' => $item->scanned_at->format('d M Y, H:i:s'),
+                        'manifest_item_id' => $item->id,
+                    ],
+                ]);
             }
 
-            $item = $this->manifestService->scan($manifest, $awb);
+            // Normal UI scanning session (No draft manifest created in DB yet)
+            $activeProjectId = $validated['current_project_id'] ?? $validated['project_id'] ?? null;
+            if (! empty($activeProjectId) && (int) $order->project_id !== (int) $activeProjectId) {
+                $currentProj = Project::find($activeProjectId);
+                $currProjName = $currentProj?->name ?? 'Current Project';
+                $orderProjName = $order->project?->name ?? 'Other Project';
+
+                return response()->json([
+                    'success' => false,
+                    'message' => "Order #{$order->order_number} belongs to project \"{$orderProjName}\". This session is for project \"{$currProjName}\".",
+                ], 422);
+            }
+
+            $currentCourier = $validated['current_courier'] ?? null;
+            if (! empty($currentCourier) && ! empty($orderCourier)) {
+                if (! ManifestService::areCouriersMatching($currentCourier, $orderCourier)) {
+                    $currentCourierDisplay = ManifestService::getCanonicalCourierDisplay($currentCourier);
+
+                    return response()->json([
+                        'success' => false,
+                        'courier_mismatch' => true,
+                        'current_courier' => $currentCourierDisplay,
+                        'scanned_courier' => $orderCourier,
+                        'message' => "Currently you are scanning for {$currentCourierDisplay}. If you want to scan any other courier, you need to open a new manifest scan.",
+                    ], 422);
+                }
+            }
+
+            $resolvedCourier = ! empty($orderCourier)
+                ? ManifestService::getCanonicalCourierDisplay($orderCourier)
+                : ($currentCourier ?: ($order->courier_name ?? '—'));
 
             return response()->json([
                 'success' => true,
-                'manifest_id' => $manifest->id,
+                'manifest_id' => null,
+                'project_id' => $order->project_id,
+                'courier_name' => $resolvedCourier,
                 'item' => [
                     'id' => $order->id,
+                    'project_id' => $order->project_id,
                     'order_number' => $order->order_number,
                     'customer_name' => $order->customer_name,
                     'awb_number' => $order->awb_number ?? $awb,
-                    'courier_name' => $order->courier_name ?? '—',
+                    'courier_name' => $resolvedCourier,
                     'shipment_status' => $order->shipment_status,
-                    'scanned_at' => $item->scanned_at->format('d M Y, H:i:s'),
+                    'scanned_at' => now()->format('d M Y, H:i:s'),
+                    'manifest_item_id' => null,
                 ],
             ]);
         } catch (ValidationException $e) {
             $msg = collect($e->errors())->flatten()->first();
             $isAlready = str_contains(strtolower($msg), 'already manifested');
+            $isCourierMismatch = str_contains(strtolower($msg), 'scanning for') || isset($e->errors()['courier']);
+
+            $currentCourier = null;
+            if ($isCourierMismatch && preg_match('/scanning for (.*?)\. If you want/i', $msg, $m)) {
+                $currentCourier = trim($m[1]);
+            }
 
             return response()->json([
                 'success' => false,
                 'already_manifested' => $isAlready,
+                'courier_mismatch' => $isCourierMismatch,
+                'current_courier' => $currentCourier,
                 'message' => $msg,
             ], 422);
         }
     }
 
     /**
-     * Finalize the manifest: mark all scanned orders as manifested.
+     * AJAX: Remove a scanned order item from a draft manifest.
+     */
+    public function removeItem(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'manifest_id' => ['required', 'integer', 'exists:manifests,id'],
+            'order_id' => ['nullable', 'integer'],
+            'awb' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $manifest = Manifest::query()->findOrFail($validated['manifest_id']);
+
+        if (in_array($manifest->status, ['manifested', 'cancelled', 'in_transit', 'delivered', 'rto', 'RTO'], true)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Cannot remove items from a finalized or dispatched manifest.',
+            ], 422);
+        }
+
+        $query = ManifestItem::query()->where('manifest_id', $manifest->id);
+        if (! empty($validated['order_id'])) {
+            $query->where('order_id', $validated['order_id']);
+        } elseif (! empty($validated['awb'])) {
+            $query->where('awb_number', $validated['awb']);
+        } else {
+            return response()->json([
+                'success' => false,
+                'message' => 'Order ID or AWB is required to remove an item.',
+            ], 422);
+        }
+
+        $query->delete();
+
+        $remainingCount = $manifest->items()->count();
+        if ($remainingCount === 0) {
+            $manifest->forceFill(['courier_name' => null])->save();
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Item removed successfully.',
+            'remaining_count' => $remainingCount,
+            'courier_name' => $manifest->courier_name,
+        ]);
+    }
+
+    /**
+     * Finalize the manifest: create manifest entry and mark all scanned orders as manifested.
      */
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'manifest_id' => ['required', 'integer', 'exists:manifests,id'],
+            'manifest_id' => ['nullable', 'integer', 'exists:manifests,id'],
+            'order_ids' => ['nullable', 'array'],
+            'order_ids.*' => ['integer', 'exists:orders,id'],
         ]);
 
         try {
-            $manifest = Manifest::query()->findOrFail($validated['manifest_id']);
-            $this->manifestService->finalize($manifest);
+            // Case 1: Created from scanned order_ids in client-side session
+            if (! empty($validated['order_ids'])) {
+                $orderIds = array_values(array_unique(array_filter($validated['order_ids'])));
+                $orders = Order::query()->with(['project', 'latestShipmentLog'])->whereIn('id', $orderIds)->get();
 
-            return redirect()
-                ->route('manifest.show', $manifest)
-                ->with('status', 'manifest-finalized');
+                if ($orders->isEmpty()) {
+                    return back()->withErrors(['manifest' => 'No orders selected for manifest.'])->withInput();
+                }
+
+                // Check none are already manifested
+                $alreadyManifested = $orders->first(fn ($o) => in_array($o->shipment_status, ['manifested', 'in_transit', 'delivered', 'rto', 'RTO'], true));
+                if ($alreadyManifested) {
+                    return back()->withErrors(['manifest' => "Order #{$alreadyManifested->order_number} is already manifested."])->withInput();
+                }
+
+                $firstOrder = $orders->first();
+                $firstCourier = trim($firstOrder->courier_name ?: ($firstOrder->latestShipmentLog?->courier_name ?? ''));
+                $canonicalCourier = ! empty($firstCourier) ? ManifestService::getCanonicalCourierDisplay($firstCourier) : null;
+
+                $wh = Warehouse::where('is_default', true)->first() ?? Warehouse::first();
+                $pickupLocation = $wh?->address_title ?: ($wh?->name ?: 'Plantsguru');
+
+                $manifest = Manifest::query()->create([
+                    'project_id' => $firstOrder->project_id,
+                    'courier_name' => $canonicalCourier,
+                    'pickup_location' => $pickupLocation,
+                    'manager_name' => auth()->user()?->name ?? 'Manager',
+                    'created_by' => auth()->id() ?? User::query()->first()?->id ?? 1,
+                    'status' => 'pending',
+                ]);
+
+                foreach ($orders as $order) {
+                    ManifestItem::query()->create([
+                        'manifest_id' => $manifest->id,
+                        'order_id' => $order->id,
+                        'awb_number' => $order->awb_number ?: $order->order_number,
+                        'scanned_at' => now(),
+                    ]);
+                }
+
+                $this->manifestService->finalize($manifest);
+
+                return redirect()
+                    ->route('manifest.show', $manifest)
+                    ->with('status', 'manifest-finalized');
+            }
+
+            // Case 2: Finalizing an existing draft manifest by ID
+            if (! empty($validated['manifest_id'])) {
+                $manifest = Manifest::query()->findOrFail($validated['manifest_id']);
+                $this->manifestService->finalize($manifest);
+
+                return redirect()
+                    ->route('manifest.show', $manifest)
+                    ->with('status', 'manifest-finalized');
+            }
+
+            return back()->withErrors(['manifest' => 'No orders or manifest specified to finalize.'])->withInput();
         } catch (ValidationException $e) {
             return back()->withErrors($e->errors())->withInput();
         }
@@ -663,23 +864,20 @@ final class ManifestController extends Controller
         $courierName = $order->courier_name ?: ($latestLog?->courier_name ?? '');
         $awbToCancel = $order->awb_number ?: ($latestLog?->tracking_number ?? '');
 
-        $json = Setting::getValue('courier_partners', '[]');
-        $partners = json_decode($json, true) ?: [];
         $res = null;
 
         if (stripos($courierName, 'blue') !== false) {
             // Blue Dart Cancellation
-            $partner = collect($partners)->first(fn ($p) => stripos($p['name'] ?? '', 'blue') !== false)
-                    ?? collect($partners)->firstWhere('is_active', true);
+            $partner = Setting::getCourierPartner('bluedart') ?? Setting::getActiveCourierPartner();
 
             if ($partner && $awbToCancel) {
                 $res = $this->blueDart->cancelWaybill($partner, $awbToCancel, $reason ?? 'Customer requested');
             }
         } elseif (stripos($courierName, 'maruti') !== false) {
             // Shree Maruti Cancellation
-            $partner = collect($partners)->first(fn ($p) => stripos($p['name'] ?? '', 'maruti') !== false)
-                    ?? collect($partners)->firstWhere('is_active', true)
-                    ?? ['active_environment' => 'test'];
+            $partner = Setting::getCourierPartner('maruti')
+                    ?? Setting::getActiveCourierPartner()
+                    ?? ['active_environment' => config('app.courier_default_env', 'production')];
 
             if ($awbToCancel) {
                 $res = $this->shreeMaruti->cancelWaybill($partner, $awbToCancel);
@@ -695,10 +893,9 @@ final class ManifestController extends Controller
                         'assigned_at' => now(),
                     ]);
             }
-        } elseif (! empty($courierName) && (stripos($courierName, 'shipmozo') !== false || collect($partners)->firstWhere('is_active', true))) {
+        } elseif (! empty($courierName)) {
             // Shipmozo Cancellation
-            $partner = collect($partners)->first(fn ($p) => stripos($p['name'] ?? '', 'shipmozo') !== false)
-                    ?? collect($partners)->firstWhere('is_active', true);
+            $partner = Setting::getCourierPartner('shipmozo') ?? Setting::getActiveCourierPartner();
 
             if ($partner) {
                 $shipId = $order->ship_id;

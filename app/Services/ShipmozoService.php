@@ -38,7 +38,7 @@ class ShipmozoService
      */
     public function resolvePartnerConfig(array $partner): array
     {
-        $env = $partner['active_environment'] ?? 'production';
+        $env = $partner['active_environment'] ?? config('app.courier_default_env', 'production');
         $envConfig = is_array($partner[$env] ?? null) ? $partner[$env] : [];
 
         $rawUrl = $envConfig['api_base_url']
@@ -122,7 +122,9 @@ class ShipmozoService
         }
 
         $url = $this->baseUrl($partner).self::PATH_TRACKING;
-        Log::info("[Shipmozo] trackShipment: Querying tracking for AWB: {$awb} at URL: {$url}");
+        if (config('app.debug')) {
+            Log::info("[Shipmozo] trackShipment: Querying tracking for AWB: {$awb} at URL: {$url}");
+        }
 
         try {
             $response = Http::withoutVerifying()
@@ -146,7 +148,9 @@ class ShipmozoService
                     ?? $data['data']['status']
                     ?? 'In Transit';
 
-                Log::info("[Shipmozo] trackShipment: Tracking check successful for AWB: {$awb}. Response status: {$status}");
+                if (config('app.debug')) {
+                    Log::info("[Shipmozo] trackShipment: Tracking check successful for AWB: {$awb}. Response status: {$status}");
+                }
 
                 return [
                     'success' => true,
@@ -189,7 +193,9 @@ class ShipmozoService
         string $destCity = '',
         float $orderAmount = 1000
     ): array {
-        Log::info("[Shipmozo] calculateRate (suggestion): Querying live rates dynamically for suggestions. Origin: {$pickupPincode}, Dest: {$deliveryPincode}");
+        if (config('app.debug')) {
+            Log::info("[Shipmozo] calculateRate (suggestion): Querying live rates dynamically for suggestions. Origin: {$pickupPincode}, Dest: {$deliveryPincode}");
+        }
 
         $apiRates = $this->fetchRates(
             $partner,
@@ -233,7 +239,9 @@ class ShipmozoService
 
         $best = $serviceableOptions[0];
 
-        Log::info("[Shipmozo] calculateRate (suggestion): Selected cheapest option: {$best['name']}, Rate: {$best['rate']}, ETA: {$best['eta']}");
+        if (config('app.debug')) {
+            Log::info("[Shipmozo] calculateRate (suggestion): Selected cheapest option: {$best['name']}, Rate: {$best['rate']}, ETA: {$best['eta']}");
+        }
 
         return [
             'serviceable' => true,
@@ -252,7 +260,9 @@ class ShipmozoService
         }
 
         $url = $this->baseUrl($partner).self::PATH_RATE_CALCULATOR;
-        Log::info("[Shipmozo] fetchRates: Querying live rates at URL: {$url} from: {$pickupPincode} to: {$deliveryPincode}");
+        if (config('app.debug')) {
+            Log::info("[Shipmozo] fetchRates: Querying live rates at URL: {$url} from: {$pickupPincode} to: {$deliveryPincode}");
+        }
 
         try {
             $payload = [
@@ -288,7 +298,9 @@ class ShipmozoService
 
             if ($response->successful()) {
                 $resData = $response->json();
-                Log::info('[Shipmozo] fetchRates Response received. Result status: '.($resData['result'] ?? 'N/A'));
+                if (config('app.debug')) {
+                    Log::info('[Shipmozo] fetchRates Response received. Result status: '.($resData['result'] ?? 'N/A'));
+                }
                 if (isset($resData['result']) && $resData['result'] == '1' && is_array($resData['data'])) {
                     $list = [];
                     foreach ($resData['data'] as $courierItem) {
@@ -300,7 +312,9 @@ class ShipmozoService
                             'eta_days' => (int) filter_var($courierItem['estimated_delivery'] ?? '3', FILTER_SANITIZE_NUMBER_INT) ?: 3,
                         ];
                     }
-                    Log::info('[Shipmozo] fetchRates: Mapped '.count($list).' serviceable courier options.');
+                    if (config('app.debug')) {
+                        Log::info('[Shipmozo] fetchRates: Mapped '.count($list).' serviceable courier options.');
+                    }
 
                     return $list;
                 }

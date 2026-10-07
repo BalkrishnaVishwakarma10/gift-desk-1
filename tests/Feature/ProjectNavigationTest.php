@@ -33,7 +33,7 @@ final class ProjectNavigationTest extends TestCase
 
         $response = $this->actingAs($admin)
             ->withSession(['active_project_id' => $project->id])
-            ->get(route('dashboard'));
+            ->get(route('orders.index'));
 
         $response->assertOk();
         $response->assertSee('id="active-project-pill"', false);
@@ -42,5 +42,26 @@ final class ProjectNavigationTest extends TestCase
         $response->assertSee('Manifest');
         $response->assertSee('Fulfillment');
         $response->assertSee(route('projects.clear-active'));
+
+        // Dashboard, Projects, and Activity nav links are hidden from navbar
+        $response->assertDontSee('href="' . route('projects.index') . '"', false);
+        $response->assertDontSee('href="' . route('activity-logs.index') . '"', false);
+        $response->assertDontSee('Projects</a>', false);
+        $response->assertDontSee('Activity Logs');
+        $response->assertDontSee('href="' . route('dashboard') . '" class="nav-link', false);
+    }
+
+    public function test_orders_page_does_not_contain_project_and_target_date_filters(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $project = Project::factory()->create(['name' => 'Festive Diwali', 'code' => 'DIWALI-2026']);
+
+        $response = $this->actingAs($admin)
+            ->withSession(['active_project_id' => $project->id])
+            ->get(route('orders.index'));
+
+        $response->assertOk();
+        $response->assertDontSee('name="project_name"', false);
+        $response->assertDontSee('name="target_date_filter"', false);
     }
 }

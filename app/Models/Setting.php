@@ -52,9 +52,9 @@ final class Setting extends Model
             return null;
         }
 
-        if (isset($activePartner['production']) && isset($activePartner['test'])) {
-            $env = $activePartner['active_environment'] ?? 'production';
-            $envSettings = $activePartner[$env] ?? $activePartner['production'];
+        if (isset($activePartner['production']) || isset($activePartner['test'])) {
+            $env = $activePartner['active_environment'] ?? config('app.courier_default_env', 'production');
+            $envSettings = $activePartner[$env] ?? $activePartner['production'] ?? $activePartner['test'] ?? [];
 
             return array_merge($activePartner, $envSettings, [
                 'active_env' => $env,
@@ -72,17 +72,25 @@ final class Setting extends Model
         $json = self::getValue('courier_partners', '[]');
         $partners = json_decode($json, true) ?: [];
 
-        $partner = collect($partners)->first(function ($p) use ($idOrName) {
-            return ($p['id'] ?? '') === $idOrName || stripos($p['name'] ?? '', $idOrName) !== false;
+        $cleanSearch = strtolower(str_replace([' ', '-', '_'], '', $idOrName));
+
+        $partner = collect($partners)->first(function ($p) use ($idOrName, $cleanSearch) {
+            if (($p['id'] ?? '') === $idOrName) {
+                return true;
+            }
+
+            $cleanName = strtolower(str_replace([' ', '-', '_'], '', $p['name'] ?? ''));
+
+            return stripos($cleanName, $cleanSearch) !== false || stripos($cleanSearch, $cleanName) !== false;
         });
 
         if (! $partner) {
             return null;
         }
 
-        if (isset($partner['production']) && isset($partner['test'])) {
-            $env = $env ?: ($partner['active_environment'] ?? 'production');
-            $envSettings = $partner[$env] ?? $partner['production'];
+        if (isset($partner['production']) || isset($partner['test'])) {
+            $env = $env ?: ($partner['active_environment'] ?? config('app.courier_default_env', 'production'));
+            $envSettings = $partner[$env] ?? $partner['production'] ?? $partner['test'] ?? [];
 
             return array_merge($partner, $envSettings, [
                 'active_env' => $env,

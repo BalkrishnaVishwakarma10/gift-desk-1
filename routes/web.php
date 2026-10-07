@@ -152,6 +152,7 @@ Route::middleware('auth')->group(static function (): void {
     Route::get('/manifest', [ManifestController::class, 'index'])->name('manifest.index');
     Route::get('/manifest/create', [ManifestController::class, 'create'])->name('manifest.create');
     Route::post('/manifest/scan', [ManifestController::class, 'scan'])->name('manifest.scan');
+    Route::post('/manifest/remove-item', [ManifestController::class, 'removeItem'])->name('manifest.remove-item');
     Route::post('/manifest', [ManifestController::class, 'store'])->name('manifest.store');
     Route::get('/manifest/{manifest}', [ManifestController::class, 'show'])->name('manifest.show');
     Route::get('/manifest/{manifest}/download-receipt', [ManifestController::class, 'downloadReceipt'])->name('manifest.download-receipt');

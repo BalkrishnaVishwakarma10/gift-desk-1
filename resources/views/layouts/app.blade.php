@@ -373,27 +373,25 @@
         </a>
 
         <nav class="topnav-links">
-            <a class="nav-link {{ request()->routeIs('dashboard') ? 'active' : '' }}" href="{{ route('dashboard') }}">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
-                Dashboard
-            </a>
-            <a class="nav-link {{ request()->routeIs('projects.*') ? 'active' : '' }}" href="{{ route('projects.index') }}">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg>
-                Projects
-            </a>
-            @if(auth()->user()?->isAdmin())
-                <a class="nav-link {{ request()->routeIs('activity-logs.*') ? 'active' : '' }}" href="{{ route('activity-logs.index') }}">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>
-                    Activity Logs
+            @if(!isset($activeProject) || !$activeProject)
+                <a class="nav-link {{ request()->routeIs('dashboard') ? 'active' : '' }}" href="{{ route('dashboard') }}">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+                    Dashboard
                 </a>
-            @endif
-
-            {{-- Contextual Active Project Navigation --}}
-            @if(isset($activeProject) && $activeProject)
-                <div style="height:20px; width:1px; background:rgba(255,255,255,0.18); margin:0 6px;"></div>
-
-                <div id="active-project-pill" style="display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:9999px; font-size:0.75rem; font-weight:600; background:rgba(47,109,79,0.35); color:#a7f3d0; border:1px solid rgba(47,109,79,0.6);">
-                    <span style="max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="{{ $activeProject->name }} ({{ $activeProject->code }})">📁 {{ $activeProject->name }}</span>
+                <a class="nav-link {{ request()->routeIs('projects.*') ? 'active' : '' }}" href="{{ route('projects.index') }}">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg>
+                    Projects
+                </a>
+                @if(auth()->user()?->isAdmin())
+                    <a class="nav-link {{ request()->routeIs('activity-logs.*') ? 'active' : '' }}" href="{{ route('activity-logs.index') }}">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>
+                        Activity Logs
+                    </a>
+                @endif
+            @else
+                {{-- Contextual Active Project Navigation (Dashboard, Projects, Activity are hidden) --}}
+                <div id="active-project-pill" style="display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:9999px; font-size:0.75rem; font-weight:600; background:rgba(47,109,79,0.35); color:#a7f3d0; border:1px solid rgba(47,109,79,0.6); margin-right:4px;">
+                    <span style="max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="{{ $activeProject->name }} ({{ $activeProject->code }})">📁 {{ $activeProject->name }}</span>
                     <a href="{{ route('projects.clear-active') }}" style="display:inline-flex; align-items:center; justify-content:center; width:16px; height:16px; border-radius:50%; background:rgba(255,255,255,0.15); color:#fff; font-size:11px; line-height:1; transition:background 120ms;" title="Exit Project Context">✕</a>
                 </div>
 
@@ -479,21 +477,21 @@
     </div>
 
     <nav class="mobile-nav" id="mobile-nav">
-        <a class="nav-link {{ request()->routeIs('dashboard') ? 'active' : '' }}" href="{{ route('dashboard') }}">Dashboard</a>
-        <a class="nav-link {{ request()->routeIs('projects.*') ? 'active' : '' }}" href="{{ route('projects.index') }}">Projects</a>
-        @if(auth()->user()?->isAdmin())
-            <a class="nav-link {{ request()->routeIs('activity-logs.*') ? 'active' : '' }}" href="{{ route('activity-logs.index') }}">Activity Logs</a>
-        @endif
-
-        @if(isset($activeProject) && $activeProject)
+        @if(!isset($activeProject) || !$activeProject)
+            <a class="nav-link {{ request()->routeIs('dashboard') ? 'active' : '' }}" href="{{ route('dashboard') }}">Dashboard</a>
+            <a class="nav-link {{ request()->routeIs('projects.*') ? 'active' : '' }}" href="{{ route('projects.index') }}">Projects</a>
+            @if(auth()->user()?->isAdmin())
+                <a class="nav-link {{ request()->routeIs('activity-logs.*') ? 'active' : '' }}" href="{{ route('activity-logs.index') }}">Activity Logs</a>
+            @endif
+        @else
             <div style="padding: 6px 12px; margin: 4px 0; background: rgba(47,109,79,0.22); border-radius: 6px; display:flex; align-items:center; justify-content:space-between; font-size:0.8rem; font-weight:600; color:#a7f3d0;">
                 <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">📁 {{ $activeProject->name }}</span>
                 <a href="{{ route('projects.clear-active') }}" style="color:#fff; padding: 2px 6px; background:rgba(255,255,255,0.15); border-radius:4px; font-size:0.75rem;">Exit ✕</a>
             </div>
-            <a class="nav-link {{ request()->routeIs('orders.*') ? 'active' : '' }}" href="{{ route('orders.index') }}" style="padding-left: 20px;">└ Orders</a>
-            <a class="nav-link {{ request()->routeIs('manifest.*') ? 'active' : '' }}" href="{{ route('manifest.index') }}" style="padding-left: 20px;">└ Manifest</a>
+            <a class="nav-link {{ request()->routeIs('orders.*') ? 'active' : '' }}" href="{{ route('orders.index') }}">Orders</a>
+            <a class="nav-link {{ request()->routeIs('manifest.*') ? 'active' : '' }}" href="{{ route('manifest.index') }}">Manifest</a>
             @if(auth()->user()?->isAdmin())
-                <a class="nav-link {{ request()->routeIs('fulfillment.*') ? 'active' : '' }}" href="{{ route('fulfillment.show', $activeProject) }}" style="padding-left: 20px;">└ Fulfillment</a>
+                <a class="nav-link {{ request()->routeIs('fulfillment.*') ? 'active' : '' }}" href="{{ route('fulfillment.show', $activeProject) }}">Fulfillment</a>
             @endif
         @endif
 

@@ -239,4 +239,86 @@ final class ManifestModuleEnhancementTest extends TestCase
         $this->assertStringContainsString('Blue Dart', $csvContent);
         $this->assertStringContainsString('Jaipur', $csvContent);
     }
+
+    public function test_manifest_index_has_date_filter_after_courier(): void
+    {
+        $response = $this->get(route('manifest.index'));
+
+        $response->assertOk();
+        $response->assertSee('id="manifest-date-filter-btn"', false);
+        $response->assertSee('id="manifest-date-filter-menu"', false);
+        $response->assertDontSee('<span>Date</span>', false);
+        $response->assertSee('Filter By Date', false);
+        $response->assertSee('id="modal-from-date"', false);
+        $response->assertSee('id="modal-to-date"', false);
+
+        $content = $response->getContent();
+        $courierPos = strpos($content, 'name="courier"');
+        $datePos = strpos($content, 'id="manifest-date-filter-btn"');
+
+        $this->assertNotFalse($courierPos);
+        $this->assertNotFalse($datePos);
+        $this->assertGreaterThan($courierPos, $datePos);
+    }
+
+    public function test_manifest_index_filters_by_date(): void
+    {
+        $manifestToday = Manifest::query()->create([
+            'project_id' => $this->project->id,
+            'pickup_location' => 'Main Pune Facility',
+            'courier_name' => 'Blue Dart',
+            'manager_name' => 'Dispatch Supervisor',
+            'created_by' => $this->user->id,
+            'status' => 'manifested',
+            'manifested_at' => '2026-10-06 14:00:00',
+        ]);
+
+        $manifestOther = Manifest::query()->create([
+            'project_id' => $this->project->id,
+            'pickup_location' => 'Main Pune Facility',
+            'courier_name' => 'Blue Dart',
+            'manager_name' => 'Dispatch Supervisor',
+            'created_by' => $this->user->id,
+            'status' => 'manifested',
+            'manifested_at' => '2026-09-20 14:00:00',
+        ]);
+
+        $response = $this->get(route('manifest.index', ['date' => '2026-10-06']));
+
+        $response->assertOk();
+        $response->assertSee($manifestToday->formatted_id);
+        $response->assertDontSee($manifestOther->formatted_id);
+    }
+
+    public function test_manifest_index_filters_by_date_range(): void
+    {
+        $manifestInRange = Manifest::query()->create([
+            'project_id' => $this->project->id,
+            'pickup_location' => 'Main Pune Facility',
+            'courier_name' => 'Blue Dart',
+            'manager_name' => 'Dispatch Supervisor',
+            'created_by' => $this->user->id,
+            'status' => 'manifested',
+            'manifested_at' => '2026-10-05 14:00:00',
+        ]);
+
+        $manifestOutOfRange = Manifest::query()->create([
+            'project_id' => $this->project->id,
+            'pickup_location' => 'Main Pune Facility',
+            'courier_name' => 'Blue Dart',
+            'manager_name' => 'Dispatch Supervisor',
+            'created_by' => $this->user->id,
+            'status' => 'manifested',
+            'manifested_at' => '2026-09-15 14:00:00',
+        ]);
+
+        $response = $this->get(route('manifest.index', [
+            'from_date' => '2026-10-01',
+            'to_date' => '2026-10-08',
+        ]));
+
+        $response->assertOk();
+        $response->assertSee($manifestInRange->formatted_id);
+        $response->assertDontSee($manifestOutOfRange->formatted_id);
+    }
 }

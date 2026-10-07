@@ -28,14 +28,14 @@ class WarehouseService
      */
     public function getPartnerSettings(): array
     {
-        Log::info('[WarehouseService] getPartnerSettings: Fetching partner settings.');
-        $rawSettings = Setting::getValue('courier_partners', '[]');
-        $partners = json_decode($rawSettings, true) ?: [];
-        $partner = collect($partners)->first(fn ($p) => stripos($p['name'] ?? '', 'shipmozo') !== false);
+        if (config('app.debug')) {
+            Log::info('[WarehouseService] getPartnerSettings: Fetching partner settings.');
+        }
+        $partner = Setting::getCourierPartner('shipmozo');
 
         return $partner ?: [
             'name' => 'Shipmozo',
-            'active_environment' => 'production',
+            'active_environment' => config('app.courier_default_env', 'production'),
             'production' => [
                 'api_base_url' => self::DEFAULT_PROD_URL,
                 'public_key' => config('services.shipmozo.public_key', ''),
@@ -58,7 +58,7 @@ class WarehouseService
     public function resolveConfig(?array $partner = null): array
     {
         $partner = $partner ?: $this->getPartnerSettings();
-        $env = $partner['active_environment'] ?? 'production';
+        $env = $partner['active_environment'] ?? config('app.courier_default_env', 'production');
         $envConfig = is_array($partner[$env] ?? null) ? $partner[$env] : [];
 
         $rawUrl = $envConfig['api_base_url']

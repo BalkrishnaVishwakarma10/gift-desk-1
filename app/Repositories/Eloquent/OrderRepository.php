@@ -24,18 +24,153 @@ final class OrderRepository implements OrderRepositoryInterface
             ->when($filters['project_name'] ?? null, fn ($query, $name) => $query->whereHas(
                 'project', fn ($q) => $q->where('name', 'like', '%'.$name.'%')
             ))
-            ->when($filters['printing_status'] ?? null, function ($query, $status) {
-                $query->where('printing_status', $status);
-            })
-            ->when($filters['shipment_status'] ?? null, function ($query, $status) {
-                if ($status === 'no_movement' || $status === 'stuck') {
-                    $query->where('is_stuck', true)
-                        ->whereNotIn('shipment_status', ['delivered', 'cancelled', 'rto', 'RTO']);
-                } elseif (in_array(strtolower($status), ['ofd', 'ndr', 'rto'], true)) {
-                    $query->whereIn('shipment_status', [strtolower($status), strtoupper($status)]);
-                } else {
-                    $query->where('shipment_status', $status);
+            ->when($filters['printing_statuses'] ?? $filters['printing_status'] ?? null, function ($query, $status) {
+                $statusList = is_array($status) ? $status : [$status];
+                $cleaned = array_values(array_filter(array_map('trim', $statusList), fn ($s) => $s !== ''));
+                if (! empty($cleaned)) {
+                    $query->whereIn('printing_status', $cleaned);
                 }
+            })
+            ->when($filters['shipment_statuses'] ?? $filters['shipment_status'] ?? null, function ($query, $status) {
+                $statusList = is_array($status) ? $status : [$status];
+                $cleaned = array_values(array_filter(array_map('trim', $statusList), fn ($s) => $s !== ''));
+                if (empty($cleaned)) {
+                    return;
+                }
+
+                $query->where(function ($q) use ($cleaned) {
+                    $hasNoMovement = in_array('no_movement', $cleaned, true) || in_array('stuck', $cleaned, true);
+                    $regularStatuses = array_diff($cleaned, ['no_movement', 'stuck']);
+
+                    $cases = [];
+                    foreach ($regularStatuses as $st) {
+                        $lower = strtolower($st);
+                        if (in_array($lower, ['ofd', 'ndr', 'rto'], true)) {
+                            $cases[] = strtolower($st);
+                            $cases[] = strtoupper($st);
+                        } else {
+                            $cases[] = $st;
+                        }
+                    }
+
+                    if (! empty($cases)) {
+                        $q->whereIn('shipment_status', array_unique($cases));
+                    }
+
+                    if ($hasNoMovement) {
+                        if (! empty($cases)) {
+                            $q->orWhere(function ($stuckQ) {
+                                $stuckQ->where('is_stuck', true)
+                                    ->whereNotIn('shipment_status', ['delivered', 'cancelled', 'rto', 'RTO']);
+                            });
+                        } else {
+                            $q->where('is_stuck', true)
+                                ->whereNotIn('shipment_status', ['delivered', 'cancelled', 'rto', 'RTO']);
+                        }
+                    }
+                });
+            })
+            ->when($filters['courier_partner'] ?? $filters['courier_name'] ?? null, function ($query, $courier) {
+                $courierList = is_array($courier) ? $courier : [$courier];
+                $cleaned = array_values(array_filter(array_map('trim', $courierList), fn ($c) => $c !== ''));
+                if (empty($cleaned)) {
+                    return;
+                }
+
+                $query->where(function ($q) use ($cleaned) {
+                    foreach ($cleaned as $c) {
+                        $normalized = strtolower($c);
+                        if (str_contains($normalized, 'blue') || str_contains($normalized, 'dart')) {
+                            $q->orWhere(function ($sub) {
+                                $sub->where(function ($inner) {
+                                    $inner->where('courier_name', 'like', '%blue%')
+                                          ->orWhere('courier_name', 'like', '%dart%');
+                                })->orWhereHas('latestShipmentLog', function ($sl) {
+                                    $sl->where('courier_name', 'like', '%blue%')
+                                       ->orWhere('courier_name', 'like', '%dart%');
+                                });
+                            });
+                        } elseif (str_contains($normalized, 'maruti') || str_contains($normalized, 'shree')) {
+                            $q->orWhere(function ($sub) {
+                                $sub->where(function ($inner) {
+                                    $inner->where('courier_name', 'like', '%maruti%')
+                                          ->orWhere('courier_name', 'like', '%shree%');
+                                })->orWhereHas('latestShipmentLog', function ($sl) {
+                                    $sl->where('courier_name', 'like', '%maruti%')
+                                       ->orWhere('courier_name', 'like', '%shree%');
+                                });
+                            });
+                        } elseif (str_contains($normalized, 'mozo') || str_contains($normalized, 'shipmozo') || str_contains($normalized, 'other')) {
+                            $q->orWhere(function ($sub) {
+                                $sub->where('courier_name', 'like', '%shipmozo%')
+                                    ->orWhere('courier_name', 'like', '%mozo%')
+                                    ->orWhereHas('latestShipmentLog', function ($sl) {
+                                        $sl->where('courier_name', 'like', '%shipmozo%')
+                                           ->orWhere('courier_name', 'like', '%mozo%')
+                                           ->orWhere('metadata', 'like', '%shipmozo%');
+                                    })
+                                    ->orWhere(function ($other) {
+                                        $other->where(function ($has) {
+                                            $has->where(function ($cQ) {
+                                                $cQ->whereNotNull('courier_name')->where('courier_name', '!=', '');
+                                            })->orWhere(function ($aQ) {
+                                                $aQ->whereNotNull('awb_number')->where('awb_number', '!=', '');
+                                            })->orWhereHas('latestShipmentLog', function ($sl) {
+                                                $sl->whereNotNull('courier_name')->where('courier_name', '!=', '');
+                                            });
+                                        })
+                                        ->where(function ($notBm) {
+                                            $notBm->whereNull('courier_name')
+                                                  ->orWhere(function ($cQ) {
+                                                      $cQ->where('courier_name', 'not like', '%blue%')
+                                                         ->where('courier_name', 'not like', '%dart%')
+                                                         ->where('courier_name', 'not like', '%maruti%')
+                                                         ->where('courier_name', 'not like', '%shree%');
+                                                  });
+                                        })
+                                        ->whereDoesntHave('latestShipmentLog', function ($sl) {
+                                            $sl->where('courier_name', 'like', '%blue%')
+                                               ->orWhere('courier_name', 'like', '%dart%')
+                                               ->orWhere('courier_name', 'like', '%maruti%')
+                                               ->orWhere('courier_name', 'like', '%shree%');
+                                        });
+                                    });
+                            });
+                        } else {
+                            $q->orWhere(function ($sub) use ($c) {
+                                $sub->where('courier_name', 'like', '%'.$c.'%')
+                                    ->orWhereHas('latestShipmentLog', fn ($sl) => $sl->where('courier_name', 'like', '%'.$c.'%'));
+                            });
+                        }
+                    }
+                });
+            })
+            ->when(! empty($filters['from_date']), function ($query) use ($filters) {
+                $fromDate = $filters['from_date'];
+                $query->where(function ($q) use ($fromDate) {
+                    $q->whereDate('order_date', '>=', $fromDate)
+                        ->orWhere(function ($sq) use ($fromDate) {
+                            $sq->whereNull('order_date')->whereDate('created_at', '>=', $fromDate);
+                        });
+                });
+            })
+            ->when(! empty($filters['to_date']), function ($query) use ($filters) {
+                $toDate = $filters['to_date'];
+                $query->where(function ($q) use ($toDate) {
+                    $q->whereDate('order_date', '<=', $toDate)
+                        ->orWhere(function ($sq) use ($toDate) {
+                            $sq->whereNull('order_date')->whereDate('created_at', '<=', $toDate);
+                        });
+                });
+            })
+            ->when(empty($filters['from_date']) && empty($filters['to_date']) && ! empty($filters['date'] ?? $filters['order_date'] ?? null), function ($query) use ($filters) {
+                $date = $filters['date'] ?? $filters['order_date'];
+                $query->where(function ($q) use ($date) {
+                    $q->whereDate('order_date', $date)
+                        ->orWhere(function ($sq) use ($date) {
+                            $sq->whereNull('order_date')->whereDate('created_at', $date);
+                        });
+                });
             })
             ->when($filters['movement_filter'] ?? null, function ($query, $movementFilter) {
                 if ($movementFilter === 'no_movement' || $movementFilter === 'stuck') {
