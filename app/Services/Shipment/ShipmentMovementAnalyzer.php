@@ -127,7 +127,7 @@ final class ShipmentMovementAnalyzer
         }
 
         // 2. Condition 2: Repeated In/Out scans or identical repeating status at the same location
-        $repeatedAnalysis = $this->analyzeRepeatedScansAtLocation($sortedEvents, $currentLocation, (int) $thresholds['repeated_scan_count']);
+        $repeatedAnalysis = $this->analyzeRepeatedScansAtLocation($sortedEvents, $currentLocation, (int) $thresholds['repeated_scan_count'], $courier);
         if ($repeatedAnalysis['is_repeated']) {
             $detectionReasons[] = $repeatedAnalysis['reason'];
         }
@@ -621,7 +621,7 @@ final class ShipmentMovementAnalyzer
      *
      * @return array{is_repeated: bool, reason: ?string}
      */
-    public function analyzeRepeatedScansAtLocation(Collection $sortedEvents, string $currentLocation, int $minRepeats = 3): array
+    public function analyzeRepeatedScansAtLocation(Collection $sortedEvents, string $currentLocation, int $minRepeats = 3, ?string $courier = null): array
     {
         if (! $currentLocation || $sortedEvents->isEmpty()) {
             return ['is_repeated' => false, 'reason' => null];
@@ -644,29 +644,34 @@ final class ShipmentMovementAnalyzer
             return ['is_repeated' => false, 'reason' => null];
         }
 
-        // 1. Detect IN/OUT oscillation loop (e.g. INSCAN -> OUTSCAN -> INSCAN -> OUTSCAN at the same hub)
-        $inCount = 0;
-        $outCount = 0;
-        $hasInAfterOut = false;
-        $seenOut = false;
+        $isShipmozo = ($courier && stripos($courier, 'mozo') !== false)
+            || (! empty($locationEvents) && stripos((string) ($locationEvents[0]->courier ?? ''), 'mozo') !== false);
 
-        foreach ($locationEvents as $event) {
-            if ($event->isInScan()) {
-                $inCount++;
-                if ($seenOut) {
-                    $hasInAfterOut = true;
+        // 1. Detect IN/OUT oscillation loop (For non-Shipmozo couriers only; Shipmozo relies on raw status checks)
+        if (! $isShipmozo) {
+            $inCount = 0;
+            $outCount = 0;
+            $hasInAfterOut = false;
+            $seenOut = false;
+
+            foreach ($locationEvents as $event) {
+                if ($event->isInScan()) {
+                    $inCount++;
+                    if ($seenOut) {
+                        $hasInAfterOut = true;
+                    }
+                } elseif ($event->isOutScan()) {
+                    $outCount++;
+                    $seenOut = true;
                 }
-            } elseif ($event->isOutScan()) {
-                $outCount++;
-                $seenOut = true;
             }
-        }
 
-        if (($inCount >= 2 && $outCount >= 2) || ($hasInAfterOut && ($inCount + $outCount) >= 3)) {
-            return [
-                'is_repeated' => true,
-                'reason' => "Repeated IN/OUT scans at {$currentLocation} ({$totalAtLocation} scans)",
-            ];
+            if (($inCount >= 2 && $outCount >= 2) || ($hasInAfterOut && ($inCount + $outCount) >= 3)) {
+                return [
+                    'is_repeated' => true,
+                    'reason' => "Repeated IN/OUT scans at {$currentLocation} ({$totalAtLocation} scans)",
+                ];
+            }
         }
 
         // 2. Detect identical repeating status at the same location (e.g. same status repeated >= $minRepeats times)
