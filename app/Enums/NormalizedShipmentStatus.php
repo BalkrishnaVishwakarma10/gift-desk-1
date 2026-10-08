@@ -130,6 +130,18 @@ enum NormalizedShipmentStatus: string
             return str_contains($status, 'DELAY') ? self::DELAYED : self::EXCEPTION;
         }
 
+        // Shipmozo-specific: "Shipment not ready for pickup" is NOT picked up
+        if ($courier && stripos($courier, 'mozo') !== false) {
+            if (
+                str_contains($status, 'NOT READY') ||
+                str_contains($status, 'PICKUP RESCHEDULED') ||
+                str_contains($status, 'PICKUP CANCELLED') ||
+                str_contains($status, 'PICKUP EXCEPTION')
+            ) {
+                return self::DELAYED;
+            }
+        }
+
         // 7. Picked Up / Manifested / Booked
         if (
             str_contains($status, 'PICKED UP') ||

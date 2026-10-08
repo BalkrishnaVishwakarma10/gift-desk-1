@@ -295,5 +295,114 @@ class ShipmozoDraftShipmentTest extends TestCase
         $this->assertNotNull($order->fresh()->delivered_at_date);
         $this->assertEquals('2026-10-09 14:20:00', $order->fresh()->delivered_at_date->format('Y-m-d H:i:s'));
     }
+
+    public function test_shipmozo_not_ready_for_pickup_keeps_status_manifested(): void
+    {
+        \App\Models\Setting::setValue('courier_partners', json_encode([
+            [
+                'name' => 'Shipmozo',
+                'is_active' => true,
+                'active_environment' => 'production',
+                'production' => [
+                    'public_key' => 'test-pub-key',
+                    'private_key' => 'test-priv-key',
+                ],
+            ],
+        ]));
+
+        $order = Order::factory()->create([
+            'courier_name' => 'Shipmozo',
+            'awb_number' => '1234567890',
+            'shipment_status' => 'manifested',
+            'status' => 'processing',
+        ]);
+
+        $shipmentService = resolve(\App\Services\Contracts\ShipmentServiceInterface::class);
+
+        // Mock Shipmozo tracking returning "Shipment not ready for pickup"
+        $this->mock(ShipmozoService::class, function ($mock) {
+            $mock->shouldReceive('trackShipment')
+                ->once()
+                ->andReturn([
+                    'success' => true,
+                    'status' => 'Shipment not ready for pickup',
+                    'raw_response' => [
+                        'result' => '1',
+                        'data' => [
+                            'current_status' => 'Shipment not ready for pickup',
+                            'scan_detail' => [
+                                ['status' => 'Shipment not ready for pickup', 'date' => '2026-10-08 10:00:00'],
+                            ],
+                        ],
+                    ],
+                ]);
+        });
+
+        $newStatus = $shipmentService->syncTrackingStatus($order);
+
+        $this->assertSame('manifested', $newStatus);
+        $this->assertSame('manifested', $order->fresh()->shipment_status);
+    }
+
+    public function test_shipmozo_picked_up_transitions_status_to_in_transit(): void
+    {
+        \App\Models\Setting::setValue('courier_partners', json_encode([
+            [
+                'name' => 'Shipmozo',
+                'is_active' => true,
+                'active_environment' => 'production',
+                'production' => [
+                    'public_key' => 'test-pub-key',
+                    'private_key' => 'test-priv-key',
+                ],
+            ],
+        ]));
+
+        $order = Order::factory()->create([
+            'courier_name' => 'Shipmozo',
+            'awb_number' => '1234567890',
+            'shipment_status' => 'manifested',
+            'status' => 'processing',
+        ]);
+
+        $shipmentService = resolve(\App\Services\Contracts\ShipmentServiceInterface::class);
+
+        // Mock Shipmozo tracking returning "Shipment picked up"
+        $this->mock(ShipmozoService::class, function ($mock) {
+            $mock->shouldReceive('trackShipment')
+                ->once()
+                ->andReturn([
+                    'success' => true,
+                    'status' => 'Shipment picked up',
+                    'raw_response' => [
+                        'result' => '1',
+                        'data' => [
+                            'current_status' => 'Shipment picked up',
+                            'scan_detail' => [
+                                ['status' => 'Shipment picked up', 'date' => '2026-10-10 11:00:00'],
+                                ['status' => 'Shipment not ready for pickup', 'date' => '2026-10-08 10:00:00'],
+                            ],
+                        ],
+                    ],
+                ]);
+        });
+
+        $newStatus = $shipmentService->syncTrackingStatus($order);
+
+        $this->assertSame('in_transit', $newStatus);
+        $this->assertSame('in_transit', $order->fresh()->shipment_status);
+    }
+
+    public function test_normalized_shipment_status_differentiates_shipmozo_not_ready_and_picked_up(): void
+    {
+        $delayed = \App\Enums\NormalizedShipmentStatus::fromRawStatus('Shipment not ready for pickup', 'Shipmozo');
+        $pickedUp = \App\Enums\NormalizedShipmentStatus::fromRawStatus('Shipment picked up', 'Shipmozo');
+
+        $this->assertSame(\App\Enums\NormalizedShipmentStatus::DELAYED, $delayed);
+        $this->assertFalse($delayed->isInTransit());
+
+        $this->assertSame(\App\Enums\NormalizedShipmentStatus::PICKED_UP, $pickedUp);
+        $this->assertTrue($pickedUp->isInTransit());
+    }
 }
 

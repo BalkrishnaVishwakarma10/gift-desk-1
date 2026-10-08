@@ -142,7 +142,14 @@ class ShipmozoService
             $data = $response->json() ?? [];
 
             if ($response->successful()) {
+                $latestScanStatus = null;
+                $scans = $data['data']['scan_detail'] ?? ($data['data']['scan_details'] ?? []);
+                if (is_array($scans) && ! empty($scans)) {
+                    $latestScanStatus = $scans[0]['status'] ?? ($scans[0]['activity'] ?? null);
+                }
+
                 $status = $data['data']['current_status']
+                    ?? $latestScanStatus
                     ?? $data['data']['order_status']
                     ?? $data['status']
                     ?? $data['data']['status']

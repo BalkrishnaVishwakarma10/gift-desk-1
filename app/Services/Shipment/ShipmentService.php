@@ -103,6 +103,7 @@ final class ShipmentService implements ShipmentServiceInterface
 
         $isBlueDart = str_contains($courier, 'bluedart') || str_contains($courier, 'blue') || str_contains($courier, 'dart');
         $isMaruti = str_contains($courier, 'maruti') || str_contains($courier, 'shree');
+        $isShipmozo = ! $isBlueDart && ! $isMaruti;
 
         $json = Setting::getValue('courier_partners', '[]');
         $partners = json_decode($json, true) ?: [];
@@ -191,7 +192,7 @@ final class ShipmentService implements ShipmentServiceInterface
             // Perform movement and stuck shipment analysis
             $this->movementAnalyzer->analyzeAndApply($order, $rawResponse, $order->courier_name);
 
-            $newStatus = $this->mapTrackingStatus($liveStatus, $order->shipment_status);
+            $newStatus = $this->mapTrackingStatus($liveStatus, $order->shipment_status, $isShipmozo, $rawResponse);
 
             $targetOrderStatus = $order->status;
             if ($newStatus === 'delivered') {
@@ -238,9 +239,9 @@ final class ShipmentService implements ShipmentServiceInterface
         return $order->shipment_status;
     }
 
-    private function mapTrackingStatus(string $liveStatus, string $currentStatus): string
+    private function mapTrackingStatus(string $liveStatus, string $currentStatus, bool $isShipmozo = false, array $rawResponse = []): string
     {
-        $normalized = NormalizedShipmentStatus::fromRawStatus($liveStatus);
+        $normalized = NormalizedShipmentStatus::fromRawStatus($liveStatus, $isShipmozo ? 'Shipmozo' : null);
         if ($normalized === NormalizedShipmentStatus::DELIVERED) {
             return 'delivered';
         }
@@ -257,7 +258,84 @@ final class ShipmentService implements ShipmentServiceInterface
             return 'ndr';
         }
 
-        // If it's already manifested or in transit and we see some other scan event, it is in_transit
+        // SHIPMOZO-SPECIFIC LOGIC ONLY:
+        // Do not alter tracking functionality for other couriers (e.g. Blue Dart, Shree Maruti)
+        if ($isShipmozo) {
+            $latestScanText = '';
+            $scans = $rawResponse['data']['scan_detail']
+                ?? ($rawResponse['data']['scan_details']
+                ?? ($rawResponse['events']
+                ?? ($rawResponse['data']['events'] ?? [])));
+            if (is_array($scans) && ! empty($scans)) {
+                $firstScan = reset($scans);
+                if (is_array($firstScan)) {
+                    $latestScanText = (string) ($firstScan['status'] ?? ($firstScan['activity'] ?? ($firstScan['remark'] ?? '')));
+                }
+            }
+
+            $checkStrings = [strtoupper(trim($liveStatus))];
+            if ($latestScanText !== '') {
+                $checkStrings[] = strtoupper(trim($latestScanText));
+            }
+
+            // 1. If shipment is not ready for pickup / pickup pending / rescheduled / cancelled
+            $isNotReady = false;
+            foreach ($checkStrings as $str) {
+                if (
+                    str_contains($str, 'NOT READY') ||
+                    str_contains($str, 'NOT READY FOR PICKUP') ||
+                    str_contains($str, 'PICKUP PENDING') ||
+                    str_contains($str, 'PICKUP RESCHEDULED') ||
+                    str_contains($str, 'PICKUP CANCELLED') ||
+                    str_contains($str, 'PICKUP EXCEPTION') ||
+                    str_contains($str, 'SHIPMENT NOT READY')
+                ) {
+                    $isNotReady = true;
+                    break;
+                }
+            }
+
+            if ($isNotReady) {
+                // Parcel has NOT been picked up from warehouse; must remain manifested
+                return 'manifested';
+            }
+
+            // 2. If shipment was physically picked up or already moving in transit
+            $isPickedUpOrInTransit = false;
+            foreach ($checkStrings as $str) {
+                if (
+                    str_contains($str, 'PICKED UP') ||
+                    str_contains($str, 'PICKUP DONE') ||
+                    str_contains($str, 'PICKUP COMPLETED') ||
+                    str_contains($str, 'IN TRANSIT') ||
+                    str_contains($str, 'TRANSIT') ||
+                    str_contains($str, 'AT HUB') ||
+                    str_contains($str, 'INSCAN') ||
+                    str_contains($str, 'OUTSCAN') ||
+                    str_contains($str, 'REACHED') ||
+                    str_contains($str, 'ARRIVED') ||
+                    str_contains($str, 'DEPARTED') ||
+                    str_contains($str, 'FACILITY') ||
+                    str_contains($str, 'BRANCH') ||
+                    str_contains($str, 'SORTING') ||
+                    str_contains($str, 'DISPATCHED')
+                ) {
+                    $isPickedUpOrInTransit = true;
+                    break;
+                }
+            }
+
+            if ($isPickedUpOrInTransit) {
+                return 'in_transit';
+            }
+
+            // 3. If currently manifested/booked and no pickup has occurred yet, keep manifested
+            if (in_array(strtolower($currentStatus), ['manifested', 'booked', 'manifest_pending'], true)) {
+                return 'manifested';
+            }
+        }
+
+        // For all other couriers, preserve original behavior exactly
         if (in_array(strtolower($currentStatus), ['manifested', 'in_transit', 'ofd', 'ndr'], true)) {
             return 'in_transit';
         }
