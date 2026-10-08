@@ -91,24 +91,119 @@ final class NoMovementShipmentTest extends TestCase
             'order_date' => '2026-07-20',
             'status' => 'confirmed',
             'shipment_status' => 'in_transit',
-            'courier_name' => 'Shipmozo',
-            'awb_number' => 'MOZO-2002',
+            'courier_name' => 'Blue Dart',
+            'awb_number' => 'BD-2002',
         ]);
 
-        $activities = [
-            ['activity' => 'INSCAN', 'location' => 'Pune Hub', 'date' => now()->subHours(10)->toIso8601String()],
-            ['activity' => 'OUTSCAN', 'location' => 'Pune Hub', 'date' => now()->subHours(8)->toIso8601String()],
-            ['activity' => 'INSCAN', 'location' => 'Pune Hub', 'date' => now()->subHours(4)->toIso8601String()],
-            ['activity' => 'OUTSCAN', 'location' => 'Pune Hub', 'date' => now()->subHours(1)->toIso8601String()],
+        $scans = [
+            ['Scan' => 'Arrival Scan', 'ScannedLocation' => 'Pune Hub', 'ScanDate' => now()->subHours(10)->format('d-M-Y'), 'ScanTime' => now()->subHours(10)->format('H:i')],
+            ['Scan' => 'Departed from Facility', 'ScannedLocation' => 'Pune Hub', 'ScanDate' => now()->subHours(8)->format('d-M-Y'), 'ScanTime' => now()->subHours(8)->format('H:i')],
+            ['Scan' => 'Arrival Scan', 'ScannedLocation' => 'Pune Hub', 'ScanDate' => now()->subHours(4)->format('d-M-Y'), 'ScanTime' => now()->subHours(4)->format('H:i')],
+            ['Scan' => 'Departed from Facility', 'ScannedLocation' => 'Pune Hub', 'ScanDate' => now()->subHours(1)->format('d-M-Y'), 'ScanTime' => now()->subHours(1)->format('H:i')],
         ];
 
         $analysis = $this->analyzer->analyzeAndApply($order, [
             'status' => 'In Transit',
-            'events' => $activities,
-        ], 'Shipmozo');
+            'scans' => $scans,
+            'ShipmentData' => ['Scans' => ['ScanDetail' => $scans]],
+        ], 'Blue Dart');
 
         $this->assertTrue($analysis['is_stuck']);
         $this->assertStringContainsString('Repeated IN/OUT scans at Pune Hub', $analysis['stuck_reason']);
+    }
+
+    public function test_shipmozo_does_not_flag_distinct_raw_scans_at_same_location_as_stuck(): void
+    {
+        $order = Order::query()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-MOZO-GUWAHATI',
+            'customer_name' => 'Assam Customer',
+            'order_date' => '2026-10-08',
+            'status' => 'confirmed',
+            'shipment_status' => 'in_transit',
+            'courier_name' => 'Shipmozo',
+            'awb_number' => 'MOZO-987654',
+        ]);
+
+        // Real-world Shipmozo scan sequence from user at Guwahati hub:
+        $events = [
+            [
+                'activity' => 'Trip Arrived',
+                'location' => 'Guwahati_KaliPahar_GW (Assam)',
+                'date' => now()->subHours(10)->toIso8601String(),
+            ],
+            [
+                'activity' => 'Bag Received at Facility',
+                'location' => 'Guwahati_KaliPahar_GW (Assam)',
+                'date' => now()->subHours(9)->toIso8601String(),
+            ],
+            [
+                'activity' => 'Shipment Received at Facility',
+                'location' => 'Guwahati_KaliPahar_GW (Assam)',
+                'date' => now()->subHours(8)->toIso8601String(),
+            ],
+            [
+                'activity' => 'Out for delivery',
+                'location' => 'Guwahati_KaliPahar_GW (Assam)',
+                'date' => now()->subHours(4)->toIso8601String(),
+            ],
+            [
+                'activity' => 'Call placed to consignee',
+                'location' => 'Guwahati_KaliPahar_GW (Assam)',
+                'date' => now()->subHours(2)->toIso8601String(),
+            ],
+        ];
+
+        $analysis = $this->analyzer->analyzeAndApply($order, [
+            'status' => 'Out for Delivery',
+            'events' => $events,
+        ], 'Shipmozo');
+
+        $this->assertFalse($analysis['is_stuck']);
+        $this->assertNull($analysis['stuck_reason']);
+        $this->assertFalse($order->fresh()->is_stuck);
+        $this->assertSame('Guwahati_KaliPahar_GW (Assam)', $order->fresh()->current_location);
+    }
+
+    public function test_shipmozo_flags_repeated_identical_raw_status_at_same_location_as_stuck(): void
+    {
+        $order = Order::query()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-MOZO-REPEATED-RAW',
+            'customer_name' => 'Assam Customer',
+            'order_date' => '2026-10-08',
+            'status' => 'confirmed',
+            'shipment_status' => 'in_transit',
+            'courier_name' => 'Shipmozo',
+            'awb_number' => 'MOZO-112233',
+        ]);
+
+        $events = [
+            [
+                'activity' => 'Bag Received at Facility',
+                'location' => 'Guwahati_KaliPahar_GW (Assam)',
+                'date' => now()->subHours(8)->toIso8601String(),
+            ],
+            [
+                'activity' => 'Bag Received at Facility',
+                'location' => 'Guwahati_KaliPahar_GW (Assam)',
+                'date' => now()->subHours(5)->toIso8601String(),
+            ],
+            [
+                'activity' => 'Bag Received at Facility',
+                'location' => 'Guwahati_KaliPahar_GW (Assam)',
+                'date' => now()->subHours(2)->toIso8601String(),
+            ],
+        ];
+
+        $analysis = $this->analyzer->analyzeAndApply($order, [
+            'status' => 'In Transit',
+            'events' => $events,
+        ], 'Shipmozo');
+
+        $this->assertTrue($analysis['is_stuck']);
+        $this->assertStringContainsString('Repeated identical scans (Bag Received At Facility) at Guwahati_KaliPahar_GW (Assam) (3 times)', $analysis['stuck_reason']);
+        $this->assertTrue($order->fresh()->is_stuck);
     }
 
     public function test_delhivery_same_location_progressing_statuses_not_flagged_as_stuck(): void
