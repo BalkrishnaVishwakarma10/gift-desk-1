@@ -554,7 +554,7 @@ final class OrderController extends Controller
                         $key = strtoupper((string) $label).'|'.($ts ?: ($dateObj ? $dateObj->toIso8601String() : '')).'|'.strtoupper((string) $location);
                         if (! isset($seenKeys[$key])) {
                             $seenKeys[$key] = true;
-                            $norm = NormalizedShipmentStatus::fromRawStatus((string) $label);
+                            $norm = NormalizedShipmentStatus::fromRawStatus((string) $label, $isShipmozo ? 'Shipmozo' : null);
                             $statusBadge = match ($norm) {
                                 NormalizedShipmentStatus::DELIVERED => 'success',
                                 NormalizedShipmentStatus::CANCELLED,
