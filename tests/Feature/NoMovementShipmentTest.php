@@ -642,4 +642,57 @@ final class NoMovementShipmentTest extends TestCase
         $this->assertNotNull($order->fresh()->last_movement_at);
         $this->assertTrue($order->fresh()->last_movement_at->isAfter(now()->subHours(3)));
     }
+
+    public function test_location_change_within_36_hours_is_not_stuck_and_matches_ist_time(): void
+    {
+        $order = Order::query()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-SM-36H',
+            'customer_name' => 'Karthika',
+            'order_date' => now()->toDateString(),
+            'shipping_address' => 'Bikaner, Rajasthan',
+            'courier_name' => 'Shipmozo',
+            'awb_number' => '22785510669999',
+            'status' => 'processing',
+            'shipment_status' => 'in_transit',
+        ]);
+
+        // Scan from 19 hours ago with UTC timestamp format
+        $scanUtcTime = now()->subHours(19)->utc()->format('Y-m-d H:i:s');
+        $expectedIstTime = now()->subHours(19)->setTimezone('Asia/Kolkata')->format('d M Y, h:i A');
+
+        $payload = [
+            'success' => true,
+            'status' => 'In Transit',
+            'data' => [
+                'scan_detail' => [
+                    [
+                        'date' => $scanUtcTime,
+                        'status' => 'Vehicle Departed',
+                        'location' => 'Bhiwandi_Lonad_GW (Maharashtra)',
+                    ],
+                    [
+                        'date' => now()->subHours(28)->utc()->format('Y-m-d H:i:s'),
+                        'status' => 'Bag Added To Trip',
+                        'location' => 'Bhiwandi_Lonad_GW (Maharashtra)',
+                    ],
+                    [
+                        'date' => now()->subHours(40)->utc()->format('Y-m-d H:i:s'),
+                        'status' => 'Inscan at Hub',
+                        'location' => 'Pune Hub',
+                    ],
+                ],
+            ],
+        ];
+
+        $analysis = $this->analyzer->analyzeAndApply($order, $payload, 'Shipmozo');
+
+        // Within 36 hours of moving to Bhiwandi_Lonad_GW, it should NOT be flagged as stuck
+        $this->assertFalse($analysis['is_stuck']);
+        $this->assertNull($analysis['stuck_reason']);
+        $this->assertSame('Bhiwandi_Lonad_GW (Maharashtra)', $order->fresh()->current_location);
+
+        // Verify last_movement_at matches IST formatted time
+        $this->assertSame($expectedIstTime, $order->fresh()->last_movement_at->format('d M Y, h:i A'));
+    }
 }

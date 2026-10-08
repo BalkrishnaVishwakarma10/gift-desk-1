@@ -18,7 +18,7 @@ final class ShipmentMovementAnalyzer
      */
     public const DEFAULT_THRESHOLDS = [
         'same_location_hours' => 36,
-        'no_tracking_hours' => 24,
+        'no_tracking_hours' => 36,
         'repeated_scan_count' => 3,
         'movement_loop_cycles' => 2,
         'overdue_delivery_days' => 2,
@@ -340,7 +340,13 @@ final class ShipmentMovementAnalyzer
                 $eventDateTime = null;
                 if ($dateStr) {
                     try {
-                        $eventDateTime = Carbon::parse($dateStr);
+                        if (is_string($dateStr) && ! str_contains($dateStr, 'Z') && ! preg_match('/[+-]\d{2}:?\d{2}$/', $dateStr)) {
+                            $eventDateTime = Carbon::parse($dateStr, 'UTC')->setTimezone(config('app.timezone', 'Asia/Kolkata'));
+                        } elseif (is_string($dateStr) && (str_contains($dateStr, 'Z') || preg_match('/[+-]\d{2}:?\d{2}$/', $dateStr))) {
+                            $eventDateTime = Carbon::parse($dateStr)->setTimezone(config('app.timezone', 'Asia/Kolkata'));
+                        } else {
+                            $eventDateTime = Carbon::parse($dateStr);
+                        }
                     } catch (\Throwable) {
                         $eventDateTime = null;
                     }
