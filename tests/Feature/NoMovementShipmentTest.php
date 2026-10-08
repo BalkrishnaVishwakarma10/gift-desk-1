@@ -595,4 +595,51 @@ final class NoMovementShipmentTest extends TestCase
         $this->assertSame('Mumbai Sorting Center', $order->current_location);
         $this->assertStringContainsString('Mumbai Sorting Center', $order->stuck_reason);
     }
+
+    public function test_delhivery_shipmozo_scan_detail_is_recognized_and_updates_movement(): void
+    {
+        $order = Order::query()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-DEL-SM-1',
+            'customer_name' => 'Karthika',
+            'order_date' => now()->toDateString(),
+            'shipping_address' => 'Ernakulam, Kerala',
+            'courier_name' => 'Delhivery Surface 5KG',
+            'awb_number' => '22785510668356',
+            'status' => 'processing',
+            'shipment_status' => 'in_transit',
+            'is_stuck' => true,
+            'stuck_reason' => 'No movement at Pune_Fursungi_L (Maharashtra) for 63 hrs',
+            'current_location' => 'Pune_Fursungi_L (Maharashtra)',
+            'last_movement_at' => now()->subHours(63),
+        ]);
+
+        $payload = [
+            'success' => true,
+            'status' => 'In Transit',
+            'data' => [
+                'scan_detail' => [
+                    [
+                        'date' => now()->subHours(2)->toDateTimeString(),
+                        'status' => 'weight captured',
+                        'location' => 'Pune_Fursungi_L (Maharashtra)',
+                    ],
+                    [
+                        'date' => now()->subHours(63)->toDateTimeString(),
+                        'status' => 'Shipment Recieved at Origin Center',
+                        'location' => 'Pune_Fursungi_L (Maharashtra)',
+                    ],
+                ],
+            ],
+        ];
+
+        $analysis = $this->analyzer->analyzeAndApply($order, $payload, $order->courier_name);
+
+        $this->assertFalse($analysis['is_stuck']);
+        $this->assertNull($analysis['stuck_reason']);
+        $this->assertFalse($order->fresh()->is_stuck);
+        $this->assertNull($order->fresh()->stuck_reason);
+        $this->assertNotNull($order->fresh()->last_movement_at);
+        $this->assertTrue($order->fresh()->last_movement_at->isAfter(now()->subHours(3)));
+    }
 }
