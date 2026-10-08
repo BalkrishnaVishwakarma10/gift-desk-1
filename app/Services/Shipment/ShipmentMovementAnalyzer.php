@@ -205,6 +205,19 @@ final class ShipmentMovementAnalyzer
     {
         $lowerCourier = strtolower($courier);
 
+        // Check if rawResponse is from Shipmozo (which aggregates Delhivery, Smartr, DTDC, etc.)
+        $isShipmozoResponse = isset($rawResponse['data']['scan_detail'])
+            || isset($rawResponse['data']['scan_details'])
+            || isset($rawResponse['data']['order_status'])
+            || isset($rawResponse['data']['tracking_history']);
+
+        if ($isShipmozoResponse) {
+            $events = $this->extractShipmozoEvents($rawResponse, $shipmentId);
+            if (! empty($events)) {
+                return $events;
+            }
+        }
+
         if (str_contains($lowerCourier, 'blue') || str_contains($lowerCourier, 'dart')) {
             return $this->extractBlueDartEvents($rawResponse, $shipmentId);
         }
@@ -457,10 +470,14 @@ final class ShipmentMovementAnalyzer
         }
 
         $rawScans = $rawResponse['scans']
+            ?? ($rawResponse['data']['scan_detail']
+            ?? ($rawResponse['data']['scan_details']
             ?? ($rawResponse['events']
             ?? ($rawResponse['timeline']
             ?? ($rawResponse['activities']
-            ?? ($shipmentData['Scans'] ?? ($rawResponse['data']['scans'] ?? [])))));
+            ?? ($rawResponse['data']['scans']
+            ?? ($rawResponse['data']['tracking']
+            ?? ($shipmentData['Scans']['ScanDetail'] ?? ($shipmentData['Scans'] ?? ($rawResponse['data']['scans'] ?? []))))))))));
 
         if (! is_array($rawScans)) {
             return $this->extractGenericEvents($rawResponse, 'Delhivery', $shipmentId);
@@ -490,7 +507,13 @@ final class ShipmentMovementAnalyzer
             $eventDateTime = null;
             if ($dateStr) {
                 try {
-                    $eventDateTime = Carbon::parse($dateStr);
+                    if (is_string($dateStr) && ! str_contains($dateStr, 'Z') && ! preg_match('/[+-]\d{2}:?\d{2}$/', $dateStr)) {
+                        $eventDateTime = Carbon::parse($dateStr, 'UTC')->setTimezone(config('app.timezone', 'Asia/Kolkata'));
+                    } elseif (is_string($dateStr) && (str_contains($dateStr, 'Z') || preg_match('/[+-]\d{2}:?\d{2}$/', $dateStr))) {
+                        $eventDateTime = Carbon::parse($dateStr)->setTimezone(config('app.timezone', 'Asia/Kolkata'));
+                    } else {
+                        $eventDateTime = Carbon::parse($dateStr);
+                    }
                 } catch (\Throwable) {
                     $eventDateTime = null;
                 }
@@ -520,7 +543,12 @@ final class ShipmentMovementAnalyzer
     private function extractGenericEvents(array $rawResponse, string $courier, ?int $shipmentId): array
     {
         $events = [];
-        $list = $rawResponse['events'] ?? ($rawResponse['scans'] ?? ($rawResponse['tracking_history'] ?? []));
+        $list = $rawResponse['events']
+            ?? ($rawResponse['scans']
+            ?? ($rawResponse['data']['scan_detail']
+            ?? ($rawResponse['data']['scan_details']
+            ?? ($rawResponse['data']['scans']
+            ?? ($rawResponse['tracking_history'] ?? [])))));
 
         if (is_array($list)) {
             foreach ($list as $item) {

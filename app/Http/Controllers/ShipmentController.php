@@ -1058,6 +1058,7 @@ final class ShipmentController extends Controller
             $freshOrder = $order->fresh();
             $result['is_stuck'] = $freshOrder->is_stuck;
             $result['stuck_reason'] = $freshOrder->stuck_reason;
+            $result['last_movement_at'] = $freshOrder->last_movement_at?->format('d M Y, h:i A');
         }
 
         return response()->json($result);
