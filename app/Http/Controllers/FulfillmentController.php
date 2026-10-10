@@ -199,32 +199,43 @@ final class FulfillmentController extends Controller
 
     public function updateRequirement(Request $request, Project $project, int $index): RedirectResponse
     {
-        $validated = $request->validate([
-            'category' => ['required', 'string', 'max:50'],
-            'name' => ['required', 'string', 'max:255'],
-            'quantity' => ['required', 'integer', 'min:1'],
-            'purchased_qty' => ['nullable', 'integer', 'min:0'],
-            'amount_per_unit' => ['nullable', 'numeric', 'min:0'],
-            'total_amount' => ['nullable', 'numeric', 'min:0'],
-        ]);
-
         $reqs = $project->requirements_list;
 
         if (! isset($reqs[$index])) {
             abort(404, 'Requirement item not found.');
         }
 
-        $oldName = $reqs[$index]['name'] ?? '';
-        $qty = (int) $validated['quantity'];
-        $purchasedQty = isset($validated['purchased_qty']) ? max(0, (int) $validated['purchased_qty']) : 0;
-        $unitPrice = isset($validated['amount_per_unit']) ? (float) $validated['amount_per_unit'] : 0.00;
+        $existing = $reqs[$index];
+
+        $validated = $request->validate([
+            'category' => ['nullable', 'string', 'max:50'],
+            'name' => ['nullable', 'string', 'max:255'],
+            'quantity' => ['nullable', 'integer', 'min:1'],
+            'purchased_qty' => ['nullable', 'integer', 'min:0'],
+            'amount_per_unit' => ['nullable', 'numeric', 'min:0'],
+            'total_amount' => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        $category = ! empty($validated['category']) ? $validated['category'] : ($existing['category'] ?? 'other');
+        $name = ! empty($validated['name']) ? $validated['name'] : ($existing['name'] ?? '');
+        $qty = ! empty($validated['quantity']) ? (int) $validated['quantity'] : (int) ($existing['quantity'] ?? 1);
+
+        $oldName = $existing['name'] ?? '';
+        $hasProcurementInputs = $request->has('purchased_qty') || $request->has('total_amount') || $request->has('amount_per_unit');
+
+        $purchasedQty = isset($validated['purchased_qty']) 
+            ? max(0, (int) $validated['purchased_qty']) 
+            : max(0, (int) ($existing['purchased_qty'] ?? 0));
+        $unitPrice = isset($validated['amount_per_unit']) 
+            ? (float) $validated['amount_per_unit'] 
+            : (float) ($existing['amount_per_unit'] ?? 0.00);
         $totalAmount = isset($validated['total_amount']) && (float) $validated['total_amount'] > 0
             ? (float) $validated['total_amount']
-            : ($unitPrice * $purchasedQty);
+            : ($hasProcurementInputs ? ($unitPrice * $purchasedQty) : (float) ($existing['total_amount'] ?? 0.00));
 
         $reqs[$index] = [
-            'category' => $validated['category'],
-            'name' => $validated['name'],
+            'category' => $category,
+            'name' => $name,
             'quantity' => $qty,
             'purchased_qty' => $purchasedQty,
             'amount_per_unit' => $unitPrice,
@@ -234,31 +245,135 @@ final class FulfillmentController extends Controller
         $project->project_requirements = array_values($reqs);
         $project->save();
 
-        // If name changed, update procurement logs that were using the old item name
-        if ($oldName !== '' && $oldName !== $validated['name']) {
-            $catMap = [
-                'plants_name' => 'plants',
-                'pot_type' => 'pots',
-                'pot_size' => 'pots',
-                'master_box_type' => 'boxes',
-                'sub_box_type' => 'boxes',
-                'box_pack_size' => 'boxes',
-                'brandings' => 'branding',
-                'other' => 'other',
-            ];
+        // Map requirement category to procurement log category
+        $catMap = [
+            'plants_name' => 'plants',
+            'pot_type' => 'pots',
+            'pot_size' => 'pots',
+            'master_box_type' => 'boxes',
+            'sub_box_type' => 'boxes',
+            'box_pack_size' => 'boxes',
+            'brandings' => 'branding',
+            'other' => 'other',
+        ];
+        $logCat = $catMap[$category] ?? 'other';
 
-            $project->procurementLogs()
-                ->where('item_name', $oldName)
-                ->update([
-                    'item_name' => $validated['name'],
-                    'category' => $catMap[$validated['category']] ?? 'other',
-                ]);
+        // Extract base specification name if formatted as "Name (Size: ...)"
+        $specName = $name;
+        if (preg_match('/^(.*?)\s*\((?:Size:\s*)?[^)]+\)$/i', $name, $matches)) {
+            $specName = trim($matches[1]);
+        }
+
+        // Update or create procurement logs so that the log entries and Total Spend match the edited data exactly
+        $existingLogs = $project->procurementLogs()
+            ->where(function ($q) use ($name, $oldName, $specName) {
+                $q->where('item_name', $name);
+                if ($oldName !== '' && strcasecmp($oldName, $name) !== 0) {
+                    $q->orWhere('item_name', $oldName);
+                }
+                if ($specName !== '' && strcasecmp($specName, $name) !== 0) {
+                    $q->orWhere('item_name', $specName);
+                }
+            })
+            ->orderBy('id', 'asc')
+            ->get();
+
+        if ($existingLogs->isNotEmpty()) {
+            if ($hasProcurementInputs) {
+                if ($purchasedQty > 0 || $totalAmount > 0) {
+                    // Update the first log with the exact new values
+                    $firstLog = $existingLogs->first();
+                    $firstLog->update([
+                        'category' => $logCat,
+                        'item_name' => $name,
+                        'quantity_added' => $purchasedQty,
+                        'amount_per_unit' => $unitPrice,
+                        'other_expenses' => 0.00,
+                        'total_amount' => $totalAmount,
+                    ]);
+
+                    // Delete any remaining duplicate logs for this item so the total matches exactly
+                    if ($existingLogs->count() > 1) {
+                        $project->procurementLogs()
+                            ->whereIn('id', $existingLogs->slice(1)->pluck('id'))
+                            ->delete();
+                    }
+                } else {
+                    // If user set procured qty and spend to 0, delete logs for this item
+                    $project->procurementLogs()
+                        ->whereIn('id', $existingLogs->pluck('id'))
+                        ->delete();
+                }
+            } else {
+                // If only renaming/updating target definition, cascade item_name and category to logs
+                foreach ($existingLogs as $logItem) {
+                    $logItem->update([
+                        'category' => $logCat,
+                        'item_name' => $name,
+                    ]);
+                }
+            }
+        } elseif ($hasProcurementInputs && ($purchasedQty > 0 || $totalAmount > 0)) {
+            // No log exists yet, create one so it's logged and included in total spend
+            $project->procurementLogs()->create([
+                'user_id' => Auth::id(),
+                'category' => $logCat,
+                'item_name' => $name,
+                'quantity_added' => $purchasedQty,
+                'amount_per_unit' => $unitPrice,
+                'other_expenses' => 0.00,
+                'total_amount' => $totalAmount,
+                'notes' => 'Updated from requirement procurement',
+            ]);
         }
 
         $this->syncFulfillmentFromLogs($project);
 
         return redirect()->route('fulfillment.show', $project)
-            ->with('status', "Requirement item '{$validated['name']}' updated successfully.");
+            ->with('status', "Procurement details for '{$name}' updated successfully.");
+    }
+
+    public function resetRequirement(Project $project, int $index): RedirectResponse
+    {
+        $reqs = $project->requirements_list;
+
+        if (! isset($reqs[$index])) {
+            abort(404, 'Requirement item not found.');
+        }
+
+        $reqName = $reqs[$index]['name'] ?? '';
+
+        // Reset procured progress and spend on the requirement itself while preserving specification and target quantity
+        $reqs[$index]['purchased_qty'] = 0;
+        $reqs[$index]['amount_per_unit'] = 0.00;
+        $reqs[$index]['total_amount'] = 0.00;
+
+        $project->project_requirements = array_values($reqs);
+        $project->save();
+
+        // Extract base specification name if formatted as "Name (Size: ...)" or "Name (...)"
+        $specName = $reqName;
+        if (preg_match('/^(.*?)\s*\((?:Size:\s*)?[^)]+\)$/i', $reqName, $matches)) {
+            $specName = trim($matches[1]);
+        }
+
+        // Delete any procurement logs associated with this requirement item
+        if ($reqName !== '') {
+            $project->procurementLogs()
+                ->where(function ($q) use ($reqName, $specName) {
+                    $q->where('item_name', $reqName);
+                    if ($specName !== '' && strcasecmp($specName, $reqName) !== 0) {
+                        $q->orWhere('item_name', $specName);
+                    }
+                })
+                ->delete();
+        }
+
+        // Re-synchronize fulfillment and progress structure
+        $this->syncFulfillmentFromLogs($project);
+
+        return redirect()->route('fulfillment.show', $project)
+            ->with('status', "Requirement '{$reqName}' has been reset. Procured quantity and spend amount are reset to zero.");
     }
 
     public function destroyRequirement(Project $project, int $index): RedirectResponse
@@ -293,21 +408,32 @@ final class FulfillmentController extends Controller
             'total_amount' => ['nullable', 'numeric', 'min:0'],
         ]);
 
+        $qty = (int) $validated['quantity_added'];
+        $unitPrice = isset($validated['amount_per_unit']) ? (float) $validated['amount_per_unit'] : 0.00;
+        $otherExpenses = isset($validated['other_expenses']) ? (float) $validated['other_expenses'] : 0.00;
+        $totalAmount = isset($validated['total_amount']) && (float) $validated['total_amount'] > 0
+            ? (float) $validated['total_amount']
+            : (($qty * $unitPrice) + $otherExpenses);
+
+        if ($unitPrice <= 0 && $qty > 0 && $totalAmount > 0) {
+            $unitPrice = round(max(0.0, ($totalAmount - $otherExpenses)) / $qty, 2);
+        }
+
         $project->procurementLogs()->create([
             'user_id' => Auth::id(),
             'category' => $validated['category'],
             'item_name' => $validated['item_name'],
-            'quantity_added' => $validated['quantity_added'],
-            'amount_per_unit' => $validated['amount_per_unit'] ?? 0.00,
-            'other_expenses' => $validated['other_expenses'] ?? 0.00,
-            'total_amount' => $validated['total_amount'] ?? 0.00,
+            'quantity_added' => $qty,
+            'amount_per_unit' => $unitPrice,
+            'other_expenses' => $otherExpenses,
+            'total_amount' => $totalAmount,
             'notes' => $validated['notes'] ?? null,
         ]);
 
         $this->syncFulfillmentFromLogs($project);
 
         return redirect()->route('fulfillment.show', $project)
-            ->with('status', "Procurement entry logged: +{$validated['quantity_added']} {$validated['item_name']}.");
+            ->with('status', "Procurement entry logged: +{$qty} {$validated['item_name']}.");
     }
 
     public function updateProcurementLog(Request $request, Project $project, ProjectProcurementLog $log): RedirectResponse
@@ -326,13 +452,24 @@ final class FulfillmentController extends Controller
             'total_amount' => ['nullable', 'numeric', 'min:0'],
         ]);
 
+        $qty = (int) $validated['quantity_added'];
+        $unitPrice = isset($validated['amount_per_unit']) ? (float) $validated['amount_per_unit'] : 0.00;
+        $otherExpenses = isset($validated['other_expenses']) ? (float) $validated['other_expenses'] : 0.00;
+        $totalAmount = isset($validated['total_amount']) && (float) $validated['total_amount'] > 0
+            ? (float) $validated['total_amount']
+            : (($qty * $unitPrice) + $otherExpenses);
+
+        if ($unitPrice <= 0 && $qty > 0 && $totalAmount > 0) {
+            $unitPrice = round(max(0.0, ($totalAmount - $otherExpenses)) / $qty, 2);
+        }
+
         $log->update([
             'category' => $validated['category'],
             'item_name' => $validated['item_name'],
-            'quantity_added' => $validated['quantity_added'],
-            'amount_per_unit' => $validated['amount_per_unit'] ?? 0.00,
-            'other_expenses' => $validated['other_expenses'] ?? 0.00,
-            'total_amount' => $validated['total_amount'] ?? 0.00,
+            'quantity_added' => $qty,
+            'amount_per_unit' => $unitPrice,
+            'other_expenses' => $otherExpenses,
+            'total_amount' => $totalAmount,
             'notes' => $validated['notes'] ?? null,
         ]);
 
@@ -372,8 +509,8 @@ final class FulfillmentController extends Controller
                 'category' => $req['category'] ?? '',
                 'name' => $req['name'] ?? '',
                 'target_qty' => max(0, (int) ($req['quantity'] ?? 0)),
-                'purchased_qty' => max(0, (int) ($req['purchased_qty'] ?? 0)),
-                'spend_amount' => (float) ($req['total_amount'] ?? 0.00),
+                'purchased_qty' => 0,
+                'spend_amount' => 0.00,
             ];
         }
 
@@ -385,6 +522,9 @@ final class FulfillmentController extends Controller
             'other' => 'other',
         ];
 
+        // Track which requirement indices have matching procurement logs
+        $hasLogsForIndex = [];
+
         // Aggregate all procurement logs into progress items
         foreach ($logs as $log) {
             $logCat = strtolower((string) $log->category);
@@ -393,10 +533,15 @@ final class FulfillmentController extends Controller
             $amount = (float) ($log->total_amount ?? 0.00);
 
             $matched = false;
-            foreach ($progress as &$progItem) {
-                if (strcasecmp(trim((string) ($progItem['name'] ?? '')), $logItemName) === 0) {
-                    $progItem['purchased_qty'] = ($progItem['purchased_qty'] ?? 0) + $qty;
-                    $progItem['spend_amount'] = ($progItem['spend_amount'] ?? 0.00) + $amount;
+            foreach ($progress as $pIdx => &$progItem) {
+                $progName = trim((string) ($progItem['name'] ?? ''));
+                $progBase = trim(preg_replace('/\s*\([^)]*\)$/', '', $progName));
+                $logBase = trim(preg_replace('/\s*\([^)]*\)$/', '', $logItemName));
+
+                if (strcasecmp($progName, $logItemName) === 0 || ($progBase !== '' && strcasecmp($progBase, $logBase) === 0)) {
+                    $progItem['purchased_qty'] += $qty;
+                    $progItem['spend_amount'] += $amount;
+                    $hasLogsForIndex[$pIdx] = true;
                     $matched = true;
                     break;
                 }
@@ -414,6 +559,24 @@ final class FulfillmentController extends Controller
                 ];
             }
         }
+
+        // For requirements that do NOT have procurement logs, preserve direct requirement values
+        foreach ($reqsList as $idx => $req) {
+            if (! isset($hasLogsForIndex[$idx])) {
+                $progress[$idx]['purchased_qty'] = max(0, (int) ($req['purchased_qty'] ?? 0));
+                $progress[$idx]['spend_amount'] = (float) ($req['total_amount'] ?? 0.00);
+            } else {
+                // If logs exist, synchronize reqsList values to match the actual aggregated logs
+                $reqsList[$idx]['purchased_qty'] = $progress[$idx]['purchased_qty'];
+                $reqsList[$idx]['total_amount'] = $progress[$idx]['spend_amount'];
+                if ($progress[$idx]['purchased_qty'] > 0 && $progress[$idx]['spend_amount'] > 0) {
+                    $reqsList[$idx]['amount_per_unit'] = round($progress[$idx]['spend_amount'] / $progress[$idx]['purchased_qty'], 2);
+                }
+            }
+        }
+
+        $project->project_requirements = array_values($reqsList);
+        $project->save();
 
         // Calculate summary counts across all progress items
         $plantPurchased = 0;

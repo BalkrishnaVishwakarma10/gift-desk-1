@@ -358,7 +358,7 @@
                         Apply
                     </button>
                     <a class="btn justify-center" href="{{ route('orders.index') }}" style="min-width: 50px; white-space: nowrap; height: 30px; padding: 0 10px; display: inline-flex; align-items: center; border-radius: 5px; border: 1px solid var(--color-border); color: var(--color-text); text-decoration: none; font-size: 0.80rem; font-weight: 500; background: var(--color-surface);">Reset</a>
-                    <button type="button" id="btn-refresh-tracking" class="btn btn-secondary justify-center" onclick="refreshTrackingStatuses()" style="white-space: nowrap; height: 30px; padding: 0 11px; display: inline-flex; align-items: center; gap: 5px; border-radius: 5px; font-size: 0.80rem; font-weight: 500;" title="Refresh tracking status for all active shipments">
+                    <button type="button" id="btn-refresh-tracking" class="btn btn-secondary justify-center" onclick="refreshTrackingStatuses()" style="white-space: nowrap; height: 30px; padding: 0 11px; display: inline-flex; align-items: center; gap: 5px; border-radius: 5px; font-size: 0.80rem; font-weight: 500;" title="{{ isset($activeProject) && $activeProject ? 'Refresh tracking status for active shipments in ' . $activeProject->name : 'Refresh tracking status for all active shipments' }}">
                         <svg class="refresh-icon" xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
                         </svg>
@@ -1396,7 +1396,7 @@
                             @php
                                 $age = $order->shipment_age_days;
                                 $normStatus = strtolower((string)($order->shipment_status ?? ''));
-                                $isStuck = $order->is_stuck && !in_array($normStatus, ['delivered', 'cancelled', 'rto']);
+                                $isStuck = $order->is_stuck && in_array($normStatus, ['in_transit', 'ofd', 'ndr', 'shipped']);
                                 $stuckTooltip = '⚠️ Stuck Reason: ' . ($order->stuck_reason ?: 'Stuck / No Movement') . ($order->current_location ? ' | Location: ' . $order->current_location : '');
                             @endphp
                             <div style="display:inline-flex; align-items:center; gap:4px;">
@@ -3440,13 +3440,18 @@
             <span>Refreshing...</span>
         `;
 
+        const activeProjectId = '{{ session('active_project_id') ?: request('project_id', '') }}';
+
         fetch('{{ route("orders.refresh-tracking") }}', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
                 'X-CSRF-TOKEN': '{{ csrf_token() }}',
                 'Accept': 'application/json'
-            }
+            },
+            body: JSON.stringify({
+                project_id: activeProjectId || null
+            })
         })
         .then(response => {
             if (!response.ok) {
@@ -4026,25 +4031,31 @@
         const width  = parseFloat(document.getElementById('cs-width').value);
         const height = parseFloat(document.getElementById('cs-height').value);
 
-        submitBtn.disabled = true;
-        submitBtn.style.opacity = '0.7';
-        submitBtn.innerHTML = `<span style="border:2px solid rgba(255,255,255,.4); border-top-color:#fff; border-radius:50%; width:14px; height:14px; animation:cs-spin 0.7s linear infinite; display:inline-block;"></span> Creating...`;
+        const orderNumberText = csOrderData ? (csOrderData.order_number ? `#${csOrderData.order_number}` : `#${csOrderId}`) : `#${csOrderId}`;
+        const courierName = csSelectedCourier.courier || 'selected courier';
+        const rateVal = parseFloat(csSelectedCourier.rate || 0);
+        const rateText = rateVal > 0 ? ` at <strong>₹${rateVal.toFixed(2)}</strong>` : '';
 
-        fetch('/api/shipments/create', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF() },
-            body: JSON.stringify({
-                order_ids:         [csOrderId],
-                courier_selection: csSelectedCourier.courier,
-                weight_override:   weight,  // grams (DB now stores grams)
-                length:            length,
-                width:             width,
-                height:            height,
-                items:             selectedItemsPayload,
+        const executeShipmentCreate = function () {
+            submitBtn.disabled = true;
+            submitBtn.style.opacity = '0.7';
+            submitBtn.innerHTML = `<span style="border:2px solid rgba(255,255,255,.4); border-top-color:#fff; border-radius:50%; width:14px; height:14px; animation:cs-spin 0.7s linear infinite; display:inline-block;"></span> Creating...`;
+
+            fetch('/api/shipments/create', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF() },
+                body: JSON.stringify({
+                    order_ids:         [csOrderId],
+                    courier_selection: csSelectedCourier.courier,
+                    weight_override:   weight,  // grams (DB now stores grams)
+                    length:            length,
+                    width:             width,
+                    height:            height,
+                    items:             selectedItemsPayload,
+                })
             })
-        })
-        .then(r => r.json())
-        .then(data => {
+            .then(r => r.json())
+            .then(data => {
             if (data.success && data.results && data.results.length > 0) {
                 const result = data.results[0];
                 closeCreateShipmentModal();
@@ -4134,6 +4145,18 @@
             submitBtn.style.opacity = '1';
             submitBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> Create Shipment`;
         });
+        };
+
+        if (typeof window.customConfirm === 'function') {
+            window.customConfirm({
+                title: 'Confirm Shipment Booking',
+                message: `Are you sure you want to book shipment for Order <strong>${orderNumberText}</strong> via <strong>${courierName}</strong>${rateText}?<br><br><span style="font-size:0.84rem; color:var(--color-text-muted);">This will generate an AWB tracking number and book the shipment with ${courierName}.</span>`,
+                confirmText: 'Book Shipment',
+                cancelText: 'Cancel'
+            }, executeShipmentCreate);
+        } else if (confirm(`Are you sure you want to book shipment for Order ${orderNumberText} via ${courierName}?`)) {
+            executeShipmentCreate();
+        }
     };
 
     /* ── Print Single Label Helper ─────────────────── */

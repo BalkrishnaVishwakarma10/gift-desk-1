@@ -166,7 +166,7 @@ final class OrderController extends Controller
                 SUM(CASE WHEN LOWER(shipment_status) = 'ndr' THEN 1 ELSE 0 END) as `ndr`,
                 SUM(CASE WHEN LOWER(shipment_status) = 'rto' THEN 1 ELSE 0 END) as `rto`,
                 SUM(CASE WHEN shipment_status = 'cancelled' THEN 1 ELSE 0 END) as `cancelled`,
-                SUM(CASE WHEN is_stuck = 1 AND (shipment_status IS NULL OR LOWER(shipment_status) NOT IN ('delivered', 'cancelled', 'rto')) THEN 1 ELSE 0 END) as `no_movement`
+                SUM(CASE WHEN is_stuck = 1 AND LOWER(shipment_status) IN ('in_transit', 'ofd', 'ndr', 'shipped') THEN 1 ELSE 0 END) as `no_movement`
             ")
             ->first();
 
@@ -1542,9 +1542,12 @@ final class OrderController extends Controller
         Request $request,
         ShipmentServiceInterface $shipmentService
     ): JsonResponse {
-        $excludedStatuses = ['pending', 'not_booked', 'draft', 'booked', 'manifest_pending','delivered'];
+        $excludedStatuses = ['pending', 'not_booked', 'draft', 'booked', 'manifest_pending', 'delivered'];
+
+        $activeProjectId = session('active_project_id') ?: ($request->filled('project_id') && $request->input('project_id') !== 'all' ? (int) $request->input('project_id') : null);
 
         $orders = Order::query()
+            ->when($activeProjectId, fn ($q) => $q->where('project_id', $activeProjectId))
             ->where(function ($q) {
                 $q->whereNotNull('awb_number')
                     ->orWhereHas('shipmentLogs', fn ($logQ) => $logQ->whereNotNull('tracking_number'));
@@ -1552,14 +1555,21 @@ final class OrderController extends Controller
             ->whereNotIn('shipment_status', $excludedStatuses)
             ->get();
 
+        $project = $activeProjectId ? Project::find($activeProjectId) : null;
+        $projectName = $project?->name;
+
         $totalCount = $orders->count();
 
         if ($totalCount === 0) {
+            $msg = $projectName
+                ? "No eligible shipment orders found to refresh for '{$projectName}'."
+                : 'No eligible shipment orders found to refresh.';
+
             return response()->json([
                 'success' => true,
                 'total' => 0,
                 'updated' => 0,
-                'message' => 'No eligible shipment orders found to refresh.',
+                'message' => $msg,
             ]);
         }
 
@@ -1580,12 +1590,16 @@ final class OrderController extends Controller
             }
         }
 
+        $msg = $projectName
+            ? "Refreshed {$totalCount} shipment order(s) for '{$projectName}'. {$updated} status(es) updated."
+            : "Refreshed {$totalCount} shipment order(s). {$updated} status(es) updated.";
+
         return response()->json([
             'success' => true,
             'total' => $totalCount,
             'updated' => $updated,
             'errors' => $errors,
-            'message' => "Refreshed {$totalCount} shipment order(s). {$updated} status(es) updated.",
+            'message' => $msg,
         ]);
     }
 }

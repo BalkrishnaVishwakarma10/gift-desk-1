@@ -82,6 +82,7 @@
                     ],
                 ];
 
+                $loggedItemNames = [];
                 foreach ($project->procurementLogs as $log) {
                     $cat = strtolower((string) $log->category);
                     $key = match(true) {
@@ -93,6 +94,28 @@
                     };
                     $categorySpend[$key]['amount'] += (float) $log->total_amount;
                     $categorySpend[$key]['count'] += 1;
+                    $logName = strtolower(trim((string) $log->item_name));
+                    $loggedItemNames[] = $logName;
+                    $loggedItemNames[] = strtolower(trim(preg_replace('/\s*\([^)]*\)$/', '', $logName)));
+                }
+
+                // Also include any direct requirement spend that was not logged as a batch
+                foreach ($project->requirements_list as $reqItem) {
+                    $reqNameKey = strtolower(trim((string) ($reqItem['name'] ?? '')));
+                    $reqBaseKey = strtolower(trim(preg_replace('/\s*\([^)]*\)$/', '', $reqNameKey)));
+                    $directAmt = (float) ($reqItem['total_amount'] ?? 0);
+                    if ($directAmt > 0 && ! in_array($reqNameKey, $loggedItemNames, true) && ! in_array($reqBaseKey, $loggedItemNames, true)) {
+                        $cat = strtolower((string) ($reqItem['category'] ?? 'other'));
+                        $key = match(true) {
+                            stripos($cat, 'plant') !== false => 'plants',
+                            stripos($cat, 'pot') !== false => 'pots',
+                            stripos($cat, 'box') !== false || stripos($cat, 'pack') !== false => 'boxes',
+                            stripos($cat, 'brand') !== false => 'branding',
+                            default => 'other',
+                        };
+                        $categorySpend[$key]['amount'] += $directAmt;
+                        $categorySpend[$key]['count'] += 1;
+                    }
                 }
 
                 $totalSpend = array_sum(array_column($categorySpend, 'amount'));
@@ -348,13 +371,13 @@
 
                                         <td style="text-align: center; white-space: nowrap;">
                                             <div style="display: inline-flex; align-items: center; gap: 4px;">
-                                                <button type="button" class="btn" title="Edit Requirement" style="height: 28px; width: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--color-border); background: var(--color-surface); border-radius: 4px; color: var(--color-text); cursor: pointer;"
-                                                    onclick="openEditReqModal({{ $idx }}, '{{ addslashes($catKey) }}', '{{ addslashes($req['name'] ?? '') }}', {{ $targetQty }}, {{ $purchasedQty }}, {{ $reqUnitRate }}, {{ $reqTotalSpend }}, '{{ route('fulfillment.requirements.update', [$project, $idx]) }}')">
+                                                <button type="button" class="btn" title="Update Procurement Progress" style="height: 28px; width: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--color-border); background: var(--color-surface); border-radius: 4px; color: var(--color-text); cursor: pointer;"
+                                                    onclick="openEditReqModal({{ $idx }}, '{{ addslashes($catKey) }}', '{{ addslashes($req['name'] ?? '') }}', {{ $targetQty }}, {{ $purchasedQty }}, {{ $reqUnitRate }}, {{ $reqTotalSpend }}, '{{ route('fulfillment.requirements.update', [$project, $idx]) }}', '{{ addslashes($meta['label'] ?? $catKey) }}', '{{ addslashes($catKey === 'plants_name' ? 'plants' : ($catKey === 'box_pack_size' ? 'per box' : 'units')) }}')">
                                                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                                                 </button>
-                                                <button type="button" class="btn" title="Delete Requirement" style="height: 28px; width: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid rgba(239, 68, 68, 0.3); background: rgba(239, 68, 68, 0.06); color: #ef4444; border-radius: 4px; cursor: pointer;"
-                                                    onclick="confirmDeleteRequirement('{{ route('fulfillment.requirements.destroy', [$project, $idx]) }}', '{{ addslashes($req['name'] ?? 'Requirement') }}')">
-                                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                                                <button type="button" class="btn" title="Reset Requirement (Procured Qty & Spend to 0)" style="height: 28px; width: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid rgba(245, 158, 11, 0.4); background: rgba(245, 158, 11, 0.08); color: #d97706; border-radius: 4px; cursor: pointer;"
+                                                    onclick="confirmResetRequirement('{{ route('fulfillment.requirements.reset', [$project, $idx]) }}', '{{ addslashes($req['name'] ?? 'Requirement') }}')">
+                                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
                                                 </button>
                                             </div>
                                         </td>
@@ -615,9 +638,21 @@
                         </div>
                     </div>
 
-                    <div style="font-size: 0.76rem; color: var(--color-text-muted); text-align: right; line-height: 1.35; flex-shrink: 0;">
-                        Logged by <strong style="color: var(--color-text);">{{ $log->user->name ?? 'User' }}</strong><br>
-                        <span>{{ $log->created_at ? $log->created_at->format('d M Y, h:i A') : '—' }}</span>
+                    <div style="font-size: 0.76rem; color: var(--color-text-muted); text-align: right; line-height: 1.35; flex-shrink: 0; display: flex; align-items: center; gap: 12px;">
+                        <div>
+                            Logged by <strong style="color: var(--color-text);">{{ $log->user->name ?? 'User' }}</strong><br>
+                            <span>{{ $log->created_at ? $log->created_at->format('d M Y, h:i A') : '—' }}</span>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 5px;">
+                            <button type="button" class="btn" title="Edit Procurement Batch" style="height: 28px; width: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--color-border); background: var(--color-surface); border-radius: 4px; color: var(--color-text); cursor: pointer;"
+                                onclick="openEditLogModal({{ $log->id }}, '{{ addslashes($log->category) }}', '{{ addslashes($log->item_name) }}', {{ $log->quantity_added }}, {{ (float) $log->amount_per_unit }}, {{ (float) $log->other_expenses }}, {{ (float) $log->total_amount }}, '{{ addslashes($log->notes ?? '') }}', '{{ route('fulfillment.update-log', [$project, $log]) }}')">
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                            </button>
+                            <button type="button" class="btn" title="Delete Log Entry" style="height: 28px; width: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid rgba(239, 68, 68, 0.35); background: rgba(239, 68, 68, 0.08); color: #ef4444; border-radius: 4px; cursor: pointer;"
+                                onclick="confirmDeleteLog('{{ route('fulfillment.delete-log', [$project, $log]) }}', '{{ addslashes($log->item_name) }}', {{ $log->quantity_added }})">
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                            </button>
+                        </div>
                     </div>
                 </div>
             @empty
@@ -827,64 +862,71 @@
     </div>
 </div>
 
-<!-- Modal: Edit Project Requirement -->
+<!-- Modal: Update Procurement Details for Requirement -->
 <div id="edit-requirement-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.55); backdrop-filter: blur(2px); z-index: 200; align-items: center; justify-content: center;" onclick="if(event.target === this) closeEditReqModal()">
     <div class="card" style="width: 92%; max-width: 520px; padding: 24px; border-radius: 12px; background: var(--color-surface, #ffffff); border: 1.5px solid var(--color-border); box-shadow: 0 12px 30px rgba(0,0,0,0.2);">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 1px solid var(--color-border); padding-bottom: 12px;">
-            <h3 style="margin: 0; font-size: 1.15rem; font-weight: 700; color: var(--color-text); display: flex; align-items: center; gap: 8px;">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-                Edit Project Requirement
-            </h3>
+            <div>
+                <h3 style="margin: 0; font-size: 1.15rem; font-weight: 700; color: var(--color-text); display: flex; align-items: center; gap: 8px;">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                    Update Procurement Details
+                </h3>
+                <div style="font-size: 0.78rem; color: var(--color-text-muted); margin-top: 2px;">Update procured quantities and expense rates for this requirement.</div>
+            </div>
             <button type="button" onclick="closeEditReqModal()" style="background: none; border: none; font-size: 1.4rem; cursor: pointer; color: var(--color-text-muted); line-height: 1;">&times;</button>
         </div>
 
         <form id="edit_requirement_form" method="POST" action="">
             @csrf
             @method('PUT')
+
+            <!-- Hidden values preserving master project requirement definition -->
+            <input type="hidden" name="category" id="edit_req_category">
+            <input type="hidden" name="name" id="edit_req_name">
+            <input type="hidden" name="quantity" id="edit_req_quantity">
+
             <div style="display: flex; flex-direction: column; gap: 14px;">
                 
-                <label style="display: flex; flex-direction: column; gap: 4px;">
-                    <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Requirement Category *</span>
-                    <select name="category" id="edit_req_category" required style="padding: 9px 12px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text);">
-                        <option value="plants_name">🌿 Plants Name</option>
-                        <option value="pot_type">🪴 Pot Type</option>
-                        <option value="pot_size">🪴 Pot Size</option>
-                        <option value="master_box_type">📦 Master Box Type</option>
-                        <option value="sub_box_type">📦 Sub Box Type</option>
-                        <option value="box_pack_size">📦 Box Pack Size</option>
-                        <option value="brandings">🏷️ Brandings</option>
-                        <option value="other">📎 Other / Miscellaneous</option>
-                    </select>
-                </label>
+                <!-- Read-Only Requirement Summary Box -->
+                <div style="padding: 12px 14px; background: var(--color-background); border: 1px solid var(--color-border); border-radius: 8px; display: flex; flex-direction: column; gap: 8px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span id="edit_req_category_badge" class="badge badge-secondary" style="font-size: 0.75rem; text-transform: capitalize;">Category</span>
+                        <span style="font-size: 0.75rem; color: var(--color-text-muted); display: inline-flex; align-items: center; gap: 4px;">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                            Fixed Requirement
+                        </span>
+                    </div>
 
-                <label style="display: flex; flex-direction: column; gap: 4px;">
-                    <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Specification / Item Name *</span>
-                    <input type="text" name="name" id="edit_req_name" required placeholder="e.g. Jade Plant (Small)" style="padding: 9px 12px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text);">
-                </label>
+                    <div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 10px;">
+                        <div>
+                            <div style="font-size: 0.72rem; color: var(--color-text-muted); font-weight: 600; text-transform: uppercase;">Specification / Item</div>
+                            <div id="edit_req_name_display" style="font-size: 1rem; font-weight: 700; color: var(--color-text); margin-top: 2px;">—</div>
+                        </div>
+                        <div style="text-align: right; flex-shrink: 0;">
+                            <div style="font-size: 0.72rem; color: var(--color-text-muted); font-weight: 600; text-transform: uppercase;">Required Target</div>
+                            <div id="edit_req_target_display" style="font-size: 1rem; font-weight: 700; color: var(--color-text); font-family: 'IBM Plex Mono', monospace; margin-top: 2px;">0</div>
+                        </div>
+                    </div>
+                </div>
 
+                <!-- Editable Procurement Inputs -->
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
                     <label style="display: flex; flex-direction: column; gap: 4px;">
-                        <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Required Quantity (Target) *</span>
-                        <input type="number" name="quantity" id="edit_req_quantity" required min="1" placeholder="e.g. 365" style="padding: 9px 12px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text);">
+                        <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text);">Procured Quantity *</span>
+                        <input type="number" name="purchased_qty" id="edit_req_purchased_qty" min="0" placeholder="e.g. 100" oninput="calculateReqModalTotal('edit')" style="padding: 9px 12px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-surface); color: var(--color-text); font-weight: 700; font-family: 'IBM Plex Mono', monospace;">
                     </label>
 
                     <label style="display: flex; flex-direction: column; gap: 4px;">
-                        <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Procured Quantity</span>
-                        <input type="number" name="purchased_qty" id="edit_req_purchased_qty" min="0" placeholder="e.g. 100" oninput="calculateReqModalTotal('edit')" style="padding: 9px 12px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text); font-weight: 600;">
+                        <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text);">Amount Per Unit (₹)</span>
+                        <input type="number" name="amount_per_unit" id="edit_req_amount_per_unit" step="0.01" min="0" placeholder="e.g. 15.00" oninput="calculateReqModalTotal('edit')" style="padding: 9px 12px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-surface); color: var(--color-text); font-weight: 600; font-family: 'IBM Plex Mono', monospace;">
                     </label>
                 </div>
 
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
-                    <label style="display: flex; flex-direction: column; gap: 4px;">
-                        <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Amount Per Unit (₹)</span>
-                        <input type="number" name="amount_per_unit" id="edit_req_amount_per_unit" step="0.01" min="0" placeholder="e.g. 15.00" oninput="calculateReqModalTotal('edit')" style="padding: 9px 12px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text);">
-                    </label>
-
-                    <label style="display: flex; flex-direction: column; gap: 4px;">
-                        <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Total Amount (₹)</span>
-                        <input type="number" name="total_amount" id="edit_req_total_amount" step="0.01" min="0" placeholder="Procured Qty × Unit Price" style="padding: 9px 12px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text); font-weight: 700; font-family: 'IBM Plex Mono', monospace;">
-                    </label>
-                </div>
+                <label style="display: flex; flex-direction: column; gap: 4px;">
+                    <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text);">Total Spend Amount (₹)</span>
+                    <input type="number" name="total_amount" id="edit_req_total_amount" step="0.01" min="0" placeholder="Auto-calculated (Procured Qty × Unit Price)" style="padding: 9px 12px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-surface); color: var(--color-text); font-weight: 700; font-family: 'IBM Plex Mono', monospace;">
+                    <span style="font-size: 0.72rem; color: var(--color-text-muted);">Auto-calculated from Procured Qty × Unit Price, or override manually if needed.</span>
+                </label>
 
                 <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px;">
                     <button type="button" class="btn" onclick="closeEditReqModal()" style="padding: 8px 16px; border: 1.5px solid var(--color-border);">Cancel</button>
@@ -895,8 +937,82 @@
     </div>
 </div>
 
-<!-- Hidden Delete Requirement Form -->
-<form id="delete-requirement-form" method="POST" action="" style="display: none;">
+<!-- Modal: Edit Procurement Batch Log -->
+<div id="edit-log-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.55); backdrop-filter: blur(2px); z-index: 200; align-items: center; justify-content: center;" onclick="if(event.target === this) closeEditLogModal()">
+    <div class="card" style="width: 92%; max-width: 520px; padding: 24px; border-radius: 12px; background: var(--color-surface, #ffffff); border: 1.5px solid var(--color-border); box-shadow: 0 12px 30px rgba(0,0,0,0.2);">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 1px solid var(--color-border); padding-bottom: 12px;">
+            <div>
+                <h3 style="margin: 0; font-size: 1.15rem; font-weight: 700; color: var(--color-text); display: flex; align-items: center; gap: 8px;">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                    Edit Procurement Batch
+                </h3>
+                <div style="font-size: 0.78rem; color: var(--color-text-muted); margin-top: 2px;">Update this logged procurement batch details.</div>
+            </div>
+            <button type="button" onclick="closeEditLogModal()" style="background: none; border: none; font-size: 1.4rem; cursor: pointer; color: var(--color-text-muted); line-height: 1;">&times;</button>
+        </div>
+
+        <form id="edit_log_form" method="POST" action="">
+            @csrf
+            @method('PUT')
+            <div style="display: flex; flex-direction: column; gap: 14px;">
+                <label style="display: flex; flex-direction: column; gap: 4px;">
+                    <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Category *</span>
+                    <select name="category" id="edit_log_category" required style="padding: 9px 12px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text);">
+                        <option value="plants">🌿 Plants Procurement</option>
+                        <option value="pots">🪴 Pots Procurement</option>
+                        <option value="boxes">📦 Boxes &amp; Packaging</option>
+                        <option value="branding">🏷️ Branding Items</option>
+                        <option value="other">📎 Other / Miscellaneous</option>
+                    </select>
+                </label>
+
+                <label style="display: flex; flex-direction: column; gap: 4px;">
+                    <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Item Name *</span>
+                    <input type="text" name="item_name" id="edit_log_item_name" required style="padding: 9px 12px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text); font-weight: 600;">
+                </label>
+
+                <label style="display: flex; flex-direction: column; gap: 4px;">
+                    <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Quantity Added *</span>
+                    <input type="number" name="quantity_added" id="edit_log_quantity_added" required min="1" oninput="calculateLogModalTotal('edit_log')" style="padding: 9px 12px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text); font-weight: 700; font-family: 'IBM Plex Mono', monospace;">
+                </label>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                    <label style="display: flex; flex-direction: column; gap: 4px;">
+                        <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Amount Per Unit (₹)</span>
+                        <input type="number" name="amount_per_unit" id="edit_log_amount_per_unit" step="0.01" min="0" oninput="calculateLogModalTotal('edit_log')" style="padding: 9px 12px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text); font-weight: 600; font-family: 'IBM Plex Mono', monospace;">
+                    </label>
+
+                    <label style="display: flex; flex-direction: column; gap: 4px;">
+                        <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Other Expenses (₹)</span>
+                        <input type="number" name="other_expenses" id="edit_log_other_expenses" step="0.01" min="0" oninput="calculateLogModalTotal('edit_log')" style="padding: 9px 12px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text); font-weight: 600; font-family: 'IBM Plex Mono', monospace;">
+                    </label>
+                </div>
+
+                <label style="display: flex; flex-direction: column; gap: 4px;">
+                    <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Total Amount (₹) *</span>
+                    <input type="number" name="total_amount" id="edit_log_total_amount" step="0.01" min="0" style="padding: 9px 12px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text); font-weight: 700; font-family: 'IBM Plex Mono', monospace;">
+                </label>
+
+                <label style="display: flex; flex-direction: column; gap: 4px;">
+                    <span style="font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted);">Notes / Batch Details</span>
+                    <textarea name="notes" id="edit_log_notes" rows="2" style="padding: 9px 12px; border: 1.5px solid var(--color-border); border-radius: 6px; font-size: 0.88rem; background: var(--color-background); color: var(--color-text); resize: vertical;"></textarea>
+                </label>
+
+                <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px;">
+                    <button type="button" class="btn" onclick="closeEditLogModal()" style="padding: 8px 16px; border: 1.5px solid var(--color-border);">Cancel</button>
+                    <button type="submit" class="btn btn-primary" style="padding: 8px 20px; font-weight: 600;">Update Log Batch</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Hidden Forms for Confirmation Submissions -->
+<form id="reset-requirement-form" method="POST" action="" style="display: none;">
+    @csrf
+</form>
+
+<form id="delete-log-form" method="POST" action="" style="display: none;">
     @csrf
     @method('DELETE')
 </form>
@@ -1157,12 +1273,30 @@
         document.getElementById('add-requirement-modal').style.display = 'none';
     }
 
-    function openEditReqModal(index, category, name, targetQty, purchasedQty, amountPerUnit, totalAmount, updateUrl) {
+    function openEditReqModal(index, category, name, targetQty, purchasedQty, amountPerUnit, totalAmount, updateUrl, catLabel, unitSuffix) {
         const form = document.getElementById('edit_requirement_form');
         form.action = updateUrl;
+
+        // Hidden inputs to preserve master project requirement
         document.getElementById('edit_req_category').value = category;
         document.getElementById('edit_req_name').value = name;
         document.getElementById('edit_req_quantity').value = targetQty || '1';
+
+        // Read-only info displays
+        const badge = document.getElementById('edit_req_category_badge');
+        if (badge) {
+            badge.textContent = catLabel || category.replace('_', ' ');
+        }
+        const nameDisplay = document.getElementById('edit_req_name_display');
+        if (nameDisplay) {
+            nameDisplay.textContent = name || '—';
+        }
+        const targetDisplay = document.getElementById('edit_req_target_display');
+        if (targetDisplay) {
+            targetDisplay.textContent = `${Number(targetQty || 0).toLocaleString()} ${unitSuffix || 'units'}`;
+        }
+
+        // Editable inputs
         document.getElementById('edit_req_purchased_qty').value = (purchasedQty !== undefined && purchasedQty !== null) ? purchasedQty : '0';
         document.getElementById('edit_req_amount_per_unit').value = (amountPerUnit && amountPerUnit > 0) ? amountPerUnit : '';
         
@@ -1179,9 +1313,45 @@
         document.getElementById('edit-requirement-modal').style.display = 'none';
     }
 
-    function confirmDeleteRequirement(deleteUrl, name) {
-        if (confirm(`Are you sure you want to delete the requirement "${name}"? Fulfillment targets will be re-synchronized automatically.`)) {
-            const form = document.getElementById('delete-requirement-form');
+    function confirmResetRequirement(resetUrl, name) {
+        const msg = `Are you sure you want to reset the requirement "<strong>${name}</strong>"?<br><br><span style="font-size: 0.85rem; color: var(--color-text-muted); line-height: 1.4; display: block;">The specification and target quantity will be kept, but procured count, spend amount, and associated procurement logs will be reset to zero.</span>`;
+
+        if (typeof window.customConfirm === 'function') {
+            window.customConfirm({
+                title: 'Reset Requirement',
+                message: msg,
+                confirmText: 'Reset Requirement',
+                cancelText: 'Cancel',
+                isWarning: true
+            }, function() {
+                const form = document.getElementById('reset-requirement-form');
+                form.action = resetUrl;
+                form.submit();
+            });
+        } else if (confirm(`Are you sure you want to reset the requirement "${name}"?\n\nThe specification and target quantity will be kept, but procured count, spend amount, and associated procurement logs will be reset to zero.`)) {
+            const form = document.getElementById('reset-requirement-form');
+            form.action = resetUrl;
+            form.submit();
+        }
+    }
+
+    function confirmDeleteLog(deleteUrl, itemName, qty) {
+        const msg = `Are you sure you want to delete this procurement entry for "<strong>${itemName}</strong>" (${qty} units)?<br><br><span style="font-size: 0.85rem; color: var(--color-text-muted); line-height: 1.4; display: block;">This will remove this procurement record and reduce the procured quantity and total spend accordingly.</span>`;
+
+        if (typeof window.customConfirm === 'function') {
+            window.customConfirm({
+                title: 'Delete Procurement Entry',
+                message: msg,
+                confirmText: 'Delete Entry',
+                cancelText: 'Cancel',
+                isDanger: true
+            }, function() {
+                const form = document.getElementById('delete-log-form');
+                form.action = deleteUrl;
+                form.submit();
+            });
+        } else if (confirm(`Delete this procurement entry for ${itemName} (${qty} units)?`)) {
+            const form = document.getElementById('delete-log-form');
             form.action = deleteUrl;
             form.submit();
         }
@@ -1262,6 +1432,23 @@
         });
     }
 
+    function openEditLogModal(id, category, itemName, qty, unitPrice, otherExpenses, totalAmount, notes, updateUrl) {
+        const form = document.getElementById('edit_log_form');
+        form.action = updateUrl;
+        document.getElementById('edit_log_category').value = category;
+        document.getElementById('edit_log_item_name').value = itemName;
+        document.getElementById('edit_log_quantity_added').value = qty;
+        document.getElementById('edit_log_amount_per_unit').value = unitPrice > 0 ? unitPrice : '';
+        document.getElementById('edit_log_other_expenses').value = otherExpenses > 0 ? otherExpenses : '';
+        document.getElementById('edit_log_total_amount').value = totalAmount > 0 ? totalAmount : '';
+        document.getElementById('edit_log_notes').value = notes || '';
+        document.getElementById('edit-log-modal').style.display = 'flex';
+    }
+
+    function closeEditLogModal() {
+        document.getElementById('edit-log-modal').style.display = 'none';
+    }
+
     function openSpendBreakdownModal() {
         const modal = document.getElementById('spend-breakdown-modal');
         if (modal) {
@@ -1280,6 +1467,7 @@
     document.addEventListener('keydown', function(e) {
         if (e.key === 'Escape') {
             closeLogModal();
+            closeEditLogModal();
             closeAddReqModal();
             closeEditReqModal();
             closeOrdersModal();

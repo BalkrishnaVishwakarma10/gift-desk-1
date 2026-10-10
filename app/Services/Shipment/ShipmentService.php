@@ -189,9 +189,6 @@ final class ShipmentService implements ShipmentServiceInterface
             $liveStatus = $result['status'];
             $rawResponse = $result['raw_response'] ?? $result;
 
-            // Perform movement and stuck shipment analysis
-            $this->movementAnalyzer->analyzeAndApply($order, $rawResponse, $order->courier_name);
-
             $newStatus = $this->mapTrackingStatus($liveStatus, $order->shipment_status, $isShipmozo, $rawResponse);
 
             $targetOrderStatus = $order->status;
@@ -227,13 +224,16 @@ final class ShipmentService implements ShipmentServiceInterface
                     'pickup_date' => $order->latest_shipment_log?->pickup_date ?? now(),
                     'awb_response' => $result['raw_response'] ?? null,
                 ]);
-
-                return $newStatus;
             } elseif ($order->latest_shipment_log && $rawResponse) {
                 $order->latest_shipment_log->update([
                     'awb_response' => $rawResponse,
                 ]);
             }
+
+            // Perform movement and stuck shipment analysis with effective new status
+            $this->movementAnalyzer->analyzeAndApply($order, $rawResponse, $order->courier_name, $newStatus);
+
+            return $newStatus;
         }
 
         return $order->shipment_status;
