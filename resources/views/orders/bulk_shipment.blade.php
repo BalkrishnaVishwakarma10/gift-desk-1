@@ -625,26 +625,49 @@
         });
 
         if (validationError) {
-            alert(validationError);
+            if (typeof window.customConfirm === 'function') {
+                window.customConfirm({
+                    title: 'Validation Error',
+                    message: validationError,
+                    confirmText: 'OK',
+                    alertOnly: true,
+                    isDanger: true
+                });
+            } else {
+                alert(validationError);
+            }
             return;
         }
 
         if (selectedShipments.length === 0) {
-            alert('Please select at least one order to book.');
+            if (typeof window.customConfirm === 'function') {
+                window.customConfirm({
+                    title: 'No Orders Selected',
+                    message: 'Please select at least one order to book.',
+                    confirmText: 'OK',
+                    alertOnly: true
+                });
+            } else {
+                alert('Please select at least one order to book.');
+            }
             return;
         }
 
-        const modalOverlay = document.getElementById('booking-modal-overlay');
-        const spinner = document.getElementById('booking-spinner-container');
-        const resultsContainer = document.getElementById('booking-results-container');
-        const footer = document.getElementById('booking-modal-footer');
+        const count = selectedShipments.length;
+        const confirmMsg = `Are you sure you want to book shipments for <strong>${count} selected order${count > 1 ? 's' : ''}</strong>?<br><br><span style="font-size:0.84rem; color:var(--color-text-muted);">Consignments will be booked with their selected courier partners and AWB tracking numbers will be generated.</span>`;
 
-        modalOverlay.style.display = 'flex';
-        spinner.style.display = 'block';
-        resultsContainer.style.display = 'none';
-        footer.innerHTML = '';
+        const executeBulkBooking = function() {
+            const modalOverlay = document.getElementById('booking-modal-overlay');
+            const spinner = document.getElementById('booking-spinner-container');
+            const resultsContainer = document.getElementById('booking-results-container');
+            const footer = document.getElementById('booking-modal-footer');
 
-        fetch('/api/shipments/bulk-create', {
+            modalOverlay.style.display = 'flex';
+            spinner.style.display = 'block';
+            resultsContainer.style.display = 'none';
+            footer.innerHTML = '';
+
+            fetch('/api/shipments/bulk-create', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -778,6 +801,18 @@
             </div>`;
             footer.innerHTML = `<button type="button" class="btn" style="padding:10px 20px; border-radius:10px; background:var(--color-surface-alt);" onclick="document.getElementById('booking-modal-overlay').style.display='none'">Close</button>`;
         });
+        };
+
+        if (typeof window.customConfirm === 'function') {
+            window.customConfirm({
+                title: 'Confirm Bulk Shipment Booking',
+                message: confirmMsg,
+                confirmText: `Book ${count} Shipment${count > 1 ? 's' : ''}`,
+                cancelText: 'Cancel'
+            }, executeBulkBooking);
+        } else if (confirm(`Are you sure you want to book shipments for ${count} selected order(s)?`)) {
+            executeBulkBooking();
+        }
     };
 })();
 </script>

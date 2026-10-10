@@ -790,4 +790,120 @@ final class NoMovementShipmentTest extends TestCase
         // Verify last_movement_at matches IST formatted time
         $this->assertSame($expectedIstTime, $order->fresh()->last_movement_at->format('d M Y, h:i A'));
     }
+
+    public function test_manifested_shipment_is_not_captured_as_no_movement_even_after_threshold_hours(): void
+    {
+        // Order in manifested state (waiting for courier pickup from warehouse)
+        $order = Order::query()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-MAN-STUCK-TEST',
+            'customer_name' => 'Manifest User',
+            'order_date' => '2026-07-20',
+            'status' => 'processing',
+            'shipment_status' => 'manifested',
+            'courier_name' => 'Shipmozo',
+            'awb_number' => 'SM-MAN-999',
+            'last_tracking_at' => now()->subHours(60),
+            'last_movement_at' => now()->subHours(60),
+            'current_location' => 'Plantsguru Warehouse Mumbai',
+        ]);
+
+        $payload = [
+            'success' => true,
+            'status' => 'Manifest Generated',
+            'data' => [
+                'scan_detail' => [
+                    [
+                        'date' => now()->subHours(60)->utc()->format('Y-m-d H:i:s'),
+                        'status' => 'Manifest Generated',
+                        'location' => 'Plantsguru Warehouse Mumbai',
+                    ],
+                ],
+            ],
+        ];
+
+        $analysis = $this->analyzer->analyzeAndApply($order, $payload, 'Shipmozo');
+
+        // Must NOT be captured as stuck / no movement before entering in-transit
+        $this->assertFalse($analysis['is_stuck']);
+        $this->assertNull($analysis['stuck_reason']);
+        $this->assertFalse($order->fresh()->is_stuck);
+        $this->assertNull($order->fresh()->stuck_reason);
+    }
+
+    public function test_booked_or_pre_manifested_shipment_is_not_captured_as_no_movement(): void
+    {
+        $order = Order::query()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-BOOKED-STUCK-TEST',
+            'customer_name' => 'Booked User',
+            'order_date' => '2026-07-20',
+            'status' => 'processing',
+            'shipment_status' => 'booked',
+            'courier_name' => 'Blue Dart',
+            'awb_number' => 'BD-BOOK-999',
+            'last_tracking_at' => now()->subHours(72),
+        ]);
+
+        $payload = [
+            'status' => 'Order Booked',
+            'scans' => [],
+        ];
+
+        $analysis = $this->analyzer->analyzeAndApply($order, $payload, 'Blue Dart');
+
+        $this->assertFalse($analysis['is_stuck']);
+        $this->assertNull($analysis['stuck_reason']);
+        $this->assertFalse($order->fresh()->is_stuck);
+    }
+
+    public function test_no_movement_repository_filter_strictly_excludes_manifested_and_booked_orders(): void
+    {
+        // 1. Stuck in transit order
+        $stuckInTransit = Order::query()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-STUCK-TRANSIT',
+            'customer_name' => 'In Transit Stuck',
+            'order_date' => '2026-07-20',
+            'status' => 'processing',
+            'shipment_status' => 'in_transit',
+            'is_stuck' => true,
+            'stuck_reason' => 'Stuck at Hub for 48 hrs',
+        ]);
+
+        // 2. Manifested order with stale is_stuck flag
+        $manifestedOrder = Order::query()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-STUCK-MANIFEST',
+            'customer_name' => 'Manifested Order',
+            'order_date' => '2026-07-20',
+            'status' => 'processing',
+            'shipment_status' => 'manifested',
+            'is_stuck' => true, // simulates stale flag
+            'stuck_reason' => 'No tracking update for 48 hrs',
+        ]);
+
+        // 3. Booked order with stale is_stuck flag
+        $bookedOrder = Order::query()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-STUCK-BOOKED',
+            'customer_name' => 'Booked Order',
+            'order_date' => '2026-07-20',
+            'status' => 'processing',
+            'shipment_status' => 'booked',
+            'is_stuck' => true, // simulates stale flag
+        ]);
+
+        $repo = resolve(OrderRepository::class);
+
+        $results = $repo->search(['movement_filter' => 'no_movement']);
+        $this->assertTrue($results->contains('id', $stuckInTransit->id));
+        $this->assertFalse($results->contains('id', $manifestedOrder->id));
+        $this->assertFalse($results->contains('id', $bookedOrder->id));
+
+        $resultsShipmentStatus = $repo->search(['shipment_status' => 'no_movement']);
+        $this->assertTrue($resultsShipmentStatus->contains('id', $stuckInTransit->id));
+        $this->assertFalse($resultsShipmentStatus->contains('id', $manifestedOrder->id));
+        $this->assertFalse($resultsShipmentStatus->contains('id', $bookedOrder->id));
+    }
 }

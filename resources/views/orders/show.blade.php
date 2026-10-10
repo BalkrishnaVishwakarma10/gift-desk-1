@@ -482,7 +482,7 @@
                 <span class="muted">Package Dimensions (L × W × H)</span>
                 <span style="font-family:'IBM Plex Mono',monospace;">{{ floatval($order->length) }} × {{ floatval($order->width) }} × {{ floatval($order->height) }} cm</span>
             </div>
-            @if($order->is_stuck && !in_array($order->shipment_status, ['delivered', 'cancelled', 'rto', 'RTO']))
+            @if($order->is_stuck && in_array(strtolower((string) $order->shipment_status), ['in_transit', 'ofd', 'ndr', 'shipped']))
             <div style="background:#fee2e2; border:1px solid #fecaca; border-radius:8px; padding:10px 12px; display:flex; flex-direction:column; gap:4px;">
                 <div style="display:flex; align-items:center; gap:6px; color:#991b1b; font-weight:700; font-size:0.84rem;">
                     <span>🚨 Stuck Shipment / No Movement Detected</span>
@@ -1220,61 +1220,74 @@
 
         const saveBtn = document.getElementById('show-modal-mb-save-btn');
         const saveText = document.getElementById('show-modal-mb-save-text');
-        saveBtn.disabled = true;
-        saveText.textContent = 'Saving...';
+        const executeManualBooking = function() {
+            saveBtn.disabled = true;
+            saveText.textContent = 'Saving...';
 
-        fetch('{{ route("orders.manual-booking", $order) }}', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': '{{ csrf_token() }}',
-                'Accept': 'application/json'
-            },
-            body: JSON.stringify({
-                courier_name: courierName,
-                awb_number: awbNumber,
-                tracking_url: trackingUrl,
-                booking_date: bookingDate,
-                length: length,
-                width: width,
-                height: height,
-                weight: weight,
-                shipping_cost: shippingCost,
-                remarks: remarks
+            fetch('{{ route("orders.manual-booking", $order) }}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                    'Accept': 'application/json'
+                },
+                body: JSON.stringify({
+                    courier_name: courierName,
+                    awb_number: awbNumber,
+                    tracking_url: trackingUrl,
+                    booking_date: bookingDate,
+                    length: length,
+                    width: width,
+                    height: height,
+                    weight: weight,
+                    shipping_cost: shippingCost,
+                    remarks: remarks
+                })
             })
-        })
-        .then(response => {
-            if (!response.ok) {
-                return response.json().then(err => { throw err; });
-            }
-            return response.json();
-        })
-        .then(data => {
-            if (data.success) {
-                if (typeof window.showToast === 'function') {
-                    window.showToast(data.message || 'Order booked successfully!', 'success');
+            .then(response => {
+                if (!response.ok) {
+                    return response.json().then(err => { throw err; });
                 }
-                setTimeout(() => {
-                    window.location.reload();
-                }, 600);
-            } else {
-                errBox.textContent = data.message || 'Failed to save manual booking.';
+                return response.json();
+            })
+            .then(data => {
+                if (data.success) {
+                    if (typeof window.showToast === 'function') {
+                        window.showToast(data.message || 'Order booked successfully!', 'success');
+                    }
+                    setTimeout(() => {
+                        window.location.reload();
+                    }, 600);
+                } else {
+                    errBox.textContent = data.message || 'Failed to save manual booking.';
+                    errBox.style.display = 'block';
+                    saveBtn.disabled = false;
+                    saveText.textContent = 'Save Booking';
+                }
+            })
+            .catch(err => {
+                console.error(err);
+                let msg = err.message || 'Failed to save manual booking.';
+                if (err.errors) {
+                    msg = Object.values(err.errors).flat().join('\n');
+                }
+                errBox.textContent = msg;
                 errBox.style.display = 'block';
                 saveBtn.disabled = false;
                 saveText.textContent = 'Save Booking';
-            }
-        })
-        .catch(err => {
-            console.error(err);
-            let msg = err.message || 'Failed to save manual booking.';
-            if (err.errors) {
-                msg = Object.values(err.errors).flat().join('\n');
-            }
-            errBox.textContent = msg;
-            errBox.style.display = 'block';
-            saveBtn.disabled = false;
-            saveText.textContent = 'Save Booking';
-        });
+            });
+        };
+
+        if (typeof window.customConfirm === 'function') {
+            window.customConfirm({
+                title: 'Confirm Manual Booking',
+                message: `Are you sure you want to save manual booking for Order <strong>#{{ $order->order_number }}</strong> via <strong>${courierName}</strong>?<br><br><span style="font-size:0.84rem; color:var(--color-text-muted);">AWB Tracking Number: <strong>${awbNumber}</strong></span>`,
+                confirmText: 'Save Booking',
+                cancelText: 'Cancel'
+            }, executeManualBooking);
+        } else if (confirm(`Are you sure you want to save manual booking for Order #{{ $order->order_number }} via ${courierName}?`)) {
+            executeManualBooking();
+        }
     };
 
     document.addEventListener('DOMContentLoaded', function() {

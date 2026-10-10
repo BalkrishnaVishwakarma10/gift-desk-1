@@ -308,6 +308,36 @@ document.addEventListener('DOMContentLoaded', function () {
         trackingField.value = `${prefix}-${randomNum}`;
         createShipmentBtn.disabled = false;
     });
+
+    const shipmentForm = document.getElementById('shipment-form');
+    let isConfirmed = false;
+
+    if (shipmentForm) {
+        shipmentForm.addEventListener('submit', function (e) {
+            if (isConfirmed) return;
+            e.preventDefault();
+
+            const courier = selectedCourierField.value || 'selected courier';
+            const awb = trackingField.value;
+
+            if (typeof window.customConfirm === 'function') {
+                window.customConfirm({
+                    title: 'Confirm Shipment Booking',
+                    message: `Are you sure you want to book shipment for Order <strong>#{{ $order->order_number }}</strong> via <strong>${courier}</strong>?<br><br><span style="font-size:0.84rem; color:var(--color-text-muted);">Assigned AWB tracking number: <strong>${awb}</strong></span>`,
+                    confirmText: 'Create Shipment',
+                    cancelText: 'Cancel'
+                }, function () {
+                    isConfirmed = true;
+                    createShipmentBtn.disabled = true;
+                    shipmentForm.submit();
+                });
+            } else if (confirm(`Are you sure you want to book shipment for Order #{{ $order->order_number }} via ${courier}?`)) {
+                isConfirmed = true;
+                createShipmentBtn.disabled = true;
+                shipmentForm.submit();
+            }
+        });
+    }
 });
 </script>
 @endsection

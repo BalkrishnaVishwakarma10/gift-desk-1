@@ -60,14 +60,15 @@ final class OrderRepository implements OrderRepositoryInterface
                     }
 
                     if ($hasNoMovement) {
+                        $transitStatuses = ['in_transit', 'ofd', 'ndr', 'shipped', 'IN_TRANSIT', 'OFD', 'NDR', 'SHIPPED'];
                         if (! empty($cases)) {
-                            $q->orWhere(function ($stuckQ) {
+                            $q->orWhere(function ($stuckQ) use ($transitStatuses) {
                                 $stuckQ->where('is_stuck', true)
-                                    ->whereNotIn('shipment_status', ['delivered', 'cancelled', 'rto', 'RTO']);
+                                    ->whereIn('shipment_status', $transitStatuses);
                             });
                         } else {
                             $q->where('is_stuck', true)
-                                ->whereNotIn('shipment_status', ['delivered', 'cancelled', 'rto', 'RTO']);
+                                ->whereIn('shipment_status', $transitStatuses);
                         }
                     }
                 });
@@ -177,7 +178,7 @@ final class OrderRepository implements OrderRepositoryInterface
             ->when($filters['movement_filter'] ?? null, function ($query, $movementFilter) {
                 if ($movementFilter === 'no_movement' || $movementFilter === 'stuck') {
                     $query->where('is_stuck', true)
-                        ->whereNotIn('shipment_status', ['delivered', 'cancelled', 'rto', 'RTO']);
+                        ->whereIn('shipment_status', ['in_transit', 'ofd', 'ndr', 'shipped', 'IN_TRANSIT', 'OFD', 'NDR', 'SHIPPED']);
                 } elseif ($movementFilter === 'normal') {
                     $query->where('is_stuck', false);
                 }
@@ -248,14 +249,26 @@ final class OrderRepository implements OrderRepositoryInterface
                 if ($term === '') {
                     return;
                 }
-                $query->where(function ($inner) use ($term): void {
+                $cleanTerm = str_replace([' ', '-', '_'], '', $term);
+                $query->where(function ($inner) use ($term, $cleanTerm): void {
                     $inner->where('order_number', 'like', '%'.$term.'%')
                         ->orWhere('customer_name', 'like', '%'.$term.'%')
                         ->orWhere('customer_email', 'like', '%'.$term.'%')
                         ->orWhere('awb_number', 'like', '%'.$term.'%')
                         ->orWhere('customer_phone', 'like', '%'.$term.'%')
                         ->orWhere('alternate_phone', 'like', '%'.$term.'%')
-                        ->orWhere('city', 'like', '%'.$term.'%');
+                        ->orWhere('city', 'like', '%'.$term.'%')
+                        ->orWhereHas('shipmentLogs', function ($sl) use ($term, $cleanTerm): void {
+                            $sl->where('tracking_number', 'like', '%'.$term.'%');
+                            if ($cleanTerm !== '' && $cleanTerm !== $term) {
+                                $sl->orWhere('tracking_number', 'like', '%'.$cleanTerm.'%');
+                            }
+                        });
+
+                    if ($cleanTerm !== '' && $cleanTerm !== $term) {
+                        $inner->orWhere('awb_number', 'like', '%'.$cleanTerm.'%')
+                            ->orWhere('order_number', 'like', '%'.$cleanTerm.'%');
+                    }
                 });
             });
             $sort = $filters['sort'] ?? null;
