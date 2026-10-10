@@ -793,9 +793,6 @@
                             </div>
                         </div>
                         <div>
-                            <div style="font-weight: 700; font-size: 8px; margin-top: 1px;">
-                                GSTIN No.: 27AAICM2618R1ZV
-                            </div>
                             <div class="footer-bottom-row">
                                 <span style="font-style: italic;">Shipped by Plantsguru</span>
                             </div>

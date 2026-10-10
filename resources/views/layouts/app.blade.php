@@ -835,6 +835,7 @@
             const confirmText = currentOptions.confirmText || 'Confirm';
             const cancelText = currentOptions.cancelText || 'Cancel';
             const isDanger = currentOptions.isDanger || false;
+            const isWarning = currentOptions.isWarning || false;
             const showInput = currentOptions.showInput || false;
 
             titleEl.textContent = title;
@@ -861,11 +862,24 @@
                 cancelBtn.style.display = '';
             }
 
+            // Reset any inline overrides
+            submitBtn.style.background = '';
+            submitBtn.style.borderColor = '';
+            submitBtn.style.color = '';
+
             if (isDanger) {
                 submitBtn.className = 'btn btn-danger';
                 iconWrapper.style.background = 'var(--color-danger-soft)';
                 iconWrapper.style.color = 'var(--color-danger)';
                 iconWrapper.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2M10 11v6M14 11v6"/></svg>';
+            } else if (isWarning) {
+                submitBtn.className = 'btn';
+                submitBtn.style.background = '#d97706';
+                submitBtn.style.borderColor = '#d97706';
+                submitBtn.style.color = '#ffffff';
+                iconWrapper.style.background = 'rgba(217, 119, 6, 0.12)';
+                iconWrapper.style.color = '#d97706';
+                iconWrapper.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>';
             } else {
                 submitBtn.className = 'btn btn-primary';
                 iconWrapper.style.background = 'var(--color-brand-soft)';

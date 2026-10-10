@@ -41,12 +41,38 @@ final class ShipmentMovementAnalyzer
     }
 
     /**
+     * Active in-transit shipment statuses where movement tracking / stuck detection applies.
+     * Shipments before this (not_booked, booked, manifest_pending, manifested) or after this (delivered, rto, cancelled)
+     * are NOT evaluated for no movement.
+     */
+    public const ACTIVE_TRANSIT_STATUSES = [
+        'in_transit',
+        'ofd',
+        'ndr',
+        'shipped',
+    ];
+
+    /**
+     * Determine if a given shipment status is in active transit (after manifested).
+     */
+    public function isInActiveTransit(?string $status): bool
+    {
+        if ($status === null) {
+            return false;
+        }
+
+        $normalized = strtolower(trim($status));
+
+        return in_array($normalized, self::ACTIVE_TRANSIT_STATUSES, true);
+    }
+
+    /**
      * Analyze raw tracking response and apply calculated movement data to the order.
      */
-    public function analyzeAndApply(Order $order, array $rawResponse, ?string $courier = null): array
+    public function analyzeAndApply(Order $order, array $rawResponse, ?string $courier = null, ?string $effectiveStatus = null): array
     {
         $courierName = $courier ?: $order->courier_name ?: 'Unknown';
-        $analysis = $this->analyze($order, $rawResponse, $courierName);
+        $analysis = $this->analyze($order, $rawResponse, $courierName, $effectiveStatus);
 
         $order->forceFill([
             'is_stuck' => $analysis['is_stuck'],
@@ -68,7 +94,7 @@ final class ShipmentMovementAnalyzer
     /**
      * Core movement analysis algorithm.
      */
-    public function analyze(Order $order, array $rawResponse, string $courier): array
+    public function analyze(Order $order, array $rawResponse, string $courier, ?string $effectiveStatus = null): array
     {
         $thresholds = $this->getThresholds();
         $events = $this->extractStandardEvents($rawResponse, $courier, $order->id);
@@ -100,6 +126,33 @@ final class ShipmentMovementAnalyzer
                     'total_scans' => $sortedEvents->count(),
                     'locations' => $sortedEvents->pluck('location')->filter()->values()->all(),
                     'normalized_status' => $normalizedStatus->value,
+                ],
+            ];
+        }
+
+        // Determine effective shipment status
+        $currentStatus = $effectiveStatus !== null
+            ? strtolower(trim($effectiveStatus))
+            : strtolower(trim((string) $order->shipment_status));
+
+        // No movements start capturing from in transit (i.e. after manifested).
+        // Before manifested (not_booked, booked, manifest_pending) or at manifested (before entering in_transit),
+        // we do NOT capture no movement.
+        if (! $this->isInActiveTransit($currentStatus)) {
+            return [
+                'is_stuck' => false,
+                'stuck_reason' => null,
+                'all_reasons' => [],
+                'normalized_status' => $normalizedStatus->value,
+                'current_location' => $latestEvent?->location ?: $order->current_location,
+                'last_movement_at' => $latestEvent?->eventDateTime ?: $order->last_movement_at,
+                'last_tracking_at' => $latestEvent?->eventDateTime ?: ($order->last_tracking_at ?: now()),
+                'expected_delivery_at' => $expectedDeliveryDate ?: $order->expected_delivery_at,
+                'summary' => [
+                    'total_scans' => $sortedEvents->count(),
+                    'locations' => $sortedEvents->pluck('location')->filter()->values()->all(),
+                    'normalized_status' => $normalizedStatus->value,
+                    'reasons' => [],
                 ],
             ];
         }

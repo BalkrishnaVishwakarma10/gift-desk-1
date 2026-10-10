@@ -524,5 +524,165 @@ class ProjectFulfillmentTest extends TestCase
         $this->assertEquals(365, $fulfillment->target_plants_count);
         $this->assertEquals(100, $fulfillment->purchased_plants_count);
     }
+
+    public function test_user_can_reset_requirement_and_procured_counts_and_spend_are_reset_while_preserving_target(): void
+    {
+        $user = User::query()->create([
+            'name' => 'Requirement Admin 5',
+            'email' => 'reqadmin5@plantsguru.com',
+            'password' => bcrypt('password'),
+        ]);
+
+        $project = Project::query()->create([
+            'name' => 'Reset Req Test Project',
+            'code' => 'PRJ-REQ-05',
+            'client_name' => 'Reset Client',
+            'project_value' => 50000.00,
+            'project_requirements' => [
+                [
+                    'category' => 'plants_name',
+                    'name' => 'Spider Plant (Small)',
+                    'quantity' => 1000,
+                    'purchased_qty' => 500,
+                    'amount_per_unit' => 20.00,
+                    'total_amount' => 10000.00,
+                ],
+                [
+                    'category' => 'pot_type',
+                    'name' => 'Plastic Pot (Size: 3 inch)',
+                    'quantity' => 1000,
+                    'purchased_qty' => 300,
+                    'amount_per_unit' => 5.00,
+                    'total_amount' => 1500.00,
+                ],
+            ],
+        ]);
+
+        // Add a procurement log for the spider plant
+        $project->procurementLogs()->create([
+            'user_id' => $user->id,
+            'category' => 'plants',
+            'item_name' => 'Spider Plant (Small)',
+            'quantity_added' => 200,
+            'amount_per_unit' => 20.00,
+            'total_amount' => 4000.00,
+        ]);
+
+        // Sync initial fulfillment state
+        $fulfillment = $project->getOrCreateFulfillment();
+        $this->assertEquals(2, count($project->project_requirements));
+
+        // Reset the first requirement (Spider Plant)
+        $response = $this->actingAs($user)->post(route('fulfillment.requirements.reset', [$project, 0]));
+
+        $response->assertRedirect(route('fulfillment.show', $project));
+
+        $project->refresh();
+
+        // 1. Requirement must NOT be deleted: still 2 requirements!
+        $this->assertCount(2, $project->project_requirements);
+
+        // 2. Target quantity, specification name, and category are preserved
+        $this->assertEquals('Spider Plant (Small)', $project->project_requirements[0]['name']);
+        $this->assertEquals('plants_name', $project->project_requirements[0]['category']);
+        $this->assertEquals(1000, $project->project_requirements[0]['quantity']);
+
+        // 3. Procured quantity and spend are reset to 0
+        $this->assertEquals(0, $project->project_requirements[0]['purchased_qty']);
+        $this->assertEquals(0.00, (float) $project->project_requirements[0]['total_amount']);
+
+        // 4. Procurement logs for that item were deleted
+        $this->assertEquals(0, $project->procurementLogs()->where('item_name', 'Spider Plant (Small)')->count());
+
+        // 5. Fulfillment progress reflects reset
+        $fulfillment = $project->fulfillment;
+        $spiderProg = collect($fulfillment->requirements_progress)->firstWhere('name', 'Spider Plant (Small)');
+        $this->assertNotNull($spiderProg);
+        $this->assertEquals(0, $spiderProg['purchased_qty']);
+        $this->assertEquals(0.00, (float) $spiderProg['spend_amount']);
+
+        // 6. Project show page renders without errors and shows updated spend
+        $showResponse = $this->actingAs($user)->get(route('fulfillment.show', $project));
+        $showResponse->assertOk();
+    }
+
+    public function test_editing_procurement_overwrites_existing_data_and_updates_total_spend_without_accumulating(): void
+    {
+        $user = User::query()->create([
+            'name' => 'Spend Tester',
+            'email' => 'spendtester@plantsguru.com',
+            'password' => bcrypt('password'),
+            'role' => 'admin',
+        ]);
+
+        $project = Project::query()->create([
+            'name' => 'Spend Accumulation Test Project',
+            'client_name' => 'Acme Corp',
+            'code' => 'SPEND-001',
+            'project_value' => 50000.00,
+            'project_requirements' => [
+                [
+                    'category' => 'plants_name',
+                    'name' => 'Snake Plant',
+                    'quantity' => 100,
+                    'purchased_qty' => 20,
+                    'amount_per_unit' => 50.00,
+                    'total_amount' => 1000.00,
+                ],
+            ],
+        ]);
+
+        $project->procurementLogs()->create([
+            'user_id' => $user->id,
+            'category' => 'plants',
+            'item_name' => 'Snake Plant',
+            'quantity_added' => 20,
+            'amount_per_unit' => 50.00,
+            'other_expenses' => 0.00,
+            'total_amount' => 1000.00,
+        ]);
+
+        $project->getOrCreateFulfillment();
+
+        // 1. Initial spend on page should be ₹1,000.00
+        $initResponse = $this->actingAs($user)->get(route('fulfillment.show', $project));
+        $initResponse->assertOk();
+        $initResponse->assertSee('1,000.00');
+
+        // 2. User edits the procurement from 20 units (₹1,000) to 35 units @ ₹60 = ₹2,100
+        $updateResponse = $this->actingAs($user)->put(route('fulfillment.requirements.update', [$project, 0]), [
+            'category' => 'plants_name',
+            'name' => 'Snake Plant',
+            'quantity' => 100,
+            'purchased_qty' => 35,
+            'amount_per_unit' => 60.00,
+            'total_amount' => 2100.00,
+        ]);
+        $updateResponse->assertRedirect(route('fulfillment.show', $project));
+
+        $project->refresh();
+
+        // Must NOT be 20 + 35 = 55! Must be exactly 35!
+        $this->assertEquals(35, $project->project_requirements[0]['purchased_qty']);
+        $this->assertEquals(2100.00, (float) $project->project_requirements[0]['total_amount']);
+
+        $fulfillment = $project->fulfillment;
+        $snakeProg = collect($fulfillment->requirements_progress)->firstWhere('name', 'Snake Plant');
+        $this->assertEquals(35, $snakeProg['purchased_qty']);
+        $this->assertEquals(2100.00, (float) $snakeProg['spend_amount']);
+        $this->assertEquals(35, $fulfillment->purchased_plants_count);
+
+        // Procurement logs must be updated in place, NOT duplicated or accumulated
+        $this->assertEquals(1, $project->procurementLogs()->where('item_name', 'Snake Plant')->count());
+        $log = $project->procurementLogs()->where('item_name', 'Snake Plant')->first();
+        $this->assertEquals(35, $log->quantity_added);
+        $this->assertEquals(2100.00, (float) $log->total_amount);
+
+        // 3. Page must show new total spend of ₹2,100.00, NOT old ₹1,000.00 or accumulated ₹3,100.00
+        $afterResponse = $this->actingAs($user)->get(route('fulfillment.show', $project));
+        $afterResponse->assertOk();
+        $afterResponse->assertSee('2,100.00');
+        $afterResponse->assertDontSee('3,100.00');
+    }
 }
 

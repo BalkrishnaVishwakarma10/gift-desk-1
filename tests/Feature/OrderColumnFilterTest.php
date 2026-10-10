@@ -307,9 +307,9 @@ final class OrderColumnFilterTest extends TestCase
         $indexRes = $this->actingAs($admin)->get(route('orders.index'));
         $indexRes->assertOk();
         $indexRes->assertSee('name="sort"', false);
-        $indexRes->assertSee('value="date_desc"', false);
-        $indexRes->assertSee('value="order_asc"', false);
-        $indexRes->assertSee('value="age_desc"', false);
+        $indexRes->assertSee("selectSortOption('date_desc')", false);
+        $indexRes->assertSee("selectSortOption('order_asc')", false);
+        $indexRes->assertSee("selectSortOption('age_desc')", false);
 
         // Create 2 test orders with distinct dates and numbers
         $ordA = Order::factory()->create([
@@ -388,5 +388,42 @@ final class OrderColumnFilterTest extends TestCase
         $posYoung = strpos($resAgeDesc->getContent(), 'ORD-AGE-1DAY');
         $posOld = strpos($resAgeDesc->getContent(), 'ORD-AGE-5DAYS');
         $this->assertLessThan($posYoung, $posOld);
+    }
+
+    public function test_search_box_matches_full_awb_even_when_only_in_shipment_logs_or_with_spaces(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        // Order where awb is stored ONLY in shipmentLogs, not on orders table
+        $orderLogOnly = Order::factory()->create([
+            'order_number' => 'ORD-LOG-AWB',
+            'awb_number' => null,
+            'customer_phone' => '9111111111',
+            'city' => 'Delhi',
+        ]);
+        $orderLogOnly->shipmentLogs()->create([
+            'shipment_status' => 'booked',
+            'tracking_number' => '53690851395',
+            'courier_name' => 'Blue Dart',
+        ]);
+
+        $orderOther = Order::factory()->create([
+            'order_number' => 'ORD-OTHER-99',
+            'awb_number' => null,
+            'customer_phone' => '9888888888',
+            'city' => 'Mumbai',
+        ]);
+
+        // 1. Search by exact full 11-digit AWB
+        $resFull = $this->actingAs($admin)->get(route('orders.index', ['search' => '53690851395']));
+        $resFull->assertOk();
+        $resFull->assertSee('ORD-LOG-AWB');
+        $resFull->assertDontSee('ORD-OTHER-99');
+
+        // 2. Search by AWB with spaces (e.g. copied from tracking portal: "5369 0851 395")
+        $resSpaced = $this->actingAs($admin)->get(route('orders.index', ['search' => '5369 0851 395']));
+        $resSpaced->assertOk();
+        $resSpaced->assertSee('ORD-LOG-AWB');
+        $resSpaced->assertDontSee('ORD-OTHER-99');
     }
 }

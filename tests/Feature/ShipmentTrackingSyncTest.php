@@ -523,4 +523,129 @@ final class ShipmentTrackingSyncTest extends TestCase
         $this->assertSame('SHIPMENT FURTHER CONNECTED', $result['scans'][0]['Scan']);
         $this->assertSame('HINJEWADI WAREHOUSE, KONDHWA, MAHARASHTRA', $result['scans'][0]['ScannedLocation']);
     }
+
+    public function test_it_scopes_refresh_tracking_to_active_project_in_session(): void
+    {
+        $projectA = Project::query()->create([
+            'name' => 'Project Alpha',
+            'code' => 'PA-01',
+            'client_name' => 'Client A',
+            'status' => 'active',
+        ]);
+
+        $projectB = Project::query()->create([
+            'name' => 'Project Beta',
+            'code' => 'PB-01',
+            'client_name' => 'Client B',
+            'status' => 'active',
+        ]);
+
+        $orderA = Order::query()->create([
+            'project_id' => $projectA->id,
+            'order_number' => 'ORD-ALPHA-1',
+            'customer_name' => 'Customer A',
+            'order_date' => '2026-10-08',
+            'status' => 'confirmed',
+            'shipment_status' => 'in_transit',
+            'courier_name' => 'Blue Dart',
+            'awb_number' => 'AWB-ALPHA-1',
+        ]);
+
+        $orderB = Order::query()->create([
+            'project_id' => $projectB->id,
+            'order_number' => 'ORD-BETA-1',
+            'customer_name' => 'Customer B',
+            'order_date' => '2026-10-08',
+            'status' => 'confirmed',
+            'shipment_status' => 'in_transit',
+            'courier_name' => 'Blue Dart',
+            'awb_number' => 'AWB-BETA-1',
+        ]);
+
+        $this->mock(BlueDartService::class, function (MockInterface $mock) {
+            $mock->shouldReceive('trackShipment')
+                ->once()
+                ->withArgs(fn ($partner, $awb) => $awb === 'AWB-ALPHA-1')
+                ->andReturn([
+                    'success' => true,
+                    'status' => 'In Transit',
+                    'raw_response' => ['status' => 'IN_TRANSIT'],
+                ]);
+        });
+
+        $response = $this->actingAs($this->user)
+            ->withSession(['active_project_id' => $projectA->id])
+            ->postJson('/orders/refresh-tracking');
+
+        $response->assertStatus(200)
+            ->assertJson([
+                'success' => true,
+                'total' => 1,
+            ]);
+
+        $this->assertStringContainsString('Project Alpha', (string) $response->json('message'));
+    }
+
+    public function test_it_scopes_refresh_tracking_to_requested_project_id(): void
+    {
+        $projectA = Project::query()->create([
+            'name' => 'Project Alpha 2',
+            'code' => 'PA-02',
+            'client_name' => 'Client A',
+            'status' => 'active',
+        ]);
+
+        $projectB = Project::query()->create([
+            'name' => 'Project Beta 2',
+            'code' => 'PB-02',
+            'client_name' => 'Client B',
+            'status' => 'active',
+        ]);
+
+        $orderA = Order::query()->create([
+            'project_id' => $projectA->id,
+            'order_number' => 'ORD-ALPHA-2',
+            'customer_name' => 'Customer A',
+            'order_date' => '2026-10-08',
+            'status' => 'confirmed',
+            'shipment_status' => 'in_transit',
+            'courier_name' => 'Blue Dart',
+            'awb_number' => 'AWB-ALPHA-2',
+        ]);
+
+        $orderB = Order::query()->create([
+            'project_id' => $projectB->id,
+            'order_number' => 'ORD-BETA-2',
+            'customer_name' => 'Customer B',
+            'order_date' => '2026-10-08',
+            'status' => 'confirmed',
+            'shipment_status' => 'in_transit',
+            'courier_name' => 'Blue Dart',
+            'awb_number' => 'AWB-BETA-2',
+        ]);
+
+        $this->mock(BlueDartService::class, function (MockInterface $mock) {
+            $mock->shouldReceive('trackShipment')
+                ->once()
+                ->withArgs(fn ($partner, $awb) => $awb === 'AWB-BETA-2')
+                ->andReturn([
+                    'success' => true,
+                    'status' => 'In Transit',
+                    'raw_response' => ['status' => 'IN_TRANSIT'],
+                ]);
+        });
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/orders/refresh-tracking', [
+                'project_id' => $projectB->id,
+            ]);
+
+        $response->assertStatus(200)
+            ->assertJson([
+                'success' => true,
+                'total' => 1,
+            ]);
+
+        $this->assertStringContainsString('Project Beta 2', (string) $response->json('message'));
+    }
 }
