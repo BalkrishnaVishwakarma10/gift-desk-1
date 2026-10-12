@@ -14,6 +14,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -346,6 +347,7 @@ final class CourierSettingsController extends Controller
                 }
             }
 
+            $p['logo_path'] = $p['logo_path'] ?? null;
             $filtered[] = $p;
         }
 
@@ -496,6 +498,8 @@ final class CourierSettingsController extends Controller
     public function update(Request $request, string $id): RedirectResponse
     {
         $validated = $request->validate([
+            'logo' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp,svg', 'max:2048'],
+            'remove_logo' => ['nullable'],
             'active_environment' => ['required', 'string', 'in:production,test'],
 
             'production' => ['required', 'array'],
@@ -589,6 +593,39 @@ final class CourierSettingsController extends Controller
             if ($p['id'] === $id) {
                 $p['is_active'] = $isActive;
                 $p['active_environment'] = $validated['active_environment'];
+
+                // Handle logo upload or removal
+                if ($request->hasFile('logo')) {
+                    $file = $request->file('logo');
+                    $filename = 'logo_' . Str::slug($p['name']) . '_' . time() . '.' . $file->getClientOriginalExtension();
+
+                    $storedRelPath = $file->storeAs('courier-logos', $filename, 'public');
+
+                    $publicDestDir = public_path('storage/courier-logos');
+                    if (! file_exists($publicDestDir)) {
+                        @mkdir($publicDestDir, 0755, true);
+                    }
+                    @copy($file->getRealPath(), $publicDestDir . '/' . $filename);
+
+                    if (! empty($p['logo_path'])) {
+                        Storage::disk('public')->delete($p['logo_path']);
+                        $oldPublic = public_path('storage/' . $p['logo_path']);
+                        if (file_exists($oldPublic)) {
+                            @unlink($oldPublic);
+                        }
+                    }
+
+                    $p['logo_path'] = $storedRelPath;
+                } elseif ($request->filled('remove_logo') && ($request->input('remove_logo') == '1' || $request->input('remove_logo') === 'true')) {
+                    if (! empty($p['logo_path'])) {
+                        Storage::disk('public')->delete($p['logo_path']);
+                        $oldPublic = public_path('storage/' . $p['logo_path']);
+                        if (file_exists($oldPublic)) {
+                            @unlink($oldPublic);
+                        }
+                    }
+                    $p['logo_path'] = null;
+                }
 
                 $p['production'] = $validated['production'];
                 $p['production']['api_base_url'] = rtrim($validated['production']['api_base_url'], '/');
