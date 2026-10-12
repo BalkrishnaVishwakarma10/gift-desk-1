@@ -529,4 +529,99 @@ final class ManifestManagementTest extends TestCase
         $resNew->assertJsonPath('success', true);
         $this->assertSame('Blue Dart', $manifest->fresh()->courier_name);
     }
+
+    public function test_delhivery_services_variants_scan_into_single_manifest_and_reject_other_couriers(): void
+    {
+        $order1 = Order::factory()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-DEL-10KG',
+            'awb_number' => 'AWB-DEL-10KG',
+            'courier_name' => 'Delhivery 10 kg',
+            'shipment_status' => 'booked',
+        ]);
+
+        $order2 = Order::factory()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-DEL-MPS',
+            'awb_number' => 'AWB-DEL-MPS',
+            'courier_name' => 'delhivery heavy mps',
+            'shipment_status' => 'booked',
+        ]);
+
+        $order3 = Order::factory()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-DEL-5KG',
+            'awb_number' => 'AWB-DEL-5KG',
+            'courier_name' => 'Delhivery Surface 5KG',
+            'shipment_status' => 'booked',
+        ]);
+
+        $orderBD = Order::factory()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-BD-DIFF',
+            'awb_number' => 'AWB-BD-DIFF',
+            'courier_name' => 'Blue Dart',
+            'shipment_status' => 'booked',
+        ]);
+
+        // 1. Scan first Delhivery order (10 kg) -> resolves canonical name to 'Delhivery'
+        $res1 = $this->actingAs($this->user)->postJson(route('manifest.scan'), [
+            'awb' => 'AWB-DEL-10KG',
+        ]);
+
+        $res1->assertOk();
+        $res1->assertJsonPath('success', true);
+        $this->assertSame('Delhivery', $res1->json('courier_name'));
+        $this->assertSame('Delhivery', $res1->json('item.courier_name'));
+
+        // 2. Scan second Delhivery variant ('delhivery heavy mps') with current_courier = 'Delhivery'
+        $res2 = $this->actingAs($this->user)->postJson(route('manifest.scan'), [
+            'awb' => 'AWB-DEL-MPS',
+            'current_courier' => 'Delhivery',
+        ]);
+
+        $res2->assertOk();
+        $res2->assertJsonPath('success', true);
+        $this->assertSame('Delhivery', $res2->json('courier_name'));
+
+        // 3. Scan third Delhivery variant ('Delhivery Surface 5KG') with current_courier = 'Delhivery'
+        $res3 = $this->actingAs($this->user)->postJson(route('manifest.scan'), [
+            'awb' => 'AWB-DEL-5KG',
+            'current_courier' => 'Delhivery',
+        ]);
+
+        $res3->assertOk();
+        $res3->assertJsonPath('success', true);
+        $this->assertSame('Delhivery', $res3->json('courier_name'));
+
+        // 4. Scan Blue Dart while scanning for Delhivery -> rejected with mismatch
+        $res4 = $this->actingAs($this->user)->postJson(route('manifest.scan'), [
+            'awb' => 'AWB-BD-DIFF',
+            'current_courier' => 'Delhivery',
+        ]);
+
+        $res4->assertStatus(422);
+        $res4->assertJsonPath('success', false);
+        $res4->assertJsonPath('courier_mismatch', true);
+        $res4->assertJsonPath('current_courier', 'Delhivery');
+        $res4->assertJsonPath(
+            'message',
+            'Currently you are scanning for Delhivery. If you want to scan any other courier, you need to open a new manifest scan.'
+        );
+
+        // 5. Finalize the manifest with all 3 Delhivery orders
+        $storeRes = $this->actingAs($this->user)->post(route('manifest.store'), [
+            'order_ids' => [$order1->id, $order2->id, $order3->id],
+        ]);
+
+        $storeRes->assertRedirect();
+        $this->assertDatabaseCount('manifests', 1);
+        $manifest = Manifest::first();
+        $this->assertSame('Delhivery', $manifest->courier_name);
+        $this->assertSame(3, $manifest->items()->count());
+        $this->assertSame('manifested', $order1->fresh()->shipment_status);
+        $this->assertSame('manifested', $order2->fresh()->shipment_status);
+        $this->assertSame('manifested', $order3->fresh()->shipment_status);
+        $this->assertSame('booked', $orderBD->fresh()->shipment_status);
+    }
 }

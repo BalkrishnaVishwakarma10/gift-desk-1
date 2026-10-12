@@ -123,6 +123,14 @@ final class ManifestService implements ManifestServiceInterface
             return 'Shree Maruti';
         }
 
+        if (str_contains($lower, 'delhivery')) {
+            return 'Delhivery';
+        }
+
+        if (str_contains($lower, 'amazon')) {
+            return 'Amazon Shipping';
+        }
+
         return $courier ?: 'Unknown Courier';
     }
 
@@ -139,24 +147,26 @@ final class ManifestService implements ManifestServiceInterface
             return true;
         }
 
-        $lowerA = strtolower($a);
-        $lowerB = strtolower($b);
+        $canonicalA = self::getCanonicalCourierDisplay($a);
+        $canonicalB = self::getCanonicalCourierDisplay($b);
 
-        $isBlueA = str_contains($lowerA, 'blue') || str_contains($lowerA, 'dart');
-        $isBlueB = str_contains($lowerB, 'blue') || str_contains($lowerB, 'dart');
-        if ($isBlueA || $isBlueB) {
-            return $isBlueA && $isBlueB;
+        $knownCanonicals = [
+            'Blue Dart',
+            'Shree Maruti',
+            'Delhivery',
+            'Amazon Shipping',
+        ];
+
+        $isKnownA = in_array($canonicalA, $knownCanonicals, true);
+        $isKnownB = in_array($canonicalB, $knownCanonicals, true);
+
+        if ($isKnownA || $isKnownB) {
+            return $canonicalA === $canonicalB;
         }
 
-        $isMarutiA = str_contains($lowerA, 'maruti') || str_contains($lowerA, 'shree');
-        $isMarutiB = str_contains($lowerB, 'maruti') || str_contains($lowerB, 'shree');
-        if ($isMarutiA || $isMarutiB) {
-            return $isMarutiA && $isMarutiB;
-        }
-
-        // For other couriers, match after stripping non-alphanumeric characters
-        $cleanA = preg_replace('/[^a-z0-9]/', '', $lowerA);
-        $cleanB = preg_replace('/[^a-z0-9]/', '', $lowerB);
+        // For other custom couriers, match after stripping non-alphanumeric characters
+        $cleanA = preg_replace('/[^a-z0-9]/', '', strtolower($a));
+        $cleanB = preg_replace('/[^a-z0-9]/', '', strtolower($b));
 
         return $cleanA === $cleanB;
     }

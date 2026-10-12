@@ -134,7 +134,7 @@ final class ManifestController extends Controller
             ->paginate(15)
             ->withQueryString();
 
-        $courierOptions = collect(['Blue Dart', 'Shree Maruti', 'Shipmozo'])
+        $courierOptions = collect(['Blue Dart', 'Shree Maruti', 'Delhivery', 'Shipmozo'])
             ->merge(Manifest::query()->whereNotNull('courier_name')->where('courier_name', '!=', '')->pluck('courier_name'))
             // ->merge(Order::query()->whereNotNull('courier_name')->where('courier_name', '!=', '')->pluck('courier_name'))
             ->unique()
