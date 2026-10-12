@@ -691,12 +691,12 @@ class ShipmozoService
 
             if (! $courierId) {
                 $rateErrMsg = $rateResponse->json()['message'] ?? $rateResponse->body();
-                Log::error("[Shipmozo] generateWaybill: Courier '{$courier}' is not serviceable for Order: {$order->order_number}. Rate response: {$rateErrMsg}");
+                Log::error("[Shipmozo] generateWaybill: Courier '{$courier}' could not be assigned for Order: {$order->order_number}. Rate response: {$rateErrMsg}");
                 $this->saveDraftShipment($order, $pushResponseData ?? [], $shipId, $referenceId);
 
                 return [
                     'success' => false,
-                    'message' => "Shipmozo rate calculation error: Selected courier '{$courier}' is not serviceable for this delivery pincode.".($rateErrMsg ? ' ('.$rateErrMsg.')' : ''),
+                    'message' => "Courier not assigned: Selected courier '{$courier}' could not be assigned or is not serviceable for this delivery pincode. Please try again or select another available courier.".($rateErrMsg ? ' ('.$rateErrMsg.')' : ''),
                 ];
             }
 

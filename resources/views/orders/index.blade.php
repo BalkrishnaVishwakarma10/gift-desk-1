@@ -4041,12 +4041,16 @@
             submitBtn.style.opacity = '0.7';
             submitBtn.innerHTML = `<span style="border:2px solid rgba(255,255,255,.4); border-top-color:#fff; border-radius:50%; width:14px; height:14px; animation:cs-spin 0.7s linear infinite; display:inline-block;"></span> Creating...`;
 
+            const selectedCourierName = (csSelectedCourier.partner === 'Shipmozo' && csSelectedCourier.courier === 'Shipmozo' && csSelectedCourier.service)
+                ? csSelectedCourier.service
+                : csSelectedCourier.courier;
+
             fetch('/api/shipments/create', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF() },
                 body: JSON.stringify({
                     order_ids:         [csOrderId],
-                    courier_selection: csSelectedCourier.courier,
+                    courier_selection: selectedCourierName,
                     weight_override:   weight,  // grams (DB now stores grams)
                     length:            length,
                     width:             width,
