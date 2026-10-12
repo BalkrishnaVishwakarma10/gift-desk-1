@@ -400,5 +400,150 @@ class ShipmozoCourierTest extends TestCase
         $this->assertSame(\App\Enums\NormalizedShipmentStatus::PICKED_UP, $pickedUp);
         $this->assertTrue($pickedUp->isInTransit());
     }
+
+    public function test_individual_shipment_creation_preserves_specific_shipmozo_courier_selection(): void
+    {
+        $user = $this->createAdminUser();
+        $order = $this->createOrder([
+            'shipping_address' => '123 Test Street, Pune',
+            'pincode' => '411001',
+            'length' => 10,
+            'width' => 10,
+            'height' => 10,
+            'weight' => 500,
+        ]);
+
+        \App\Models\Setting::setValue('courier_partners', json_encode([
+            [
+                'id' => 'shipmozo-1',
+                'name' => 'Shipmozo',
+                'active_environment' => 'production',
+                'is_active' => true,
+                'production' => [
+                    'api_base_url' => 'https://api.shipmozo.com/app/api/v1',
+                    'public_key' => 'test-pub-key',
+                    'private_key' => 'test-priv-key',
+                    'warehouse_id' => 'WH-01',
+                ],
+            ],
+        ]));
+
+        $assignedCourierId = null;
+
+        Http::fake([
+            '*/push-order*' => Http::response([
+                'result' => '1',
+                'message' => 'Success',
+                'data' => [
+                    'order_id' => 'SHIP-SM-888',
+                    'reference_id' => 'REF-SM-12345',
+                ],
+            ], 200),
+            '*/rate-calculator*' => Http::response([
+                'result' => '1',
+                'data' => [
+                    ['id' => 101, 'name' => 'Amazon Shipping 500gm', 'total_charges' => 45],
+                    ['id' => 202, 'name' => 'Delhivery 10 kg', 'total_charges' => 120],
+                ],
+            ], 200),
+            '*/assign-courier*' => function (Request $request) use (&$assignedCourierId) {
+                $assignedCourierId = $request->data()['courier_id'] ?? null;
+
+                return Http::response([
+                    'result' => '1',
+                    'message' => 'Courier Assigned Successfully',
+                ], 200);
+            },
+            '*/schedule-pickup*' => Http::response([
+                'result' => '1',
+                'data' => [
+                    'awb_number' => 'DELHIVERY-AWB-999',
+                ],
+            ], 200),
+        ]);
+
+        $response = $this->actingAs($user)->postJson('/api/shipments/create', [
+            'order_ids' => [$order->id],
+            'courier_selection' => 'Delhivery 10 kg',
+        ]);
+
+        $response->assertOk();
+        $response->assertJson(['success' => true]);
+
+        // Verify Delhivery (ID: 202) was assigned, NOT Amazon Shipping (ID: 101)
+        $this->assertEquals('202', (string) $assignedCourierId);
+
+        $order->refresh();
+        $this->assertEquals('booked', $order->shipment_status);
+        $this->assertEquals('Delhivery 10 kg', $order->courier_name);
+        $this->assertEquals('DELHIVERY-AWB-999', $order->awb_number);
+    }
+
+    public function test_individual_shipment_creation_fails_without_auto_selecting_when_courier_not_serviceable(): void
+    {
+        $user = $this->createAdminUser();
+        $order = $this->createOrder([
+            'shipping_address' => '123 Test Street, Pune',
+            'pincode' => '411001',
+            'length' => 10,
+            'width' => 10,
+            'height' => 10,
+            'weight' => 500,
+        ]);
+
+        \App\Models\Setting::setValue('courier_partners', json_encode([
+            [
+                'id' => 'shipmozo-1',
+                'name' => 'Shipmozo',
+                'active_environment' => 'production',
+                'is_active' => true,
+                'production' => [
+                    'api_base_url' => 'https://api.shipmozo.com/app/api/v1',
+                    'public_key' => 'test-pub-key',
+                    'private_key' => 'test-priv-key',
+                    'warehouse_id' => 'WH-01',
+                ],
+            ],
+        ]));
+
+        $assignCourierCalled = false;
+
+        Http::fake([
+            '*/rate-calculator*' => Http::response([
+                'result' => '1',
+                'data' => [
+                    ['id' => 101, 'name' => 'Amazon Shipping 500gm', 'total_charges' => 45],
+                    ['id' => 202, 'name' => 'Delhivery 10 kg', 'total_charges' => 120],
+                ],
+            ], 200),
+            '*/assign-courier*' => function () use (&$assignCourierCalled) {
+                $assignCourierCalled = true;
+
+                return Http::response(['result' => '1'], 200);
+            },
+        ]);
+
+        // Request DTDC Air which is not present in the rate list
+        $response = $this->actingAs($user)->postJson('/api/shipments/create', [
+            'order_ids' => [$order->id],
+            'courier_selection' => 'DTDC Air',
+        ]);
+
+        $response->assertStatus(422);
+        $response->assertJson([
+            'success' => false,
+        ]);
+
+        $errors = $response->json('errors') ?? [];
+        $errorMsg = json_encode($errors);
+        $this->assertStringContainsString('could not be assigned', $errorMsg);
+
+        // Verify it NEVER auto-selected Amazon or called assign-courier
+        $this->assertFalse($assignCourierCalled);
+        $order->refresh();
+        $this->assertNotEquals('booked', $order->shipment_status);
+    }
 }
+
+
 
