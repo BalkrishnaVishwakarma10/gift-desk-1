@@ -139,8 +139,8 @@ final class ShipmentController extends Controller
 
                 foreach ($shipmozoRates as $item) {
                     $couriers[] = [
-                        'courier' => $name,
-                        'service' => $item['name'] ?? 'Shipmozo',
+                        'courier' => $item['name'] ?? $name,
+                        'service' => 'Shipmozo',
                         'serviceable' => $item['serviceable'] ?? true,
                         'eta' => 'ETA '.($item['eta'] ?? '—'),
                         'rate' => round(floatval($item['rate'] ?? 0), 2),
@@ -428,7 +428,16 @@ final class ShipmentController extends Controller
             ];
         }
 
-        $activePartner = ($courier !== 'auto') ? Setting::getCourierPartner($courier) : null;
+        $activePartner = null;
+        if ($courier !== 'auto') {
+            if (stripos($courier, 'blue') !== false || stripos($courier, 'dart') !== false) {
+                $activePartner = Setting::getCourierPartner('bluedart');
+            } elseif (stripos($courier, 'maruti') !== false || stripos($courier, 'shree') !== false) {
+                $activePartner = Setting::getCourierPartner('maruti');
+            } else {
+                $activePartner = Setting::getCourierPartner('shipmozo') ?? Setting::getCourierPartner($courier);
+            }
+        }
         if (! $activePartner) {
             $activePartner = Setting::getActiveCourierPartner();
         }
@@ -557,13 +566,26 @@ final class ShipmentController extends Controller
         }
 
         // Filter by manual selection if applicable
-        if ($courier !== 'auto') {
+        if ($courier !== 'auto' && strcasecmp($courier, 'shipmozo') !== 0) {
             $target = null;
             foreach ($couriers as $k => $info) {
                 $checkName = is_array($info) && isset($info['name']) ? $info['name'] : $k;
-                if (stripos($checkName, $courier) !== false) {
+                if (stripos($checkName, $courier) !== false || stripos($courier, $checkName) !== false) {
                     $target = $info;
                     break;
+                }
+            }
+
+            if (! $target) {
+                $courierKeywords = array_filter(explode(' ', strtolower(preg_replace('/[^a-zA-Z0-9\s]/', '', $courier))));
+                foreach ($couriers as $k => $info) {
+                    $checkName = strtolower(is_array($info) && isset($info['name']) ? $info['name'] : (string) $k);
+                    foreach ($courierKeywords as $kw) {
+                        if (strlen($kw) >= 3 && str_contains($checkName, $kw)) {
+                            $target = $info;
+                            break 2;
+                        }
+                    }
                 }
             }
 
@@ -583,10 +605,29 @@ final class ShipmentController extends Controller
                         'courier_name' => $target['name'],
                         'rate' => 0,
                         'eta' => null,
-                        'message' => 'Not Serviceable',
+                        'message' => "Selected courier '{$target['name']}' is not serviceable for this delivery pincode.",
                     ];
                 }
             }
+
+            // Target courier was not matched in available courier list - do NOT auto-select another courier
+            return [
+                'serviceable' => false,
+                'courier_name' => $courier,
+                'rate' => 0,
+                'eta' => null,
+                'message' => "Courier not assigned: Selected courier '{$courier}' could not be assigned or is not serviceable for this delivery pincode. Please try again.",
+            ];
+        }
+
+        if (strcasecmp($courier, 'shipmozo') === 0) {
+            return [
+                'serviceable' => false,
+                'courier_name' => $courier,
+                'rate' => 0,
+                'eta' => null,
+                'message' => 'Courier not assigned: Please select a specific courier partner (e.g. Delhivery, Amazon) from the rate list and try again.',
+            ];
         }
 
         // Auto Select Logic
@@ -675,7 +716,7 @@ final class ShipmentController extends Controller
             if (empty($errors[$id])) {
                 $rateResult = $this->calculateRateForOrder($length, $width, $height, $weight, $pincode, $courierSelection, 412201, $id);
                 if (! $rateResult['serviceable']) {
-                    $errors[$id][] = 'Selected courier partner is not serviceable for this pincode';
+                    $errors[$id][] = $rateResult['message'] ?? 'Selected courier partner is not serviceable for this pincode';
                 } else {
                     $ordersToBook[] = [
                         'order' => $order,
@@ -745,7 +786,16 @@ final class ShipmentController extends Controller
                     Log::info("createShipment: Starting booking for Order ID: {$order->id}, Number: {$order->order_number}, Courier: {$courier}");
 
                     // Resolve the partner config for this specific courier selection
-                    $activePartner = ($courier !== 'auto') ? Setting::getCourierPartner($courier) : null;
+                    $activePartner = null;
+                    if ($courier !== 'auto') {
+                        if (stripos($courier, 'blue') !== false || stripos($courier, 'dart') !== false) {
+                            $activePartner = Setting::getCourierPartner('bluedart');
+                        } elseif (stripos($courier, 'maruti') !== false || stripos($courier, 'shree') !== false) {
+                            $activePartner = Setting::getCourierPartner('maruti');
+                        } else {
+                            $activePartner = Setting::getCourierPartner('shipmozo') ?? Setting::getCourierPartner($courier);
+                        }
+                    }
                     if (! $activePartner) {
                         $activePartner = Setting::getActiveCourierPartner();
                     }
@@ -780,7 +830,9 @@ final class ShipmentController extends Controller
 
                     // ── Book via Shipmozo API ──────────────────────────────────
                     if (! $awb) {
-                        $activeShipmozo = Setting::getCourierPartner('shipmozo');
+                        $activeShipmozo = ($activePartner && stripos($activePartner['name'] ?? '', 'shipmozo') !== false)
+                            ? $activePartner
+                            : (Setting::getCourierPartner('shipmozo') ?? Setting::getActiveCourierPartner());
                         if ($activeShipmozo) {
                             Log::info("createShipment: Booking via Shipmozo API for Order ID: {$order->id}");
                             $bookResult = $this->shipmozo->generateWaybill($activeShipmozo, $booking, $order);
