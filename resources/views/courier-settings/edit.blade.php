@@ -33,8 +33,12 @@
                         $slug = strtolower(str_replace(' ', '', $p['name']));
                     @endphp
                     <div id="sidebar-item-{{ $slug }}" class="sidebar-courier-item" onclick="switchPartner('{{ $slug }}')" style="display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: 12px; border: 1.5px solid var(--color-border); cursor: pointer; transition: all 0.2s; background: var(--color-background);">
-                        <div id="sidebar-avatar-{{ $slug }}" style="width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.9rem; text-transform: uppercase; transition: all 0.2s;">
-                            {{ substr($p['name'], 0, 2) }}
+                        <div id="sidebar-avatar-{{ $slug }}" style="width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.9rem; text-transform: uppercase; transition: all 0.2s; overflow: hidden; background: #fff; border: 1px solid var(--color-border); padding: 2px;">
+                            @if(!empty($p['logo_path']))
+                                <img src="{{ asset('storage/' . $p['logo_path']) }}" alt="{{ $p['name'] }}" style="width: 100%; height: 100%; object-fit: contain;">
+                            @else
+                                {{ substr($p['name'], 0, 2) }}
+                            @endif
                         </div>
                         <div style="flex-grow: 1; min-width: 0;">
                             <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px;">
@@ -67,7 +71,7 @@
                     $activeEnv = $p['active_environment'] ?? 'production';
                 @endphp
                 <div id="config-panel-{{ $slug }}" class="config-panel-container card" style="display: none; padding: 28px; border-radius: 12px; border: 1.5px solid var(--color-border); position: relative; background: var(--color-background-soft);">
-                    <form method="POST" action="{{ route('courier-settings.update', $p['id']) }}">
+                    <form method="POST" action="{{ route('courier-settings.update', $p['id']) }}" enctype="multipart/form-data">
                         @csrf
                         @method('PUT')
 
@@ -84,9 +88,41 @@
                                 Active
                             </label>
                         </div>
-                        <p style="color: var(--color-text-muted); margin-top: 0; margin-bottom: 24px; font-size: 0.88rem;">
+                        <p style="color: var(--color-text-muted); margin-top: 0; margin-bottom: 18px; font-size: 0.88rem;">
                             Configure your {{ $p['name'] }} account and partner integration details.
                         </p>
+
+                        <!-- Courier Logo Box -->
+                        <div style="background: var(--color-background); border: 1.5px solid var(--color-border); border-radius: 10px; padding: 14px 18px; margin-bottom: 22px; display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap;">
+                            <div style="display: flex; align-items: center; gap: 16px;">
+                                @if(!empty($p['logo_path']))
+                                    <div style="width: 80px; height: 48px; background: #fff; border: 1.5px solid var(--color-border); border-radius: 8px; display: flex; align-items: center; justify-content: center; padding: 4px; overflow: hidden; flex-shrink: 0;">
+                                        <img src="{{ asset('storage/' . $p['logo_path']) }}" alt="{{ $p['name'] }} Logo" style="max-width: 100%; max-height: 100%; object-fit: contain;">
+                                    </div>
+                                @else
+                                    <div style="width: 80px; height: 48px; background: rgba(0,0,0,0.02); border: 1.5px dashed var(--color-border); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 0.72rem; font-weight: 600; color: var(--color-text-muted); text-align: center; padding: 4px; flex-shrink: 0;">
+                                        No Logo
+                                    </div>
+                                @endif
+                                <div>
+                                    <div style="font-size: 0.92rem; font-weight: 600; color: var(--color-text); margin-bottom: 2px;">Courier Logo (For Shipping Labels)</div>
+                                    <div style="font-size: 0.75rem; color: var(--color-text-muted); line-height: 1.4;">
+                                        Replaces "Plantsguru" in the top-left section of the shipping label. Supports PNG, JPG, SVG, WebP (Max 2MB).
+                                    </div>
+                                </div>
+                            </div>
+                            <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
+                                <label style="display: inline-flex; flex-direction: column; gap: 4px;">
+                                    <input type="file" name="logo" id="logo_{{ $slug }}" accept="image/png,image/jpeg,image/jpg,image/svg+xml,image/webp" style="font-size: 0.8rem; padding: 4px; cursor: pointer; color: var(--color-text);">
+                                </label>
+                                @if(!empty($p['logo_path']))
+                                    <label style="display: inline-flex; align-items: center; gap: 5px; font-size: 0.8rem; color: #ef4444; cursor: pointer; font-weight: 500; border: 1px solid rgba(239, 68, 68, 0.3); padding: 5px 10px; border-radius: 6px; background: rgba(239, 68, 68, 0.04);">
+                                        <input type="checkbox" name="remove_logo" value="1" style="accent-color: #ef4444;">
+                                        Remove Logo
+                                    </label>
+                                @endif
+                            </div>
+                        </div>
 
                         <!-- Row 1: Environment Selection -->
                         <div style="display: grid; grid-template-columns: 1fr 1fr 1.2fr; gap: 20px; align-items: start; margin-bottom: 24px;">
