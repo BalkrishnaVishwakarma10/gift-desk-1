@@ -1336,7 +1336,7 @@
                                     };
                                     $displayStatusText = match($normalizedStatus) {
                                         'ofd' => 'OUT FOR DELIVERY',
-                                        'ndr' => 'NDR (NON-DELIVERY REPORT)',
+                                        'ndr' => 'NON-DELIVERY REPORT',
                                         'rto' => 'RTO',
                                         default => strtoupper(str_replace('_', ' ', (string)$order->shipment_status))
                                     };

@@ -195,19 +195,20 @@
             height: 1.15in;
         }
         .header-logo {
-            width: 32%;
+            width: 45%;
             display: flex;
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            padding: 6px 4px;
+            padding: 6px 22px;
             text-align: center;
             line-height: 1.1;
+            overflow: hidden;
         }
         .header-ship-to {
-            width: 68%;
+            width: 55%;
             padding: 6px 8px;
-            font-size: 8.5px;
+            font-size: 9px;
             line-height: 1.3;
         }
         .ship-title {
@@ -272,7 +273,7 @@
             height: 0.9in;
         }
         .mid-left {
-            width: 53%;
+            width: 45%;
             padding: 6px 8px;
             display: flex;
             flex-direction: column;
@@ -307,9 +308,9 @@
             text-transform: capitalize;
         }
         .mid-right {
-            width: 47%;
+            width: 55%;
             padding: 5px 6px;
-            font-size: 7.2px;
+            font-size: 8.5px;
             line-height: 1.25;
             display: flex;
             flex-direction: column;
@@ -409,7 +410,7 @@
             margin-bottom: 2px;
         }
         .footer-return-address {
-            font-size: 6.8px;
+            font-size: 10px;
             color: #222;
             line-height: 1.2;
         }
@@ -647,19 +648,69 @@
     <div id="toast-notification" class="toast-notification"></div>
 
     {{-- Label grid --}}
+    @php
+        $partnersRaw = \App\Models\Setting::getValue('courier_partners', '[]');
+        $partnersList = json_decode($partnersRaw, true) ?: [];
+        $courierLogos = [];
+
+        foreach ($partnersList as $p) {
+            $logoPath = $p['logo_path'] ?? null;
+            if (! empty($logoPath)) {
+                $absPath = storage_path('app/public/'.$logoPath);
+                if (! file_exists($absPath)) {
+                    $absPath = public_path('storage/'.$logoPath);
+                }
+                $logoData = null;
+                if (file_exists($absPath) && is_readable($absPath)) {
+                    $mime = mime_content_type($absPath) ?: 'image/png';
+                    $logoData = 'data:'.$mime.';base64,'.base64_encode(file_get_contents($absPath));
+                } else {
+                    $logoData = asset('storage/'.$logoPath);
+                }
+
+                $pName = strtolower(str_replace([' ', '-', '_'], '', $p['name'] ?? ''));
+                if ($pName) {
+                    $courierLogos[$pName] = $logoData;
+                }
+                if (! empty($p['id'])) {
+                    $courierLogos[$p['id']] = $logoData;
+                }
+            }
+        }
+    @endphp
     <div class="label-grid">
         @forelse($orders as $order)
             @php
                 $label = $order->labels->first();
                 $courier = $order->latest_shipment_log?->courier_name ?? $order->courier_name ?? 'Courier';
                 $awb = $order->awb_number ?? 'NO AWB';
+
+                // Resolve matching courier logo
+                $currentLogo = null;
+                if (! empty($courier) && strcasecmp($courier, 'Courier') !== 0) {
+                    $cClean = strtolower(str_replace([' ', '-', '_'], '', $courier));
+                    if (str_contains($cClean, 'blue')) {
+                        $currentLogo = $courierLogos['bluedart'] ?? null;
+                    } elseif (str_contains($cClean, 'maruti') || str_contains($cClean, 'shree')) {
+                        $currentLogo = $courierLogos['shreemaruti'] ?? null;
+                    } elseif (str_contains($cClean, 'shipmozo') || str_contains($cClean, 'mozo')) {
+                        $currentLogo = $courierLogos['shipmozo'] ?? null;
+                    } else {
+                        // Aggregator sub-courier booking fallback
+                        $currentLogo = $courierLogos['shipmozo'] ?? null;
+                    }
+                }
             @endphp
             <div class="label-card">
                 <div class="label-inner">
                     {{-- Section 1: Logo & Ship To --}}
                     <div class="header-section border-b">
                         <div class="header-logo border-r">
-                            <div style="font-size: 15px; font-weight: 800; color: #000; line-height: 1.1;">Plantsguru</div>
+                            @if(! empty($currentLogo))
+                                <img src="{{ $currentLogo }}" alt="{{ $courier }}" style="max-width: 95%; max-height: 0.95in; object-fit: contain; display: block; margin: auto;">
+                            @else
+                                <div style="font-size: 15px; font-weight: 800; color: #000; line-height: 1.1;">Plantsguru</div>
+                            @endif
                         </div>
                         <div class="header-ship-to">
                             <div class="ship-title">Ship to:</div>
