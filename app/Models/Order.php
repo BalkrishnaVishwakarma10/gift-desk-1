@@ -558,6 +558,11 @@ final class Order extends Model
         return $this->hasOne(ManifestItem::class)->latestOfMany();
     }
 
+    public function orderNotes(): HasMany
+    {
+        return $this->hasMany(OrderNote::class)->latest();
+    }
+
     public function manifest(): BelongsTo
     {
         return $this->belongsTo(Manifest::class, 'manifest_id');

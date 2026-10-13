@@ -22,6 +22,7 @@ final class OrderRepository implements OrderRepositoryInterface
     {
         $query = Order::query()
             ->with(['project', 'labels', 'latestShipmentLog', 'manifest'])
+            ->withCount('orderNotes')
             ->when($filters['project_id'] ?? null, fn ($query, $pId) => $query->where('project_id', $pId))
             ->when($filters['project_name'] ?? null, fn ($query, $name) => $query->whereHas(
                 'project', fn ($q) => $q->where('name', 'like', '%'.$name.'%')
