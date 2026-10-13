@@ -12,6 +12,7 @@ use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\FulfillmentController;
 use App\Http\Controllers\ManifestController;
 use App\Http\Controllers\OrderController;
+use App\Http\Controllers\OrderNoteController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ShipmentController;
@@ -135,6 +136,8 @@ Route::middleware('auth')->group(static function (): void {
     Route::get('/orders/{order}/shipment', [OrderController::class, 'shipmentForm'])->name('orders.shipment.form');
     Route::post('/orders/{order}/shipment', [OrderController::class, 'bookShipment'])->name('orders.shipment.book');
     Route::post('/orders/{order}/manual-booking', [OrderController::class, 'manualBooking'])->name('orders.manual-booking');
+    Route::get('/orders/{order}/notes', [OrderNoteController::class, 'index'])->name('orders.notes.index');
+    Route::post('/orders/{order}/notes', [OrderNoteController::class, 'store'])->name('orders.notes.store');
 
     // Redesigned Shipment Module routes (Admin & Back Office)
     Route::get('/shipments', [ShipmentController::class, 'index'])->name('shipments.index');

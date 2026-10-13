@@ -1092,6 +1092,92 @@
         </div>
     </div>
 
+    {{-- ── Order Notes Modal ────────────────────────────── --}}
+    <div id="modal-order-notes" style="
+        display: none;
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(15, 23, 42, 0.55);
+        backdrop-filter: blur(5px);
+        -webkit-backdrop-filter: blur(5px);
+        z-index: 99999;
+        align-items: center;
+        justify-content: center;
+        opacity: 0;
+        transition: opacity 180ms ease;
+    ">
+        <div class="order-notes-card" style="
+            background: var(--color-surface);
+            border: 1px solid var(--color-border);
+            border-radius: 16px;
+            box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+            width: 100%;
+            max-width: 480px;
+            padding: 22px;
+            transform: scale(0.95);
+            transition: transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1);
+            position: relative;
+            max-height: 88vh;
+            display: flex;
+            flex-direction: column;
+            box-sizing: border-box;
+        ">
+            {{-- Header --}}
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; border-bottom:1px solid var(--color-border); padding-bottom:12px;">
+                <div>
+                    <h3 style="font-size:1.05rem; font-weight:700; color:var(--color-text); margin:0; display:flex; align-items:center; gap:8px;">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--color-brand);"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                        Order Notes & Updates
+                    </h3>
+                    <div style="font-size:0.78rem; color:var(--color-muted); margin-top:2px;">
+                        Order: <strong id="modal-notes-ordernum" style="font-family:'IBM Plex Mono',monospace; color:var(--color-text);">—</strong>
+                    </div>
+                </div>
+                <button type="button" onclick="closeOrderNotesModal()" style="background:none; border:none; color:var(--color-muted); cursor:pointer; padding:6px; border-radius:6px; display:inline-flex; align-items:center; justify-content:center; transition:background 120ms ease;" onmouseover="this.style.background='var(--color-surface-hover, rgba(0,0,0,0.05))'" onmouseout="this.style.background='none'" title="Close">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+
+            <input type="hidden" id="modal-notes-order-id" value="">
+
+            {{-- Notes List Container --}}
+            <div id="modal-notes-list" style="
+                flex: 1;
+                max-height: 280px;
+                min-height: 120px;
+                overflow-y: auto;
+                padding-right: 4px;
+                margin-bottom: 14px;
+                display: flex;
+                flex-direction: column;
+                gap: 10px;
+            ">
+                {{-- Loaded via AJAX --}}
+            </div>
+
+            {{-- New Note Input Section --}}
+            <div style="border-top:1px solid var(--color-border); padding-top:12px;">
+                <div style="margin-bottom:6px;">
+                    <label for="modal-notes-input" style="display:block; font-size:0.78rem; font-weight:600; color:var(--color-text); margin-bottom:4px;">
+                        Add Note / Shipment Update
+                    </label>
+                    <div style="display:flex; gap:8px; align-items:center;">
+                        <input type="text" id="modal-notes-input" class="form-control" style="flex:1; height:32px; padding:0 10px; font-size:0.82rem; border-radius:6px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text); box-sizing:border-box;" placeholder="Type shipment update, remarks, or notes..." onkeydown="if(event.key === 'Enter'){ event.preventDefault(); submitOrderNote(); }">
+                        <button type="button" class="btn btn-primary" id="modal-notes-save-btn" onclick="submitOrderNote()" style="height:32px; padding:0 14px; font-size:0.80rem; display:inline-flex; align-items:center; gap:5px; white-space:nowrap; border-radius:6px;">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+                            <span id="modal-notes-save-text">Save Note</span>
+                        </button>
+                    </div>
+                </div>
+                <div id="modal-notes-error" style="display:none; background:rgba(239,68,68,0.08); border:1px solid rgba(239,68,68,0.25); border-radius:6px; padding:5px 8px; margin-top:6px; font-size:0.75rem; color:#dc2626;"></div>
+                <div style="font-size:0.70rem; color:var(--color-muted); margin-top:3px;">Press Enter or click Save Note to record update</div>
+            </div>
+        </div>
+    </div>
+
     {{-- ── Order List ───────────────────────────────────── --}}
     <div class="section-head">
         <div>
@@ -1464,11 +1550,32 @@
                                 @endif
                             </div>
                         </td>
-                        <td style="text-align:right;">
-                            <div class="options-dropdown" style="position:relative; display:inline-block;">
-                                <button type="button" class="btn btn-icon options-trigger" style="padding:2px 6px; font-weight:bold; border-radius:4px; cursor:pointer; background:var(--color-surface); border:1px solid var(--color-border); color:var(--color-text); line-height:1; font-size:0.70rem; height:22px;" onclick="toggleOptionsDropdown(event, {{ $order->id }})">
-                                    •••
+                        <td style="text-align:right; vertical-align:middle;">
+                            <div style="display:inline-flex; flex-direction:column; align-items:flex-end; gap:4px;">
+                                @php
+                                    $nCnt = (int) ($order->order_notes_count ?? 0);
+                                @endphp
+                                <button type="button"
+                                        class="btn btn-icon btn-order-note"
+                                        id="order-note-btn-{{ $order->id }}"
+                                        data-order-id="{{ $order->id }}"
+                                        data-order-number="{{ $order->order_number }}"
+                                        onclick="openOrderNotesModal({{ $order->id }}, '{{ $order->order_number }}', event)"
+                                        title="{{ $nCnt > 0 ? $nCnt . ' ' . Str::plural('note', $nCnt) : 'Add / View Notes' }}"
+                                        style="position:relative; padding:2px 5px; border-radius:4px; cursor:pointer; background:{{ $nCnt > 0 ? 'rgba(34, 197, 94, 0.12)' : 'var(--color-surface)' }}; border:1px solid {{ $nCnt > 0 ? 'rgba(34, 197, 94, 0.4)' : 'var(--color-border)' }}; color:{{ $nCnt > 0 ? '#15803d' : 'var(--color-text-muted, #64748b)' }}; line-height:1; font-size:0.70rem; height:22px; display:inline-flex; align-items:center; justify-content:center; gap:3px; transition:all 150ms ease;">
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                        <polyline points="14 2 14 8 20 8"></polyline>
+                                        <line x1="16" y1="13" x2="8" y2="13"></line>
+                                        <line x1="16" y1="17" x2="8" y2="17"></line>
+                                        <polyline points="10 9 9 9 8 9"></polyline>
+                                    </svg>
+                                    <span class="order-note-count" id="order-note-count-{{ $order->id }}" style="{{ $nCnt > 0 ? 'display:inline-block;' : 'display:none;' }} font-size:0.65rem; font-weight:700; line-height:1;">{{ $nCnt }}</span>
                                 </button>
+                                <div class="options-dropdown" style="position:relative; display:inline-block;">
+                                    <button type="button" class="btn btn-icon options-trigger" style="padding:2px 6px; font-weight:bold; border-radius:4px; cursor:pointer; background:var(--color-surface); border:1px solid var(--color-border); color:var(--color-text); line-height:1; font-size:0.70rem; height:22px;" onclick="toggleOptionsDropdown(event, {{ $order->id }})">
+                                        •••
+                                    </button>
                                 <div id="options-menu-{{ $order->id }}" class="dropdown-menu" style="display:none; position:absolute; right:0; top:100%; margin-top:2px; background:var(--color-surface); border:1px solid var(--color-border); border-radius:6px; box-shadow:0 8px 16px rgba(0,0,0,0.1); z-index:100; min-width:145px; overflow:hidden; text-align:left;">
                                     {{-- view order details (always available) --}}
                                     <a class="dropdown-item" href="{{ route('orders.show', [$order, 'from' => 'orders']) }}" style="display:flex; align-items:center; gap:6px; padding:6px 10px; font-size:0.76rem; color:var(--color-text); text-decoration:none; transition:background 120ms ease;">
@@ -1537,7 +1644,8 @@
                                     @endif
                                 </div>
                             </div>
-                        </td>
+                        </div>
+                    </td>
                     </tr>
                 @empty
                     <tr>
@@ -3323,8 +3431,264 @@
         }, 1200);
     };
 
+    /* ── Order Notes Modal Logic ─────────────────────── */
+    function escapeNoteHtml(text) {
+        if (!text) return '';
+        const map = {
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#039;'
+        };
+        return String(text).replace(/[&<>"']/g, function(m) { return map[m]; });
+    }
+
+    window.openOrderNotesModal = function(orderId, orderNumber, event) {
+        if (event) {
+            event.stopPropagation();
+        }
+
+        // Close any open dropdown menus
+        document.querySelectorAll('.dropdown-menu').forEach(m => m.style.display = 'none');
+
+        const modal = document.getElementById('modal-order-notes');
+        const card = modal ? modal.querySelector('.order-notes-card') : null;
+        if (!modal || !card) return;
+
+        document.getElementById('modal-notes-order-id').value = orderId;
+        document.getElementById('modal-notes-ordernum').textContent = orderNumber ? `#${orderNumber}` : `#${orderId}`;
+        const inputEl = document.getElementById('modal-notes-input');
+        if (inputEl) inputEl.value = '';
+        
+        const errBox = document.getElementById('modal-notes-error');
+        if (errBox) {
+            errBox.textContent = '';
+            errBox.style.display = 'none';
+        }
+
+        const listEl = document.getElementById('modal-notes-list');
+        listEl.innerHTML = `
+            <div style="text-align:center; padding:35px 10px; color:var(--color-muted); font-size:0.82rem;">
+                <div style="display:inline-block; width:20px; height:20px; border:2px solid var(--color-border); border-top-color:var(--color-brand); border-radius:50%; animation:spin 0.8s linear infinite; margin-bottom:8px;"></div>
+                <div>Loading notes...</div>
+            </div>
+        `;
+
+        modal.style.display = 'flex';
+        requestAnimationFrame(() => {
+            modal.style.opacity = '1';
+            card.style.transform = 'scale(1)';
+            if (inputEl) inputEl.focus();
+        });
+
+        fetch(`/orders/${orderId}/notes`, {
+            headers: {
+                'Accept': 'application/json'
+            }
+        })
+        .then(res => {
+            if (!res.ok) throw new Error('Failed to load notes');
+            return res.json();
+        })
+        .then(data => {
+            renderOrderNotes(data.notes || []);
+        })
+        .catch(err => {
+            console.error(err);
+            listEl.innerHTML = `
+                <div style="text-align:center; padding:25px 15px; color:#dc2626; font-size:0.80rem;">
+                    Failed to load notes. Please close and try again.
+                </div>
+            `;
+        });
+    };
+
+    window.closeOrderNotesModal = function() {
+        const modal = document.getElementById('modal-order-notes');
+        const card = modal ? modal.querySelector('.order-notes-card') : null;
+        if (!modal || !card) return;
+
+        modal.style.opacity = '0';
+        card.style.transform = 'scale(0.95)';
+        setTimeout(() => {
+            modal.style.display = 'none';
+        }, 180);
+    };
+
+    function renderOrderNotes(notes) {
+        const listEl = document.getElementById('modal-notes-list');
+        if (!listEl) return;
+
+        if (!notes || notes.length === 0) {
+            listEl.innerHTML = `
+                <div id="modal-notes-empty" style="text-align:center; padding:32px 16px; color:var(--color-muted); font-size:0.82rem; background:var(--color-surface-alt, rgba(0,0,0,0.02)); border:1px dashed var(--color-border); border-radius:10px;">
+                    <div style="font-size:1.4rem; margin-bottom:6px;">📝</div>
+                    <div style="font-weight:600; color:var(--color-text);">No notes added yet</div>
+                    <div style="font-size:0.75rem; margin-top:2px;">Type a shipment update or remark below.</div>
+                </div>
+            `;
+            return;
+        }
+
+        let html = '';
+        notes.forEach(n => {
+            html += `
+                <div class="note-item" style="background:var(--color-surface-alt, rgba(0,0,0,0.02)); border:1px solid var(--color-border); border-radius:8px; padding:9px 12px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                        <span style="font-weight:700; font-size:0.78rem; color:var(--color-text);">${escapeNoteHtml(n.user_name)}</span>
+                        <span style="font-size:0.71rem; color:var(--color-muted);" title="${escapeNoteHtml(n.created_at_formatted)}">${escapeNoteHtml(n.created_at_human || n.created_at_formatted)}</span>
+                    </div>
+                    <div style="font-size:0.82rem; color:var(--color-text); line-height:1.4; white-space:pre-wrap; word-break:break-word;">${escapeNoteHtml(n.note)}</div>
+                </div>
+            `;
+        });
+
+        listEl.innerHTML = html;
+        listEl.scrollTop = listEl.scrollHeight;
+    }
+
+    window.submitOrderNote = function() {
+        const orderId = document.getElementById('modal-notes-order-id').value;
+        const inputEl = document.getElementById('modal-notes-input');
+        const noteText = inputEl ? inputEl.value.trim() : '';
+        const errBox = document.getElementById('modal-notes-error');
+        const saveBtn = document.getElementById('modal-notes-save-btn');
+        const saveText = document.getElementById('modal-notes-save-text');
+
+        if (!orderId) return;
+
+        if (!noteText) {
+            if (errBox) {
+                errBox.textContent = 'Please enter a note before saving.';
+                errBox.style.display = 'block';
+            }
+            if (inputEl) inputEl.focus();
+            return;
+        }
+
+        if (errBox) {
+            errBox.textContent = '';
+            errBox.style.display = 'none';
+        }
+
+        saveBtn.disabled = true;
+        saveText.textContent = 'Saving...';
+
+        const csrfToken = document.querySelector('meta[name="csrf-token"]') 
+            ? document.querySelector('meta[name="csrf-token"]').getAttribute('content') 
+            : '';
+
+        fetch(`/orders/${orderId}/notes`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': csrfToken
+            },
+            body: JSON.stringify({ note: noteText })
+        })
+        .then(res => {
+            if (!res.ok) {
+                return res.json().then(e => { throw e; });
+            }
+            return res.json();
+        })
+        .then(data => {
+            if (data.success && data.note) {
+                inputEl.value = '';
+                
+                // Remove empty state if present
+                const emptyEl = document.getElementById('modal-notes-empty');
+                if (emptyEl) emptyEl.remove();
+
+                // Append new note
+                const listEl = document.getElementById('modal-notes-list');
+                const newNoteDiv = document.createElement('div');
+                newNoteDiv.className = 'note-item';
+                newNoteDiv.style.cssText = 'background:var(--color-surface-alt, rgba(0,0,0,0.02)); border:1px solid var(--color-border); border-radius:8px; padding:9px 12px;';
+                newNoteDiv.innerHTML = `
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                        <span style="font-weight:700; font-size:0.78rem; color:var(--color-text);">${escapeNoteHtml(data.note.user_name)}</span>
+                        <span style="font-size:0.71rem; color:var(--color-muted);" title="${escapeNoteHtml(data.note.created_at_formatted)}">${escapeNoteHtml(data.note.created_at_human || data.note.created_at_formatted)}</span>
+                    </div>
+                    <div style="font-size:0.82rem; color:var(--color-text); line-height:1.4; white-space:pre-wrap; word-break:break-word;">${escapeNoteHtml(data.note.note)}</div>
+                `;
+                listEl.appendChild(newNoteDiv);
+                listEl.scrollTop = listEl.scrollHeight;
+
+                // Update row note badge & button
+                const countBadge = document.getElementById(`order-note-count-${orderId}`);
+                const noteBtn = document.getElementById(`order-note-btn-${orderId}`);
+                const newCount = data.notes_count || 1;
+
+                if (countBadge) {
+                    countBadge.textContent = newCount;
+                    countBadge.style.display = 'inline-block';
+                }
+                if (noteBtn) {
+                    noteBtn.style.background = 'rgba(34, 197, 94, 0.12)';
+                    noteBtn.style.borderColor = 'rgba(34, 197, 94, 0.4)';
+                    noteBtn.style.color = '#15803d';
+                    noteBtn.setAttribute('title', `${newCount} note${newCount > 1 ? 's' : ''}`);
+                }
+
+                if (typeof window.showToast === 'function') {
+                    window.showToast('Note added successfully.', 'success');
+                } else if (typeof showSuccessToast === 'function') {
+                    showSuccessToast('Note added successfully.');
+                }
+            } else {
+                throw new Error(data.message || 'Failed to add note');
+            }
+        })
+        .catch(err => {
+            console.error(err);
+            let msg = err.message || 'Failed to save note.';
+            if (err.errors && err.errors.note) {
+                msg = Array.isArray(err.errors.note) ? err.errors.note.join(', ') : err.errors.note;
+            }
+            if (errBox) {
+                errBox.textContent = msg;
+                errBox.style.display = 'block';
+            }
+        })
+        .finally(() => {
+            saveBtn.disabled = false;
+            saveText.textContent = 'Save Note';
+        });
+    };
+
     // Backdrop click & key listener
     document.addEventListener('DOMContentLoaded', function() {
+        const notesModal = document.getElementById('modal-order-notes');
+        if (notesModal) {
+            notesModal.addEventListener('click', function(e) {
+                if (e.target === notesModal) {
+                    closeOrderNotesModal();
+                }
+            });
+        }
+
+        const notesInput = document.getElementById('modal-notes-input');
+        if (notesInput) {
+            notesInput.addEventListener('keydown', function(e) {
+                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                    e.preventDefault();
+                    submitOrderNote();
+                }
+            });
+        }
+
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') {
+                const modal = document.getElementById('modal-order-notes');
+                if (modal && modal.style.display === 'flex') {
+                    closeOrderNotesModal();
+                }
+            }
+        });
+
         const dimModal = document.getElementById('edit-dimensions-modal');
         if (dimModal) {
             dimModal.addEventListener('click', function(e) {
