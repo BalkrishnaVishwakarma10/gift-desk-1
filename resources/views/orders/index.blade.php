@@ -3848,6 +3848,10 @@
         const valEl = document.getElementById('cs-declared-value');
         if (valEl) valEl.textContent = '₹' + totalVal.toFixed(2);
 
+        // Dynamically update Order Value header in modal
+        const orderValEl = document.getElementById('cs-order-value');
+        if (orderValEl) orderValEl.textContent = '₹' + totalVal.toFixed(2);
+
         // Update check rates sample amount if user checks rates
         if (csOrderData) {
             csOrderData.amount = totalVal;

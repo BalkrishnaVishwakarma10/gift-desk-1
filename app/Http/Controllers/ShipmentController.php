@@ -42,6 +42,11 @@ final class ShipmentController extends Controller
     {
         $order->load(['items', 'project']);
         $items = $order->resolvePlantItems();
+        $packSize = max(1, (int) ($order->project?->box_pack_size ?? 1));
+        $itemUnitPrice = (float) ($order->project?->amount ?? 0);
+        $calculatedAmount = ! empty($items)
+            ? array_sum(array_column($items, 'line_total'))
+            : ($itemUnitPrice > 0 ? ($itemUnitPrice * $packSize) : floatval($order->amount ?? 0));
 
         return response()->json([
             'id' => $order->id,
@@ -54,8 +59,8 @@ final class ShipmentController extends Controller
             'landmark' => $order->landmark,
             'city' => $order->extracted_city,
             'pincode' => $order->extracted_pincode ?? $order->pincode,
-            'amount' => floatval(($order->amount > 0) ? $order->amount : ($order->project?->amount ?? 0)),
-            'box_pack_size' => max(1, (int) ($order->project?->box_pack_size ?? 1)),
+            'amount' => floatval($calculatedAmount),
+            'box_pack_size' => $packSize,
             'length' => floatval($order->length ?? 0),
             'width' => floatval($order->width ?? 0),
             'height' => floatval($order->height ?? 0),
@@ -758,15 +763,23 @@ final class ShipmentController extends Controller
                     $orderItemsToLog = [];
                     if (! empty($customItems) && is_array($customItems)) {
                         $order->items()->delete();
+                        $customTotal = 0.0;
                         foreach ($customItems as $cItem) {
+                            $cQty = max(1, (int) ($cItem['quantity'] ?? 1));
+                            $cUnitPrice = floatval($cItem['unit_price'] ?? 0);
+                            $cLineTotal = floatval($cItem['line_total'] ?? ($cQty * $cUnitPrice));
                             $createdItem = $order->items()->create([
                                 'product_name' => $cItem['product_name'] ?? 'Plant Item',
                                 'sku' => $cItem['sku'] ?? null,
-                                'quantity' => max(1, (int) ($cItem['quantity'] ?? 1)),
-                                'unit_price' => floatval($cItem['unit_price'] ?? 0),
-                                'line_total' => floatval($cItem['line_total'] ?? 0),
+                                'quantity' => $cQty,
+                                'unit_price' => $cUnitPrice,
+                                'line_total' => $cLineTotal,
                             ]);
+                            $customTotal += $cLineTotal;
                             $orderItemsToLog[] = $createdItem->toArray();
+                        }
+                        if ($customTotal > 0) {
+                            $order->update(['amount' => $customTotal]);
                         }
                     } elseif ($order->items()->count() === 0) {
                         foreach ($order->resolvePlantItems() as $pItem) {

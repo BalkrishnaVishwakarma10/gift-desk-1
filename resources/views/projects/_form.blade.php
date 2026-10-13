@@ -284,8 +284,9 @@ select.form-control:not([multiple]) {
             </label>
 
             <label class="form-label">
-                <span>Amount Per Order (₹)<span class="req">*</span></span>
-                <input class="form-control @error('amount') field-invalid @enderror" type="number" step="0.01" name="amount" id="po_order_amount" value="{{ old('amount', $project->amount ?? '') }}" placeholder="e.g. 1500.00" required min="0" oninput="autoCalcProjectValue()">
+                <span>Amount Per Item (₹)<span class="req">*</span></span>
+                <input class="form-control @error('amount') field-invalid @enderror" type="number" step="0.01" name="amount" id="po_order_amount" value="{{ old('amount', $project->amount ?? '') }}" placeholder="e.g. 245.00" required min="0" oninput="autoCalcProjectValue()">
+                <small id="po_calculated_order_val" style="color:var(--color-brand); font-weight:600; display:block; margin-top:4px; font-size:0.78rem;"></small>
                 @error('amount')<small class="input-error">{{ $message }}</small>@enderror
             </label>
         </div>
@@ -299,7 +300,7 @@ select.form-control:not([multiple]) {
 
             <label class="form-label">
                 <span>Box Pack Size</span>
-                <input class="form-control @error('box_pack_size') field-invalid @enderror" type="number" name="box_pack_size" id="po_box_pack_size" value="{{ old('box_pack_size', $project->box_pack_size ?? '') }}" placeholder="e.g. 20" min="1">
+                <input class="form-control @error('box_pack_size') field-invalid @enderror" type="number" name="box_pack_size" id="po_box_pack_size" value="{{ old('box_pack_size', $project->box_pack_size ?? '') }}" placeholder="e.g. 20" min="1" oninput="autoCalcProjectValue()">
                 @error('box_pack_size')<small class="input-error">{{ $message }}</small>@enderror
             </label>
 
@@ -806,15 +807,29 @@ function updateRequirementsListState() {
 function autoCalcProjectValue() {
     const qtyInput = document.getElementById('po_order_quantity');
     const amtInput = document.getElementById('po_order_amount');
+    const packInput = document.getElementById('po_box_pack_size');
     const valInput = document.getElementById('po_project_value');
+    const previewEl = document.getElementById('po_calculated_order_val');
 
-    if (!qtyInput || !amtInput || !valInput) return;
+    if (!amtInput) return;
 
-    const qty = parseFloat(qtyInput.value) || 0;
     const amt = parseFloat(amtInput.value) || 0;
+    const packSize = packInput ? (parseInt(packInput.value) || 1) : 1;
+    const orderVal = amt * packSize;
 
-    if (qty > 0 && amt > 0 && (!valInput.value || valInput.dataset.autoCalculated === "true")) {
-        valInput.value = (qty * amt).toFixed(2);
+    if (previewEl) {
+        if (amt > 0) {
+            previewEl.textContent = `Order Value: ₹${orderVal.toFixed(2)} (${packSize} × ₹${amt.toFixed(2)})`;
+        } else {
+            previewEl.textContent = '';
+        }
+    }
+
+    if (!qtyInput || !valInput) return;
+    const qty = parseFloat(qtyInput.value) || 0;
+
+    if (qty > 0 && orderVal > 0 && (!valInput.value || valInput.dataset.autoCalculated === "true")) {
+        valInput.value = (qty * orderVal).toFixed(2);
         valInput.dataset.autoCalculated = "true";
     }
 }
@@ -919,5 +934,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (occWrap && occWrap.style.display !== 'none' && toggleOccBtn) {
         toggleOccBtn.style.display = 'inline-block';
     }
+
+    autoCalcProjectValue();
 });
 </script>

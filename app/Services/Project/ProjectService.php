@@ -49,21 +49,23 @@ final class ProjectService implements ProjectServiceInterface
         $before = $project->toArray();
         $updated = $this->projects->update($project, $data);
 
-        if (array_key_exists('amount', $data)) {
-            $newAmount = (float) $data['amount'];
+        if (array_key_exists('amount', $data) || array_key_exists('box_pack_size', $data)) {
+            $itemAmount = array_key_exists('amount', $data) ? (float) $data['amount'] : (float) $project->amount;
+            $packSize = array_key_exists('box_pack_size', $data) ? max(1, (int) $data['box_pack_size']) : max(1, (int) ($project->box_pack_size ?? 1));
+            $orderAmount = $itemAmount * $packSize;
 
-            // Sync new amount to all orders belonging to this project
+            // Sync new calculated order amount (amount per item x box pack size) to all orders
             Order::query()
                 ->where('project_id', $project->id)
-                ->update(['amount' => $newAmount]);
+                ->update(['amount' => $orderAmount]);
 
             $orderIds = Order::query()->where('project_id', $project->id)->pluck('id');
             if ($orderIds->isNotEmpty()) {
                 OrderItem::query()
                     ->whereIn('order_id', $orderIds)
                     ->update([
-                        'unit_price' => $newAmount,
-                        'line_total' => DB::raw("quantity * {$newAmount}"),
+                        'unit_price' => $itemAmount,
+                        'line_total' => DB::raw("quantity * {$itemAmount}"),
                     ]);
             }
         }

@@ -107,9 +107,17 @@
                 <span class="muted">Project Value</span>
                 <span>{{ $project->project_value ? '₹' . number_format((float)$project->project_value, 2) : '—' }}</span>
             </div>
-            <div style="display:flex; justify-content:space-between;">
-                <span class="muted">Amount Per Order</span>
+            <div style="display:flex; justify-content:space-between; border-bottom:1px dashed var(--color-border); padding-bottom:6px;">
+                <span class="muted">Amount Per Item</span>
                 <strong>₹{{ number_format((float)$project->amount, 2) }}</strong>
+            </div>
+            @php
+                $packSize = max(1, (int) ($project->box_pack_size ?? 1));
+                $calculatedOrderVal = (float) $project->amount * $packSize;
+            @endphp
+            <div style="display:flex; justify-content:space-between;">
+                <span class="muted">Amount Per Order (Pack of {{ $packSize }})</span>
+                <strong style="color:var(--color-brand);">₹{{ number_format($calculatedOrderVal, 2) }}</strong>
             </div>
         </div>
     </div>
