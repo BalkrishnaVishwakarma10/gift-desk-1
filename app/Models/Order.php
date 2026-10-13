@@ -101,9 +101,11 @@ final class Order extends Model
             return $val;
         }
 
-        $projectAmount = (float) ($this->project?->amount ?? 0);
+        $project = $this->project ?? ($this->project_id ? Project::find($this->project_id) : null);
+        $projectAmount = (float) ($project?->amount ?? 0);
         if ($projectAmount > 0) {
-            return $projectAmount;
+            $packSize = max(1, (int) ($project?->box_pack_size ?? 1));
+            return $projectAmount * $packSize;
         }
 
         return $val;
@@ -455,10 +457,12 @@ final class Order extends Model
     protected static function booted(): void
     {
         self::saving(function (Order $order) {
-            if (($order->amount <= 0 || empty($order->amount)) && $order->project_id) {
+            $rawAmount = (float) ($order->getAttributes()['amount'] ?? 0);
+            if ($rawAmount <= 0 && $order->project_id) {
                 $project = $order->project ?? Project::find($order->project_id);
                 if ($project && $project->amount > 0) {
-                    $order->amount = $project->amount;
+                    $packSize = max(1, (int) ($project->box_pack_size ?? 1));
+                    $order->amount = (float) $project->amount * $packSize;
                 }
             }
 
@@ -980,7 +984,8 @@ final class Order extends Model
     {
         $project = $this->project ?? ($this->project_id ? Project::find($this->project_id) : null);
         $packSize = max(1, (int) ($project?->box_pack_size ?? 1));
-        $orderAmount = floatval(($this->amount > 0) ? $this->amount : ($project?->amount ?? 0));
+        $itemUnitPrice = (float) ($project?->amount ?? 0);
+        $orderAmount = floatval(($this->amount > 0) ? $this->amount : ($itemUnitPrice * $packSize));
 
         // 1. Gather candidate plant names from Project
         $plantCandidates = [];

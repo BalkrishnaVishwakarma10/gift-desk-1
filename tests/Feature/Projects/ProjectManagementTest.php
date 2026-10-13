@@ -240,4 +240,49 @@ final class ProjectManagementTest extends TestCase
 
         $this->assertEquals(350.00, $order->amount);
     }
+
+    public function test_purchase_order_displays_amount_per_item_and_calculates_order_value_by_box_pack_size(): void
+    {
+        $project = Project::query()->create([
+            'name' => 'Plant Gift Corporate',
+            'code' => 'PGC-001',
+            'client_name' => 'Enterprise Client',
+            'po_number' => 'PO-140627084',
+            'amount' => 245.00,
+            'box_pack_size' => 2,
+            'order_quantity' => 100,
+            'project_value' => 49000.00,
+            'status' => 'active',
+        ]);
+
+        // 1. Check project show view renders Amount Per Item and calculated Amount Per Order
+        $showRes = $this->actingAs($this->user)->get(route('projects.show', $project));
+        $showRes->assertOk();
+        $showRes->assertSee('Amount Per Item');
+        $showRes->assertSee('₹245.00');
+        $showRes->assertSee('Amount Per Order (Pack of 2)');
+        $showRes->assertSee('₹490.00');
+
+        // 2. Check creating an order defaults amount to 245 * 2 = 490.00
+        $order = new Order([
+            'project_id' => $project->id,
+            'order_number' => 'ORD-PGC-001',
+            'customer_name' => 'David Miller',
+            'order_date' => '2026-09-01',
+            'status' => 'pending',
+            'shipment_status' => 'not_booked',
+            'amount' => 0.00,
+        ]);
+        $order->save();
+
+        $this->assertEquals(490.00, $order->fresh()->amount);
+
+        // 3. Check shipment form data reflects calculated amount and box pack size
+        $formDataRes = $this->actingAs($this->user)->getJson("/api/orders/{$order->id}/shipment-form");
+        $formDataRes->assertOk();
+        $formDataRes->assertJson([
+            'box_pack_size' => 2,
+            'amount' => 490.00,
+        ]);
+    }
 }
