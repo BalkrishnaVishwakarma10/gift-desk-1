@@ -828,6 +828,8 @@
         let currentCallback = null;
         let currentOptions = null;
 
+        let modalOpenedAt = 0;
+
         window.customConfirm = function(options, callback) {
             currentOptions = typeof options === 'string' ? { message: options } : (options || {});
             const title = currentOptions.title || 'Confirm Action';
@@ -888,13 +890,16 @@
             }
 
             modal.style.display = 'flex';
+            modalOpenedAt = Date.now();
             requestAnimationFrame(() => {
                 modal.style.opacity = '1';
                 card.style.transform = 'scale(1)';
                 if (showInput) {
                     inputField.focus();
                 } else {
-                    submitBtn.focus();
+                    if (document.activeElement && typeof document.activeElement.blur === 'function') {
+                        document.activeElement.blur();
+                    }
                 }
             });
         };
@@ -909,6 +914,8 @@
         };
 
         function closeConfirm(confirmed) {
+            if (Date.now() - modalOpenedAt < 400) return;
+
             if (confirmed && currentOptions && currentOptions.showInput && currentOptions.inputRequired) {
                 const val = inputField.value.trim();
                 if (!val) {
@@ -951,15 +958,12 @@
         cancelBtn.addEventListener('click', () => closeConfirm(false));
         submitBtn.addEventListener('click', () => closeConfirm(true));
         modal.addEventListener('click', (e) => {
-            if (e.target === modal) closeConfirm(false);
+            if (e.target === modal && !currentOptions?.alertOnly) closeConfirm(false);
         });
         document.addEventListener('keydown', (e) => {
             if (modal.style.display === 'flex') {
-                if (e.key === 'Escape') {
+                if (e.key === 'Escape' && !currentOptions?.alertOnly) {
                     closeConfirm(false);
-                } else if (e.key === 'Enter' && !currentOptions?.showInput) {
-                    e.preventDefault();
-                    closeConfirm(true);
                 }
             }
         });

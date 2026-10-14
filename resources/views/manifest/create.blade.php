@@ -150,6 +150,7 @@
         isScanBlocked = true;
         awbInput.disabled = true;
         awbInput.value = '';
+        awbInput.blur();
     }
 
     function unlockScanner() {
