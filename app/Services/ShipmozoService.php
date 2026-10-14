@@ -472,7 +472,9 @@ class ShipmozoService
 
             // Push order to Shipmozo only if ship_id and reference_id are not both available
             if (empty($shipId) || empty($referenceId)) {
-                // 3. Build product details
+                // 3. Build product details (auto-sync items to match project pack size and amount)
+                $order->ensureItemsSynced();
+                $order->load('items');
                 $productDetails = [];
                 if ($order->items->count() > 0) {
                     foreach ($order->items as $item) {

@@ -781,18 +781,8 @@ final class ShipmentController extends Controller
                         if ($customTotal > 0) {
                             $order->update(['amount' => $customTotal]);
                         }
-                    } elseif ($order->items()->count() === 0) {
-                        foreach ($order->resolvePlantItems() as $pItem) {
-                            $createdItem = $order->items()->create([
-                                'product_name' => $pItem['product_name'],
-                                'sku' => $pItem['sku'],
-                                'quantity' => $pItem['quantity'],
-                                'unit_price' => $pItem['unit_price'],
-                                'line_total' => $pItem['line_total'],
-                            ]);
-                            $orderItemsToLog[] = $createdItem->toArray();
-                        }
                     } else {
+                        $order->ensureItemsSynced();
                         $orderItemsToLog = $order->items->toArray();
                     }
 
@@ -1541,17 +1531,7 @@ final class ShipmentController extends Controller
                     $items = [];
                     foreach ($bluedartList as $b) {
                         $bOrder = $b['order'];
-                        if ($bOrder->items()->count() === 0) {
-                            foreach ($bOrder->resolvePlantItems() as $pItem) {
-                                $bOrder->items()->create([
-                                    'product_name' => $pItem['product_name'],
-                                    'sku' => $pItem['sku'],
-                                    'quantity' => $pItem['quantity'],
-                                    'unit_price' => $pItem['unit_price'],
-                                    'line_total' => $pItem['line_total'],
-                                ]);
-                            }
-                        }
+                        $bOrder->ensureItemsSynced();
                         $items[] = [
                             'order' => $bOrder,
                             'booking' => $b,
@@ -1676,6 +1656,7 @@ final class ShipmentController extends Controller
 
                     foreach ($marutiList as $b) {
                         $order = $b['order'];
+                        $order->ensureItemsSynced();
                         $awbRecord = MarutiAwb::query()
                             ->where('status', 'available')
                             ->whereNotIn('id', $assignedIds)
@@ -1838,6 +1819,7 @@ final class ShipmentController extends Controller
 
                 try {
                     DB::transaction(function () use ($booking, $order, $courier, $partners, &$results) {
+                        $order->ensureItemsSynced();
                         $activePartner = $this->resolveActivePartnerConfig($booking['partner'] ?? null, $partners, 'shipmozo');
 
                         Log::info("bulkCreateShipments: Booking via Shipmozo API for Order ID: {$order->id}");

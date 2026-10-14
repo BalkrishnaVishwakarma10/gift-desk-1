@@ -990,4 +990,112 @@ final class ShipmentOperationsTest extends TestCase
         $this->assertEquals('Aglaonema', $log->metadata['items'][0]['product_name']);
         $this->assertEquals(3, $log->metadata['items'][0]['quantity']);
     }
+
+    public function test_bulk_shipment_automatically_syncs_stale_order_items_to_box_pack_size_and_total_amount(): void
+    {
+        $project = Project::query()->create([
+            'name' => 'Bulk Sync Test Project',
+            'code' => 'PRJ-BST',
+            'client_name' => 'Acme Corp',
+            'amount' => 245.00,
+            'box_pack_size' => 10,
+            'product_name' => 'Jade Plant (Small)',
+        ]);
+
+        $order = Order::query()->create([
+            'project_id' => $project->id,
+            'order_number' => 'ORD-SYNC-BULK-01',
+            'customer_name' => 'Bulk Sync Customer',
+            'customer_phone' => '9876543210',
+            'order_date' => now(),
+            'shipping_address' => '123 Bulk St, Pune',
+            'pincode' => '411001',
+            'city' => 'Pune',
+            'amount' => 2450.00,
+            'length' => 10,
+            'width' => 10,
+            'height' => 10,
+            'weight' => 500,
+        ]);
+
+        // Manually introduce a stale item with quantity = 1 and line_total = 245 (mimicking old pre-fix data)
+        $order->items()->delete();
+        $order->items()->create([
+            'product_name' => 'Jade Plant (Small)',
+            'sku' => 'PRJ-BST-01',
+            'quantity' => 1,
+            'unit_price' => 245.00,
+            'line_total' => 245.00,
+        ]);
+
+        $this->assertEquals(1, $order->items()->sum('quantity'));
+        $this->assertEquals(245.00, (float) $order->items()->sum('line_total'));
+
+        // Mock Blue Dart API responses
+        Http::fake([
+            'https://apigateway-uat.bluedart.com/in/transportation/token/v1/login*' => Http::response(['JWTToken' => 'fake-jwt-token-123'], 200),
+            'https://apigateway-uat.bluedart.com/in/transportation/waybill/v1/GenerateWayBill*' => Http::response([
+                'GenerateWayBillResult' => [
+                    'IsError' => false,
+                    'AWBNo' => '76662235999',
+                    'DestinationArea' => 'PNQ',
+                    'DestinationLocation' => 'PNQ',
+                ],
+            ], 200),
+            'https://apigateway-uat.bluedart.com/in/transportation/waybill/v1/ImportData*' => Http::response([
+                'ImportDataResult' => [
+                    'IsError' => false,
+                    'AWBNo' => '76662235999',
+                ],
+            ], 200),
+            'https://apigateway-uat.bluedart.com/in/transportation/finder/v1/GetServicesforPincodeAndProduct*' => Http::response(['IsError' => false], 200),
+            'https://apigateway-uat.bluedart.com/in/transportation/transit/v1/GetDomesticTransitTimeForPinCodeandProduct*' => Http::response([
+                'GetDomesticTransitTimeForPinCodeandProductResult' => [
+                    'ErrorMessage' => 'Valid',
+                    'ExpectedDateDelivery' => '2026-10-20',
+                    'ExpectedDatePOD' => '2026-10-20',
+                    'ServiceCenter' => 'PNQ',
+                    'IsError' => 'false',
+                ],
+            ], 200),
+        ]);
+
+        Setting::setValue('courier_partners', json_encode([
+            [
+                'id' => 'bd-1',
+                'name' => 'Blue Dart',
+                'api_base_url' => 'https://apigateway-uat.bluedart.com',
+                'public_key' => 'test-id',
+                'private_key' => 'test-secret',
+                'client_code' => 'BOM00001',
+                'password' => 'test-jwt-token-123',
+                'is_active' => true,
+            ],
+        ]), 'courier');
+
+        // Submit via bulk shipment booking endpoint
+        $response = $this->actingAs($this->user)->postJson('/api/shipments/bulk-create', [
+            'shipments' => [
+                [
+                    'order_id' => $order->id,
+                    'courier_name' => 'Blue Dart',
+                    'length' => 10,
+                    'width' => 10,
+                    'height' => 10,
+                    'weight' => 500,
+                ],
+            ],
+        ]);
+
+        $response->assertOk();
+        $this->assertTrue($response->json('success'));
+
+        // Verify order items were auto-synced to pack size 10 and full amount 2450!
+        $order->refresh();
+        $this->assertEquals('booked', $order->shipment_status);
+        $this->assertEquals(10, $order->items->sum('quantity'));
+        $this->assertEquals(2450.00, (float) $order->items->sum('line_total'));
+        $this->assertEquals(2450.00, (float) $order->amount);
+    }
 }
+

@@ -68,6 +68,17 @@ final class ProjectService implements ProjectServiceInterface
                         'line_total' => DB::raw("quantity * {$itemAmount}"),
                     ]);
             }
+
+            $unbookedOrders = Order::query()
+                ->where('project_id', $project->id)
+                ->where(function ($q) {
+                    $q->whereNull('shipment_status')->orWhere('shipment_status', 'not_booked');
+                })
+                ->get();
+
+            foreach ($unbookedOrders as $uOrder) {
+                $uOrder->ensureItemsSynced();
+            }
         }
 
         return $updated;

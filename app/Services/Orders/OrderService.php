@@ -94,15 +94,7 @@ final class OrderService implements OrderServiceInterface
                     $order->items()->create($item);
                 }
             } else {
-                foreach ($order->resolvePlantItems() as $pItem) {
-                    $order->items()->create([
-                        'product_name' => $pItem['product_name'],
-                        'sku' => $pItem['sku'],
-                        'quantity' => $pItem['quantity'],
-                        'unit_price' => $pItem['unit_price'],
-                        'line_total' => $pItem['line_total'],
-                    ]);
-                }
+                $order->ensureItemsSynced();
             }
 
             return $order;
