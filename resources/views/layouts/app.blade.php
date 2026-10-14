@@ -891,7 +891,11 @@
             requestAnimationFrame(() => {
                 modal.style.opacity = '1';
                 card.style.transform = 'scale(1)';
-                if (showInput) inputField.focus();
+                if (showInput) {
+                    inputField.focus();
+                } else {
+                    submitBtn.focus();
+                }
             });
         };
 
@@ -928,10 +932,16 @@
                     if (optionsToUse && optionsToUse.showInput) {
                         if (confirmed) {
                             callbackToRun(inputVal);
+                        } else if (typeof optionsToUse.onCancel === 'function') {
+                            optionsToUse.onCancel();
                         }
                     } else if (isAlert || confirmed) {
                         callbackToRun(confirmed);
+                    } else if (typeof optionsToUse?.onCancel === 'function') {
+                        optionsToUse.onCancel();
                     }
+                } else if (!confirmed && typeof optionsToUse?.onCancel === 'function') {
+                    optionsToUse.onCancel();
                 }
                 currentCallback = null;
                 currentOptions = null;
@@ -944,8 +954,13 @@
             if (e.target === modal) closeConfirm(false);
         });
         document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && modal.style.display === 'flex') {
-                closeConfirm(false);
+            if (modal.style.display === 'flex') {
+                if (e.key === 'Escape') {
+                    closeConfirm(false);
+                } else if (e.key === 'Enter' && !currentOptions?.showInput) {
+                    e.preventDefault();
+                    closeConfirm(true);
+                }
             }
         });
 

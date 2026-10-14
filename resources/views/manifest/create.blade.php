@@ -144,12 +144,33 @@
     let lockedCourier   = null;
     let lockedProjectId = null;
     const scannedAwbs   = new Set();
+    let isScanBlocked   = false;
+
+    function lockScanner() {
+        isScanBlocked = true;
+        awbInput.disabled = true;
+        awbInput.value = '';
+    }
+
+    function unlockScanner() {
+        isScanBlocked = false;
+        awbInput.disabled = false;
+        awbInput.value = '';
+        setTimeout(() => awbInput.focus(), 50);
+    }
 
     // Auto-focus input on page load
     awbInput.focus();
 
-    awbInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doScan(); } });
-    scanBtn.addEventListener('click', doScan);
+    awbInput.addEventListener('keydown', e => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            if (!isScanBlocked) doScan();
+        }
+    });
+    scanBtn.addEventListener('click', () => {
+        if (!isScanBlocked) doScan();
+    });
 
     // Finalize Handover with custom confirmation modal
     manifestForm.addEventListener('submit', function (e) {
@@ -160,31 +181,39 @@
         }
 
         const countText = scanCount === 1 ? '1 scanned order' : `${scanCount} scanned orders`;
+        lockScanner();
         window.customConfirm({
             title: 'Finalize Manifest & Handover',
             message: `Are you sure you want to finalize this manifest and mark ${countText} as manifested?`,
             confirmText: 'Yes, Finalize & Handover',
-            cancelText: 'Cancel'
-        }, function () {
-            manifestForm.submit();
+            cancelText: 'Cancel',
+            onCancel: unlockScanner
+        }, function (confirmed) {
+            if (confirmed) {
+                manifestForm.submit();
+            } else {
+                unlockScanner();
+            }
         });
     });
 
     function doScan() {
+        if (isScanBlocked || awbInput.disabled) return;
         const awb = awbInput.value.trim();
         if (!awb) { showToast('Please enter an AWB / order number.', 'error'); return; }
         if (scannedAwbs.has(awb)) {
+            lockScanner();
             if (typeof window.customAlert === 'function') {
                 window.customAlert({
                     title: 'Already Scanned',
                     message: `AWB / Order "${awb}" has already been scanned in this manifest session.`,
                     confirmText: 'OK',
                     isDanger: false
-                });
+                }, unlockScanner);
             } else {
                 showToast(`Order "${awb}" has already been scanned.`, 'error');
+                unlockScanner();
             }
-            awbInput.select();
             return;
         }
 
@@ -218,7 +247,7 @@
                 showToast(`✓ Order #${data.item.order_number} added.`, 'success');
                 awbInput.value = '';
             } else if (data.courier_mismatch) {
-                // Show Alert Popup for courier mismatch
+                lockScanner();
                 const title = 'Courier Mismatch';
                 const msg = data.message || `Currently you are scanning for ${data.current_courier}. If you want to scan any other courier, you need to open a new manifest scan.`;
                 if (typeof window.customConfirm === 'function') {
@@ -227,9 +256,14 @@
                         message: msg,
                         confirmText: 'Open New Manifest Scan',
                         cancelText: 'Continue Current Scan',
-                        isDanger: false
-                    }, function () {
-                        window.location.href = "{{ route('manifest.create') }}";
+                        isDanger: false,
+                        onCancel: unlockScanner
+                    }, function (confirmed) {
+                        if (confirmed) {
+                            window.location.href = "{{ route('manifest.create') }}";
+                        } else {
+                            unlockScanner();
+                        }
                     });
                 } else if (typeof window.customAlert === 'function') {
                     window.customAlert({
@@ -237,26 +271,20 @@
                         message: msg,
                         confirmText: 'OK',
                         isDanger: false
-                    }, function () {
-                        awbInput.focus();
-                        awbInput.select();
-                    });
+                    }, unlockScanner);
                 } else {
                     alert(msg);
+                    unlockScanner();
                 }
-                awbInput.select();
             } else if (data.already_manifested || (data.message && data.message.toLowerCase().includes('already manifested'))) {
-                // Show Alert Popup for already manifested shipment
+                lockScanner();
                 if (typeof window.customAlert === 'function') {
                     window.customAlert({
                         title: 'Already Manifested',
                         message: data.message || `Shipment "${awb}" is already manifested.`,
                         confirmText: 'OK',
                         isDanger: true
-                    }, function() {
-                        awbInput.focus();
-                        awbInput.select();
-                    });
+                    }, unlockScanner);
                 } else if (typeof window.customConfirm === 'function') {
                     window.customConfirm({
                         title: 'Already Manifested',
@@ -264,14 +292,11 @@
                         confirmText: 'OK',
                         alertOnly: true,
                         isDanger: true
-                    }, function() {
-                        awbInput.focus();
-                        awbInput.select();
-                    });
+                    }, unlockScanner);
                 } else {
                     alert(data.message || `Shipment "${awb}" is already manifested.`);
+                    unlockScanner();
                 }
-                awbInput.select();
             } else {
                 showToast(data.message || 'Unknown error.', 'error');
                 awbInput.select();
@@ -281,7 +306,9 @@
         .finally(() => {
             scanBtn.disabled = false;
             scanBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><rect x="7" y="7" width="10" height="10" rx="1"/></svg> Scan`;
-            awbInput.focus();
+            if (!isScanBlocked) {
+                awbInput.focus();
+            }
         });
     }
 
@@ -385,13 +412,22 @@
         };
 
         if (typeof window.customConfirm === 'function') {
+            lockScanner();
             window.customConfirm({
                 title: 'Remove Scanned Order',
                 message: `Are you sure you want to remove Order #${orderNumber} (${awb}) from this manifest?`,
                 confirmText: 'Yes, Remove',
                 cancelText: 'Cancel',
-                isDanger: true
-            }, doRemove);
+                isDanger: true,
+                onCancel: unlockScanner
+            }, function (confirmed) {
+                if (confirmed) {
+                    doRemove();
+                    unlockScanner();
+                } else {
+                    unlockScanner();
+                }
+            });
         } else if (confirm(`Remove Order #${orderNumber} (${awb}) from this manifest?`)) {
             doRemove();
         }
