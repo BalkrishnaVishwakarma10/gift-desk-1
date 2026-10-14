@@ -1102,4 +1102,69 @@ final class Order extends Model
 
         return $items;
     }
+
+    /**
+     * Ensure that the order's line items are properly synchronized to the project's
+     * box pack size and order amount. If items are missing, have single-item stale quantities,
+     * or line totals don't match the item pricing, it synchronizes them.
+     */
+    public function ensureItemsSynced(bool $force = false): void
+    {
+        $project = $this->project ?? ($this->project_id ? Project::find($this->project_id) : null);
+        $packSize = max(1, (int) ($project?->box_pack_size ?? 1));
+        $itemUnitPrice = (float) ($project?->amount ?? 0);
+        $expectedOrderAmount = floatval(($this->amount > 0) ? $this->amount : ($itemUnitPrice * $packSize));
+
+        if ($this->amount <= 0 && $expectedOrderAmount > 0) {
+            $this->update(['amount' => $expectedOrderAmount]);
+        }
+
+        $items = $this->relationLoaded('items') ? $this->items : $this->items()->get();
+
+        if (! $force && $items->isNotEmpty()) {
+            $totalQty = (int) $items->sum('quantity');
+            // If pack size is > 1 but items were saved with only 1 unit (stale import bug), scale to pack size
+            if ($totalQty === 1 && $packSize > 1) {
+                $this->items()->delete();
+                foreach ($this->resolvePlantItems() as $pItem) {
+                    $this->items()->create([
+                        'product_name' => $pItem['product_name'],
+                        'sku' => $pItem['sku'],
+                        'quantity' => $pItem['quantity'],
+                        'unit_price' => $pItem['unit_price'],
+                        'line_total' => $pItem['line_total'],
+                    ]);
+                }
+                $this->unsetRelation('items');
+                return;
+            }
+
+            // Otherwise, update existing items' unit price and line total if out of sync
+            if ($itemUnitPrice > 0 && abs((float) ($items->first()->unit_price ?? 0) - $itemUnitPrice) > 0.01) {
+                foreach ($items as $item) {
+                    $item->update([
+                        'unit_price' => $itemUnitPrice,
+                        'line_total' => round($item->quantity * $itemUnitPrice, 2),
+                    ]);
+                }
+            }
+            return;
+        }
+
+        $resolved = $this->resolvePlantItems();
+        if (! empty($resolved)) {
+            $this->items()->delete();
+            foreach ($resolved as $pItem) {
+                $this->items()->create([
+                    'product_name' => $pItem['product_name'],
+                    'sku' => $pItem['sku'],
+                    'quantity' => $pItem['quantity'],
+                    'unit_price' => $pItem['unit_price'],
+                    'line_total' => $pItem['line_total'],
+                ]);
+            }
+            $this->unsetRelation('items');
+        }
+    }
 }
+
