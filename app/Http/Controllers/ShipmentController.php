@@ -922,6 +922,19 @@ final class ShipmentController extends Controller
         } catch (\Throwable $e) {
             Log::error('createShipment: Booking failed - '.$e->getMessage());
 
+            if (! empty($ordersToBook)) {
+                foreach ($ordersToBook as $booking) {
+                    $order = $booking['order'] ?? null;
+                    if ($order && (! empty($order->ship_id) || ! empty($order->reference_id))) {
+                        $order->forceFill([
+                            'ship_id' => $order->ship_id,
+                            'reference_id' => $order->reference_id,
+                            'shipment_status' => $order->shipment_status ?: 'not_booked',
+                        ])->saveQuietly();
+                    }
+                }
+            }
+
             return response()->json([
                 'success' => false,
                 'message' => $e->getMessage(),
@@ -1818,16 +1831,26 @@ final class ShipmentController extends Controller
                 $courier = $booking['courier_name'];
 
                 try {
-                    DB::transaction(function () use ($booking, $order, $courier, $partners, &$results) {
-                        $order->ensureItemsSynced();
-                        $activePartner = $this->resolveActivePartnerConfig($booking['partner'] ?? null, $partners, 'shipmozo');
+                    $order->ensureItemsSynced();
+                    $activePartner = $this->resolveActivePartnerConfig($booking['partner'] ?? null, $partners, 'shipmozo');
 
-                        Log::info("bulkCreateShipments: Booking via Shipmozo API for Order ID: {$order->id}");
-                        $bookResult = $this->shipmozo->generateWaybill($activePartner, $booking, $order);
-                        if (! ($bookResult['success'] ?? false)) {
-                            Log::error("bulkCreateShipments: Shipmozo booking failed for Order ID {$order->id}: ".($bookResult['message'] ?? 'Unknown error'));
-                            throw new \RuntimeException($bookResult['message'] ?? 'Shipmozo booking failed.');
+                    Log::info("bulkCreateShipments: Booking via Shipmozo API for Order ID: {$order->id}");
+                    $bookResult = $this->shipmozo->generateWaybill($activePartner, $booking, $order);
+                    if (! ($bookResult['success'] ?? false)) {
+                        // Persist ship_id and reference_id so subsequent attempts skip push-order and avoid duplicates
+                        if (! empty($order->ship_id) || ! empty($order->reference_id)) {
+                            $order->forceFill([
+                                'ship_id' => $order->ship_id,
+                                'reference_id' => $order->reference_id,
+                                'shipment_status' => 'not_booked',
+                            ])->saveQuietly();
                         }
+
+                        Log::error("bulkCreateShipments: Shipmozo booking failed for Order ID {$order->id}: ".($bookResult['message'] ?? 'Unknown error'));
+                        throw new \RuntimeException($bookResult['message'] ?? 'Shipmozo booking failed.');
+                    }
+
+                    DB::transaction(function () use ($booking, $order, $courier, $bookResult, &$results) {
                         $awb = $bookResult['awb'] ?? null;
                         $awbResponse = $bookResult['raw_response'] ?? [];
 
@@ -1893,6 +1916,15 @@ final class ShipmentController extends Controller
                         ];
                     });
                 } catch (\Throwable $e) {
+                    // Safety: Ensure ship_id and reference_id are persisted if the order was pushed to Shipmozo
+                    if (! empty($order->ship_id) || ! empty($order->reference_id)) {
+                        $order->forceFill([
+                            'ship_id' => $order->ship_id,
+                            'reference_id' => $order->reference_id,
+                            'shipment_status' => 'not_booked',
+                        ])->saveQuietly();
+                    }
+
                     Log::error("bulkCreateShipments: Exception while booking Shipmozo order #{$order->id}: {$e->getMessage()}");
                     $failed[] = [
                         'order_id' => $order->id,

@@ -6,6 +6,7 @@ namespace Tests\Feature\Shipments;
 
 use App\Models\Order;
 use App\Models\Project;
+use App\Models\Setting;
 use App\Models\ShipmentLog;
 use App\Models\User;
 use App\Models\Warehouse;
@@ -543,7 +544,129 @@ class ShipmozoCourierTest extends TestCase
         $order->refresh();
         $this->assertNotEquals('booked', $order->shipment_status);
     }
+
+    public function test_bulk_shipment_failure_preserves_ship_id_and_skips_push_order_on_retry(): void
+    {
+        $user = $this->createAdminUser();
+
+        $project = Project::query()->create([
+            'name' => 'Bulk Project',
+            'code' => 'BP-01',
+            'client_name' => 'Demo',
+        ]);
+
+        $order = Order::query()->create([
+            'project_id' => $project->id,
+            'order_number' => 'INTJ070',
+            'customer_name' => 'Biju T J',
+            'customer_phone' => '9947024130',
+            'order_date' => now(),
+            'shipping_address' => 'Thengapurakkel House, North Paravur, Kerala',
+            'pincode' => '683521',
+            'weight' => 500,
+            'length' => 10,
+            'width' => 10,
+            'height' => 10,
+            'amount' => 2450,
+            'shipment_status' => 'not_booked',
+        ]);
+
+        Setting::setValue('courier_partners', json_encode([
+            [
+                'id' => 'shipmozo-1',
+                'name' => 'Shipmozo',
+                'active_environment' => 'production',
+                'is_active' => true,
+                'production' => [
+                    'api_base_url' => 'https://api.shipmozo.com/app/api/v1',
+                    'public_key' => 'test-pub-key',
+                    'private_key' => 'test-priv-key',
+                    'warehouse_id' => 'WH-01',
+                ],
+            ],
+        ]));
+
+        $pushOrderCount = 0;
+
+        Http::fake([
+            '*/push-order*' => function (Request $request) use (&$pushOrderCount) {
+                $pushOrderCount++;
+
+                return Http::response([
+                    'result' => '1',
+                    'message' => 'Success',
+                    'data' => [
+                        'order_id' => '56146AP378948947416',
+                        'reference_id' => 'INTJ070',
+                    ],
+                ], 200);
+            },
+            '*/rate-calculator*' => Http::response([
+                'result' => '1',
+                'data' => [
+                    ['id' => 303, 'name' => 'Delhivery Surface 10kg MPS', 'total_charges' => 95],
+                ],
+            ], 200),
+            '*/assign-courier*' => Http::sequence()
+                ->push(['result' => '0', 'message' => 'Destination pincode 683521 not serviceable'], 400)
+                ->push(['result' => '1', 'message' => 'Courier assigned successfully'], 200),
+            '*/schedule-pickup*' => Http::response([
+                'result' => '1',
+                'data' => [
+                    'awb_number' => 'AWB-DELHIVERY-2278551',
+                ],
+            ], 200),
+        ]);
+
+        // Attempt 1: Bulk booking fails at assign courier
+        $response1 = $this->actingAs($user)->postJson('/api/shipments/bulk-create', [
+            'shipments' => [
+                [
+                    'order_id' => $order->id,
+                    'courier_name' => 'Delhivery Surface 10kg MPS',
+                    'length' => 10, 'width' => 10, 'height' => 10, 'weight' => 0.5,
+                    'pincode' => '683521',
+                ],
+            ],
+        ]);
+
+        $response1->assertStatus(422);
+        $this->assertCount(1, $response1->json('failed'));
+        $this->assertStringContainsString('not serviceable', $response1->json('failed.0.error'));
+
+        // Assert ship_id and reference_id WERE PERSISTED despite booking failure
+        $order->refresh();
+        $this->assertSame('56146AP378948947416', $order->ship_id);
+        $this->assertSame('INTJ070', $order->reference_id);
+        $this->assertSame('not_booked', $order->shipment_status);
+        $this->assertSame(1, $pushOrderCount);
+
+        // Attempt 2: Retry bulk booking
+        $response2 = $this->actingAs($user)->postJson('/api/shipments/bulk-create', [
+            'shipments' => [
+                [
+                    'order_id' => $order->id,
+                    'courier_name' => 'Delhivery Surface 10kg MPS',
+                    'length' => 10, 'width' => 10, 'height' => 10, 'weight' => 0.5,
+                    'pincode' => '683521',
+                ],
+            ],
+        ]);
+
+        $response2->assertStatus(200);
+        $this->assertCount(1, $response2->json('results'));
+        $this->assertSame('AWB-DELHIVERY-2278551', $response2->json('results.0.tracking_number'));
+
+        // Crucial Assertion: push-order was SKIPPED on retry, avoiding duplicate orders in Shipmozo!
+        $this->assertSame(1, $pushOrderCount);
+
+        $order->refresh();
+        $this->assertSame('booked', $order->shipment_status);
+        $this->assertSame('AWB-DELHIVERY-2278551', $order->awb_number);
+        $this->assertSame('56146AP378948947416', $order->ship_id);
+    }
 }
+
 
 
 
