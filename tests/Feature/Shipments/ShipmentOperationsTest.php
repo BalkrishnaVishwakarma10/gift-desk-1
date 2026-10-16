@@ -68,6 +68,10 @@ final class ShipmentOperationsTest extends TestCase
 
         $response->assertStatus(200);
         $response->assertSee('ORD-B1');
+        $response->assertSee('Check Rates');
+        $response->assertSee('Auto-Select Cheapest Courier');
+        $response->assertSee('Rates not checked yet');
+        $response->assertSee('Click "Check Rates" to fetch courier options', false);
     }
 
     public function test_it_checks_all_rates_for_multiple_orders(): void

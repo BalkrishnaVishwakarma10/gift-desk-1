@@ -16,12 +16,19 @@ final class DashboardService implements DashboardServiceInterface
         $orderStats = Order::query()
             ->selectRaw("
                 COUNT(*) as total_orders,
+                SUM(CASE WHEN shipment_status IN ('not_booked', 'ready_for_packing', 'pending', 'booked', 'manifest_pending') OR shipment_status IS NULL OR shipment_status = '' THEN 1 ELSE 0 END) as pending_orders,
+                SUM(CASE WHEN shipment_status IN ('manifested', 'in_transit', 'ofd', 'ndr', 'delivered', 'shipped', 'rto') THEN 1 ELSE 0 END) as shipped_orders,
                 SUM(CASE WHEN shipment_status = 'ready_for_packing' THEN 1 ELSE 0 END) as ready_for_packing,
-                SUM(CASE WHEN shipment_status = 'packed' THEN 1 ELSE 0 END) as packed_orders,
-                SUM(CASE WHEN shipment_status = 'shipped' THEN 1 ELSE 0 END) as shipped_orders,
-                SUM(CASE WHEN shipment_status = 'pending' THEN 1 ELSE 0 END) as pending_orders
+                SUM(CASE WHEN shipment_status = 'packed' THEN 1 ELSE 0 END) as packed_orders
             ")
             ->first();
+
+        $todayStr = now()->toDateString();
+        $dispatchedToday = (int) Order::query()
+            ->leftJoin('manifests', 'manifests.id', '=', 'orders.manifest_id')
+            ->whereIn('orders.shipment_status', ['manifested', 'in_transit', 'ofd', 'ndr', 'delivered', 'shipped', 'rto'])
+            ->whereRaw('DATE(COALESCE(orders.shipped_at, manifests.manifested_at, manifests.created_at, orders.updated_at)) = ?', [$todayStr])
+            ->count();
 
         return [
             'total_projects' => Project::query()->count(),
@@ -30,6 +37,7 @@ final class DashboardService implements DashboardServiceInterface
             'packed_orders' => (int) ($orderStats->packed_orders ?? 0),
             'shipped_orders' => (int) ($orderStats->shipped_orders ?? 0),
             'pending_orders' => (int) ($orderStats->pending_orders ?? 0),
+            'dispatched_today' => $dispatchedToday,
         ];
     }
 
@@ -92,13 +100,14 @@ final class DashboardService implements DashboardServiceInterface
     public function dailyShipments(): array
     {
         return Order::query()
-            ->where('shipment_status', 'shipped')
-            ->where('updated_at', '>=', now()->subDays(60))
-            ->selectRaw('DATE(updated_at) as label, count(*) as value')
+            ->leftJoin('manifests', 'manifests.id', '=', 'orders.manifest_id')
+            ->whereIn('orders.shipment_status', ['manifested', 'in_transit', 'ofd', 'ndr', 'delivered', 'shipped', 'rto'])
+            ->whereRaw('COALESCE(orders.shipped_at, manifests.manifested_at, manifests.created_at, orders.updated_at) >= ?', [now()->subDays(60)->toDateTimeString()])
+            ->selectRaw('DATE(COALESCE(orders.shipped_at, manifests.manifested_at, manifests.created_at, orders.updated_at)) as label, count(*) as value')
             ->groupBy('label')
             ->orderBy('label')
             ->get()
-            ->map(fn ($row) => ['label' => $row->label, 'value' => (int) $row->value])
+            ->map(fn ($row) => ['label' => (string) $row->label, 'value' => (int) $row->value])
             ->all();
     }
 
