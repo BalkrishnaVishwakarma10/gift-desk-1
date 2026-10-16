@@ -241,6 +241,16 @@ final class ShipmentService implements ShipmentServiceInterface
 
     private function mapTrackingStatus(string $liveStatus, string $currentStatus, bool $isShipmozo = false, array $rawResponse = []): string
     {
+        // 1. If shipment is already in RTO, it remains in RTO unless explicitly delivered
+        if (strtoupper($currentStatus) === 'RTO') {
+            $normalizedLive = NormalizedShipmentStatus::fromRawStatus($liveStatus, $isShipmozo ? 'Shipmozo' : null);
+            if ($normalizedLive === NormalizedShipmentStatus::DELIVERED) {
+                return 'delivered';
+            }
+
+            return 'RTO';
+        }
+
         $normalized = NormalizedShipmentStatus::fromRawStatus($liveStatus, $isShipmozo ? 'Shipmozo' : null);
         if ($normalized === NormalizedShipmentStatus::DELIVERED) {
             return 'delivered';
@@ -256,6 +266,16 @@ final class ShipmentService implements ShipmentServiceInterface
         }
         if ($normalized === NormalizedShipmentStatus::DELIVERY_ATTEMPTED || $normalized === NormalizedShipmentStatus::UNDELIVERED) {
             return 'ndr';
+        }
+
+        // 2. If any scan in tracking history indicates RTO / cancellation, map to RTO
+        if (! empty($rawResponse)) {
+            $events = $this->movementAnalyzer->extractStandardEvents($rawResponse, $isShipmozo ? 'Shipmozo' : 'generic');
+            foreach ($events as $event) {
+                if ($event->normalizedStatus === NormalizedShipmentStatus::RETURNED || NormalizedShipmentStatus::isRtoStatus($event->rawStatus)) {
+                    return 'RTO';
+                }
+            }
         }
 
         // SHIPMOZO-SPECIFIC LOGIC ONLY:

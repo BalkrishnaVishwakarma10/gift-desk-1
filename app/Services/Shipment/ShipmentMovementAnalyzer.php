@@ -112,6 +112,15 @@ final class ShipmentMovementAnalyzer
             $normalizedStatus = $latestEvent->normalizedStatus;
         }
 
+        // If the scan history contains an RTO/cancellation event or order is already in RTO,
+        // it remains RETURNED unless explicitly delivered.
+        $hasRtoEvent = strtolower((string) $order->shipment_status) === 'rto'
+            || $sortedEvents->contains(fn (TrackingEventDTO $e) => $e->normalizedStatus === NormalizedShipmentStatus::RETURNED || NormalizedShipmentStatus::isRtoStatus($e->rawStatus));
+
+        if ($hasRtoEvent && $normalizedStatus !== NormalizedShipmentStatus::DELIVERED) {
+            $normalizedStatus = NormalizedShipmentStatus::RETURNED;
+        }
+
         // Terminal statuses are NEVER stuck
         if ($normalizedStatus->isTerminal()) {
             return [
