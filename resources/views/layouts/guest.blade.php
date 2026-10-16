@@ -45,6 +45,14 @@
             background: var(--color-canvas);
         }
         a { color: inherit; text-decoration: none; }
+        ::selection {
+            background: #1e1f1f89;
+            color: #ffffff;
+        }
+        ::-moz-selection {
+            background: #1e1f1f89;
+            color: #ffffff;
+        }
 
         @layer components {
             .guest-shell {
