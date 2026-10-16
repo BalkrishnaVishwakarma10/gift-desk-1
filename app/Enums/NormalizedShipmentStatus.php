@@ -44,6 +44,29 @@ enum NormalizedShipmentStatus: string
     }
 
     /**
+     * Determine if a raw status string indicates Return to Origin (RTO) or reverse delivery.
+     */
+    public static function isRtoStatus(?string $rawStatus): bool
+    {
+        if (empty($rawStatus)) {
+            return false;
+        }
+
+        $status = strtoupper(trim($rawStatus));
+
+        return str_contains($status, 'RTO') ||
+            str_contains($status, 'RETURN') ||
+            str_contains($status, 'RETURNED TO ORIGIN') ||
+            str_contains($status, 'RETURN TO SHIPPER') ||
+            str_contains($status, 'RETURN IN TRANSIT') ||
+            str_contains($status, 'CODE VERIFIED CANCELLATION') ||
+            str_contains($status, 'NO CLIENT INSTRUCTIONS TO REATTEMPT') ||
+            str_contains($status, 'CUSTOMER REFUSED') ||
+            str_contains($status, 'CONSIGNEE REFUSED') ||
+            str_contains($status, 'REJECTED BY CONSIGNEE');
+    }
+
+    /**
      * Normalize any courier-specific status string to a canonical NormalizedShipmentStatus.
      */
     public static function fromRawStatus(?string $rawStatus, ?string $courier = null): self
@@ -74,18 +97,14 @@ enum NormalizedShipmentStatus: string
             return self::DELIVERED;
         }
 
-        // 2. Terminal Cancelled
-        if (str_contains($status, 'CANCEL')) {
-            return self::CANCELLED;
+        // 2. Terminal Returned / RTO
+        if (self::isRtoStatus($status)) {
+            return self::RETURNED;
         }
 
-        // 3. Terminal Returned / RTO
-        if (
-            str_contains($status, 'RTO') ||
-            str_contains($status, 'RETURN') ||
-            str_contains($status, 'RETURNED TO ORIGIN')
-        ) {
-            return self::RETURNED;
+        // 3. Terminal Cancelled
+        if (str_contains($status, 'CANCEL')) {
+            return self::CANCELLED;
         }
 
         // 4. Out For Delivery

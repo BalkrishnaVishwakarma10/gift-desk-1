@@ -804,4 +804,89 @@ final class ShipmentTrackingAndSyncTest extends TestCase
         $response->assertSee('MARUTI7788');
         $response->assertSee('https://www.shreemaruticourier.com/track-consignment/?consignment_no=MARUTI7788', false);
     }
+
+    public function test_it_recognizes_rto_in_transit_even_when_latest_scan_is_intermediate_movement(): void
+    {
+        $order = Order::query()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-RTO-DELHIVERY',
+            'customer_name' => 'Akshaydev V',
+            'order_date' => '2026-10-02',
+            'status' => 'processing',
+            'shipment_status' => 'in_transit',
+            'awb_number' => '22785510668312',
+            'courier_name' => 'Delhivery',
+        ]);
+
+        $order->shipmentLogs()->create([
+            'shipment_status' => 'in_transit',
+            'tracking_number' => '22785510668312',
+            'courier_name' => 'Delhivery',
+            'remarks' => 'Shipment in transit.',
+        ]);
+
+        $this->mock(ShipmozoService::class, function (MockInterface $mock) {
+            $mock->shouldReceive('trackShipment')
+                ->once()
+                ->andReturn([
+                    'success' => true,
+                    'status' => 'In Transit',
+                    'raw_response' => [
+                        'data' => [
+                            'scan_detail' => [
+                                [
+                                    'status' => 'Bag Removed',
+                                    'location' => 'Pune_BhamboliMIDC_H (Maharashtra)',
+                                    'datetime' => '2026-10-16 05:33:33',
+                                ],
+                                [
+                                    'status' => 'Bag Added To Trip',
+                                    'location' => 'Pune_BhamboliMIDC_H (Maharashtra)',
+                                    'datetime' => '2026-10-16 05:33:32',
+                                ],
+                                [
+                                    'status' => 'Vehicle delayed - Controllable',
+                                    'location' => 'Mangalore_Katipalla_H (Karnataka)',
+                                    'datetime' => '2026-10-14 12:55:12',
+                                ],
+                                [
+                                    'status' => 'Code verified cancellation',
+                                    'location' => 'Kozhikode_Central_H (Kerala)',
+                                    'datetime' => '2026-10-12 12:33:28',
+                                ],
+                                [
+                                    'status' => 'Out for delivery',
+                                    'location' => 'Kozhikode_Central_H (Kerala)',
+                                    'datetime' => '2026-10-12 11:08:19',
+                                ],
+                            ],
+                        ],
+                    ],
+                ]);
+        });
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/shipments/sync-tracking', [
+                'order_id' => $order->id,
+            ]);
+
+        $response->assertStatus(200)
+            ->assertJson([
+                'success' => true,
+                'results' => [
+                    [
+                        'order_id' => $order->id,
+                        'order_number' => 'ORD-RTO-DELHIVERY',
+                        'status' => 'RTO',
+                    ],
+                ],
+            ]);
+
+        $order->refresh();
+        $this->assertSame('RTO', $order->shipment_status);
+        $this->assertSame('RETURNED', $order->normalized_shipment_status);
+        $this->assertFalse((bool) $order->is_stuck);
+        $this->assertSame('Pune_BhamboliMIDC_H (Maharashtra)', $order->current_location);
+    }
 }
+
