@@ -56,7 +56,14 @@
                 color: var(--color-text);
             }
             a { color: inherit; text-decoration: none; }
-            ::selection { background: var(--color-brand-soft); }
+             ::selection {
+                background: #1e1f1f89;
+                color: #ffffff;
+            }
+            ::-moz-selection {
+                background: #1e1f1f89;
+                color: #ffffff;
+            }
         }
 
         @layer components {
