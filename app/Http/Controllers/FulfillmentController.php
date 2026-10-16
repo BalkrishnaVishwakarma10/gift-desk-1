@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Models\Project;
-use App\Models\ProjectProcurementLog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -436,64 +435,7 @@ final class FulfillmentController extends Controller
             ->with('status', "Procurement entry logged: +{$qty} {$validated['item_name']}.");
     }
 
-    public function updateProcurementLog(Request $request, Project $project, ProjectProcurementLog $log): RedirectResponse
-    {
-        if ($log->project_id !== $project->id) {
-            abort(404);
-        }
 
-        $validated = $request->validate([
-            'category' => ['required', 'string', 'in:plants,pots,boxes,branding,other'],
-            'item_name' => ['required', 'string', 'max:255'],
-            'quantity_added' => ['required', 'integer', 'min:1'],
-            'notes' => ['nullable', 'string', 'max:500'],
-            'amount_per_unit' => ['nullable', 'numeric', 'min:0'],
-            'other_expenses' => ['nullable', 'numeric', 'min:0'],
-            'total_amount' => ['nullable', 'numeric', 'min:0'],
-        ]);
-
-        $qty = (int) $validated['quantity_added'];
-        $unitPrice = isset($validated['amount_per_unit']) ? (float) $validated['amount_per_unit'] : 0.00;
-        $otherExpenses = isset($validated['other_expenses']) ? (float) $validated['other_expenses'] : 0.00;
-        $totalAmount = isset($validated['total_amount']) && (float) $validated['total_amount'] > 0
-            ? (float) $validated['total_amount']
-            : (($qty * $unitPrice) + $otherExpenses);
-
-        if ($unitPrice <= 0 && $qty > 0 && $totalAmount > 0) {
-            $unitPrice = round(max(0.0, ($totalAmount - $otherExpenses)) / $qty, 2);
-        }
-
-        $log->update([
-            'category' => $validated['category'],
-            'item_name' => $validated['item_name'],
-            'quantity_added' => $qty,
-            'amount_per_unit' => $unitPrice,
-            'other_expenses' => $otherExpenses,
-            'total_amount' => $totalAmount,
-            'notes' => $validated['notes'] ?? null,
-        ]);
-
-        $this->syncFulfillmentFromLogs($project);
-
-        return redirect()->route('fulfillment.show', $project)
-            ->with('status', "Procurement entry updated: {$validated['item_name']}.");
-    }
-
-    public function deleteProcurementLog(Project $project, ProjectProcurementLog $log): RedirectResponse
-    {
-        if ($log->project_id !== $project->id) {
-            abort(404);
-        }
-
-        $itemName = $log->item_name;
-        $qty = $log->quantity_added;
-        $log->delete();
-
-        $this->syncFulfillmentFromLogs($project);
-
-        return redirect()->route('fulfillment.show', $project)
-            ->with('status', "Procurement entry deleted: {$qty} {$itemName}.");
-    }
 
     private function syncFulfillmentFromLogs(Project $project): void
     {

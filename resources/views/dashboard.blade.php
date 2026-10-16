@@ -3,13 +3,6 @@
 @section('page_title', 'Dashboard')
 @section('page_subtitle', 'Operational overview for projects, orders, packing, shipping, and logs')
 
-@section('page_actions')
-    @if(auth()->user()?->isAdmin())
-        <a class="btn btn-primary" href="{{ route('orders.create') }}">New Order</a>
-        <a class="btn" href="{{ route('projects.create') }}">New Project</a>
-    @endif
-@endsection
-
 @section('content')
     @php
         $ordersByProjectLabels = collect($ordersByProject)->pluck('label');
@@ -332,7 +325,7 @@
         <div class="card card-pad metric" style="padding: 12px 14px;">
             <div class="metric-label">Daily Shipments</div>
             <div class="metric-value">{{ collect($dailyShipments)->sum('value') }}</div>
-            <div class="metric-note">Dispatched today</div>
+            <div class="metric-note">Dispatched today: {{ $summary['dispatched_today'] ?? 0 }}</div>
         </div>
     </section>
 
