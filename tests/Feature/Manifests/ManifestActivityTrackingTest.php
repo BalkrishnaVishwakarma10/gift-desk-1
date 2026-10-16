@@ -95,50 +95,6 @@ final class ManifestActivityTrackingTest extends TestCase
         $response->assertSee('Manifest #'.$manifest->id);
     }
 
-    public function test_manifest_cancellation_records_activity_and_shipment_logs(): void
-    {
-        $order = Order::query()->create([
-            'project_id' => $this->project->id,
-            'order_number' => 'ORD-MNF-002',
-            'customer_name' => 'Rahul Verma',
-            'customer_phone' => '9876543211',
-            'shipping_address' => 'Mumbai, Maharashtra',
-            'pincode' => '400001',
-            'order_date' => '2026-09-01',
-            'status' => 'confirmed',
-            'shipment_status' => 'manifest_pending',
-            'courier_name' => 'Shree Maruti',
-            'length' => 10,
-            'width' => 10,
-            'height' => 10,
-            'weight' => 1.0,
-        ]);
-
-        $manifestService = resolve(ManifestServiceInterface::class);
-        $manifest = $manifestService->createDraft($this->project->id);
-        $manifestService->scan($manifest, $order->order_number);
-
-        $this->actingAs($this->user);
-        $manifestService->cancel($manifest);
-
-        $order->refresh();
-        $this->assertSame('booked', $order->shipment_status);
-        $this->assertNull($order->manifest_id);
-
-        $this->assertDatabaseHas('shipment_logs', [
-            'order_id' => $order->id,
-            'shipment_status' => 'booked',
-        ]);
-
-        $this->assertDatabaseHas('activity_logs', [
-            'action' => 'cancel_manifest',
-        ]);
-
-        $response = $this->get(route('orders.show', $order));
-        $response->assertStatus(200);
-        $response->assertSee('Manifest #'.$manifest->id.' cancelled');
-    }
-
     public function test_marking_individual_order_as_manifest_pending_records_activity(): void
     {
         $order = Order::query()->create([

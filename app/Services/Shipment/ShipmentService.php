@@ -10,7 +10,6 @@ use App\Models\Setting;
 use App\Models\ShipmentStatus;
 use App\Services\BlueDartService;
 use App\Services\Contracts\ShipmentServiceInterface;
-use App\Services\Logging\ActivityLogger;
 use App\Services\Orders\OrderService;
 use App\Services\ShipmozoService;
 use App\Services\ShreeMarutiService;
@@ -21,7 +20,6 @@ use Illuminate\Validation\ValidationException;
 final class ShipmentService implements ShipmentServiceInterface
 {
     public function __construct(
-        private readonly ActivityLogger $activityLogger,
         private readonly ShipmentMovementAnalyzer $movementAnalyzer,
     ) {}
 

@@ -11,7 +11,6 @@ use App\Models\Manifest;
 use App\Models\Order;
 use App\Models\Project;
 use App\Models\Setting;
-use App\Models\ShipmentLog;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Repositories\Eloquent\OrderRepository;
@@ -87,7 +86,6 @@ final class AppServiceProvider extends ServiceProvider
             Order::class => 'orders',
             Warehouse::class => 'warehouses',
             Manifest::class => 'manifests',
-            ShipmentLog::class => 'shipments',
             Setting::class => 'settings',
         ];
 
@@ -128,7 +126,6 @@ final class AppServiceProvider extends ServiceProvider
                         $model instanceof Manifest => 'Manifest #'.$model->id,
                         $model instanceof Warehouse => $model->name ?: $model->warehouse_id,
                         $model instanceof Setting => $model->key,
-                        $model instanceof ShipmentLog => $model->tracking_number ?: ($model->order ? 'Order #'.$model->order->order_number : 'Shipment #'.$model->id),
                         default => (string) $model->getKey(),
                     };
                     $meta = [
@@ -152,11 +149,6 @@ final class AppServiceProvider extends ServiceProvider
                         if (! empty($model->awb_number)) {
                             $meta['awb_number'] = $model->awb_number;
                         }
-                    } elseif ($model instanceof ShipmentLog) {
-                        $meta['order_id'] = $model->order_id;
-                        $meta['shipment_status'] = $model->shipment_status;
-                        $meta['courier_name'] = $model->courier_name;
-                        $meta['awb_number'] = $model->tracking_number;
                     }
 
                     $logger->record(
@@ -238,20 +230,6 @@ final class AppServiceProvider extends ServiceProvider
                         $dirty = $filteredDirty;
                     }
 
-                    // For shipment log updates: only capture human-meaningful fields, never raw API response dumps
-                    if ($model instanceof ShipmentLog) {
-                        $trackedShipmentFields = ['shipment_status', 'tracking_number', 'courier_name', 'remarks'];
-                        $filteredDirty = [];
-                        foreach ($trackedShipmentFields as $field) {
-                            if (array_key_exists($field, $dirty)) {
-                                $filteredDirty[$field] = $dirty[$field];
-                            }
-                        }
-                        if (empty($filteredDirty)) {
-                            return;
-                        }
-                        $dirty = $filteredDirty;
-                    }
 
                     $previous = [];
                     $new = [];
@@ -298,7 +276,6 @@ final class AppServiceProvider extends ServiceProvider
                         $model instanceof Manifest => 'Manifest #'.$model->id,
                         $model instanceof Warehouse => $model->name ?: $model->warehouse_id,
                         $model instanceof Setting => $model->key,
-                        $model instanceof ShipmentLog => $model->tracking_number ?: ($model->order ? 'Order #'.$model->order->order_number : 'Shipment #'.$model->id),
                         default => (string) $model->getKey(),
                     };
 
@@ -323,11 +300,6 @@ final class AppServiceProvider extends ServiceProvider
                         if (! empty($model->awb_number)) {
                             $meta['awb_number'] = $model->awb_number;
                         }
-                    } elseif ($model instanceof ShipmentLog) {
-                        $meta['order_id'] = $model->order_id;
-                        $meta['shipment_status'] = $model->shipment_status;
-                        $meta['courier_name'] = $model->courier_name;
-                        $meta['awb_number'] = $model->tracking_number;
                     }
 
                     $logger->record(
