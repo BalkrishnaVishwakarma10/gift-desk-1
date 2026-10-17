@@ -5,9 +5,6 @@
 
 @section('content')
     @php
-        $ordersByProjectLabels = collect($ordersByProject)->pluck('label');
-        $ordersByProjectValues = collect($ordersByProject)->pluck('value');
-
         $statusColorMap = [
             'Delivered'                 => '#10b981',
             'In Transit'                => '#6366f1',
@@ -56,49 +53,159 @@
         $dailyShipmentValues = collect($dailyShipments)->pluck('value');
     @endphp
 
-    {{-- ── Occasion / Target Delivery Date Dispatch Notification Strip ── --}}
-    @if (($birthdayAlerts['total_actionable'] ?? 0) > 0)
-        @php
-            $isUrgent = ($birthdayAlerts['total_due_count'] ?? 0) > 0;
-            $overdueCount = $birthdayAlerts['overdue_count'] ?? 0;
-            $dueTodayCount = $birthdayAlerts['due_today_count'] ?? 0;
-            $upcomingCount = $birthdayAlerts['upcoming_count'] ?? 0;
-            $totalDue = $birthdayAlerts['total_due_count'] ?? 0;
-        @endphp
 
-        <style>
-            @keyframes pulse-ring {
-                0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
-                70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); }
-                100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
-            }
-        </style>
+    <style>
+        .metric-card-interactive {
+            transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.18s ease;
+            border: 1px solid var(--color-border);
+            border-radius: 10px;
+            background: var(--color-surface, #ffffff);
+            padding: 11px 13px;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            min-height: 94px;
+            box-shadow: 0 5px 3px rgba(15, 23, 42, 0.07), 0 1px 2px rgba(15, 23, 42, 0.04);
+        }
+        .metric-card-interactive:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 6px 14px -2px rgba(16, 24, 40, 0.10), 0 2px 4px -1px rgba(16, 24, 40, 0.05);
+            border-color: rgba(47, 109, 79, 0.35);
+        }
+        .metric-icon-box {
+            width: 24px;
+            height: 24px;
+            border-radius: 6px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+            transition: transform 0.18s ease;
+        }
+        .metric-card-interactive:hover .metric-icon-box {
+            transform: scale(1.06);
+        }
+        @keyframes pulse-ring {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+    </style>
 
-        <div id="dob-alert-banner" style="
-            margin-bottom: 10px;
-            background: linear-gradient(135deg, #fffbfc 0%, #fff5f5 100%);
-            border: 2px solid rgba(179, 38, 30, 0.15);
-            border-left: 5px solid var(--color-danger);
-            border-radius: var(--radius-app, 12px);
-            padding: 10px 14px;
-            box-shadow: 0 1px 5px rgba(179, 38, 30, 0.04);
-            transition: all 0.2s ease;
-        ">
-            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
-                <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+    <section style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px;">
+        <!-- Total Projects -->
+        <div class="metric-card-interactive">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                <span class="metric-label" style="font-size: 0.74rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">Total Projects</span>
+                <span class="metric-icon-box" style="background: #eef2ff; color: #4f46e5;" title="Projects">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                </span>
+            </div>
+            <div class="metric-value" style="font-size: 1.55rem; font-weight: 700; font-family: 'IBM Plex Mono', monospace; line-height: 1.1; margin: 5px 0 3px; color: var(--color-text);">
+                {{ $summary['total_projects'] ?? 0 }}
+            </div>
+            <div class="metric-note" style="font-size: 0.70rem; color: var(--color-muted); display: flex; align-items: center; gap: 5px;">
+                <span style="width: 5px; height: 5px; border-radius: 50%; background: #94a3b8; display: inline-block;"></span>
+                <span>All active &amp; archived</span>
+            </div>
+        </div>
+
+        <!-- Total Orders -->
+        <div class="metric-card-interactive">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                <span class="metric-label" style="font-size: 0.74rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">Total Orders</span>
+                <span class="metric-icon-box" style="background: #dcfce7; color: #15803d;" title="Orders">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+                </span>
+            </div>
+            <div class="metric-value" style="font-size: 1.55rem; font-weight: 700; font-family: 'IBM Plex Mono', monospace; line-height: 1.1; margin: 5px 0 3px; color: var(--color-text);">
+                {{ $summary['total_orders'] ?? 0 }}
+            </div>
+            <div class="metric-note" style="font-size: 0.70rem; color: var(--color-muted); display: flex; align-items: center; gap: 5px;">
+                <span style="width: 5px; height: 5px; border-radius: 50%; background: #16a34a; display: inline-block;"></span>
+                <span>All imported &amp; created</span>
+            </div>
+        </div>
+
+        <!-- Pending Orders -->
+        <div class="metric-card-interactive">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                <span class="metric-label" style="font-size: 0.74rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">Pending Orders</span>
+                <span class="metric-icon-box" style="background: #fef3c7; color: #b45309;" title="Pending">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                </span>
+            </div>
+            <div class="metric-value" style="font-size: 1.55rem; font-weight: 700; font-family: 'IBM Plex Mono', monospace; line-height: 1.1; margin: 5px 0 3px; color: var(--color-text);">
+                {{ $summary['pending_orders'] ?? 0 }}
+            </div>
+            <div class="metric-note" style="font-size: 0.70rem; color: var(--color-muted); display: flex; align-items: center; gap: 5px;">
+                <span style="width: 5px; height: 5px; border-radius: 50%; background: #f59e0b; display: inline-block;"></span>
+                <span>Waiting for packaging</span>
+            </div>
+        </div>
+
+        <!-- Shipped Orders -->
+        <div class="metric-card-interactive">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                <span class="metric-label" style="font-size: 0.74rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">Shipped Orders</span>
+                <span class="metric-icon-box" style="background: #dbeafe; color: #1d4ed8;" title="Shipped">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13" rx="1"/><path d="M16 8h4l3 3v5h-7V8Z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+                </span>
+            </div>
+            <div class="metric-value" style="font-size: 1.55rem; font-weight: 700; font-family: 'IBM Plex Mono', monospace; line-height: 1.1; margin: 5px 0 3px; color: var(--color-text);">
+                {{ $summary['shipped_orders'] ?? 0 }}
+            </div>
+            <div class="metric-note" style="font-size: 0.70rem; color: var(--color-muted); display: flex; align-items: center; gap: 5px;">
+                <span style="width: 5px; height: 5px; border-radius: 50%; background: #2563eb; display: inline-block;"></span>
+                <span>In transit or delivered</span>
+            </div>
+        </div>
+
+        <!-- Daily Shipments -->
+        <div class="metric-card-interactive">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                <span class="metric-label" style="font-size: 0.74rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">Daily Shipments</span>
+                <span class="metric-icon-box" style="background: #f3e8ff; color: #7e22ce;" title="Daily Velocity">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+                </span>
+            </div>
+            <div class="metric-value" style="font-size: 1.55rem; font-weight: 700; font-family: 'IBM Plex Mono', monospace; line-height: 1.1; margin: 5px 0 3px; color: var(--color-text);">
+                {{ collect($dailyShipments)->sum('value') }}
+            </div>
+            <div class="metric-note" style="font-size: 0.70rem; color: var(--color-muted); display: flex; align-items: center; gap: 5px;">
+                <span style="width: 5px; height: 5px; border-radius: 50%; background: #9333ea; display: inline-block;"></span>
+                <span>Dispatched today: <strong style="font-weight: 600; color: var(--color-text);">{{ $summary['dispatched_today'] ?? 0 }}</strong></span>
+            </div>
+        </div>
+    </section>
+
+    <section class="grid grid-2" style="margin-top: 10px;">
+        <div class="card card-pad" style="display: flex; flex-direction: column; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);">
+            @php
+                $overdueCount = $birthdayAlerts['overdue_count'] ?? 0;
+                $dueTodayCount = $birthdayAlerts['due_today_count'] ?? 0;
+                $upcomingCount = $birthdayAlerts['upcoming_count'] ?? 0;
+                $allOrders = $birthdayAlerts['all_orders'] ?? [];
+                $isUrgent = ($overdueCount > 0 || $dueTodayCount > 0);
+            @endphp
+
+            <div class="section-head" style="margin-bottom: 8px; display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 8px;">
+                <div style="display: flex; align-items: center; gap: 10px;">
                     <div style="
-                        width: 36px;
-                        height: 36px;
-                        border-radius: 8px;
-                        background: #fee2e2;
-                        border: 1px solid #fecaca;
-                        color: #991b1b;
+                        width: 30px;
+                        height: 30px;
+                        border-radius: 7px;
+                        background: {{ $isUrgent ? '#fee2e2' : 'var(--color-surface-alt, #f1f5f9)' }};
+                        border: 1px solid {{ $isUrgent ? '#fecaca' : 'var(--color-border)' }};
                         display: flex;
                         align-items: center;
                         justify-content: center;
-                        font-size: 1.2rem;
+                        font-size: 1.05rem;
                         flex-shrink: 0;
                         position: relative;
+                        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
                     ">
                         🎯
                         @if($isUrgent)
@@ -106,125 +213,96 @@
                                 position: absolute;
                                 top: -2px;
                                 right: -2px;
-                                width: 8px;
-                                height: 8px;
-                                background: var(--color-danger);
+                                width: 7px;
+                                height: 7px;
+                                background: var(--color-danger, #ef4444);
                                 border-radius: 50%;
                                 border: 1.5px solid #fff;
                                 animation: pulse-ring 1.5s infinite;
                             "></span>
                         @endif
                     </div>
-
                     <div>
-                        <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 2px;">
-                            <strong style="font-size: 0.92rem; color: var(--color-text); font-weight: 700;">
-                                Target Delivery & Event Dispatch Alerts
-                            </strong>
-                            @if ($overdueCount > 0)
-                                <span style="background: var(--color-danger-soft); color: var(--color-danger); border: 1px solid rgba(179, 38, 30, 0.2); font-size: 0.70rem; font-weight: 700; padding: 1.5px 7px; border-radius: 999px;">
-                                    Overdue ({{ $overdueCount }})
-                                </span>
-                            @endif
-                            @if ($dueTodayCount > 0)
-                                <span style="background: var(--color-warning-soft); color: var(--color-warning); border: 1px solid rgba(138, 91, 0, 0.2); font-size: 0.70rem; font-weight: 700; padding: 1.5px 7px; border-radius: 999px;">
-                                    ⚡ {{ $dueTodayCount }} Due Today
-                                </span>
-                            @endif
-                            @if ($upcomingCount > 0)
-                                <span style="background: var(--color-brand-soft); color: var(--color-brand-strong); border: 1px solid rgba(47, 109, 79, 0.2); font-size: 0.70rem; font-weight: 700; padding: 1.5px 7px; border-radius: 999px;">
-                                    🗓️ Upcoming ({{ $upcomingCount }})
-                                </span>
-                            @endif
-                        </div>
-
-                        <p style="margin: 0; font-size: 0.80rem; color: var(--color-muted); line-height: 1.35;">
-                            @if ($totalDue > 0)
-                                <strong>Action Required:</strong> You have <strong>{{ $totalDue }} order(s)</strong> that need to be shipped today to ensure on-time delivery for birthdays, anniversaries & occasions (Lead time: 6 days).
-                            @else
-                                All current occasion delivery orders are on schedule. <strong>{{ $upcomingCount }} order(s)</strong> will enter the 6-day dispatch window soon.
-                            @endif
-                        </p>
+                        <h2 style="margin: 0; font-size: 0.98rem; font-weight: 700; line-height: 1.2;">
+                            Target Delivery & Event Dispatch Alerts
+                        </h2>
+                        <p style="margin: 2px 0 0; font-size: 0.76rem; color: var(--color-muted);">Upcoming birthdays, anniversaries &amp; scheduled dispatches.</p>
                     </div>
                 </div>
-
-                <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-                    <button type="button" onclick="toggleDobDrawer()" class="btn" style="
-                        height: 30px;
-                        padding: 0 10px;
-                        background: var(--color-surface);
-                        border: 1px solid var(--color-border);
-                        font-weight: 600;
-                        font-size: 0.80rem;
-                        display: inline-flex;
-                        align-items: center;
-                        gap: 5px;
-                        cursor: pointer;
-                        border-radius: 6px;
-                    ">
-                        <svg id="dob-chevron-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="transition:transform 0.2s;"><polyline points="6 9 12 15 18 9"/></svg>
-                        <span id="dob-toggle-text">Quick View & Ship ({{ count($birthdayAlerts['all_orders']) }})</span>
-                    </button>
-
-                    <a href="{{ route('orders.index', ['target_date_filter' => 'due_soon']) }}" class="btn btn-primary" style="
-                        height: 30px;
-                        padding: 0 12px;
-                        font-weight: 600;
-                        font-size: 0.80rem;
-                        display: inline-flex;
-                        align-items: center;
-                        gap: 5px;
-                        border-radius: 6px;
-                        text-decoration: none;
-                    ">
+                <div style="display: flex; align-items: center; gap: 6px;">
+                    <a href="{{ route('orders.index', ['target_date_filter' => 'due_soon']) }}" class="btn" style="height: 28px; padding: 0 10px; font-size: 0.76rem; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; border-radius: 6px; text-decoration: none;" title="View all target delivery orders in Orders table">
                         <span>View in Orders</span>
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
                     </a>
                 </div>
             </div>
 
-            {{-- ── Quick Select & Bulk Shipment Section inside Banner ── --}}
-            <div id="dob-orders-drawer" style="display: none; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(179, 38, 30, 0.12);">
-                <form id="dob-bulk-shipment-form" method="GET" action="{{ route('orders.bulk-shipment') }}">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 8px;">
-                        <div style="font-size: 0.80rem; font-weight: 600; color: var(--color-text);">
-                            Select orders below and click <strong>Create Shipment</strong> to proceed directly to Bulk Shipment booking:
-                        </div>
-                        <div style="display: flex; align-items: center; gap: 8px;">
-                            <button type="submit" id="btn-dob-create-shipment" class="btn btn-primary" style="
-                                height: 28px;
-                                font-size: 0.78rem;
-                                font-weight: 700;
-                                padding: 0 12px;
-                                border-radius: 6px;
-                                display: inline-flex;
-                                align-items: center;
-                                gap: 5px;
-                            " disabled>
-                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13" rx="1"/><path d="M16 8h4l3 3v5h-7V8Z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
-                                <span>Create Shipment (<span id="dob-selected-count">0</span>)</span>
-                            </button>
-                        </div>
+            <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 10px;">
+                <div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
+                    <div style="display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 6px; background: {{ $overdueCount > 0 ? 'var(--color-danger-soft, #fef2f2)' : 'var(--color-surface, #ffffff)' }}; border: 1px solid {{ $overdueCount > 0 ? 'rgba(179,38,30,0.25)' : 'var(--color-border)' }}; font-size: 0.74rem; font-weight: 600; color: {{ $overdueCount > 0 ? 'var(--color-danger)' : 'var(--color-muted)' }}; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);">
+                        <span style="width: 7px; height: 7px; border-radius: 50%; background: var(--color-danger); flex-shrink: 0;"></span>
+                        <span>Overdue:</span>
+                        <strong style="font-family: 'IBM Plex Mono', monospace;">{{ $overdueCount }}</strong>
                     </div>
 
-                    <div style="max-height: 280px; overflow-y: auto; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface);">
-                        <table style="width: 100%; border-collapse: collapse; font-size: 0.84rem;">
+                    <div style="display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 6px; background: {{ $dueTodayCount > 0 ? 'var(--color-warning-soft, #fffbeb)' : 'var(--color-surface, #ffffff)' }}; border: 1px solid {{ $dueTodayCount > 0 ? 'rgba(138,91,0,0.25)' : 'var(--color-border)' }}; font-size: 0.74rem; font-weight: 600; color: {{ $dueTodayCount > 0 ? 'var(--color-warning)' : 'var(--color-muted)' }}; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);">
+                        <span style="width: 7px; height: 7px; border-radius: 50%; background: #f59e0b; flex-shrink: 0;"></span>
+                        <span>Due Today:</span>
+                        <strong style="font-family: 'IBM Plex Mono', monospace;">{{ $dueTodayCount }}</strong>
+                    </div>
+
+                    <div style="display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 6px; background: var(--color-surface, #ffffff); border: 1px solid var(--color-border); font-size: 0.74rem; font-weight: 600; color: var(--color-text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);">
+                        <span style="width: 7px; height: 7px; border-radius: 50%; background: #10b981; flex-shrink: 0;"></span>
+                        <span>Upcoming:</span>
+                        <strong style="font-family: 'IBM Plex Mono', monospace; color: #10b981;">{{ $upcomingCount }}</strong>
+                    </div>
+                </div>
+
+                @if(!empty($allOrders))
+                    <div>
+                        <button type="submit" form="dob-bulk-shipment-form" id="btn-dob-create-shipment" class="btn btn-primary" style="
+                            height: 26px;
+                            font-size: 0.74rem;
+                            font-weight: 700;
+                            padding: 0 10px;
+                            border-radius: 6px;
+                            display: inline-flex;
+                            align-items: center;
+                            gap: 5px;
+                        " disabled>
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13" rx="1"/><path d="M16 8h4l3 3v5h-7V8Z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+                            <span>Create Shipment (<span id="dob-selected-count">0</span>)</span>
+                        </button>
+                    </div>
+                @endif
+            </div>
+
+            @if(!empty($allOrders))
+                <form id="dob-bulk-shipment-form" method="GET" action="{{ route('orders.bulk-shipment') }}" style="flex: 1; display: flex; flex-direction: column; min-width: 0;">
+                    <div style="height: 255px; overflow-y: auto; overflow-x: hidden; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); width: 100%;">
+                        <table style="width: 100% !important; min-width: 0 !important; max-width: 100%; border-collapse: collapse; font-size: 0.80rem; table-layout: fixed;">
+                            <colgroup>
+                                <col style="width: 32px;">
+                                <col style="width: 17%;">
+                                <col style="width: 26%;">
+                                <col style="width: 24%;">
+                                <col style="width: 16%;">
+                                <col style="width: 17%;">
+                            </colgroup>
                             <thead style="background: var(--color-surface-alt, #f8fafc); position: sticky; top: 0; z-index: 10; border-bottom: 1px solid var(--color-border);">
                                 <tr>
-                                    <th style="padding: 5px 8px; width: 32px; text-align: center;">
-                                        <input type="checkbox" id="dob-select-all" onchange="toggleSelectAllDob(this)" title="Select all unbooked orders" style="accent-color: var(--color-brand);">
+                                    <th style="padding: 6px 4px; text-align: center; width: 32px;">
+                                        <input type="checkbox" id="dob-select-all" onchange="toggleSelectAllDob(this)" title="Select all unbooked orders" style="accent-color: var(--color-brand); cursor: pointer; vertical-align: middle;">
                                     </th>
-                                    <th style="padding: 5px 8px; text-align: left; font-size: 0.75rem; text-transform: uppercase;">Order Number</th>
-                                    <th style="padding: 5px 8px; text-align: left; font-size: 0.75rem; text-transform: uppercase;">Customer</th>
-                                    <th style="padding: 5px 8px; text-align: left; font-size: 0.75rem; text-transform: uppercase;">City</th>
-                                    <th style="padding: 5px 8px; text-align: left; font-size: 0.75rem; text-transform: uppercase;">Project</th>
-                                    <th style="padding: 5px 8px; text-align: left; font-size: 0.75rem; text-transform: uppercase;">Occasion / Target Date</th>
-                                    <th style="padding: 5px 8px; text-align: left; font-size: 0.75rem; text-transform: uppercase;">Dispatch Status</th>
-                                    <th style="padding: 5px 8px; text-align: right; font-size: 0.75rem; text-transform: uppercase; width: 80px;">Action</th>
+                                    <th style="padding: 6px 8px; text-align: left; font-size: 0.70rem; text-transform: uppercase; color: var(--color-muted); font-weight: 700;">Order</th>
+                                    <th style="padding: 6px 8px; text-align: left; font-size: 0.70rem; text-transform: uppercase; color: var(--color-muted); font-weight: 700;">Customer</th>
+                                    <th style="padding: 6px 8px; text-align: left; font-size: 0.70rem; text-transform: uppercase; color: var(--color-muted); font-weight: 700;">Occasion</th>
+                                    <th style="padding: 6px 8px; text-align: center; font-size: 0.70rem; text-transform: uppercase; color: var(--color-muted); font-weight: 700;">Status</th>
+                                    <th style="padding: 6px 8px; text-align: right; font-size: 0.70rem; text-transform: uppercase; color: var(--color-muted); font-weight: 700;">Action</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                @foreach($birthdayAlerts['all_orders'] as $bOrder)
+                                @foreach($allOrders as $bOrder)
                                     @php
                                         $isBooked = in_array(strtolower($bOrder['shipment_status'] ?? ''), ['booked', 'manifested', 'in_transit', 'delivered']);
                                         $targetDateVal = $bOrder['target_date'] ?? $bOrder['dob'] ?? null;
@@ -240,55 +318,51 @@
                                         ];
                                     @endphp
                                     <tr style="border-bottom: 1px solid var(--color-border); {{ $isBooked ? 'opacity: 0.6;' : '' }}">
-                                        <td style="padding: 4px 8px; text-align: center; vertical-align: middle;">
-                                            <input type="checkbox" class="dob-order-cb" name="ids[]" value="{{ $bOrder['id'] }}" onchange="updateDobSelection()" {{ $isBooked ? 'disabled' : '' }} style="accent-color: var(--color-brand);">
+                                        <td style="padding: 5px 4px; text-align: center; vertical-align: middle;">
+                                            <input type="checkbox" class="dob-order-cb" name="ids[]" value="{{ $bOrder['id'] }}" onchange="updateDobSelection()" {{ $isBooked ? 'disabled' : '' }} style="accent-color: var(--color-brand); cursor: pointer; vertical-align: middle;">
                                         </td>
-                                        <td style="padding: 4px 8px; vertical-align: middle;">
-                                            <a href="{{ route('orders.show', $bOrder['id']) }}" style="font-weight: 700; font-family: 'IBM Plex Mono', monospace; color: var(--color-brand); text-decoration: none; font-size: 0.84rem;">
+                                        <td style="padding: 5px 8px; vertical-align: middle; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                            <a href="{{ route('orders.show', $bOrder['id']) }}" style="font-weight: 700; font-family: 'IBM Plex Mono', monospace; color: var(--color-brand); text-decoration: none; font-size: 0.78rem;" title="#{{ $bOrder['order_number'] }}">
                                                 #{{ $bOrder['order_number'] }}
                                             </a>
                                         </td>
-                                        <td style="padding: 4px 8px; font-weight: 600; color: var(--color-text); vertical-align: middle; font-size: 0.84rem;">
-                                            {{ $bOrder['customer_name'] }}
+                                        <td style="padding: 5px 8px; vertical-align: middle; min-width: 0;">
+                                            <div style="font-weight: 600; color: var(--color-text); font-size: 0.80rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="{{ $bOrder['customer_name'] }}">
+                                                {{ $bOrder['customer_name'] }}
+                                            </div>
+                                            <div style="font-size: 0.70rem; color: var(--color-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="{{ $bOrder['city'] ?: '—' }}">
+                                                {{ $bOrder['city'] ?: '—' }}
+                                            </div>
                                         </td>
-                                        <td style="padding: 4px 8px; color: var(--color-text-muted, var(--color-muted)); vertical-align: middle; font-size: 0.84rem;">
-                                            {{ $bOrder['city'] ?: '—' }}
-                                        </td>
-                                        <td style="padding: 4px 8px; color: var(--color-muted); vertical-align: middle; font-size: 0.84rem;">
-                                            {{ $bOrder['project_name'] ?? '—' }}
-                                        </td>
-                                        <td style="padding: 4px 8px; vertical-align: middle; font-size: 0.84rem;">
-                                            <div style="display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: var(--color-text);">
+                                        <td style="padding: 5px 8px; vertical-align: middle; min-width: 0;">
+                                            <div style="display: flex; align-items: center; gap: 3px; font-weight: 600; color: var(--color-text); font-size: 0.76rem; white-space: nowrap;">
                                                 <span>{{ $occCtx['icon'] ?? '🎯' }}</span>
-                                                <span>{{ $targetCarbon ? $targetCarbon->format('d M Y') : '—' }}</span>
+                                                <span>{{ $targetCarbon ? $targetCarbon->format('d M') : '—' }}</span>
                                             </div>
                                             @if(!empty($occCtx['label']) && $occCtx['label'] !== 'Target Delivery')
-                                                <div style="font-size: 0.70rem; color: {{ $occCtx['color'] ?? 'var(--color-muted)' }}; font-weight: 600; margin-top: 1px;">
+                                                <div style="font-size: 0.68rem; color: {{ $occCtx['color'] ?? 'var(--color-muted)' }}; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="{{ $occCtx['label'] }}">
                                                     {{ $occCtx['label'] }}
                                                 </div>
                                             @endif
                                         </td>
-                                        <td style="padding: 4px 8px; vertical-align: middle;">
+                                        <td style="padding: 5px 8px; vertical-align: middle; text-align: center; white-space: nowrap;">
                                             @if($isOverdue)
-                                                <span class="badge badge-danger" style="font-size: 0.72rem;">Overdue</span>
+                                                <span class="badge badge-danger" style="font-size: 0.68rem; padding: 1px 5px; white-space: nowrap;">Overdue</span>
                                             @elseif($isDueToday)
-                                                <span class="badge badge-warning" style="font-size: 0.72rem;">⚡ Ship Today (6d)</span>
+                                                <span class="badge badge-warning" style="font-size: 0.68rem; padding: 1px 5px; white-space: nowrap;">Due Today</span>
                                             @elseif($isDueSoon)
-                                                <span class="badge badge-warning" style="font-size: 0.72rem;">⚡ {{ $daysRemaining }}d left</span>
+                                                <span class="badge badge-warning" style="font-size: 0.68rem; padding: 1px 5px; white-space: nowrap;">⚡ {{ $daysRemaining }}d</span>
                                             @else
-                                                <span class="badge badge-success" style="font-size: 0.72rem;">🗓️ {{ $daysRemaining }}d left</span>
+                                                <span class="badge badge-success" style="font-size: 0.68rem; padding: 1px 5px; white-space: nowrap;">🗓️ {{ $daysRemaining }}d</span>
                                             @endif
-                                            <span style="font-size: 0.74rem; color: var(--color-muted); margin-left: 4px;">
-                                                ({{ ucfirst(str_replace('_', ' ', $bOrder['shipment_status'])) }})
-                                            </span>
                                         </td>
-                                        <td style="padding: 4px 8px; text-align: right; vertical-align: middle;">
+                                        <td style="padding: 5px 8px; text-align: right; vertical-align: middle; white-space: nowrap;">
                                             @if(!$isBooked)
-                                                <a href="{{ route('orders.bulk-shipment', ['ids' => [$bOrder['id']]]) }}" class="btn btn-primary" style="padding: 1px 8px; font-size: 0.75rem; height: 23px; display: inline-flex; align-items: center; border-radius: 4px; text-decoration: none;">
+                                                <a href="{{ route('orders.bulk-shipment', ['ids' => [$bOrder['id']]]) }}" class="btn btn-primary" style="padding: 2px 8px; font-size: 0.70rem; height: 22px; display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; text-decoration: none; white-space: nowrap;">
                                                     Ship Now
                                                 </a>
                                             @else
-                                                <span style="font-size: 0.75rem; color: var(--color-muted);">Booked</span>
+                                                <span style="font-size: 0.70rem; color: var(--color-muted);">Booked</span>
                                             @endif
                                         </td>
                                     </tr>
@@ -297,47 +371,19 @@
                         </table>
                     </div>
                 </form>
-            </div>
-        </div>
-    @endif
-
-    <section style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px;">
-        <div class="card card-pad metric" style="padding: 12px 14px;">
-            <div class="metric-label">Total Projects</div>
-            <div class="metric-value">{{ $summary['total_projects'] ?? 0 }}</div>
-            <div class="metric-note">All active &amp; archived</div>
-        </div>
-        <div class="card card-pad metric" style="padding: 12px 14px;">
-            <div class="metric-label">Total Orders</div>
-            <div class="metric-value">{{ $summary['total_orders'] ?? 0 }}</div>
-            <div class="metric-note">All imported &amp; created</div>
-        </div>
-        <div class="card card-pad metric" style="padding: 12px 14px;">
-            <div class="metric-label">Pending Orders</div>
-            <div class="metric-value">{{ $summary['pending_orders'] ?? 0 }}</div>
-            <div class="metric-note">Waiting for packaging</div>
-        </div>
-        <div class="card card-pad metric" style="padding: 12px 14px;">
-            <div class="metric-label">Shipped Orders</div>
-            <div class="metric-value">{{ $summary['shipped_orders'] ?? 0 }}</div>
-            <div class="metric-note">In transit or delivered</div>
-        </div>
-        <div class="card card-pad metric" style="padding: 12px 14px;">
-            <div class="metric-label">Daily Shipments</div>
-            <div class="metric-value">{{ collect($dailyShipments)->sum('value') }}</div>
-            <div class="metric-note">Dispatched today: {{ $summary['dispatched_today'] ?? 0 }}</div>
-        </div>
-    </section>
-
-    <section class="grid grid-2" style="margin-top: 10px;">
-        <div class="card card-pad">
-            <div class="section-head">
-                <div>
-                    <h2>Orders by Project</h2>
-                    <p>Compare order volumes across projects.</p>
+            @else
+                <div style="height: 255px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; border: 1px dashed var(--color-border); border-radius: 8px; background: var(--color-surface-alt, #f8fafc); padding: 20px;">
+                    <div style="width: 38px; height: 38px; border-radius: 50%; background: #dcfce7; color: #15803d; display: flex; align-items: center; justify-content: center; font-size: 1.15rem; margin-bottom: 8px;">
+                        ✓
+                    </div>
+                    <div style="font-weight: 700; font-size: 0.88rem; color: var(--color-text); margin-bottom: 2px;">
+                        All Occasion Orders on Schedule
+                    </div>
+                    <p style="font-size: 0.76rem; color: var(--color-muted); margin: 0; max-width: 280px; line-height: 1.4;">
+                        No orders are currently due or overdue for dispatch. Orders entering the 6-day dispatch window will appear here automatically.
+                    </p>
                 </div>
-            </div>
-            <div class="chart-box"><canvas id="ordersByProjectChart"></canvas></div>
+            @endif
         </div>
         <div class="card card-pad">
             <div class="section-head" style="margin-bottom: 8px;">
@@ -427,61 +473,6 @@
             plugins: { legend: { display: false } }
         };
 
-        const rawProjectLabels = @json($ordersByProjectLabels);
-        const projectValues = @json($ordersByProjectValues);
-
-        new Chart(document.getElementById('ordersByProjectChart'), {
-            type: 'bar',
-            data: {
-                labels: rawProjectLabels,
-                datasets: [{
-                    label: 'Orders',
-                    data: projectValues,
-                    backgroundColor: '#2f6d4f',
-                    borderRadius: 6,
-                    maxBarThickness: 26
-                }]
-            },
-            options: {
-                indexAxis: 'y',
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                    legend: { display: false },
-                    tooltip: {
-                        callbacks: {
-                            title: function(items) {
-                                if (!items.length) return '';
-                                const idx = items[0].dataIndex;
-                                return rawProjectLabels[idx] || '';
-                            },
-                            label: function(context) {
-                                return ` ${context.raw} orders`;
-                            }
-                        }
-                    }
-                },
-                scales: {
-                    x: {
-                        beginAtZero: true,
-                        ticks: { precision: 0 },
-                        grid: { color: 'rgba(0, 0, 0, 0.05)' }
-                    },
-                    y: {
-                        grid: { display: false },
-                        ticks: {
-                            font: { size: 11, weight: '600' },
-                            color: '#334155',
-                            autoSkip: false,
-                            callback: function(val, index) {
-                                const label = rawProjectLabels[index] || this.getLabelForValue(val) || '';
-                                return label.length > 26 ? label.slice(0, 24) + '…' : label;
-                            }
-                        }
-                    }
-                }
-            }
-        });
 
         new Chart(document.getElementById('shipmentStatusChart'), {
             type: 'bar',
@@ -545,16 +536,6 @@
             options: chartOptions
         });
 
-        function toggleDobDrawer() {
-            const drawer = document.getElementById('dob-orders-drawer');
-            const icon = document.getElementById('dob-chevron-icon');
-            if (!drawer) return;
-            const isHidden = drawer.style.display === 'none';
-            drawer.style.display = isHidden ? 'block' : 'none';
-            if (icon) {
-                icon.style.transform = isHidden ? 'rotate(180deg)' : 'rotate(0deg)';
-            }
-        }
 
         function toggleSelectAllDob(masterCb) {
             const cbs = document.querySelectorAll('.dob-order-cb');
