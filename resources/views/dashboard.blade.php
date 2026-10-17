@@ -140,9 +140,16 @@
             <div class="metric-value" style="font-size: 1.55rem; font-weight: 700; font-family: 'IBM Plex Mono', monospace; line-height: 1.1; margin: 5px 0 3px; color: var(--color-text);">
                 {{ $summary['pending_orders'] ?? 0 }}
             </div>
-            <div class="metric-note" style="font-size: 0.70rem; color: var(--color-muted); display: flex; align-items: center; gap: 5px;">
-                <span style="width: 5px; height: 5px; border-radius: 50%; background: #f59e0b; display: inline-block;"></span>
-                <span>Waiting for packaging</span>
+            <div class="metric-note" style="font-size: 0.70rem; color: var(--color-muted); display: flex; align-items: center; justify-content: space-between; gap: 5px; flex-wrap: wrap;">
+                <span style="display: inline-flex; align-items: center; gap: 4px;">
+                    <span style="width: 5px; height: 5px; border-radius: 50%; background: #f59e0b; display: inline-block;"></span>
+                    <span>{{ $summary['unbooked_count'] ?? 0 }} unbooked</span>
+                </span>
+                @if(($summary['manifest_queue_count'] ?? 0) > 0)
+                    <a href="{{ route('manifest.create') }}" style="color: var(--color-brand); font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 2px;" title="Booked orders ready to generate courier manifest">
+                        <span>{{ $summary['manifest_queue_count'] }} in manifest queue &rarr;</span>
+                    </a>
+                @endif
             </div>
         </div>
 
@@ -386,14 +393,59 @@
             @endif
         </div>
         <div class="card card-pad">
-            <div class="section-head" style="margin-bottom: 8px;">
+            <div class="section-head" style="margin-bottom: 8px; display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 8px;">
                 <div>
                     <h2>Shipping Status</h2>
                     <p>Current work in progress across the Shipping flow.</p>
                 </div>
+                @if(!empty($summary['ndr_count']) && $summary['ndr_count'] > 0)
+                    <a href="{{ route('orders.index', ['shipment_status' => 'ndr']) }}"
+                       class="ndr-urgent-badge"
+                       style="
+                           display: inline-flex;
+                           align-items: center;
+                           gap: 6px;
+                           padding: 5px 12px;
+                           border-radius: 9999px;
+                           background: #fef2f2;
+                           border: 1px solid #fecaca;
+                           color: #b91c1c;
+                           font-size: 0.76rem;
+                           font-weight: 700;
+                           text-decoration: none;
+                           box-shadow: 0 1px 3px rgba(239, 68, 68, 0.15);
+                           transition: all 0.2s ease;
+                       "
+                       title="View {{ $summary['ndr_count'] }} orders with delivery exceptions requiring immediate action">
+                        <span style="display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #ef4444; animation: alertPulse 1.8s infinite;"></span>
+                        <span>⚠️ {{ $summary['ndr_count'] }} NDR Issue{{ $summary['ndr_count'] > 1 ? 's' : '' }}</span>
+                        <span style="font-size: 0.7rem; font-weight: 600; opacity: 0.85;">Resolve &rarr;</span>
+                    </a>
+                @elseif(!empty($summary['stuck_count']) && $summary['stuck_count'] > 0)
+                    <a href="{{ route('orders.index', ['shipment_status' => 'no_movement']) }}"
+                       style="
+                           display: inline-flex;
+                           align-items: center;
+                           gap: 6px;
+                           padding: 5px 12px;
+                           border-radius: 9999px;
+                           background: #fffbeb;
+                           border: 1px solid #fde68a;
+                           color: #b45309;
+                           font-size: 0.76rem;
+                           font-weight: 700;
+                           text-decoration: none;
+                           box-shadow: 0 1px 2px rgba(245, 158, 11, 0.12);
+                           transition: all 0.2s ease;
+                       "
+                       title="View {{ $summary['stuck_count'] }} orders with tracking delay/stuck in transit">
+                        <span>⏳ {{ $summary['stuck_count'] }} Delayed in Transit</span>
+                        <span style="font-size: 0.7rem; font-weight: 600; opacity: 0.85;">Inspect &rarr;</span>
+                    </a>
+                @endif
             </div>
 
-            {{-- Color Code Legend for Status Identification --}}
+            {{-- Color Code Legend for Status Identification with Direct Order Filtering --}}
             <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px;">
                 @foreach($shipmentStatus as $item)
                     @php
@@ -416,23 +468,31 @@
                             default             => ucwords(str_replace('_', ' ', (string) $rawLabel)),
                         };
                         $color = $statusColorMap[$formatted] ?? '#64748b';
+                        $statusParam = strtolower((string) $rawLabel);
                     @endphp
-                    <div style="
-                        display: inline-flex;
-                        align-items: center;
-                        gap: 6px;
-                        padding: 3px 9px;
-                        border-radius: 6px;
-                        background: var(--color-surface, #ffffff);
-                        border: 1px solid var(--color-border);
-                        font-size: 0.74rem;
-                        font-weight: 600;
-                        color: var(--color-text);
-                    ">
+                    <a href="{{ route('orders.index', ['shipment_status' => $statusParam]) }}"
+                       class="status-pill-filter"
+                       title="Filter orders by {{ $formatted }} ({{ $count }})"
+                       style="
+                           display: inline-flex;
+                           align-items: center;
+                           gap: 6px;
+                           padding: 3px 9px;
+                           border-radius: 6px;
+                           background: var(--color-surface, #ffffff);
+                           border: 1px solid var(--color-border);
+                           font-size: 0.74rem;
+                           font-weight: 600;
+                           color: var(--color-text);
+                           text-decoration: none;
+                           transition: all 0.15s ease;
+                       "
+                       onmouseover="this.style.borderColor='{{ $color }}'; this.style.boxShadow='0 2px 6px rgba(0,0,0,0.06)';"
+                       onmouseout="this.style.borderColor='var(--color-border)'; this.style.boxShadow='none';">
                         <span style="width: 8px; height: 8px; border-radius: 50%; background: {{ $color }}; flex-shrink: 0; display: inline-block;"></span>
                         <span>{{ $formatted }}:</span>
                         <strong style="color: {{ $color }}; font-family: 'IBM Plex Mono', monospace;">{{ $count }}</strong>
-                    </div>
+                    </a>
                 @endforeach
             </div>
 
