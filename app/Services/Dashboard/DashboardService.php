@@ -19,7 +19,11 @@ final class DashboardService implements DashboardServiceInterface
                 SUM(CASE WHEN shipment_status IN ('not_booked', 'ready_for_packing', 'pending', 'booked', 'manifest_pending') OR shipment_status IS NULL OR shipment_status = '' THEN 1 ELSE 0 END) as pending_orders,
                 SUM(CASE WHEN shipment_status IN ('manifested', 'in_transit', 'ofd', 'ndr', 'delivered', 'shipped', 'rto') THEN 1 ELSE 0 END) as shipped_orders,
                 SUM(CASE WHEN shipment_status = 'ready_for_packing' THEN 1 ELSE 0 END) as ready_for_packing,
-                SUM(CASE WHEN shipment_status = 'packed' THEN 1 ELSE 0 END) as packed_orders
+                SUM(CASE WHEN shipment_status = 'packed' THEN 1 ELSE 0 END) as packed_orders,
+                SUM(CASE WHEN shipment_status IN ('booked', 'manifest_pending') THEN 1 ELSE 0 END) as manifest_queue_count,
+                SUM(CASE WHEN shipment_status IN ('not_booked', 'ready_for_packing', 'pending') OR shipment_status IS NULL OR shipment_status = '' THEN 1 ELSE 0 END) as unbooked_count,
+                SUM(CASE WHEN LOWER(shipment_status) = 'ndr' THEN 1 ELSE 0 END) as ndr_count,
+                SUM(CASE WHEN is_stuck = 1 AND LOWER(shipment_status) IN ('in_transit', 'ofd', 'ndr', 'shipped') THEN 1 ELSE 0 END) as stuck_count
             ")
             ->first();
 
@@ -37,6 +41,10 @@ final class DashboardService implements DashboardServiceInterface
             'packed_orders' => (int) ($orderStats->packed_orders ?? 0),
             'shipped_orders' => (int) ($orderStats->shipped_orders ?? 0),
             'pending_orders' => (int) ($orderStats->pending_orders ?? 0),
+            'manifest_queue_count' => (int) ($orderStats->manifest_queue_count ?? 0),
+            'unbooked_count' => (int) ($orderStats->unbooked_count ?? 0),
+            'ndr_count' => (int) ($orderStats->ndr_count ?? 0),
+            'stuck_count' => (int) ($orderStats->stuck_count ?? 0),
             'dispatched_today' => $dispatchedToday,
         ];
     }
