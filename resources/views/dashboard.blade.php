@@ -28,13 +28,13 @@
         $shipmentLabels = collect($shipmentStatus)->map(function ($item) {
             $lbl = is_array($item) ? ($item['label'] ?? '') : (string) $item;
             return match (strtolower((string) $lbl)) {
-                'not_booked'        => 'Not Booked',
-                'ready_for_packing' => 'Ready for Packing',
+                'pending', 'not_booked', 'not booked' => 'Not Booked',
+                'ready_for_packing', 'ready for packing' => 'Ready for Packing',
                 'booked'            => 'Booked',
                 'packed'            => 'Packed',
-                'manifest_pending'  => 'Manifest Pending',
+                'manifest_pending', 'manifest pending' => 'Manifest Pending',
                 'manifested'        => 'Manifested',
-                'in_transit'        => 'In Transit',
+                'in_transit', 'in transit' => 'In Transit',
                 'shipped'           => 'Shipped',
                 'delivered'         => 'Delivered',
                 'ofd', 'out_for_delivery', 'out for delivery' => 'Out For Delivery',
@@ -43,7 +43,7 @@
                 'cancelled'         => 'Cancelled',
                 default             => ucwords(str_replace('_', ' ', (string) $lbl)),
             };
-        });
+        })->values();
         $shipmentValues = collect($shipmentStatus)->pluck('value');
         $shipmentColors = $shipmentLabels->map(fn($label) => $statusColorMap[$label] ?? '#64748b');
 
@@ -191,10 +191,13 @@
     <section class="grid grid-2" style="margin-top: 10px;">
         <div class="card card-pad" style="display: flex; flex-direction: column; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);">
             @php
+                $allOrders = array_values(array_filter($birthdayAlerts['all_orders'] ?? [], function($o) {
+                    $st = strtolower($o['shipment_status'] ?? '');
+                    return in_array($st, ['not_booked', 'ready_for_packing', 'pending', '', null], true);
+                }));
                 $overdueCount = $birthdayAlerts['overdue_count'] ?? 0;
                 $dueTodayCount = $birthdayAlerts['due_today_count'] ?? 0;
                 $upcomingCount = $birthdayAlerts['upcoming_count'] ?? 0;
-                $allOrders = $birthdayAlerts['all_orders'] ?? [];
                 $isUrgent = ($overdueCount > 0 || $dueTodayCount > 0);
             @endphp
 
@@ -311,7 +314,6 @@
                             <tbody>
                                 @foreach($allOrders as $bOrder)
                                     @php
-                                        $isBooked = in_array(strtolower($bOrder['shipment_status'] ?? ''), ['booked', 'manifested', 'in_transit', 'delivered']);
                                         $targetDateVal = $bOrder['target_date'] ?? $bOrder['dob'] ?? null;
                                         $targetCarbon = !empty($targetDateVal) ? \Carbon\Carbon::parse($targetDateVal) : null;
                                         $daysRemaining = $targetCarbon ? (int) now()->startOfDay()->diffInDays($targetCarbon->copy()->startOfDay(), false) : null;
@@ -324,9 +326,9 @@
                                             'color' => 'var(--color-brand)',
                                         ];
                                     @endphp
-                                    <tr style="border-bottom: 1px solid var(--color-border); {{ $isBooked ? 'opacity: 0.6;' : '' }}">
+                                    <tr style="border-bottom: 1px solid var(--color-border);">
                                         <td style="padding: 5px 4px; text-align: center; vertical-align: middle;">
-                                            <input type="checkbox" class="dob-order-cb" name="ids[]" value="{{ $bOrder['id'] }}" onchange="updateDobSelection()" {{ $isBooked ? 'disabled' : '' }} style="accent-color: var(--color-brand); cursor: pointer; vertical-align: middle;">
+                                            <input type="checkbox" class="dob-order-cb" name="ids[]" value="{{ $bOrder['id'] }}" onchange="updateDobSelection()" style="accent-color: var(--color-brand); cursor: pointer; vertical-align: middle;">
                                         </td>
                                         <td style="padding: 5px 8px; vertical-align: middle; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                             <a href="{{ route('orders.show', $bOrder['id']) }}" style="font-weight: 700; font-family: 'IBM Plex Mono', monospace; color: var(--color-brand); text-decoration: none; font-size: 0.78rem;" title="#{{ $bOrder['order_number'] }}">
@@ -364,13 +366,9 @@
                                             @endif
                                         </td>
                                         <td style="padding: 5px 8px; text-align: right; vertical-align: middle; white-space: nowrap;">
-                                            @if(!$isBooked)
-                                                <a href="{{ route('orders.bulk-shipment', ['ids' => [$bOrder['id']]]) }}" class="btn btn-primary" style="padding: 2px 8px; font-size: 0.70rem; height: 22px; display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; text-decoration: none; white-space: nowrap;">
-                                                    Ship Now
-                                                </a>
-                                            @else
-                                                <span style="font-size: 0.70rem; color: var(--color-muted);">Booked</span>
-                                            @endif
+                                            <a href="{{ route('orders.bulk-shipment', ['ids' => [$bOrder['id']]]) }}" class="btn btn-primary" style="padding: 2px 8px; font-size: 0.70rem; height: 22px; display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; text-decoration: none; white-space: nowrap;">
+                                                Ship Now
+                                            </a>
                                         </td>
                                     </tr>
                                 @endforeach
@@ -449,16 +447,17 @@
             <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px;">
                 @foreach($shipmentStatus as $item)
                     @php
+                        $rawKey = is_array($item) ? ($item['key'] ?? '') : '';
                         $rawLabel = is_array($item) ? ($item['label'] ?? '') : (string) $item;
                         $count = is_array($item) ? ($item['value'] ?? 0) : 0;
-                        $formatted = match (strtolower((string) $rawLabel)) {
-                            'not_booked'        => 'Not Booked',
-                            'ready_for_packing' => 'Ready for Packing',
+                        $formatted = match (strtolower((string) ($rawKey ?: $rawLabel))) {
+                            'pending', 'not_booked', 'not booked' => 'Not Booked',
+                            'ready_for_packing', 'ready for packing' => 'Ready for Packing',
                             'booked'            => 'Booked',
                             'packed'            => 'Packed',
-                            'manifest_pending'  => 'Manifest Pending',
+                            'manifest_pending', 'manifest pending' => 'Manifest Pending',
                             'manifested'        => 'Manifested',
-                            'in_transit'        => 'In Transit',
+                            'in_transit', 'in transit' => 'In Transit',
                             'shipped'           => 'Shipped',
                             'delivered'         => 'Delivered',
                             'ofd', 'out_for_delivery', 'out for delivery' => 'Out For Delivery',
@@ -468,7 +467,22 @@
                             default             => ucwords(str_replace('_', ' ', (string) $rawLabel)),
                         };
                         $color = $statusColorMap[$formatted] ?? '#64748b';
-                        $statusParam = strtolower((string) $rawLabel);
+                        $statusParam = match (strtolower((string) ($rawKey ?: $rawLabel))) {
+                            'pending', 'not_booked', 'not booked' => 'not_booked',
+                            'ready_for_packing', 'ready for packing' => 'ready_for_packing',
+                            'manifest_pending', 'manifest pending' => 'manifest_pending',
+                            'in_transit', 'in transit' => 'in_transit',
+                            'ofd', 'out_for_delivery', 'out for delivery' => 'ofd',
+                            'ndr', 'ndr (non-delivery report)' => 'ndr',
+                            'rto' => 'rto',
+                            'cancelled' => 'cancelled',
+                            'delivered' => 'delivered',
+                            'booked' => 'booked',
+                            'packed' => 'packed',
+                            'manifested' => 'manifested',
+                            'shipped' => 'shipped',
+                            default => str_replace(' ', '_', strtolower((string) ($rawKey ?: $rawLabel))),
+                        };
                     @endphp
                     <a href="{{ route('orders.index', ['shipment_status' => $statusParam]) }}"
                        class="status-pill-filter"
