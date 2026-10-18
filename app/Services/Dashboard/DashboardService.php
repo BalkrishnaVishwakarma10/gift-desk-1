@@ -86,6 +86,7 @@ final class DashboardService implements DashboardServiceInterface
                 };
 
                 return [
+                    'key' => $status ?: 'not_booked',
                     'label' => $formattedLabel,
                     'value' => (int) $row->total,
                 ];
@@ -129,7 +130,8 @@ final class DashboardService implements DashboardServiceInterface
             ->whereNotNull('target_date')
             ->where(function ($q) {
                 $q->whereNull('shipment_status')
-                    ->orWhereNotIn('shipment_status', ['shipped', 'delivered', 'cancelled', 'rto', 'RTO']);
+                    ->orWhere('shipment_status', '')
+                    ->orWhereIn('shipment_status', ['not_booked']);
             })
             ->whereDate('target_date', '<=', $targetAlertDate->toDateString())
             ->orderBy('target_date', 'asc')

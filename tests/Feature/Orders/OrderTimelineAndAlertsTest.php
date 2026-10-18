@@ -600,7 +600,7 @@ final class OrderTimelineAndAlertsTest extends TestCase
             'project_id' => $this->project->id,
             'order_number' => 'ORD-ALERT-DUE-TODAY',
             'target_date' => now()->addDays(6)->toDateString(),
-            'shipment_status' => 'ready_for_packing',
+            'shipment_status' => 'not_booked',
             'weight' => 200,
         ]);
 
@@ -844,5 +844,32 @@ final class OrderTimelineAndAlertsTest extends TestCase
 
         $order->refresh();
         $this->assertEquals($customUrl, $order->tracking_url);
+    }
+
+    public function test_orders_index_filters_by_shipment_status(): void
+    {
+        $notBookedOrder = Order::factory()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-FILTER-NOTBOOKED',
+            'shipment_status' => 'not_booked',
+        ]);
+
+        $inTransitOrder = Order::factory()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-FILTER-INTRANSIT',
+            'shipment_status' => 'in_transit',
+        ]);
+
+        // Test with snake_case "not_booked"
+        $res1 = $this->actingAs($this->user)->get(route('orders.index', ['shipment_status' => 'not_booked']));
+        $res1->assertOk();
+        $res1->assertSee('ORD-FILTER-NOTBOOKED');
+        $res1->assertDontSee('ORD-FILTER-INTRANSIT');
+
+        // Test with snake_case "in_transit"
+        $res2 = $this->actingAs($this->user)->get(route('orders.index', ['shipment_status' => 'in_transit']));
+        $res2->assertOk();
+        $res2->assertSee('ORD-FILTER-INTRANSIT');
+        $res2->assertDontSee('ORD-FILTER-NOTBOOKED');
     }
 }

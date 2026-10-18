@@ -444,7 +444,8 @@ final class Order extends Model
         return $query->whereNotNull('target_date')
             ->where(function ($q) {
                 $q->whereNull('shipment_status')
-                    ->orWhereNotIn('shipment_status', ['shipped', 'delivered', 'cancelled', 'rto', 'RTO']);
+                    ->orWhere('shipment_status', '')
+                    ->orWhereIn('shipment_status', ['not_booked', 'ready_for_packing', 'pending']);
             })
             ->whereDate('target_date', '<=', now()->addDays($leadDays)->toDateString());
     }
