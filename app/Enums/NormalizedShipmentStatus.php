@@ -59,6 +59,11 @@ enum NormalizedShipmentStatus: string
             str_contains($status, 'RETURNED TO ORIGIN') ||
             str_contains($status, 'RETURN TO SHIPPER') ||
             str_contains($status, 'RETURN IN TRANSIT') ||
+            str_contains($status, 'RETURN DELIVERED') ||
+            str_contains($status, 'RETURN_DELIVERED') ||
+            str_contains($status, 'RTO DELIVERED') ||
+            str_contains($status, 'DELIVERED TO ORIGIN') ||
+            str_contains($status, 'DELIVERED TO SHIPPER') ||
             str_contains($status, 'CODE VERIFIED CANCELLATION') ||
             str_contains($status, 'NO CLIENT INSTRUCTIONS TO REATTEMPT') ||
             str_contains($status, 'CUSTOMER REFUSED') ||
@@ -92,14 +97,14 @@ enum NormalizedShipmentStatus: string
             return self::UNKNOWN;
         }
 
-        // 1. Terminal Delivered
-        if (str_contains($status, 'DELIVERED') && ! str_contains($status, 'UNDELIVERED')) {
-            return self::DELIVERED;
-        }
-
-        // 2. Terminal Returned / RTO
+        // 1. Terminal Returned / RTO (Checked before Delivered so "RTO DELIVERED" / "RETURN DELIVERED" is not classified as customer delivery)
         if (self::isRtoStatus($status)) {
             return self::RETURNED;
+        }
+
+        // 2. Terminal Delivered (to customer)
+        if (str_contains($status, 'DELIVERED') && ! str_contains($status, 'UNDELIVERED')) {
+            return self::DELIVERED;
         }
 
         // 3. Terminal Cancelled

@@ -11,6 +11,7 @@ use App\Http\Requests\Order\StoreOrderRequest;
 use App\Http\Requests\Order\UpdateOrderRequest;
 use App\Models\ActivityLog;
 use App\Models\Order;
+use App\Models\OrderNote;
 use App\Models\Project;
 use App\Models\Setting;
 use App\Models\ShipmentLog;
@@ -164,7 +165,7 @@ final class OrderController extends Controller
                 SUM(CASE WHEN LOWER(shipment_status) = 'ofd' THEN 1 ELSE 0 END) as `ofd`,
                 SUM(CASE WHEN shipment_status = 'delivered' THEN 1 ELSE 0 END) as `delivered`,
                 SUM(CASE WHEN LOWER(shipment_status) = 'ndr' THEN 1 ELSE 0 END) as `ndr`,
-                SUM(CASE WHEN LOWER(shipment_status) = 'rto' THEN 1 ELSE 0 END) as `rto`,
+                SUM(CASE WHEN LOWER(shipment_status) IN ('rto', 'rto_delivered') THEN 1 ELSE 0 END) as `rto`,
                 SUM(CASE WHEN shipment_status = 'cancelled' THEN 1 ELSE 0 END) as `cancelled`,
                 SUM(CASE WHEN is_stuck = 1 AND LOWER(shipment_status) IN ('in_transit', 'ofd', 'ndr', 'shipped') THEN 1 ELSE 0 END) as `no_movement`
             ")
@@ -278,7 +279,7 @@ final class OrderController extends Controller
 
         $hasBooking = $bookingLog !== null
             || ! empty($order->awb_number)
-            || in_array(strtolower((string) $order->shipment_status), ['booked', 'manifest_pending', 'manifested', 'shipped', 'in_transit', 'ofd', 'ndr', 'delivered', 'rto', 'cancelled'], true);
+            || in_array(strtolower((string) $order->shipment_status), ['booked', 'manifest_pending', 'manifested', 'shipped', 'in_transit', 'ofd', 'ndr', 'delivered', 'rto', 'rto_delivered', 'cancelled'], true);
 
         if ($hasBooking) {
             $bookingDate = $bookingLog?->created_at ?? ($order->shipped_at ?? $order->created_at);
@@ -311,7 +312,7 @@ final class OrderController extends Controller
         $isManifested = $manifestObj !== null
             || ! empty($order->manifest_id)
             || $manifestLog !== null
-            || in_array(strtolower((string) $order->shipment_status), ['manifested', 'shipped', 'in_transit', 'ofd', 'ndr', 'delivered', 'rto'], true);
+            || in_array(strtolower((string) $order->shipment_status), ['manifested', 'shipped', 'in_transit', 'ofd', 'ndr', 'delivered', 'rto', 'rto_delivered'], true);
 
         if ($isManifested) {
             $actualManifestDate = $manifestObj?->manifested_at
@@ -475,7 +476,7 @@ final class OrderController extends Controller
                             $statusBadge = match ($statusCodeUpper) {
                                 'DELIVERED' => 'success',
                                 'OUT_FOR_DELIVERY', 'OFD' => 'info',
-                                'RTO', 'CANCELLED', 'UNDELIVERED', 'NDR' => 'danger',
+                                'RTO', 'RTO_DELIVERED', 'CANCELLED', 'UNDELIVERED', 'NDR' => 'danger',
                                 default => 'info',
                             };
 
@@ -746,7 +747,7 @@ final class OrderController extends Controller
                             $order->shipment_status,
                             $order->courier_name ?: ($order->latest_shipment_log ? $order->latest_shipment_log->courier_name : 'N/A'),
                             $order->shipment_id ?: ($order->latest_shipment_log ? $order->latest_shipment_log->id : 'N/A'),
-                            ($order->manifest_id && in_array($order->shipment_status, ['manifested', 'in_transit', 'delivered', 'rto', 'RTO'], true)) ? $order->manifest_id : 'N/A',
+                            ($order->manifest_id && in_array($order->shipment_status, ['manifested', 'in_transit', 'delivered', 'rto', 'RTO', 'rto_delivered', 'RTO_DELIVERED'], true)) ? $order->manifest_id : 'N/A',
                             $order->awb_number ?: ($order->latest_shipment_log ? $order->latest_shipment_log->tracking_number : 'N/A'),
                             $order->amount,
                             $order->shipping_cost,
@@ -1266,6 +1267,9 @@ final class OrderController extends Controller
         $shippingCost = isset($validated['shipping_cost']) && $validated['shipping_cost'] !== null
             ? round(floatval($validated['shipping_cost']), 2)
             : ($order->shipping_cost ? floatval($order->shipping_cost) : null);
+        if ($shippingCost !== null) {
+            $shippingCost = $order->calculateNewShippingCost($shippingCost);
+        }
         $remarks = trim((string) ($validated['remarks'] ?? ''));
 
         $trackingUrl = $this->resolveTrackingUrl(
@@ -1273,8 +1277,6 @@ final class OrderController extends Controller
             $awbNumber,
             $validated['tracking_url'] ?? null
         );
-
-        $prevOrder = $order->toArray();
 
         // 1. Create ShipmentLog record
         $log = ShipmentLog::create([
@@ -1329,21 +1331,31 @@ final class OrderController extends Controller
 
         $order->update($updateData);
 
-        // 3. Record Activity Log
+        // 3. Record Activity Log without raw before/after field diff
         $this->activityLogger->record(
             module: 'orders',
             action: 'manual_booking',
-            previousValue: $prevOrder,
-            newValue: $order->fresh()->toArray(),
+            previousValue: [],
+            newValue: [],
             status: 'success',
             metadata: [
                 'order_id' => $order->id,
+                'record_id' => $order->id,
+                'record_name' => $order->order_number,
                 'order_number' => $order->order_number,
+                'customer_name' => $order->customer_name,
+                'customer_phone' => $order->customer_phone,
                 'courier_name' => $courierName,
                 'awb_number' => $awbNumber,
                 'tracking_url' => $trackingUrl,
-                'shipping_cost' => $shippingCost,
-                'summary' => "Manual booking recorded for Order #{$order->order_number} ({$courierName} - AWB: {$awbNumber})",
+                'shipping_cost' => $shippingCost !== null ? floatval($shippingCost) : 0,
+                'booking_type' => 'Manual Booking',
+                'booking_date' => $bookingDate,
+                'weight' => $order->weight,
+                'length' => $order->length,
+                'width' => $order->width,
+                'height' => $order->height,
+                'summary' => "Manual booking for Order #{$order->order_number} ({$courierName} - AWB: {$awbNumber})",
             ]
         );
 
@@ -1368,6 +1380,113 @@ final class OrderController extends Controller
                 'shipped_at' => $fresh->shipped_at ? $fresh->shipped_at->format('Y-m-d') : null,
             ],
         ]);
+    }
+
+    public function markShipmentLost(Request $request, Order $order): RedirectResponse
+    {
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'max:255'],
+            'note' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $isBookedOrDispatched = ! empty($order->awb_number)
+            || in_array(strtolower((string) $order->shipment_status), ['booked', 'manifest_pending', 'manifested', 'shipped', 'in_transit', 'ofd', 'ndr', 'exception', 'delayed'], true);
+
+        if (! $isBookedOrDispatched || in_array(strtolower((string) $order->shipment_status), ['cancelled', 'not_booked'], true)) {
+            return back()->withErrors('Only booked or in-transit shipments can be marked as lost.');
+        }
+
+        $reason = trim($validated['reason']);
+        $userNote = trim($validated['note'] ?? '');
+        $oldAwb = $order->awb_number ?: ($order->latest_shipment_log?->tracking_number ?? 'N/A');
+        $oldCourier = $order->courier_name ?: ($order->latest_shipment_log?->courier_name ?? 'N/A');
+        $previousCost = (float) ($order->shipping_cost ?? 0);
+
+        DB::transaction(function () use ($order, $reason, $userNote, $oldAwb, $oldCourier, $previousCost) {
+            // 1. Create ShipmentLog with 'lost' status
+            ShipmentLog::create([
+                'order_id' => $order->id,
+                'shipment_status' => 'lost',
+                'tracking_number' => $oldAwb,
+                'courier_name' => $oldCourier,
+                'cancel_reason' => $reason,
+                'remarks' => $userNote ? "Shipment marked as {$reason}. Note: {$userNote}" : "Shipment marked as {$reason}.",
+                'metadata' => [
+                    'lost_reason' => $reason,
+                    'user_note' => $userNote,
+                    'previous_shipping_cost' => $previousCost,
+                    'marked_by' => auth()->id(),
+                    'marked_by_name' => auth()->user()?->name,
+                ],
+            ]);
+
+            // 2. Create OrderNote
+            $courierVal = ($oldCourier && $oldCourier !== 'N/A') ? $oldCourier : '—';
+            $awbVal = ($oldAwb && $oldAwb !== 'N/A') ? $oldAwb : '—';
+            $noteVal = $userNote ? $userNote : '—';
+
+            $noteContent = "Lost Shipment\n"
+                . "Reason: {$reason}\n"
+                . "Courier: {$courierVal}\n"
+                . "AWB: {$awbVal}\n"
+                . "Note: {$noteVal}";
+
+            OrderNote::create([
+                'order_id' => $order->id,
+                'user_id' => auth()->id(),
+                'note' => $noteContent,
+            ]);
+
+            // 3. Reset shipment fields on Order, KEEPING shipping_cost intact
+            $order->forceFill([
+                'shipment_status' => 'not_booked',
+                'printing_status' => 'not_printed',
+                'awb_number' => null,
+                'tracking_url' => null,
+                'courier_name' => null,
+                'manifest_id' => null,
+                'shipment_id' => null,
+                'ship_id' => null,
+                'reference_id' => null,
+                'is_stuck' => false,
+                'stuck_reason' => null,
+                'stuck_detected_at' => null,
+                'current_location' => null,
+                'last_movement_at' => null,
+                'last_tracking_at' => null,
+                'expected_delivery_at' => null,
+                'normalized_shipment_status' => null,
+                'movement_summary' => null,
+            ])->save();
+
+            // 4. Create ActivityLog via activityLogger without raw field diff
+            $summaryText = "Shipment marked as lost for Order #{$order->order_number}";
+
+            $this->activityLogger->record(
+                module: 'orders',
+                action: 'mark_shipment_lost',
+                previousValue: [],
+                newValue: [],
+                status: 'success',
+                metadata: [
+                    'order_id' => $order->id,
+                    'record_id' => $order->id,
+                    'record_name' => $order->order_number,
+                    'order_number' => $order->order_number,
+                    'customer_name' => $order->customer_name,
+                    'customer_phone' => $order->customer_phone,
+                    'reason' => $reason,
+                    'courier_name' => $oldCourier,
+                    'awb_number' => $oldAwb,
+                    'shipping_cost_retained' => $previousCost > 0 ? ('₹' . number_format($previousCost, 2)) : '₹0.00',
+                    'user_note' => $userNote ?: null,
+                    'new_shipment_status' => 'not_booked',
+                    'summary' => $summaryText,
+                ]
+            );
+        });
+
+        return back()->with('success', "Shipment marked as {$reason}. Order #{$order->order_number} is now ready for re-booking.");
     }
 
     private function resolveTrackingUrl(string $courier, string $awb, ?string $providedUrl = null): string
@@ -1487,7 +1606,7 @@ final class OrderController extends Controller
                     $order->shipment_status,
                     $order->courier_name ?: ($order->latest_shipment_log ? $order->latest_shipment_log->courier_name : 'N/A'),
                     $order->shipment_id ?: ($order->latest_shipment_log ? $order->latest_shipment_log->id : 'N/A'),
-                    ($order->manifest_id && in_array($order->shipment_status, ['manifested', 'in_transit', 'delivered', 'rto', 'RTO'], true)) ? $order->manifest_id : 'N/A',
+                    ($order->manifest_id && in_array($order->shipment_status, ['manifested', 'in_transit', 'delivered', 'rto', 'RTO', 'rto_delivered', 'RTO_DELIVERED'], true)) ? $order->manifest_id : 'N/A',
                     $order->awb_number ?: ($order->latest_shipment_log ? $order->latest_shipment_log->tracking_number : 'N/A'),
                     $order->amount,
                     $order->shipping_cost,

@@ -110,7 +110,7 @@
                             $wid = floatval($order->width > 0 ? $order->width : 10);
                             $hgt = floatval($order->height > 0 ? $order->height : 10);
                             $wgt = floatval($order->weight > 0 ? $order->weight : 500); // grams
-                            $deadWtKg = $wgt >= 50 ? ($wgt / 1000) : $wgt;
+                            $deadWtKg = $wgt > 0 ? ($wgt / 1000) : 0;
                             $deadWtFormatted = $deadWtKg > 0 ? (rtrim(rtrim(number_format($deadWtKg, 2), '0'), '.') . 'kg') : '0kg';
                             $volumetricKg = ($len > 0 && $wid > 0 && $hgt > 0) ? (($len * $wid * $hgt) / 5000) : 0;
                             $volFormatted = $volumetricKg > 0 ? (rtrim(rtrim(number_format($volumetricKg, 2), '0'), '.') . 'kg') : '0kg';
@@ -535,7 +535,7 @@
     function formatWeightDisplay(gramsOrKg) {
         const val = parseFloat(gramsOrKg) || 0;
         if (val <= 0) return '0kg';
-        const kg = val >= 50 ? (val / 1000) : val;
+        const kg = val / 1000;
         return parseFloat(kg.toFixed(2)) + 'kg';
     }
 

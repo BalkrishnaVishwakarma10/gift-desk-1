@@ -71,6 +71,14 @@
         </button>
     @endif
 
+    {{-- Mark as Lost Button --}}
+    @if(!empty($order->awb_number) && !in_array(strtolower((string)$order->shipment_status), ['delivered', 'cancelled'], true))
+        <button type="button" class="btn" onclick="openMarkLostModal()" style="cursor:pointer; display:inline-flex; align-items:center; color:#dc2626; border-color:rgba(239,68,68,0.35); background:rgba(239,68,68,0.04);">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            Mark as Lost
+        </button>
+    @endif
+
     {{-- Manual Booking Button --}}
     @if($order->shipment_status === 'not_booked' || $order->shipment_status === 'ready_for_packing' || $order->shipment_status === 'cancelled')
         <button type="button" class="btn" onclick="openShowManualBookingModal()" style="cursor:pointer; display:inline-flex; align-items:center;">
@@ -274,51 +282,156 @@
     </div>
 </div>
 
+{{-- ── Mark as Lost Modal ───────────────────────── --}}
+<div id="mark-lost-modal" style="
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.5);
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+    z-index: 99999;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: opacity 180ms ease;
+">
+    <div class="mark-lost-card" style="
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        border-radius: 16px;
+        box-shadow: 0 20px 50px rgba(15, 23, 42, 0.2);
+        width: 100%;
+        max-width: 520px;
+        max-height: 90vh;
+        overflow-y: auto;
+        padding: 24px;
+        transform: scale(0.95);
+        transition: transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1);
+        position: relative;
+    ">
+        {{-- Header --}}
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; border-bottom:1px solid var(--color-border); padding-bottom:12px;">
+            <div>
+                <h3 style="font-size:1.15rem; font-weight:700; color:#dc2626; margin:0; display:flex; align-items:center; gap:8px;">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                    Mark Shipment as Lost
+                </h3>
+                <div style="font-size:0.78rem; color:var(--color-muted); margin-top:2px;">
+                    Report transit loss or damage and prepare order for re-booking
+                </div>
+            </div>
+            <button type="button" onclick="closeMarkLostModal()" style="background:none; border:none; color:var(--color-muted); cursor:pointer; padding:6px; border-radius:6px; display:inline-flex; align-items:center; justify-content:center;">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+        </div>
+
+        {{-- Order & Shipment Pill --}}
+        <div style="background:rgba(239,68,68,0.05); border:1px solid rgba(239,68,68,0.2); border-radius:8px; padding:10px 14px; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <div>
+                <span style="font-size:0.72rem; color:var(--color-muted); display:block;">Order</span>
+                <strong style="font-family:'IBM Plex Mono',monospace; font-size:0.88rem; color:var(--color-text);">#{{ $order->order_number }}</strong>
+            </div>
+            <div>
+                <span style="font-size:0.72rem; color:var(--color-muted); display:block;">Current Courier</span>
+                <strong style="font-size:0.85rem; color:var(--color-text);">{{ $order->courier_name ?: '—' }}</strong>
+            </div>
+            <div>
+                <span style="font-size:0.72rem; color:var(--color-muted); display:block;">Current AWB</span>
+                <strong style="font-family:'IBM Plex Mono',monospace; font-size:0.85rem; color:var(--color-text);">{{ $order->awb_number ?: '—' }}</strong>
+            </div>
+            <div>
+                <span style="font-size:0.72rem; color:var(--color-muted); display:block;">Shipping Cost</span>
+                <strong style="font-family:'IBM Plex Mono',monospace; font-size:0.85rem; color:#b45309;">₹{{ number_format((float)$order->shipping_cost, 2) }}</strong>
+            </div>
+        </div>
+
+        <form action="{{ route('orders.mark-lost', $order) }}" method="POST" id="mark-lost-form">
+            @csrf
+            <div style="display:flex; flex-direction:column; gap:14px; margin-bottom:18px;">
+                {{-- Incident Reason --}}
+                <div>
+                    <label style="display:block; font-size:0.82rem; font-weight:600; color:var(--color-text); margin-bottom:4px;">
+                        Incident Reason <span style="color:#ef4444;">*</span>
+                    </label>
+                    <select name="reason" id="mark-lost-reason" class="form-control" style="width:100%; padding:8px 10px; font-size:0.85rem; border-radius:6px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text);" required>
+                        <option value="Lost in Transit" selected>Lost in Transit</option>
+                        <option value="Damaged in Transit">Damaged in Transit</option>
+                        <option value="Courier Misplaced">Courier Misplaced</option>
+                        <option value="Other Transit Exception">Other Transit Exception</option>
+                    </select>
+                </div>
+
+                {{-- Incident Note --}}
+                <div>
+                    <label style="display:block; font-size:0.82rem; font-weight:600; color:var(--color-text); margin-bottom:4px;">
+                        Incident Note / Remarks
+                    </label>
+                    <textarea name="note" id="mark-lost-note" rows="3" class="form-control" style="width:100%; padding:8px 10px; font-size:0.85rem; border-radius:6px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text); resize:vertical;" placeholder="Enter details (e.g. Courier ticket number, missing at hub, customer discussion)..."></textarea>
+                </div>
+            </div>
+
+            {{-- Actions --}}
+            <div style="display:flex; justify-content:flex-end; gap:10px; border-top:1px solid var(--color-border); padding-top:14px;">
+                <button type="button" class="btn" onclick="closeMarkLostModal()" style="padding:7px 16px; font-size:0.85rem;">Cancel</button>
+                <button type="submit" class="btn" style="padding:7px 18px; font-size:0.85rem; background:#dc2626; color:#ffffff; border-color:#dc2626; display:inline-flex; align-items:center; gap:6px;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>
+                    Confirm & Mark as Lost
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
 {{-- Quick Status & Meta Banner --}}
-<div class="card card-pad" style="margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 12px;">
-    <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
+<div class="card" style="margin-bottom: 20px; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 12px; box-shadow: 0 1px 2px rgba(0,0,0,0.02);">
+    <div style="display: flex; align-items: center; gap: 18px; flex-wrap: wrap;">
         <div>
-            <span class="muted" style="display: block; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;">Project</span>
-            <strong style="font-size: 0.95rem; color: var(--color-text);">{{ optional($order->project)->name ?? 'Unassigned Project' }}</strong>
-            @if(optional($order->project)->code)
-                <span style="font-family:'IBM Plex Mono',monospace; font-size: 0.78rem; color: var(--color-muted); margin-left: 4px;">({{ $order->project->code }})</span>
-            @endif
+            <span style="display: block; font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted);">Project</span>
+            <div style="display: flex; align-items: center; gap: 6px; margin-top: 2px;">
+                <strong style="font-size: 0.94rem; color: var(--color-text);">{{ optional($order->project)->name ?? 'Unassigned Project' }}</strong>
+                @if(optional($order->project)->code)
+                    <span style="font-family:'IBM Plex Mono',monospace; font-size: 0.72rem; padding: 1.5px 6px; border-radius: 4px; background: var(--color-surface-alt, #f7f8fa); color: var(--color-muted); border: 1px solid var(--color-border);">{{ $order->project->code }}</span>
+                @endif
+            </div>
         </div>
-        <div style="width: 1px; height: 28px; background: var(--color-border);" class="hidden md:block"></div>
+        <div style="width: 1px; height: 26px; background: var(--color-border);" class="hidden md:block"></div>
         <div>
-            <span class="muted" style="display: block; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;">Order Date</span>
-            <span style="font-size: 0.9rem; font-weight: 600; color: var(--color-text);">{{ optional($order->order_date)->format('d M Y') ?: 'Not specified' }}</span>
+            <span style="display: block; font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted);">Order Date</span>
+            <span style="display: block; font-size: 0.88rem; font-weight: 600; color: var(--color-text); margin-top: 2px;">{{ optional($order->order_date)->format('d M Y') ?: 'Not specified' }}</span>
         </div>
-        <div style="width: 1px; height: 28px; background: var(--color-border);" class="hidden md:block"></div>
+        <div style="width: 1px; height: 26px; background: var(--color-border);" class="hidden md:block"></div>
         <div>
-            <span class="muted" style="display: block; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;">Total Amount</span>
-            <strong style="font-size: 1rem; color: var(--color-brand); font-family: 'IBM Plex Mono', monospace;">₹{{ number_format((float) $order->amount, 2) }}</strong>
+            <span style="display: block; font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted);">Total Amount</span>
+            <strong style="display: block; font-size: 1rem; color: var(--color-brand); font-family: 'IBM Plex Mono', monospace; font-weight: 700; margin-top: 2px;">₹{{ number_format((float) $order->amount, 2) }}</strong>
         </div>
     </div>
 
     <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
         @php
             $normalizedStatus = strtolower((string)($order->shipment_status ?? ''));
-            $shipmentStatusBadge = match($normalizedStatus) {
-                'packed', 'manifested', 'delivered' => 'badge-success',
-                'shipped', 'booked', 'in_transit', 'ofd' => 'badge-info',
-                'cancelled', 'rto', 'ndr'           => 'badge-danger',
-                default                             => 'badge-warning',
+            $shipmentStyle = match($normalizedStatus) {
+                'packed', 'manifested', 'delivered' => ['bg' => '#dcfce7', 'text' => '#15803d', 'border' => '#bbf7d0'],
+                'shipped', 'booked', 'in_transit', 'ofd' => ['bg' => '#e0f2fe', 'text' => '#0369a1', 'border' => '#bae6fd'],
+                'cancelled', 'rto', 'rto_delivered', 'ndr' => ['bg' => '#fee2e2', 'text' => '#b91c1c', 'border' => '#fecaca'],
+                default                                     => ['bg' => '#fef3c7', 'text' => '#92400e', 'border' => '#fde68a'],
             };
             $displayShipmentStatus = match($normalizedStatus) {
                 'ofd' => 'Out for Delivery',
                 'ndr' => 'NDR (Non-Delivery Report)',
-                'rto' => 'RTO',
+                'rto_delivered' => 'RTO Delivered',
+                'rto' => ($order->isRtoDelivered() ? 'RTO Delivered' : 'RTO'),
                 default => str_replace('_', ' ', (string)$order->shipment_status)
             };
         @endphp
 
-        <div style="display: inline-flex; align-items: center; border: 1px solid var(--color-border); background: var(--color-surface-alt, #f8fafc); border-radius: 999px; padding: 2px 10px; font-size: 0.76rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em;">
-            <span style="color: var(--color-muted); font-size: 0.70rem; margin-right: 4px;">Order:</span>
+        {{-- Order Status Pill with Select --}}
+        <div style="display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--color-border); background: var(--color-surface-alt, #f7f8fa); border-radius: 6px; padding: 3px 10px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase;">
+            <span style="color: var(--color-muted); font-size: 0.68rem;">Order:</span>
             <form id="order-status-quick-form" action="{{ route('orders.status.update', $order) }}" method="POST" style="margin: 0; display: inline-flex; align-items: center;">
                 @csrf
                 @method('PATCH')
-                <select name="status" id="order_status_select" onchange="submitQuickOrderStatus(this)" title="Click to manually change order status" style="border: none; background: transparent; font-size: 0.76rem; font-weight: 700; text-transform: uppercase; color: var(--color-brand, #2f6d4f); cursor: pointer; outline: none; padding: 2px 0;">
+                <select name="status" id="order_status_select" onchange="submitQuickOrderStatus(this)" title="Click to change order status" style="border: none; background: transparent; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; color: var(--color-brand, #2f6d4f); cursor: pointer; outline: none; padding: 0;">
                     <option value="pending" @selected($order->status === 'pending')>Pending</option>
                     <option value="processing" @selected($order->status === 'processing')>Processing</option>
                     <option value="completed" @selected($order->status === 'completed')>Completed</option>
@@ -326,40 +439,83 @@
                 </select>
             </form>
         </div>
-        <span style="display: inline-flex; align-items: center; border: 1px solid var(--color-border); background: var(--color-surface-alt, #f8fafc); color: var(--color-text); border-radius: 999px; padding: 4px 12px; font-size: 0.76rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em;">
-            Shipment: {{ $displayShipmentStatus }}
+
+        {{-- Shipment Status Pill --}}
+        <span style="display: inline-flex; align-items: center; gap: 4px; border: 1px solid {{ $shipmentStyle['border'] }}; background: {{ $shipmentStyle['bg'] }}; color: {{ $shipmentStyle['text'] }}; border-radius: 6px; padding: 4px 10px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em;">
+            <span style="opacity: 0.8; font-size: 0.68rem;">Shipment:</span> {{ $displayShipmentStatus }}
         </span>
-        <span style="display: inline-flex; align-items: center; border: 1px solid var(--color-border); background: var(--color-surface-alt, #f8fafc); color: var(--color-text); border-radius: 999px; padding: 4px 12px; font-size: 0.76rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em;">
-            Label: {{ str_replace('_', ' ', $order->printing_status) }}
+
+        {{-- Label Status Pill --}}
+        <span style="display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--color-border); background: var(--color-surface-alt, #f7f8fa); color: var(--color-text); border-radius: 6px; padding: 4px 10px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em;">
+            <span style="color: var(--color-muted); font-size: 0.68rem;">Label:</span> {{ str_replace('_', ' ', $order->printing_status) }}
         </span>
     </div>
 </div>
 
+@if($order->hasLostShipment())
+    @php
+        $lostLog = $order->latestLostShipmentLog();
+        $lostUserNote = $lostLog?->metadata['user_note'] ?? null;
+        $retainedCost = (float) ($lostLog?->metadata['previous_shipping_cost'] ?? $order->shipping_cost);
+    @endphp
+    <div style="margin-bottom: 16px; padding: 10px 14px; background: var(--color-surface); border: 1px solid var(--color-border); border-left: 3px solid #ef4444; border-radius: 8px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: 0.82rem;">
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <span style="display: inline-flex; align-items: center; gap: 5px; color: #dc2626; font-weight: 700; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.02em;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                Lost / Damaged Shipment
+            </span>
+            <span style="color: var(--color-muted);">•</span>
+            <span style="font-weight: 600; color: var(--color-text);">{{ $lostLog?->cancel_reason ?: 'Lost in Transit' }}</span>
+            @if($lostLog?->courier_name)
+                <span style="color: var(--color-muted);">•</span>
+                <span style="color: var(--color-muted);">{{ $lostLog->courier_name }}</span>
+            @endif
+            @if($retainedCost > 0)
+                <span style="color: var(--color-muted);">•</span>
+                <span style="color: var(--color-muted);">
+                    Retained Cost: <strong style="font-family:'IBM Plex Mono',monospace; color: #b45309;">₹{{ number_format($retainedCost, 2) }}</strong>
+                </span>
+            @endif
+            @if($lostUserNote)
+                <span style="color: var(--color-muted);">•</span>
+                <span style="color: var(--color-muted); font-style: italic;">“{{ $lostUserNote }}”</span>
+            @endif
+        </div>
+        @if($lostLog?->created_at)
+            <div style="font-size: 0.74rem; color: var(--color-muted); font-family: 'IBM Plex Mono', monospace;">
+                {{ $lostLog->created_at->format('d M Y, h:i A') }}
+            </div>
+        @endif
+    </div>
+@endif
+
 <div class="grid grid-2" style="gap: 20px;">
     {{-- Card 1: Customer Information --}}
-    <div class="card card-pad">
-        <h3 style="margin-top:0; margin-bottom:16px; border-bottom:1px solid var(--color-border); padding-bottom:8px; display:flex; align-items:center; gap:8px;">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-            Customer & Delivery Details
-        </h3>
-        <div style="display:flex; flex-direction:column; gap:12px;">
-            <div style="display:flex; justify-content:space-between; border-bottom:1px dashed var(--color-border); padding-bottom:6px;">
-                <span class="muted">Customer Name</span>
-                <strong>{{ $order->customer_name }}</strong>
+    <div class="card card-pad" style="background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 12px; box-shadow: 0 1px 2px rgba(0,0,0,0.02);">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--color-border);">
+            <h3 style="margin: 0; font-size: 0.95rem; font-weight: 700; color: var(--color-text); display: flex; align-items: center; gap: 8px;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--color-muted);"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                Customer & Delivery Details
+            </h3>
+        </div>
+        <div style="display: flex; flex-direction: column;">
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px solid rgba(0,0,0,0.04);">
+                <span style="color: var(--color-muted); font-size: 0.82rem;">Customer Name</span>
+                <strong style="font-size: 0.86rem; color: var(--color-text);">{{ $order->customer_name }}</strong>
             </div>
-            <div style="display:flex; justify-content:space-between; border-bottom:1px dashed var(--color-border); padding-bottom:6px;">
-                <span class="muted">Phone Number</span>
-                <span style="font-family:'IBM Plex Mono',monospace; font-weight:600;">{{ $order->customer_phone ?: '—' }}</span>
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px solid rgba(0,0,0,0.04);">
+                <span style="color: var(--color-muted); font-size: 0.82rem;">Phone Number</span>
+                <span style="font-family:'IBM Plex Mono',monospace; font-weight:600; font-size:0.84rem; color:var(--color-text);">{{ $order->customer_phone ?: '—' }}</span>
             </div>
             @if($order->alternate_phone)
-            <div style="display:flex; justify-content:space-between; border-bottom:1px dashed var(--color-border); padding-bottom:6px;">
-                <span class="muted">Alternate Phone</span>
-                <span style="font-family:'IBM Plex Mono',monospace;">{{ $order->alternate_phone }}</span>
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px solid rgba(0,0,0,0.04);">
+                <span style="color: var(--color-muted); font-size: 0.82rem;">Alternate Phone</span>
+                <span style="font-family:'IBM Plex Mono',monospace; font-size:0.84rem; color:var(--color-muted);">{{ $order->alternate_phone }}</span>
             </div>
             @endif
-            <div style="display:flex; justify-content:space-between; border-bottom:1px dashed var(--color-border); padding-bottom:6px;">
-                <span class="muted">Customer Email</span>
-                <span>{{ $order->customer_email ?: '—' }}</span>
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px solid rgba(0,0,0,0.04);">
+                <span style="color: var(--color-muted); font-size: 0.82rem;">Customer Email</span>
+                <span style="font-size: 0.84rem; color: {{ $order->customer_email ? 'var(--color-text)' : 'var(--color-muted)' }};">{{ $order->customer_email ?: '—' }}</span>
             </div>
             @php
                 $targetDate = $order->effective_target_date;
@@ -368,71 +524,83 @@
             @php
                 $occ = $order->occasion_context;
             @endphp
-            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px dashed var(--color-border); padding-bottom:6px;">
-                <span class="muted">
-                    <span style="display:inline-flex; align-items:center; gap:4px;">
-                        <span>{{ $occ['icon'] }}</span>
-                        <span>{{ $occ['label'] ?: 'Target Delivery Date' }}</span>
-                    </span>
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px solid rgba(0,0,0,0.04);">
+                <span style="color: var(--color-muted); font-size: 0.82rem; display: inline-flex; align-items: center; gap: 4px;">
+                    <span>{{ $occ['icon'] }}</span>
+                    <span>{{ $occ['label'] ?: 'Target Delivery Date' }}</span>
                 </span>
-                <div style="text-align:right;">
-                    <strong>{{ $targetDate->format('d M Y') }}</strong>
-                    <div style="font-size:0.75rem; color:var(--color-muted);">Ship by: <strong>{{ $order->ship_by_date?->format('d M Y') }}</strong> (6 days lead time)</div>
+                <div style="text-align: right;">
+                    <strong style="font-size: 0.86rem; color: var(--color-text);">{{ $targetDate->format('d M Y') }}</strong>
+                    <div style="font-size: 0.72rem; color: var(--color-muted);">Ship by: <strong>{{ $order->ship_by_date?->format('d M Y') }}</strong> (6d lead)</div>
                 </div>
             </div>
             @endif
-            <div style="display:flex; flex-direction:column; gap:4px; border-bottom:1px dashed var(--color-border); padding-bottom:8px;">
-                <span class="muted">Shipping Address</span>
-                <div style="font-size:0.88rem; line-height:1.5; background:var(--color-surface-alt, #f8fafc); padding:10px 12px; border-radius:8px; border:1px solid var(--color-border);">
+
+            {{-- Shipping Address --}}
+            <div style="padding: 10px 0 6px 0; border-bottom: 1px solid rgba(0,0,0,0.04);">
+                <span style="display: block; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted); margin-bottom: 6px;">Shipping Address</span>
+                <div style="font-size: 0.85rem; line-height: 1.5; background: var(--color-surface-alt, #f7f8fa); padding: 10px 14px; border-radius: 8px; border: 1px solid var(--color-border); color: var(--color-text);">
                     @if($order->address_line1)
-                        <div style="font-weight:600; color:var(--color-text);">{{ $order->address_line1 }}</div>
+                        <div style="font-weight: 600;">{{ $order->address_line1 }}</div>
                         @if($order->address_line2)
-                            <div style="color:var(--color-text);">{{ $order->address_line2 }}</div>
+                            <div style="color: var(--color-text); margin-top: 1px;">{{ $order->address_line2 }}</div>
                         @endif
                         @if($order->landmark)
-                            <div style="font-size:0.82rem; color:var(--color-brand); margin-top:2px;">
+                            <div style="font-size: 0.78rem; color: var(--color-brand); margin-top: 2px;">
                                 <strong>Landmark:</strong> {{ $order->landmark }}
                             </div>
                         @endif
-                        @if($order->city || $order->pincode)
-                            <div style="font-size:0.82rem; color:var(--color-muted); margin-top:3px;">
-                                {{ $order->city ? $order->city : '' }}{{ ($order->city && $order->pincode) ? ' - ' : '' }}{{ $order->pincode ? $order->pincode : '' }}
-                            </div>
-                        @endif
-                        @if($order->zone || $order->extracted_zone)
-                            <div style="font-size:0.80rem; color:var(--color-text); margin-top:3px;">
-                                <span class="muted">Zone:</span> <strong>{{ $order->zone ?: $order->extracted_zone }}</strong>
-                            </div>
-                        @endif
+                        <div style="display: flex; align-items: center; gap: 8px; font-size: 0.78rem; color: var(--color-muted); margin-top: 4px; flex-wrap: wrap;">
+                            @if($order->city || $order->pincode)
+                                <span>{{ $order->city }}{{ ($order->city && $order->pincode) ? ' - ' : '' }}{{ $order->pincode }}</span>
+                            @endif
+                            @if($order->zone || $order->extracted_zone)
+                                <span style="display: inline-block; padding: 1px 6px; border-radius: 4px; background: var(--color-surface); border: 1px solid var(--color-border); font-size: 0.70rem; font-weight: 600; color: var(--color-text);">Zone: {{ $order->zone ?: $order->extracted_zone }}</span>
+                            @endif
+                        </div>
                     @elseif($order->shipping_address)
-                        <div>{{ $order->shipping_address }}</div>
+                        <div style="font-weight: 600;">{{ $order->shipping_address }}</div>
                         @if($order->city || $order->pincode)
-                            <div style="font-size:0.82rem; color:var(--color-muted); margin-top:3px;">
-                                {{ $order->city ? $order->city : '' }}{{ ($order->city && $order->pincode) ? ' - ' : '' }}{{ $order->pincode ? $order->pincode : '' }}
+                            <div style="font-size: 0.78rem; color: var(--color-muted); margin-top: 4px;">
+                                {{ $order->city }}{{ ($order->city && $order->pincode) ? ' - ' : '' }}{{ $order->pincode }}
                             </div>
                         @endif
                         @if($order->zone || $order->extracted_zone)
-                            <div style="font-size:0.80rem; color:var(--color-text); margin-top:3px;">
-                                <span class="muted">Zone:</span> <strong>{{ $order->zone ?: $order->extracted_zone }}</strong>
+                            <div style="margin-top: 4px;">
+                                <span style="display: inline-block; padding: 1px 6px; border-radius: 4px; background: var(--color-surface); border: 1px solid var(--color-border); font-size: 0.70rem; font-weight: 600; color: var(--color-text);">Zone: {{ $order->zone ?: $order->extracted_zone }}</span>
                             </div>
                         @endif
                     @else
-                        <span class="muted">—</span>
+                        <span style="color: var(--color-muted);">—</span>
                     @endif
                 </div>
             </div>
+
+            {{-- Billing Address --}}
             @if($order->billing_address)
-            <div style="display:flex; flex-direction:column; gap:4px; border-bottom:1px dashed var(--color-border); padding-bottom:8px;">
-                <span class="muted">Billing Address</span>
-                <div style="font-size:0.88rem; line-height:1.45; background:var(--color-surface-alt, #f8fafc); padding:10px 12px; border-radius:8px; border:1px solid var(--color-border);">
-                    {{ $order->billing_address }}
+                @php
+                    $isBillingSame = trim((string)$order->billing_address) === trim((string)($order->shipping_address ?: $order->address_line1));
+                @endphp
+                <div style="padding: 8px 0; {{ $order->notes ? 'border-bottom: 1px solid rgba(0,0,0,0.04);' : '' }}">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span style="font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">Billing Address</span>
+                        @if($isBillingSame)
+                            <span style="font-size: 0.74rem; color: var(--color-muted); font-style: italic;">Same as shipping address</span>
+                        @endif
+                    </div>
+                    @if(!$isBillingSame)
+                        <div style="font-size: 0.84rem; line-height: 1.45; background: var(--color-surface-alt, #f7f8fa); padding: 8px 12px; border-radius: 8px; border: 1px solid var(--color-border); color: var(--color-text); margin-top: 4px;">
+                            {{ $order->billing_address }}
+                        </div>
+                    @endif
                 </div>
-            </div>
             @endif
+
+            {{-- Special Instructions / Notes --}}
             @if($order->notes)
-            <div style="display:flex; flex-direction:column; gap:4px;">
-                <span class="muted">Special Instructions / Notes</span>
-                <div style="font-size:0.88rem; line-height:1.45; background:var(--color-surface-alt, #f8fafc); padding:10px 12px; border-radius:8px; border:1px solid var(--color-border); color:var(--color-text);">
+            <div style="padding-top: 8px;">
+                <span style="display: block; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted); margin-bottom: 4px;">Special Instructions / Notes</span>
+                <div style="font-size: 0.84rem; line-height: 1.45; background: var(--color-surface-alt, #f7f8fa); padding: 8px 12px; border-radius: 8px; border: 1px solid var(--color-border); color: var(--color-text);">
                     {{ $order->notes }}
                 </div>
             </div>
@@ -441,49 +609,56 @@
     </div>
 
     {{-- Card 2: Fulfillment & Courier Information --}}
-    <div class="card card-pad">
-        <h3 style="margin-top:0; margin-bottom:16px; border-bottom:1px solid var(--color-border); padding-bottom:8px; display:flex; align-items:center; gap:8px;">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13" rx="1"/><path d="M16 8h4l3 3v5h-7V8Z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
-            Shipment & Package Logistics
-        </h3>
-        <div style="display:flex; flex-direction:column; gap:12px;">
-            <div style="display:flex; justify-content:space-between; border-bottom:1px dashed var(--color-border); padding-bottom:6px; align-items:center;">
-                <span class="muted">Fulfillment Status</span>
-                <span class="badge {{ $shipmentStatusBadge }}" style="text-transform:uppercase; font-size:0.75rem; font-weight:700;">
+    <div class="card card-pad" style="background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 12px; box-shadow: 0 1px 2px rgba(0,0,0,0.02);">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--color-border);">
+            <h3 style="margin: 0; font-size: 0.95rem; font-weight: 700; color: var(--color-text); display: flex; align-items: center; gap: 8px;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--color-muted);"><rect x="1" y="3" width="15" height="13" rx="1"/><path d="M16 8h4l3 3v5h-7V8Z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+                Shipment & Package Logistics
+            </h3>
+        </div>
+        <div style="display: flex; flex-direction: column;">
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px solid rgba(0,0,0,0.04);">
+                <span style="color: var(--color-muted); font-size: 0.82rem;">Fulfillment Status</span>
+                <span style="display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; background: {{ $shipmentStyle['bg'] }}; color: {{ $shipmentStyle['text'] }}; border: 1px solid {{ $shipmentStyle['border'] }};">
                     {{ $displayShipmentStatus }}
                 </span>
             </div>
-            <div style="display:flex; justify-content:space-between; border-bottom:1px dashed var(--color-border); padding-bottom:6px;">
-                <span class="muted">Courier Partner</span>
-                <strong>{{ $order->courier_name ?: ($order->latest_shipment_log ? $order->latest_shipment_log->courier_name : '—') }}</strong>
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px solid rgba(0,0,0,0.04);">
+                <span style="color: var(--color-muted); font-size: 0.82rem;">Courier Partner</span>
+                <strong style="font-size: 0.86rem; color: var(--color-text);">{{ $order->courier_name ?: ($order->latest_shipment_log ? $order->latest_shipment_log->courier_name : '—') }}</strong>
             </div>
-            <div style="display:flex; justify-content:space-between; border-bottom:1px dashed var(--color-border); padding-bottom:6px;">
-                <span class="muted">Shipping Cost</span>
-                <span style="font-family:'IBM Plex Mono',monospace; font-weight:600; color:var(--color-brand, #16a34a);">₹{{ number_format((float)($order->shipping_cost ?? 0), 2) }}</span>
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px solid rgba(0,0,0,0.04);">
+                <span style="color: var(--color-muted); font-size: 0.82rem;">Shipping Cost</span>
+                <span style="font-family:'IBM Plex Mono',monospace; font-weight:700; font-size:0.90rem; color:var(--color-brand);">₹{{ number_format((float)($order->shipping_cost ?? 0), 2) }}</span>
             </div>
-            <div style="display:flex; justify-content:space-between; border-bottom:1px dashed var(--color-border); padding-bottom:6px; align-items:center;">
-                <span class="muted">AWB / Tracking Number</span>
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px solid rgba(0,0,0,0.04);">
+                <span style="color: var(--color-muted); font-size: 0.82rem;">AWB / Tracking Number</span>
                 @if($order->awb_number)
-                    <div style="display:flex; align-items:center; gap:8px;">
-                        <strong style="font-family:'IBM Plex Mono',monospace; font-size:0.92rem; color:var(--color-brand); cursor:pointer;" onclick="copyAwbToClipboard('{{ $order->awb_number }}')" title="Click to copy AWB">{{ $order->awb_number }}</strong>
+                    <div style="display: flex; align-items: center; gap: 6px;">
+                        <span style="font-family:'IBM Plex Mono',monospace; font-size:0.86rem; font-weight:700; color:var(--color-brand); background: var(--color-brand-soft, #e6f0ea); padding: 2px 7px; border-radius: 4px; border: 1px solid rgba(47,109,79,0.2); cursor:pointer;" onclick="copyAwbToClipboard('{{ $order->awb_number }}')" title="Click to copy AWB">{{ $order->awb_number }}</span>
                         @if($order->tracking_url && $order->tracking_url !== '#')
-                            <a href="{{ $order->tracking_url }}" target="_blank" rel="noopener noreferrer" onclick="copyAwbToClipboard('{{ $order->awb_number }}')" class="btn" style="padding:2px 8px; font-size:0.75rem; height:auto; text-decoration:none;" title="Track Order">Track ↗</a>
+                            <a href="{{ $order->tracking_url }}" target="_blank" rel="noopener noreferrer" style="display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; font-size: 0.72rem; font-weight: 600; text-decoration: none; border-radius: 4px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text);" title="Track Order">Track ↗</a>
                         @endif
                     </div>
                 @else
-                    <span class="muted">Not assigned</span>
+                    <span style="color: var(--color-muted); font-size: 0.82rem;">Not assigned</span>
                 @endif
             </div>
-            <div style="display:flex; justify-content:space-between; border-bottom:1px dashed var(--color-border); padding-bottom:6px;">
-                <span class="muted">Package Weight</span>
-                <span style="font-family:'IBM Plex Mono',monospace; font-weight:600;">{{ floatval($order->weight) }} g</span>
+            @php
+                $wtVal = floatval($order->weight);
+                $wtDisplay = $wtVal >= 1000 ? (number_format($wtVal / 1000, 2) + 0) . ' kg (' . $wtVal . ' g)' : ($wtVal > 0 ? $wtVal . ' g' : '—');
+                $hasDims = floatval($order->length) > 0 || floatval($order->width) > 0 || floatval($order->height) > 0;
+            @endphp
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px solid rgba(0,0,0,0.04);">
+                <span style="color: var(--color-muted); font-size: 0.82rem;">Package Weight</span>
+                <span style="font-family:'IBM Plex Mono',monospace; font-weight:600; font-size:0.84rem; color:var(--color-text);">{{ $wtDisplay }}</span>
             </div>
-            <div style="display:flex; justify-content:space-between; border-bottom:1px dashed var(--color-border); padding-bottom:6px;">
-                <span class="muted">Package Dimensions (L × W × H)</span>
-                <span style="font-family:'IBM Plex Mono',monospace;">{{ floatval($order->length) }} × {{ floatval($order->width) }} × {{ floatval($order->height) }} cm</span>
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px solid rgba(0,0,0,0.04);">
+                <span style="color: var(--color-muted); font-size: 0.82rem;">Package Dimensions (L × W × H)</span>
+                <span style="font-family:'IBM Plex Mono',monospace; font-size:0.84rem; color:var(--color-text);">{{ $hasDims ? (floatval($order->length) . ' × ' . floatval($order->width) . ' × ' . floatval($order->height) . ' cm') : '—' }}</span>
             </div>
             @if($order->is_stuck && in_array(strtolower((string) $order->shipment_status), ['in_transit', 'ofd', 'ndr', 'shipped']))
-            <div style="background:#fee2e2; border:1px solid #fecaca; border-radius:8px; padding:10px 12px; display:flex; flex-direction:column; gap:4px;">
+            <div style="background:#fee2e2; border:1px solid #fecaca; border-radius:8px; padding:10px 12px; margin: 8px 0; display:flex; flex-direction:column; gap:4px;">
                 <div style="display:flex; align-items:center; gap:6px; color:#991b1b; font-weight:700; font-size:0.84rem;">
                     <span>🚨 Stuck Shipment / No Movement Detected</span>
                 </div>
@@ -502,34 +677,34 @@
                 @endif
             </div>
             @endif
-            <div style="display:flex; justify-content:space-between;">
-                <span class="muted">Last Updated</span>
-                <span>{{ $order->updated_at ? $order->updated_at->format('d M Y, h:i A') : '—' }}</span>
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 7px 0;">
+                <span style="color: var(--color-muted); font-size: 0.82rem;">Last Updated</span>
+                <span style="color: var(--color-muted); font-size: 0.78rem;">{{ $order->updated_at ? $order->updated_at->format('d M Y, h:i A') : '—' }}</span>
             </div>
         </div>
     </div>
 
     {{-- Card 3: Products & Plant Requirements --}}
-    <div class="card card-pad" style="grid-column: 1 / -1;">
-        <h3 style="margin-top:0; margin-bottom:16px; border-bottom:1px solid var(--color-border); padding-bottom:8px; display:flex; align-items:center; justify-content:space-between;">
-            <div style="display:flex; align-items:center; gap:8px;">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-                <span>Ordered Products & Pack Items</span>
+    <div class="card card-pad" style="grid-column: 1 / -1; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 12px; box-shadow: 0 1px 2px rgba(0,0,0,0.02);">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--color-border);">
+            <div style="display: flex; align-items: center; gap: 8px;">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--color-muted);"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                <span style="font-size: 0.95rem; font-weight: 700; color: var(--color-text);">Ordered Products & Pack Items</span>
             </div>
-            <span style="font-size:0.78rem; font-weight:600; color:var(--color-muted);">
+            <span style="font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--color-surface-alt, #f7f8fa); color: var(--color-muted); border: 1px solid var(--color-border);">
                 {{ $order->items->count() }} item(s)
             </span>
-        </h3>
+        </div>
 
-        <div class="table-wrap" style="min-height: auto; overflow-x: auto;">
-            <table style="min-width: 100%; font-size: 0.84rem;">
+        <div class="table-wrap" style="min-height: auto; overflow-x: auto; border: 1px solid var(--color-border); border-radius: 8px;">
+            <table style="min-width: 100%; font-size: 0.84rem; border-collapse: collapse;">
                 <thead>
-                    <tr>
-                        <th style="width: 50%;">Product / Plant Name</th>
-                        <th>SKU</th>
-                        <th style="text-align: center;">Pack Quantity</th>
-                        <th style="text-align: right;">Unit Price</th>
-                        <th style="text-align: right;">Line Total</th>
+                    <tr style="background: var(--color-surface-alt, #f7f8fa); border-bottom: 1px solid var(--color-border);">
+                        <th style="width: 45%; padding: 8px 14px; text-align: left; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted);">Product / Plant Name</th>
+                        <th style="padding: 8px 12px; text-align: left; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted);">SKU</th>
+                        <th style="padding: 8px 12px; text-align: center; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted);">Pack Quantity</th>
+                        <th style="padding: 8px 12px; text-align: right; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted);">Unit Price</th>
+                        <th style="padding: 8px 14px; text-align: right; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted);">Line Total</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -544,40 +719,44 @@
                             $pUnit = is_array($item) ? (float)($item['unit_price'] ?? 0) : (float)($item->unit_price ?? 0);
                             $pTot  = is_array($item) ? (float)($item['line_total'] ?? 0) : (float)($item->line_total ?? 0);
                         @endphp
-                        <tr>
-                            <td style="display: flex; align-items: center; gap: 8px;">
-                                <div style="width: 24px; height: 24px; border-radius: 4px; background: var(--color-surface-alt, #f8fafc); border: 1px solid var(--color-border); display: flex; align-items: center; justify-content: center; font-size: 0.85rem;">
-                                    🌿
-                                </div>
-                                <div>
-                                    <strong style="color: var(--color-text); font-size: 0.84rem;">{{ $pName ?: 'Plant Item' }}</strong>
+                        <tr style="border-bottom: 1px solid var(--color-border);">
+                            <td style="padding: 10px 14px;">
+                                <div style="display: flex; align-items: center; gap: 8px;">
+                                    <div style="width: 26px; height: 26px; border-radius: 6px; background: var(--color-brand-soft, #e6f0ea); color: var(--color-brand); display: flex; align-items: center; justify-content: center; font-size: 0.85rem; flex-shrink: 0;">
+                                        🌿
+                                    </div>
+                                    <div>
+                                        <strong style="color: var(--color-text); font-size: 0.84rem;">{{ $pName ?: 'Plant Item' }}</strong>
+                                    </div>
                                 </div>
                             </td>
-                            <td style="font-family: 'IBM Plex Mono', monospace; font-size: 0.78rem; color: var(--color-muted);">
+                            <td style="padding: 10px 12px; font-family: 'IBM Plex Mono', monospace; font-size: 0.78rem; color: var(--color-muted);">
                                 {{ $pSku }}
                             </td>
-                            <td style="text-align: center; font-weight: 700; color: var(--color-brand); font-size: 0.84rem;">
-                                {{ $pQty }}
+                            <td style="padding: 10px 12px; text-align: center;">
+                                <span style="display: inline-block; padding: 2px 8px; border-radius: 4px; background: var(--color-surface-alt, #f7f8fa); border: 1px solid var(--color-border); font-weight: 700; color: var(--color-brand); font-size: 0.82rem;">
+                                    {{ $pQty }}
+                                </span>
                             </td>
-                            <td style="text-align: right; font-family: 'IBM Plex Mono', monospace; color: var(--color-muted); font-size: 0.80rem;">
+                            <td style="padding: 10px 12px; text-align: right; font-family: 'IBM Plex Mono', monospace; color: var(--color-muted); font-size: 0.80rem;">
                                 ₹{{ number_format($pUnit, 2) }}
                             </td>
-                            <td style="text-align: right; font-family: 'IBM Plex Mono', monospace; font-weight: 700; color: var(--color-text); font-size: 0.84rem;">
+                            <td style="padding: 10px 14px; text-align: right; font-family: 'IBM Plex Mono', monospace; font-weight: 700; color: var(--color-text); font-size: 0.84rem;">
                                 ₹{{ number_format($pTot, 2) }}
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="5" class="empty" style="padding: 16px; text-align: center; font-size: 0.84rem;">No specific item breakdown found for this order.</td>
+                            <td colspan="5" class="empty" style="padding: 20px; text-align: center; font-size: 0.84rem; color: var(--color-muted);">No specific item breakdown found for this order.</td>
                         </tr>
                     @endforelse
                 </tbody>
                 <tfoot>
-                    <tr style="background: var(--color-surface-alt, #f8fafc); font-weight: 700;">
-                        <td colspan="4" style="text-align: right; padding: 6px 10px; text-transform: uppercase; font-size: 0.75rem; letter-spacing: 0.03em; color: var(--color-muted);">
+                    <tr style="background: var(--color-surface-alt, #f7f8fa); font-weight: 700;">
+                        <td colspan="4" style="text-align: right; padding: 10px 14px; text-transform: uppercase; font-size: 0.72rem; letter-spacing: 0.04em; color: var(--color-muted);">
                             Total Order Value:
                         </td>
-                        <td style="text-align: right; padding: 6px 10px; font-family: 'IBM Plex Mono', monospace; font-size: 0.92rem; color: var(--color-brand);">
+                        <td style="text-align: right; padding: 10px 14px; font-family: 'IBM Plex Mono', monospace; font-size: 0.94rem; color: var(--color-brand);">
                             ₹{{ number_format((float) $order->amount, 2) }}
                         </td>
                     </tr>
@@ -587,68 +766,60 @@
     </div>
 
     {{-- Card 4: Tracking Timeline --}}
-    <div class="card card-pad" style="grid-column: 1 / -1;">
-        <h3 style="margin-top:0; margin-bottom:16px; border-bottom:1px solid var(--color-border); padding-bottom:8px; display:flex; align-items:center; justify-content:space-between;">
-            <div style="display:flex; align-items:center; gap:8px;">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                <span>Tracking Timeline</span>
+    <div class="card card-pad" style="grid-column: 1 / -1; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 12px; box-shadow: 0 1px 2px rgba(0,0,0,0.02);">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; padding-bottom: 10px; border-bottom: 1px solid var(--color-border);">
+            <div style="display: flex; align-items: center; gap: 8px;">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--color-muted);"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                <span style="font-size: 0.95rem; font-weight: 700; color: var(--color-text);">Tracking Timeline</span>
             </div>
-            <span style="font-size:0.78rem; font-weight:600; color:var(--color-muted);">
+            <span style="font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--color-surface-alt, #f7f8fa); color: var(--color-muted); border: 1px solid var(--color-border);">
                 {{ count($timeline) }} recorded event(s)
             </span>
-        </h3>
+        </div>
 
         @if(count($timeline) > 0)
-            <div style="position: relative; padding-left: 32px; display: flex; flex-direction: column; gap: 20px; margin-top: 16px;">
+            <div style="position: relative; padding-left: 28px; display: flex; flex-direction: column; gap: 18px; margin: 8px 0 4px 6px;">
                 {{-- Vertical Line --}}
-                <div style="position: absolute; left: 7px; top: 8px; bottom: 8px; width: 2px; background: #e2e8f0;"></div>
+                <div style="position: absolute; left: 5px; top: 6px; bottom: 6px; width: 2px; background: var(--color-border, #e2e8f0);"></div>
 
-                @foreach($timeline as $event)
+                @foreach($timeline as $index => $event)
                     @php
                         $eventLabel = $event['label'] ?? $event['action'] ?? 'Tracking Event';
                         $eventLocation = $event['location'] ?? '';
                         $eventDesc = $event['description'] ?? $event['details'] ?? '';
                         $eventDate = $event['date'] ?? null;
+                        $isLatest = $index === 0;
                     @endphp
                     <div style="position: relative; display: flex; flex-direction: column; gap: 3px;">
-                        {{-- Bullet Dot (Outer circle with inner dot) --}}
-                        <div style="position: absolute; left: -32px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: #f8fafc; border: 2px solid #94a3b8; display: flex; align-items: center; justify-content: center; z-index: 2;">
-                            <div style="width: 6px; height: 6px; border-radius: 50%; background: #475569;"></div>
+                        {{-- Bullet Dot --}}
+                        <div style="position: absolute; left: -28px; top: 3px; width: 12px; height: 12px; border-radius: 50%; background: {{ $isLatest ? 'var(--color-brand, #2f6d4f)' : '#cbd5e1' }}; border: 2px solid var(--color-surface, #fff); box-shadow: 0 0 0 2px {{ $isLatest ? 'var(--color-brand-soft, #e6f0ea)' : 'transparent' }}; z-index: 2;"></div>
+
+                        {{-- Status & Location --}}
+                        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                            <strong style="font-size: 0.88rem; font-weight: 700; color: var(--color-text);">
+                                {{ $eventLabel }}
+                            </strong>
+                            @if(!empty($eventLocation))
+                                <span style="font-size: 0.74rem; font-weight: 500; color: var(--color-muted); background: var(--color-surface-alt, #f7f8fa); padding: 1px 6px; border-radius: 4px; border: 1px solid var(--color-border);">
+                                    Location: {{ $eventLocation }}
+                                </span>
+                            @endif
                         </div>
 
-                        {{-- Event Heading --}}
-                        <strong style="font-size: 0.95rem; font-weight: 700; color: var(--color-text, #1e293b); line-height: 1.3;">
-                            {{ $eventLabel }}
-                        </strong>
-
-                        {{-- Location --}}
-                        @if(!empty($eventLocation))
-                            <div style="font-size: 0.85rem; color: #475569; line-height: 1.45;">
-                                Location: {{ $eventLocation }}
-                            </div>
-                        @endif
-
-                        {{-- Note --}}
-                        @if(!empty($eventDesc))
-                            <div style="font-size: 0.85rem; color: #475569; line-height: 1.45; word-break: break-word;">
-                                Note: {{ $eventDesc }}
-                            </div>
-                        @endif
-
-                        {{-- Time --}}
+                        {{-- Time Stamp (Left-aligned) --}}
                         @if($eventDate)
                             @php
                                 $carbonDate = $eventDate instanceof \Carbon\Carbon ? $eventDate : \Carbon\Carbon::parse($eventDate);
                             @endphp
-                            <div style="font-size: 0.82rem; color: #64748b; line-height: 1.45;">
-                                Time: {{ $carbonDate->format('d M Y | h:i:s A') }}
+                            <div style="font-size: 0.75rem; color: var(--color-muted); font-family: 'IBM Plex Mono', monospace;">
+                                {{ $carbonDate->format('d M Y, h:i A') }}
                             </div>
                         @endif
                     </div>
                 @endforeach
             </div>
         @else
-            <div class="empty">
+            <div class="empty" style="padding: 24px; text-align: center; font-size: 0.84rem; color: var(--color-muted);">
                 No activity or tracking logs found for this order yet.
             </div>
         @endif
@@ -1181,11 +1352,11 @@
         const h = parseFloat(document.getElementById('show-modal-mb-height').value) || 0;
         const wt = parseFloat(document.getElementById('show-modal-mb-weight').value) || 0;
 
-        const deadKg = wt >= 50 ? (wt / 1000) : wt;
+        const deadKg = wt > 0 ? (wt / 1000) : 0;
         const volKg = (l > 0 && w > 0 && h > 0) ? ((l * w * h) / 5000) : 0;
 
-        document.getElementById('show-modal-mb-calc-dead').textContent = (deadKg > 0 ? deadKg.toFixed(2).replace(/\.?0+$/, '') + 'kg' : '0kg');
-        document.getElementById('show-modal-mb-calc-vol').textContent = (volKg > 0 ? volKg.toFixed(2).replace(/\.?0+$/, '') + 'kg' : '0kg');
+        document.getElementById('show-modal-mb-calc-dead').textContent = (deadKg > 0 ? parseFloat(deadKg.toFixed(2)) + 'kg' : '0kg');
+        document.getElementById('show-modal-mb-calc-vol').textContent = (volKg > 0 ? parseFloat(volKg.toFixed(2)) + 'kg' : '0kg');
     };
 
     window.submitShowManualBooking = function() {
@@ -1290,12 +1461,42 @@
         }
     };
 
+    window.openMarkLostModal = function() {
+        const modal = document.getElementById('mark-lost-modal');
+        if (!modal) return;
+        modal.style.display = 'flex';
+        requestAnimationFrame(() => {
+            modal.style.opacity = '1';
+            const card = modal.querySelector('.mark-lost-card');
+            if (card) card.style.transform = 'scale(1)';
+        });
+    };
+
+    window.closeMarkLostModal = function() {
+        const modal = document.getElementById('mark-lost-modal');
+        if (!modal) return;
+        modal.style.opacity = '0';
+        const card = modal.querySelector('.mark-lost-card');
+        if (card) card.style.transform = 'scale(0.95)';
+        setTimeout(() => {
+            modal.style.display = 'none';
+        }, 180);
+    };
+
     document.addEventListener('DOMContentLoaded', function() {
         const modal = document.getElementById('show-manual-booking-modal');
         if (modal) {
             modal.addEventListener('click', function(e) {
                 if (e.target === modal) {
                     closeShowManualBookingModal();
+                }
+            });
+        }
+        const lostModal = document.getElementById('mark-lost-modal');
+        if (lostModal) {
+            lostModal.addEventListener('click', function(e) {
+                if (e.target === lostModal) {
+                    closeMarkLostModal();
                 }
             });
         }

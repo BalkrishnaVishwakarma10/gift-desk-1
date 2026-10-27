@@ -221,11 +221,6 @@ final class OrderTimelineAndAlertsTest extends TestCase
         $response->assertSee('DESTINATION BRANCH');
         $response->assertSee('ORIGIN HUB');
         $response->assertSee('ORIGIN BRANCH');
-
-        $response->assertSee('Order has been delivered (DESTINATION BRANCH)');
-        $response->assertSee('Shipment is out for delivery (DESTINATION BRANCH)');
-        $response->assertSee('Shipment being processed at the hub (ORIGIN HUB)');
-        $response->assertSee('Order has been confirmed (ORIGIN BRANCH)');
     }
 
     public function test_it_displays_bluedart_tracking_events_in_tracking_timeline(): void

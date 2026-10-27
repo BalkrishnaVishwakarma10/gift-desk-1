@@ -8,11 +8,11 @@
     <div class="card" style="padding: 6px 12px; margin-bottom: 8px; border: 1.5px solid var(--color-border); background: var(--color-surface); border-radius: 8px;">
         <form method="GET" action="{{ route('activity-logs.index') }}" style="display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; margin: 0;">
             <!-- Search Keyword -->
-            <label style="flex: 2; min-width: 180px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
+            <label style="flex: 2; max-width: 200px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
                 <span>Search Logs</span>
                 <div style="position: relative; display: flex; align-items: center;">
                     <svg style="position: absolute; left: 8px; width: 13px; height: 13px; color: var(--color-muted); pointer-events: none;" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-                    <input type="text" name="search" value="{{ request('search') }}" placeholder="Order #, Project, User, Summary, IP..." style="width: 100%; height: 30px; border-radius: 5px; border: 1px solid var(--color-border); padding: 0 8px 0 28px; background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem;">
+                    <input type="text" name="search" value="{{ request('search') }}" placeholder="Order #, Project, User..." style="width: 100%; height: 30px; border-radius: 5px; border: 1px solid var(--color-border); padding: 0 8px 0 28px; background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem;">
                 </div>
             </label>
 
@@ -30,33 +30,6 @@
                     <option value="documents" {{ request('module') === 'documents' ? 'selected' : '' }}>Documents</option>
                     <option value="settings" {{ request('module') === 'settings' ? 'selected' : '' }}>Settings</option>
                     <option value="auth" {{ request('module') === 'auth' ? 'selected' : '' }}>Auth</option>
-                </select>
-            </label>
-
-            <!-- Action Filter -->
-            <label style="flex: 1; min-width: 120px; max-width: 150px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
-                <span>Action</span>
-                <select name="action" style="width: 100%; height: 30px; border-radius: 5px; border: 1px solid var(--color-border); padding: 0 20px 0 8px; background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 6px center; background-size: 11px;">
-                    <option value="">All Actions</option>
-                    <option value="import" {{ request('action') === 'import' ? 'selected' : '' }}>CSV Import</option>
-                    <option value="update" {{ request('action') === 'update' ? 'selected' : '' }}>Update</option>
-                    <option value="create" {{ request('action') === 'create' ? 'selected' : '' }}>Create</option>
-                    <option value="delete" {{ request('action') === 'delete' ? 'selected' : '' }}>Delete</option>
-                    <option value="booking" {{ request('action') === 'booking' ? 'selected' : '' }}>Booking</option>
-                    <option value="manifest" {{ request('action') === 'manifest' ? 'selected' : '' }}>Manifest</option>
-                    <option value="cancel" {{ request('action') === 'cancel' ? 'selected' : '' }}>Cancel</option>
-                    <option value="login" {{ request('action') === 'login' ? 'selected' : '' }}>Login</option>
-                    <option value="logout" {{ request('action') === 'logout' ? 'selected' : '' }}>Logout</option>
-                </select>
-            </label>
-
-            <!-- Status Filter -->
-            <label style="flex: 1; min-width: 90px; max-width: 120px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
-                <span>Status</span>
-                <select name="status" style="width: 100%; height: 30px; border-radius: 5px; border: 1px solid var(--color-border); padding: 0 20px 0 8px; background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 6px center; background-size: 11px;">
-                    <option value="">All</option>
-                    <option value="success" {{ request('status') === 'success' ? 'selected' : '' }}>Success</option>
-                    <option value="failed" {{ request('status') === 'failed' ? 'selected' : '' }}>Failed</option>
                 </select>
             </label>
 
@@ -101,7 +74,7 @@
                 <th style="padding: 10px 14px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted); white-space: nowrap; width: 155px;">Date & Time</th>
                 <th style="padding: 10px 14px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted); white-space: nowrap; width: 145px;">User</th>
                 <th style="padding: 10px 14px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted); white-space: nowrap; width: 110px; text-align: center;">Module</th>
-                <th style="padding: 10px 14px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted); white-space: nowrap; width: 125px; text-align: center;">Action</th>
+                <th style="padding: 10px 14px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted); white-space: nowrap; width: 180px; text-align: center;">Action</th>
                 <th style="padding: 10px 16px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted);">Activity Description</th>
                 <th style="padding: 10px 14px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted); white-space: nowrap; width: 95px; text-align: center;">Status</th>
                 <th style="padding: 10px 14px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted); white-space: nowrap; width: 85px; text-align: center;">Details</th>
@@ -347,6 +320,39 @@
                     </div>
                 </div>
 
+                <!-- Lost Shipment Specific Card (Hidden by default) -->
+                <div id="detail-lost-section" style="display: none; flex-direction: column; gap: 10px; padding: 14px 16px; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 12px;">
+                    <div style="display: flex; align-items: center; justify-content: space-between;">
+                        <span style="font-size: 0.78rem; font-weight: 700; text-transform: uppercase; color: #c2410c; letter-spacing: 0.04em; display: flex; align-items: center; gap: 6px;">
+                            <span>⚠️</span> Lost / Transit Exception Audit
+                        </span>
+                    </div>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px;">
+                        <div>
+                            <span style="display: block; font-size: 0.68rem; color: #9a3412; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em;">Exception Reason</span>
+                            <span id="detail-lost-reason" style="display: block; font-size: 0.85rem; font-weight: 600; color: #431407; margin-top: 2px;">-</span>
+                        </div>
+                        <div>
+                            <span style="display: block; font-size: 0.68rem; color: #9a3412; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em;">Dispatched Courier</span>
+                            <span id="detail-lost-courier" style="display: block; font-size: 0.85rem; font-weight: 600; color: #431407; margin-top: 2px;">-</span>
+                        </div>
+                        <div>
+                            <span style="display: block; font-size: 0.68rem; color: #9a3412; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em;">Previous AWB No.</span>
+                            <div style="margin-top: 2px;">
+                                <span id="detail-lost-awb" style="display: inline-block; font-family: monospace; font-size: 0.80rem; font-weight: 600; background: #ffedd5; color: #9a3412; padding: 1.5px 6px; border-radius: 4px; border: 1px solid #fed7aa;">-</span>
+                            </div>
+                        </div>
+                        <div>
+                            <span style="display: block; font-size: 0.68rem; color: #9a3412; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em;">Retained Shipping Cost</span>
+                            <span id="detail-lost-cost" style="display: block; font-size: 0.85rem; font-weight: 700; color: #15803d; margin-top: 2px;">₹0.00</span>
+                        </div>
+                    </div>
+                    <div id="detail-lost-note-wrap" style="display: none; flex-direction: column; gap: 3px; padding-top: 8px; border-top: 1px dashed #fed7aa;">
+                        <span style="font-size: 0.68rem; color: #9a3412; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em;">Staff Remarks / Note:</span>
+                        <div id="detail-lost-note" style="font-size: 0.82rem; color: #431407; background: #ffffff; padding: 6px 10px; border-radius: 6px; border: 1px solid #fed7aa; line-height: 1.4;"></div>
+                    </div>
+                </div>
+
                 <!-- Target Entity Card with Direct Navigation Link -->
                 <div id="detail-target-section" style="display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 10px; flex-wrap: wrap; gap: 10px;">
                     <div style="display: flex; flex-direction: column; gap: 3px;">
@@ -362,6 +368,46 @@
                             <span id="detail-target-link-text">View Record</span>
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
                         </a>
+                    </div>
+                </div>
+
+                <!-- Shipment Booking Specific Card (Hidden by default) -->
+                <div id="detail-booking-section" style="display: none; flex-direction: column; gap: 12px; padding: 14px 16px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+                        <span style="font-size: 0.78rem; font-weight: 700; text-transform: uppercase; color: #166534; letter-spacing: 0.04em; display: flex; align-items: center; gap: 6px;">
+                            <span>📦</span> Shipment Booking Details
+                        </span>
+                        <span id="detail-booking-type-badge" style="padding: 2.5px 9px; border-radius: 6px; background: #16a34a; color: #ffffff; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em;">Manual Booking</span>
+                    </div>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px;">
+                        <div>
+                            <span style="display: block; font-size: 0.68rem; color: #15803d; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em;">Courier Partner</span>
+                            <span id="detail-booking-courier" style="display: block; font-size: 0.88rem; font-weight: 700; color: #14532d; margin-top: 2px;">-</span>
+                        </div>
+                        <div>
+                            <span style="display: block; font-size: 0.68rem; color: #15803d; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em;">AWB / Tracking No.</span>
+                            <div style="display: flex; align-items: center; gap: 6px; margin-top: 2px; flex-wrap: wrap;">
+                                <span id="detail-booking-awb" style="display: inline-block; font-family: monospace; font-size: 0.82rem; font-weight: 700; background: #dcfce7; color: #166534; padding: 2px 7px; border-radius: 4px; border: 1px solid #bbf7d0;">-</span>
+                                <a id="detail-booking-track-link" href="#" target="_blank" rel="noopener noreferrer" style="display: none; align-items: center; gap: 3px; font-size: 0.72rem; font-weight: 700; color: #15803d; text-decoration: none; background: #ffffff; padding: 1.5px 6px; border-radius: 4px; border: 1px solid #86efac;">
+                                    <span>Track</span>
+                                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
+                                </a>
+                            </div>
+                        </div>
+                        <div>
+                            <span style="display: block; font-size: 0.68rem; color: #15803d; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em;">Shipping Cost</span>
+                            <span id="detail-booking-cost" style="display: block; font-size: 0.88rem; font-weight: 700; color: #14532d; margin-top: 2px;">₹0.00</span>
+                        </div>
+                        <div>
+                            <span style="display: block; font-size: 0.68rem; color: #15803d; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em;">Package / Weight</span>
+                            <span id="detail-booking-package" style="display: block; font-size: 0.82rem; font-weight: 600; color: #14532d; margin-top: 2px;">-</span>
+                        </div>
+                        <div>
+                            <span style="display: block; font-size: 0.68rem; color: #15803d; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em;">Fulfillment Status</span>
+                            <div style="margin-top: 2px;">
+                                <span id="detail-booking-status-pill" style="display: inline-block; padding: 2px 7px; border-radius: 4px; font-size: 0.72rem; font-weight: 700; background: #dcfce7; color: #15803d; border: 1px solid #86efac; text-transform: uppercase;">BOOKED</span>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -659,10 +705,12 @@
                 const shippingStatusBadge = document.getElementById('detail-shipping-status');
                 
                 let shipStatus = meta.shipment_status || next.shipment_status || prev.shipment_status || null;
-                if (!shipStatus && (mod === 'shipments' || action === 'booking' || action === 'manifest' || action === 'cancel_booking' || action === 'cancel')) {
+                if (!shipStatus && (mod === 'shipments' || action === 'booking' || action === 'manifest' || action === 'cancel_booking' || action === 'cancel' || action === 'mark_shipment_lost')) {
                     shipStatus = meta.status || next.status || prev.status || null;
                 }
-                if (!shipStatus) {
+                if (action === 'mark_shipment_lost' || action === 'lost') {
+                    shipStatus = 'lost';
+                } else if (!shipStatus) {
                     if (action === 'booking') shipStatus = 'booked';
                     else if (action === 'manifest') shipStatus = 'manifested';
                     else if (action === 'cancel_booking' || action === 'cancel') shipStatus = 'cancelled';
@@ -679,6 +727,7 @@
                             'out_for_delivery': { bg: '#eef2ff', text: '#4338ca', border: '#c7d2fe' },
                             'delivered': { bg: '#dcfce7', text: '#15803d', border: '#86efac' },
                             'cancelled': { bg: '#fee2e2', text: '#991b1b', border: '#fecdd3' },
+                            'lost': { bg: '#fee2e2', text: '#991b1b', border: '#fecdd3' },
                             'pending': { bg: '#f1f5f9', text: '#475569', border: '#cbd5e1' },
                             'not_booked': { bg: '#f1f5f9', text: '#475569', border: '#cbd5e1' },
                         };
@@ -697,8 +746,8 @@
                 // Courier Name with AWB (rendered after Shipping Status)
                 const courierAwbWrap = document.getElementById('detail-courier-awb-wrap');
                 const courierAwbText = document.getElementById('detail-courier-awb');
-                const courierName = meta.courier_name || next.courier_name || prev.courier_name || meta.courier || next.courier || prev.courier || '';
-                const awbNumber = meta.awb_number || next.awb_number || prev.awb_number || meta.tracking_number || next.tracking_number || prev.tracking_number || '';
+                const courierName = meta.courier_name || next.courier_name || prev.courier_name || meta.courier || next.courier || prev.courier || meta.previous_courier || '';
+                const awbNumber = meta.awb_number || next.awb_number || prev.awb_number || meta.tracking_number || next.tracking_number || prev.tracking_number || meta.previous_awb || '';
 
                 if (courierAwbWrap && courierAwbText) {
                     if (courierName || awbNumber) {
@@ -922,10 +971,127 @@
                     }
                 }
 
+                // Lost Shipment Section
+                const lostSection = document.getElementById('detail-lost-section');
+                const isLostAction = action === 'mark_shipment_lost' || action === 'lost' || Boolean(meta.lost_reason);
+                if (lostSection) {
+                    if (isLostAction && (meta.reason || meta.lost_reason || meta.courier_name || meta.awb_number || meta.previous_courier || meta.previous_awb)) {
+                        lostSection.style.display = 'flex';
+                        const reasonText = meta.reason || meta.lost_reason || 'Lost in Transit';
+                        const courierText = meta.courier_name || meta.previous_courier || meta.courier || prev.courier_name || 'N/A';
+                        const awbText = meta.awb_number || meta.previous_awb || meta.tracking_number || meta.awb || prev.awb_number || 'N/A';
+                        const costText = meta.shipping_cost_retained || (meta.previous_shipping_cost ? '₹' + Number(meta.previous_shipping_cost).toFixed(2) : (prev.shipping_cost ? '₹' + Number(prev.shipping_cost).toFixed(2) : '₹0.00'));
+                        const userNote = meta.user_note || meta.note || '';
+
+                        const lostReason = document.getElementById('detail-lost-reason');
+                        if (lostReason) lostReason.textContent = reasonText;
+
+                        const lostCourier = document.getElementById('detail-lost-courier');
+                        if (lostCourier) lostCourier.textContent = courierText;
+
+                        const lostAwb = document.getElementById('detail-lost-awb');
+                        if (lostAwb) lostAwb.textContent = awbText;
+
+                        const lostCost = document.getElementById('detail-lost-cost');
+                        if (lostCost) lostCost.textContent = costText;
+
+                        const noteWrap = document.getElementById('detail-lost-note-wrap');
+                        const noteEl = document.getElementById('detail-lost-note');
+                        if (noteWrap && noteEl) {
+                            if (userNote && userNote !== 'None' && userNote.trim() !== '') {
+                                noteWrap.style.display = 'flex';
+                                noteEl.textContent = userNote;
+                            } else {
+                                noteWrap.style.display = 'none';
+                            }
+                        }
+                    } else {
+                        lostSection.style.display = 'none';
+                    }
+                }
+
+                // Shipment Booking Section
+                const bookingSection = document.getElementById('detail-booking-section');
+                const isBookingAction = action === 'manual_booking' 
+                    || action === 'booking' 
+                    || (Boolean(meta.courier_name && meta.awb_number) && !isLostAction);
+
+                if (bookingSection) {
+                    if (isBookingAction && (meta.courier_name || meta.awb_number || next.courier_name || next.awb_number)) {
+                        bookingSection.style.display = 'flex';
+
+                        const bCourier = meta.courier_name || next.courier_name || prev.courier_name || 'N/A';
+                        const bAwb = meta.awb_number || next.awb_number || prev.awb_number || meta.tracking_number || next.tracking_number || 'N/A';
+                        const bTrackUrl = meta.tracking_url || next.tracking_url || prev.tracking_url || null;
+                        const bCost = meta.shipping_cost !== undefined && meta.shipping_cost !== null
+                            ? meta.shipping_cost
+                            : (next.shipping_cost !== undefined && next.shipping_cost !== null ? next.shipping_cost : prev.shipping_cost);
+
+                        let bCostFormatted = '₹0.00';
+                        if (bCost !== undefined && bCost !== null && bCost !== '') {
+                            bCostFormatted = '₹' + Number(bCost).toFixed(2);
+                        }
+
+                        // Weight & Dimensions
+                        const bWeight = meta.weight || next.weight || prev.weight || null;
+                        const bLength = meta.length || next.length || prev.length || (meta.dimensions ? meta.dimensions.length : null) || null;
+                        const bWidth = meta.width || next.width || prev.width || (meta.dimensions ? meta.dimensions.width : null) || null;
+                        const bHeight = meta.height || next.height || prev.height || (meta.dimensions ? meta.dimensions.height : null) || null;
+
+                        let pkgParts = [];
+                        if (bWeight && Number(bWeight) > 0) {
+                            const wg = Number(bWeight);
+                            const kg = wg / 1000;
+                            pkgParts.push(parseFloat(kg.toFixed(2)) + ' kg');
+                        }
+                        if (bLength && bWidth && bHeight) {
+                            pkgParts.push(`${bLength}×${bWidth}×${bHeight} cm`);
+                        }
+                        const pkgText = pkgParts.length > 0 ? pkgParts.join(' • ') : 'Standard Parcel';
+
+                        // Badge
+                        const typeBadge = document.getElementById('detail-booking-type-badge');
+                        if (typeBadge) {
+                            typeBadge.textContent = (meta.booking_type || (action === 'manual_booking' ? 'Manual Booking' : 'Courier Booking')).toUpperCase();
+                        }
+
+                        const courierEl = document.getElementById('detail-booking-courier');
+                        if (courierEl) courierEl.textContent = bCourier;
+
+                        const awbEl = document.getElementById('detail-booking-awb');
+                        if (awbEl) awbEl.textContent = bAwb;
+
+                        const trackLink = document.getElementById('detail-booking-track-link');
+                        if (trackLink) {
+                            if (bTrackUrl && bTrackUrl !== '#' && bTrackUrl.trim() !== '') {
+                                trackLink.href = bTrackUrl;
+                                trackLink.style.display = 'inline-flex';
+                            } else {
+                                trackLink.style.display = 'none';
+                            }
+                        }
+
+                        const costEl = document.getElementById('detail-booking-cost');
+                        if (costEl) costEl.textContent = bCostFormatted;
+
+                        const pkgEl = document.getElementById('detail-booking-package');
+                        if (pkgEl) pkgEl.textContent = pkgText;
+
+                        const statusPill = document.getElementById('detail-booking-status-pill');
+                        if (statusPill) {
+                            const bStatus = meta.shipment_status || next.shipment_status || 'booked';
+                            statusPill.textContent = String(bStatus).replace(/_/g, ' ').toUpperCase();
+                        }
+                    } else {
+                        bookingSection.style.display = 'none';
+                    }
+                }
+
                 // Determine if diff comparison should be hidden
                 const isCreate = action === 'create' || (action !== 'update' && action !== 'edit' && action !== 'status_change' && Object.keys(prev).length === 0 && Object.keys(next).length > 0);
                 const isCreationOrShipmentAction = isCreate 
-                    || action === 'booking' 
+                    || isBookingAction
+                    || isLostAction
                     || action === 'cancel_booking' 
                     || action === 'manifest' 
                     || action === 'cancel' 
@@ -1037,6 +1203,13 @@
                     delete cleanMeta.record_id;
                     delete cleanMeta.id;
                     delete cleanMeta.user_id;
+                    const keysToRemove = isLostAction
+                        ? ['reason', 'lost_reason', 'previous_courier', 'previous_awb', 'courier_name', 'awb_number', 'shipping_cost_retained', 'previous_shipping_cost', 'user_note', 'note', 'order_number', 'order_id', 'customer_name', 'customer_phone', 'new_shipment_status']
+                        : (isBookingAction
+                            ? ['courier_name', 'awb_number', 'tracking_url', 'shipping_cost', 'booking_type', 'booking_date', 'weight', 'dimensions', 'length', 'width', 'height', 'order_id', 'record_id', 'record_name', 'order_number', 'customer_name', 'customer_phone', 'summary', 'shipment_id', 'shipped_at', 'shipment_status']
+                            : []);
+
+                    keysToRemove.forEach(k => delete cleanMeta[k]);
 
                     if (Object.keys(cleanMeta).length > 0) {
                         metaSection.style.display = 'flex';

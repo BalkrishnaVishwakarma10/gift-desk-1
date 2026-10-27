@@ -134,6 +134,7 @@ Route::middleware('auth')->group(static function (): void {
     Route::get('/orders/{order}/shipment', [OrderController::class, 'shipmentForm'])->name('orders.shipment.form');
     Route::post('/orders/{order}/shipment', [OrderController::class, 'bookShipment'])->name('orders.shipment.book');
     Route::post('/orders/{order}/manual-booking', [OrderController::class, 'manualBooking'])->name('orders.manual-booking');
+    Route::post('/orders/{order}/mark-lost', [OrderController::class, 'markShipmentLost'])->name('orders.mark-lost');
     Route::get('/orders/{order}/notes', [OrderNoteController::class, 'index'])->name('orders.notes.index');
     Route::post('/orders/{order}/notes', [OrderNoteController::class, 'store'])->name('orders.notes.store');
 

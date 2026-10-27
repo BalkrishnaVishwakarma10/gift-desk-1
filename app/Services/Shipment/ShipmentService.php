@@ -26,8 +26,12 @@ final class ShipmentService implements ShipmentServiceInterface
     public function updateStatus(Order $order, string $status, ?string $notes = null): Order
     {
         $sequence = OrderService::SHIPMENT_SEQUENCE;
-        $currentIndex = array_search($order->shipment_status, $sequence, true);
-        $nextIndex = array_search($status, $sequence, true);
+        $normalizedSequence = array_map('strtolower', $sequence);
+        $currentStatusLower = strtolower((string) $order->shipment_status);
+        $targetStatusLower = strtolower($status);
+
+        $currentIndex = array_search($currentStatusLower, $normalizedSequence, true);
+        $nextIndex = array_search($targetStatusLower, $normalizedSequence, true);
 
         if ($nextIndex === false) {
             throw ValidationException::withMessages([
@@ -41,9 +45,8 @@ final class ShipmentService implements ShipmentServiceInterface
 
         $isValidTransition = ($nextIndex === $currentIndex + 1)
             || ($currentIndex === 0 && $nextIndex === 0)
-            || ($status === 'delivered' && in_array($order->shipment_status, ['manifested', 'in_transit', 'ofd', 'ndr'], true))
-            || ($status === 'RTO' && in_array($order->shipment_status, ['manifested', 'in_transit', 'ofd', 'ndr'], true))
-            || ($status === 'cancelled');
+            || (in_array($targetStatusLower, ['rto', 'rto_delivered'], true) && in_array($currentStatusLower, ['manifested', 'in_transit', 'ofd', 'ndr', 'rto', 'rto_delivered'], true))
+            || ($targetStatusLower === 'cancelled');
 
         if (! $isValidTransition) {
             throw ValidationException::withMessages([
@@ -51,12 +54,14 @@ final class ShipmentService implements ShipmentServiceInterface
             ]);
         }
 
+        $status = $sequence[$nextIndex];
+
         $orderStatus = $order->status;
         if ($status === 'delivered') {
             $orderStatus = 'completed';
         } elseif (in_array(strtolower($status), ['booked', 'manifest_pending', 'manifested', 'in_transit', 'ofd'], true) && $order->status === 'pending') {
             $orderStatus = 'processing';
-        } elseif (in_array(strtolower($status), ['cancelled', 'rto'], true) && $order->status !== 'cancelled') {
+        } elseif (in_array(strtolower($status), ['cancelled', 'rto', 'rto_delivered'], true) && $order->status !== 'cancelled') {
             $orderStatus = 'pending';
         }
 
@@ -194,7 +199,7 @@ final class ShipmentService implements ShipmentServiceInterface
                 $targetOrderStatus = 'completed';
             } elseif (in_array(strtolower($newStatus), ['booked', 'manifest_pending', 'manifested', 'in_transit', 'ofd'], true) && $order->status === 'pending') {
                 $targetOrderStatus = 'processing';
-            } elseif (in_array(strtolower($newStatus), ['cancelled', 'rto'], true) && $order->status !== 'cancelled') {
+            } elseif (in_array(strtolower($newStatus), ['cancelled', 'rto', 'rto_delivered'], true) && $order->status !== 'cancelled') {
                 $targetOrderStatus = 'pending';
             }
 
@@ -239,41 +244,63 @@ final class ShipmentService implements ShipmentServiceInterface
 
     private function mapTrackingStatus(string $liveStatus, string $currentStatus, bool $isShipmozo = false, array $rawResponse = []): string
     {
-        // 1. If shipment is already in RTO, it remains in RTO unless explicitly delivered
-        if (strtoupper($currentStatus) === 'RTO') {
-            $normalizedLive = NormalizedShipmentStatus::fromRawStatus($liveStatus, $isShipmozo ? 'Shipmozo' : null);
-            if ($normalizedLive === NormalizedShipmentStatus::DELIVERED) {
-                return 'delivered';
-            }
+        $normalizedLive = NormalizedShipmentStatus::fromRawStatus($liveStatus, $isShipmozo ? 'Shipmozo' : null);
+        $upperLive = strtoupper(trim($liveStatus));
 
-            return 'RTO';
-        }
+        // 1. Check if shipment is already in RTO or if history contains RTO events
+        $isAlreadyRto = in_array(strtoupper((string) $currentStatus), ['RTO', 'RTO_DELIVERED'], true);
+        $hasRtoEvent = false;
 
-        $normalized = NormalizedShipmentStatus::fromRawStatus($liveStatus, $isShipmozo ? 'Shipmozo' : null);
-        if ($normalized === NormalizedShipmentStatus::DELIVERED) {
-            return 'delivered';
-        }
-        if ($normalized === NormalizedShipmentStatus::RETURNED) {
-            return 'RTO';
-        }
-        if ($normalized === NormalizedShipmentStatus::CANCELLED) {
-            return 'cancelled';
-        }
-        if ($normalized === NormalizedShipmentStatus::OUT_FOR_DELIVERY) {
-            return 'ofd';
-        }
-        if ($normalized === NormalizedShipmentStatus::DELIVERY_ATTEMPTED || $normalized === NormalizedShipmentStatus::UNDELIVERED) {
-            return 'ndr';
-        }
-
-        // 2. If any scan in tracking history indicates RTO / cancellation, map to RTO
         if (! empty($rawResponse)) {
             $events = $this->movementAnalyzer->extractStandardEvents($rawResponse, $isShipmozo ? 'Shipmozo' : 'generic');
             foreach ($events as $event) {
                 if ($event->normalizedStatus === NormalizedShipmentStatus::RETURNED || NormalizedShipmentStatus::isRtoStatus($event->rawStatus)) {
-                    return 'RTO';
+                    $hasRtoEvent = true;
+                    break;
                 }
             }
+        }
+
+        // If it's an RTO shipment:
+        if ($isAlreadyRto || $hasRtoEvent || NormalizedShipmentStatus::isRtoStatus($liveStatus)) {
+            // Check for completed return delivery, strictly excluding active delivery attempts, undelivered/NDR, or OFD
+            $isNotDelivered = str_contains($upperLive, 'UNDELIVERED')
+                || str_contains($upperLive, 'NOT DELIVERED')
+                || str_contains($upperLive, 'OUT FOR DELIVERY')
+                || str_contains($upperLive, 'OFD')
+                || str_contains($upperLive, 'ATTEMPT');
+
+            $isCompletedDelivery = ! $isNotDelivered && (
+                $normalizedLive === NormalizedShipmentStatus::DELIVERED
+                || str_contains($upperLive, 'RTO DELIVERED')
+                || str_contains($upperLive, 'RETURN DELIVERED')
+                || str_contains($upperLive, 'RETURN_DELIVERED')
+                || str_contains($upperLive, 'DELIVERED TO ORIGIN')
+                || str_contains($upperLive, 'DELIVERED TO SHIPPER')
+                || (str_contains($upperLive, 'DELIVERED') && (str_contains($upperLive, 'RTO') || str_contains($upperLive, 'RETURN') || $isAlreadyRto))
+            );
+
+            if ($isCompletedDelivery) {
+                return 'rto_delivered';
+            }
+
+            return 'RTO';
+        }
+
+        if ($normalizedLive === NormalizedShipmentStatus::DELIVERED) {
+            return 'delivered';
+        }
+        if ($normalizedLive === NormalizedShipmentStatus::RETURNED) {
+            return 'RTO';
+        }
+        if ($normalizedLive === NormalizedShipmentStatus::CANCELLED) {
+            return 'cancelled';
+        }
+        if ($normalizedLive === NormalizedShipmentStatus::OUT_FOR_DELIVERY) {
+            return 'ofd';
+        }
+        if ($normalizedLive === NormalizedShipmentStatus::DELIVERY_ATTEMPTED || $normalizedLive === NormalizedShipmentStatus::UNDELIVERED) {
+            return 'ndr';
         }
 
         // SHIPMOZO-SPECIFIC LOGIC ONLY:

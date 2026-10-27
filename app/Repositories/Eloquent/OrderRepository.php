@@ -48,9 +48,15 @@ final class OrderRepository implements OrderRepositoryInterface
                     $cases = [];
                     foreach ($regularStatuses as $st) {
                         $lower = strtolower($st);
-                        if (in_array($lower, ['ofd', 'ndr', 'rto'], true)) {
+                        if (in_array($lower, ['ofd', 'ndr', 'rto', 'rto_delivered'], true)) {
                             $cases[] = strtolower($st);
                             $cases[] = strtoupper($st);
+                            if (in_array($lower, ['rto', 'rto_delivered'], true)) {
+                                $cases[] = 'rto';
+                                $cases[] = 'RTO';
+                                $cases[] = 'rto_delivered';
+                                $cases[] = 'RTO_DELIVERED';
+                            }
                         } else {
                             $cases[] = $st;
                         }

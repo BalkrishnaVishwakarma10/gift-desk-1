@@ -1085,14 +1085,26 @@ final class ShreeMarutiService
                 ];
             }
 
-            if (in_array($latestStatusCode, ['DELIVERED', 'DLV'], true) || stripos($latestStatusText, 'delivered') !== false) {
+            $isRtoCode = in_array($latestStatusCode, ['RTO', 'RETURNED', 'RETURN_DELIVERED', 'RTO_DELIVERED'], true);
+            $isRtoText = stripos($latestStatusText, 'rto') !== false || stripos($latestStatusText, 'return') !== false;
+
+            $isUndelivered = stripos($latestStatusText, 'undelivered') !== false || in_array($latestStatusCode, ['UNDELIVERED', 'NDR'], true);
+            $isOfd = stripos($latestStatusText, 'out for delivery') !== false || in_array($latestStatusCode, ['OUT_FOR_DELIVERY', 'OFD'], true);
+
+            $hasDeliveredKeyword = stripos($latestStatusText, 'delivered') !== false && ! $isUndelivered && ! $isOfd;
+
+            if ($isRtoCode || $isRtoText) {
+                $isRtoDelivered = in_array($latestStatusCode, ['RETURN_DELIVERED', 'RTO_DELIVERED'], true)
+                    || ($hasDeliveredKeyword && ($isRtoCode || $isRtoText));
+                $statusStr = $isRtoDelivered ? 'RTO Delivered' : 'RTO';
+            } elseif (in_array($latestStatusCode, ['DELIVERED', 'DLV'], true) || $hasDeliveredKeyword) {
                 $statusStr = 'Delivered';
-            } elseif (in_array($latestStatusCode, ['RTO', 'RETURNED', 'RETURN_DELIVERED'], true) || stripos($latestStatusText, 'rto') !== false) {
-                $statusStr = 'RTO';
-            } elseif (in_array($latestStatusCode, ['OUT_FOR_DELIVERY', 'OFD'], true) || stripos($latestStatusText, 'out for delivery') !== false) {
+            } elseif ($isOfd) {
                 $statusStr = 'Out for Delivery';
             } elseif (in_array($latestStatusCode, ['ORDER_CANCELLED', 'CANCELLED'], true) || stripos($latestStatusText, 'cancelled') !== false) {
                 $statusStr = 'Cancelled';
+            } elseif ($isUndelivered) {
+                $statusStr = 'Undelivered';
             } else {
                 $statusStr = $latestStatusText ?: 'In Transit';
             }
@@ -1139,13 +1151,17 @@ final class ShreeMarutiService
                 $normalizedEvents[] = $evt;
 
                 $stLower = strtolower($evt['status']);
-                if (str_contains($stLower, 'deliver') || str_contains($stLower, 'dlv')) {
+                $isEvtUndelivered = str_contains($stLower, 'undelivered') || str_contains($stLower, 'not delivered');
+                $isEvtOfd = str_contains($stLower, 'out for delivery') || str_contains($stLower, 'ofd');
+                $isEvtDelivered = (str_contains($stLower, 'delivered') || str_contains($stLower, 'dlv')) && ! $isEvtUndelivered && ! $isEvtOfd;
+
+                if (str_contains($stLower, 'rto') || str_contains($stLower, 'return')) {
+                    $deliveryEvents[] = $evt;
+                    $statusStr = $isEvtDelivered ? 'RTO Delivered' : 'RTO';
+                } elseif ($isEvtDelivered) {
                     $deliveryEvents[] = $evt;
                     $statusStr = 'Delivered';
-                } elseif (str_contains($stLower, 'rto') || str_contains($stLower, 'return')) {
-                    $deliveryEvents[] = $evt;
-                    $statusStr = 'RTO';
-                } elseif (str_contains($stLower, 'out for delivery') || str_contains($stLower, 'ofd')) {
+                } elseif ($isEvtOfd) {
                     $travelingEvents[] = $evt;
                     $statusStr = 'Out for Delivery';
                 } else {

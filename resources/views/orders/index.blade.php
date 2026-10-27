@@ -1408,7 +1408,7 @@
                                 <div class="shipment-suggestion" data-order-id="{{ $order->id }}" style="font-size:0.70rem; line-height:1.1; color:var(--color-muted);">
                                     —
                                 </div>
-                            @elseif ($order->awb_number || $order->latest_shipment_log?->tracking_number)
+                            @elseif (!in_array($order->shipment_status, ['not_booked', 'cancelled'], true) && ($order->awb_number || ($order->latest_shipment_log?->tracking_number && !in_array($order->latest_shipment_log?->shipment_status, ['cancelled', 'lost'], true))))
                                 @php
                                     $normalizedStatus = strtolower((string)($order->shipment_status ?? ''));
                                     $statusColor = match($normalizedStatus) {
@@ -1417,13 +1417,14 @@
                                         'ofd'                               => '#8B5CF6',
                                         'ndr'                               => '#EC4899',
                                         'ready_for_packing', 'not_booked'   => '#F59E0B',
-                                        'rto', 'cancelled'                  => '#EF4444',
+                                        'rto', 'rto_delivered', 'cancelled' => '#EF4444',
                                         default                             => '#6B7280'
                                     };
                                     $displayStatusText = match($normalizedStatus) {
                                         'ofd' => 'OUT FOR DELIVERY',
                                         'ndr' => 'NON-DELIVERY REPORT',
-                                        'rto' => 'RTO',
+                                        'rto_delivered' => 'RTO DELIVERED',
+                                        'rto' => ($order->isRtoDelivered() ? 'RTO DELIVERED' : 'RTO'),
                                         default => strtoupper(str_replace('_', ' ', (string)$order->shipment_status))
                                     };
                                     $awb = $order->awb_number ?: $order->latest_shipment_log?->tracking_number;
@@ -1510,7 +1511,7 @@
                                 $rawWeight = floatval($order->weight);
                                 
                                 // Dead weight (kg)
-                                $deadWtKg = $rawWeight >= 50 ? ($rawWeight / 1000) : $rawWeight;
+                                $deadWtKg = $rawWeight > 0 ? ($rawWeight / 1000) : 0;
                                 $deadWtFormatted = $deadWtKg > 0 ? (rtrim(rtrim(number_format($deadWtKg, 2), '0'), '.') . 'kg') : '0kg';
                                 
                                 // Volumetric weight (kg) = (L * W * H) / 5000
@@ -2908,8 +2909,8 @@
     // ── Edit Dimensions Modal & Live Calculations ──────────────────────
     function formatWeightDisplay(weightVal) {
         const raw = parseFloat(weightVal) || 0;
-        const kg = raw >= 50 ? (raw / 1000) : raw;
-        if (kg <= 0) return '0kg';
+        if (raw <= 0) return '0kg';
+        const kg = raw / 1000;
         return parseFloat(kg.toFixed(2)) + 'kg';
     }
 

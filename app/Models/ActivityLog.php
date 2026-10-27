@@ -16,11 +16,11 @@ final class ActivityLog extends Model
     use Prunable, SoftDeletes;
 
     /**
-     * Get the prunable model query (retain only last 10 days).
+     * Get the prunable model query (retain only last 60 days / 2 months).
      */
     public function prunable(): Builder
     {
-        return self::where('created_at', '<=', now()->subDays(10));
+        return self::where('created_at', '<=', now()->subDays(60));
     }
 
     protected $fillable = [
@@ -55,6 +55,22 @@ final class ActivityLog extends Model
 
     public function getSummaryAttribute(): string
     {
+        if ($this->action === 'mark_shipment_lost') {
+            $orderNo = $this->metadata['order_number']
+                ?? ($this->record_identifier && $this->record_identifier !== '—' ? $this->record_identifier : null)
+                ?? ($this->metadata['order_id'] ?? $this->metadata['record_id'] ?? null ? '#'.$this->metadata['order_id'] : '');
+
+            if ($orderNo) {
+                $cleanNo = ltrim((string) $orderNo, '#');
+                if (! str_starts_with(strtolower($cleanNo), 'order')) {
+                    $cleanNo = 'Order #' . $cleanNo;
+                }
+                return "Shipment marked as lost for {$cleanNo}";
+            }
+
+            return 'Shipment marked as lost';
+        }
+
         $sum = ! empty($this->metadata['summary'])
             ? (string) $this->metadata['summary']
             : ActivityLogger::generateSummary(
@@ -87,7 +103,7 @@ final class ActivityLog extends Model
         $meta = is_array($this->metadata) ? $this->metadata : [];
 
         $identifier = match ($this->module) {
-            'orders' => $next['order_number'] ?? $prev['order_number'] ?? ($meta['order_id'] ?? $meta['record_id'] ?? null ? 'Order #'.($meta['order_id'] ?? $meta['record_id']) : null),
+            'orders' => $meta['order_number'] ?? $next['order_number'] ?? $prev['order_number'] ?? ($meta['order_id'] ?? $meta['record_id'] ?? null ? 'Order #'.($meta['order_id'] ?? $meta['record_id']) : null),
             'projects' => $next['name'] ?? $prev['name'] ?? ($meta['project_name'] ?? null),
             'users' => $next['name'] ?? $prev['name'] ?? ($meta['user_name'] ?? $meta['email'] ?? null),
             'manifests' => $meta['manifest_id'] ?? $meta['record_id'] ?? $next['id'] ?? $prev['id'] ?? null ? 'Manifest #'.($meta['manifest_id'] ?? $meta['record_id'] ?? $next['id'] ?? $prev['id']) : null,
@@ -110,7 +126,7 @@ final class ActivityLog extends Model
      */
     public function getFormattedChangesAttribute(): array
     {
-        if ($this->action === 'create') {
+        if (in_array($this->action, ['create', 'mark_shipment_lost', 'manual_booking', 'booking'], true)) {
             return [];
         }
 
