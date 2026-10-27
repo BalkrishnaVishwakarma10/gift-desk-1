@@ -9,9 +9,9 @@ use Illuminate\Console\Command;
 
 final class CleanActivityLogsCommand extends Command
 {
-    protected $signature = 'activity-logs:clean {--days=10 : Number of days of activity logs to retain}';
+    protected $signature = 'activity-logs:clean {--days=60 : Number of days of activity logs to retain}';
 
-    protected $description = 'Clean activity log records older than N days (default: 10 days)';
+    protected $description = 'Clean activity log records older than N days (default: 60 days / 2 months)';
 
     public function handle(): int
     {

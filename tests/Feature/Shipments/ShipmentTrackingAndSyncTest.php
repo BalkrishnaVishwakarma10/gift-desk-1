@@ -888,5 +888,93 @@ final class ShipmentTrackingAndSyncTest extends TestCase
         $this->assertFalse((bool) $order->is_stuck);
         $this->assertSame('Pune_BhamboliMIDC_H (Maharashtra)', $order->current_location);
     }
+
+    public function test_rto_delivered_is_in_shipment_sequence_and_passes_update_status(): void
+    {
+        $this->assertContains('rto_delivered', \App\Services\Orders\OrderService::SHIPMENT_SEQUENCE);
+
+        $order = Order::factory()->create([
+            'project_id' => $this->project->id,
+            'shipment_status' => 'RTO',
+            'status' => 'pending',
+        ]);
+
+        $shipmentService = app(\App\Services\Shipment\ShipmentService::class);
+        $updated = $shipmentService->updateStatus($order, 'rto_delivered', 'Delivered back to warehouse');
+
+        $this->assertSame('rto_delivered', $updated->shipment_status);
+        $this->assertSame('pending', $updated->status);
+    }
+
+    public function test_out_for_delivery_or_undelivered_on_rto_shipment_does_not_become_rto_delivered(): void
+    {
+        $shipmentService = app(\App\Services\Shipment\ShipmentService::class);
+        $mapMethod = new \ReflectionMethod(\App\Services\Shipment\ShipmentService::class, 'mapTrackingStatus');
+        $mapMethod->setAccessible(true);
+
+        // 1. "Out for Delivery" or "OFD" must remain RTO, NOT rto_delivered
+        $statusOfd = $mapMethod->invoke($shipmentService, 'Out for Delivery', 'RTO', false, []);
+        $this->assertSame('RTO', $statusOfd);
+
+        $statusRtoOfd = $mapMethod->invoke($shipmentService, 'RTO Out for Delivery', 'RTO', false, []);
+        $this->assertSame('RTO', $statusRtoOfd);
+
+        // 2. "Undelivered" or "RTO Undelivered" must remain RTO, NOT rto_delivered
+        $statusUndelivered = $mapMethod->invoke($shipmentService, 'Undelivered', 'RTO', false, []);
+        $this->assertSame('RTO', $statusUndelivered);
+
+        $statusRtoUndelivered = $mapMethod->invoke($shipmentService, 'RTO Undelivered', 'RTO', false, []);
+        $this->assertSame('RTO', $statusRtoUndelivered);
+
+        // 3. Positive completed return statuses MUST become rto_delivered
+        $statusRtoDelivered = $mapMethod->invoke($shipmentService, 'RTO Delivered', 'RTO', false, []);
+        $this->assertSame('rto_delivered', $statusRtoDelivered);
+
+        $statusReturnDelivered = $mapMethod->invoke($shipmentService, 'Return Delivered', 'RTO', false, []);
+        $this->assertSame('rto_delivered', $statusReturnDelivered);
+
+        $statusDeliveredToOrigin = $mapMethod->invoke($shipmentService, 'Delivered to Origin', 'RTO', false, []);
+        $this->assertSame('rto_delivered', $statusDeliveredToOrigin);
+    }
+
+    public function test_courier_parsers_reject_undelivered_from_rto_delivered(): void
+    {
+        $maruti = app(\App\Services\ShreeMarutiService::class);
+        $marutiMethod = new \ReflectionMethod(\App\Services\ShreeMarutiService::class, 'parseTrackingResponse');
+        $marutiMethod->setAccessible(true);
+
+        $v6MarutiUndelivered = [
+            'data' => [
+                'statuses' => [
+                    ['label' => 'RTO Undelivered', 'statusCode' => 'RTO', 'timestamp' => '2026-10-27 10:00:00', 'status' => 'RTO Undelivered'],
+                ],
+                'latest' => ['statusCode' => 'RTO', 'status' => 'RTO Undelivered'],
+            ],
+        ];
+        $parsedMaruti = $marutiMethod->invoke($maruti, $v6MarutiUndelivered, true);
+        $this->assertSame('RTO', $parsedMaruti['status']);
+
+        $blueDart = app(\App\Services\BlueDartService::class);
+        $bdMethod = new \ReflectionMethod(\App\Services\BlueDartService::class, 'parseTrackingResponse');
+        $bdMethod->setAccessible(true);
+
+        $bdUndelivered = [
+            'Shipment' => [
+                'Status' => 'RTO Undelivered',
+                'Scans' => ['ScanDetail' => [['Scan' => 'RTO Undelivered', 'ScanDate' => '27-Oct-2026', 'ScanTime' => '10:00', 'ScannedLocation' => 'BOM']]],
+            ],
+        ];
+        $parsedBd = $bdMethod->invoke($blueDart, $bdUndelivered, true);
+        $this->assertSame('RTO', $parsedBd['status']);
+
+        $bdDelivered = [
+            'Shipment' => [
+                'Status' => 'RTO Delivered',
+                'Scans' => ['ScanDetail' => [['Scan' => 'RTO Delivered', 'ScanDate' => '27-Oct-2026', 'ScanTime' => '10:00', 'ScannedLocation' => 'BOM']]],
+            ],
+        ];
+        $parsedBdDelivered = $bdMethod->invoke($blueDart, $bdDelivered, true);
+        $this->assertSame('RTO Delivered', $parsedBdDelivered['status']);
+    }
 }
 

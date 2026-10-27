@@ -352,8 +352,25 @@ final class ActivityLogAndMaintenanceTest extends TestCase
         $response->assertStatus(200);
         $response->assertSee('detail-shipping-status-wrap', false);
         $response->assertSee('detail-courier-awb-wrap', false);
+        $response->assertSee('detail-booking-section', false);
         $response->assertSee('Shipping Status');
         $response->assertSee('Courier & AWB', false);
+
+        // Also verify manual_booking action produces empty formatted_changes
+        $manualBookingLog = ActivityLog::query()->create([
+            'user_id' => $this->user->id,
+            'module' => 'orders',
+            'action' => 'manual_booking',
+            'previous_value' => ['status' => 'pending', 'awb_number' => null],
+            'new_value' => ['status' => 'processing', 'awb_number' => '123456'],
+            'status' => 'success',
+            'metadata' => [
+                'order_id' => $order->id,
+                'courier_name' => 'Blue Dart',
+                'awb_number' => '123456',
+            ],
+        ]);
+        $this->assertEmpty($manualBookingLog->formatted_changes);
     }
 
     public function test_courier_settings_update_logs_only_changed_partner_and_masks_secrets(): void
@@ -554,5 +571,34 @@ final class ActivityLogAndMaintenanceTest extends TestCase
         $this->artisan('activity-logs:clean', ['--days' => 10])
             ->expectsOutput('Cleaned 1 activity log record(s) older than 10 days.')
             ->assertExitCode(0);
+    }
+
+    public function test_activity_logs_default_retention_is_60_days_two_months(): void
+    {
+        ActivityLog::query()->truncate();
+
+        // 70 days old (should be purged)
+        $oldLog = ActivityLog::query()->create([
+            'user_id' => $this->user->id,
+            'module' => 'orders',
+            'action' => 'create',
+            'status' => 'success',
+        ]);
+        ActivityLog::query()->where('id', $oldLog->id)->update(['created_at' => now()->subDays(70)]);
+
+        // 45 days old (under 2 months, should be retained)
+        $retainedLog = ActivityLog::query()->create([
+            'user_id' => $this->user->id,
+            'module' => 'orders',
+            'action' => 'update',
+            'status' => 'success',
+        ]);
+        ActivityLog::query()->where('id', $retainedLog->id)->update(['created_at' => now()->subDays(45)]);
+
+        $deleted = ActivityLogger::cleanOldLogs();
+        $this->assertSame(1, $deleted);
+
+        $this->assertDatabaseMissing('activity_logs', ['id' => $oldLog->id]);
+        $this->assertDatabaseHas('activity_logs', ['id' => $retainedLog->id]);
     }
 }

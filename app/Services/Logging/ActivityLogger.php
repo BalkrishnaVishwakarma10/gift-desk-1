@@ -108,9 +108,9 @@ final class ActivityLogger
             $ipAddress = null;
         }
 
-        // Periodic automatic cleanup of records older than 10 days (1 in 20 chance)
+        // Periodic automatic cleanup of records older than 60 days (2 months) (1 in 20 chance)
         if (random_int(1, 20) === 1) {
-            self::cleanOldLogs(10);
+            self::cleanOldLogs(60);
         }
 
         return ActivityLog::query()->create([
@@ -126,9 +126,9 @@ final class ActivityLogger
     }
 
     /**
-     * Purge activity logs older than N days (default: 10 days).
+     * Purge activity logs older than N days (default: 60 days / 2 months).
      */
-    public static function cleanOldLogs(int $days = 10): int
+    public static function cleanOldLogs(int $days = 60): int
     {
         try {
             return (int) ActivityLog::withTrashed()
@@ -178,6 +178,7 @@ final class ActivityLogger
             'update' => self::buildUpdateSummary($singularModule, $recordName, $previousValue, $newValue),
             'booking' => 'Booked shipment'.($recordName ? " for {$recordName}" : ''),
             'cancel' => 'Cancelled '.($recordName ? "{$singularModule} '{$recordName}'" : $singularModule),
+            'mark_shipment_lost' => 'Shipment marked as lost'.($recordName ? " for {$recordName}" : ''),
             'manifest' => 'Manifested '.($recordName ?: 'orders'),
             'generate_label' => 'Generated shipping label'.($recordName ? " for {$recordName}" : ''),
             'generate_invoice' => 'Generated invoice'.($recordName ? " for {$recordName}" : ''),

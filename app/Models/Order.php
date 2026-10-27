@@ -260,7 +260,7 @@ final class Order extends Model
     public function getManifestedAtDateAttribute(): ?Carbon
     {
         $status = strtolower((string) ($this->shipment_status ?? ''));
-        if (! in_array($status, ['manifested', 'in_transit', 'ofd', 'ndr', 'delivered', 'shipped', 'rto'], true)) {
+        if (! in_array($status, ['manifested', 'in_transit', 'ofd', 'ndr', 'delivered', 'shipped', 'rto', 'rto_delivered'], true)) {
             return null;
         }
 
@@ -415,6 +415,36 @@ final class Order extends Model
         return $this->updated_at
             ? ($this->updated_at instanceof Carbon ? $this->updated_at : Carbon::parse($this->updated_at))
             : null;
+    }
+
+    public function isRtoDelivered(): bool
+    {
+        $status = strtolower((string) ($this->shipment_status ?? ''));
+        if ($status === 'rto_delivered') {
+            return true;
+        }
+
+        if ($status === 'rto') {
+            $log = $this->latest_shipment_log;
+            if ($log) {
+                $rem = strtoupper((string) ($log->remarks ?? ''));
+                $isRemUndelivered = str_contains($rem, 'UNDELIVERED') || str_contains($rem, 'OUT FOR DELIVERY') || str_contains($rem, 'OFD');
+                if (! $isRemUndelivered && (str_contains($rem, 'RTO DELIVERED') || str_contains($rem, 'RETURN DELIVERED') || str_contains($rem, 'RETURN_DELIVERED') || str_contains($rem, 'DELIVERED TO ORIGIN') || str_contains($rem, 'DELIVERED TO SHIPPER'))) {
+                    return true;
+                }
+                $awbData = $log->awb_response ?? [];
+                if (is_array($awbData)) {
+                    $latest = $awbData['data']['latest'] ?? ($awbData['latest'] ?? []);
+                    $latestText = strtoupper((string) ($latest['status'] ?? ($latest['label'] ?? '')));
+                    $isScanNotDelivered = str_contains($latestText, 'UNDELIVERED') || str_contains($latestText, 'OUT FOR DELIVERY') || str_contains($latestText, 'OFD');
+                    if (! $isScanNotDelivered && str_contains($latestText, 'DELIVERED') && (str_contains($latestText, 'RTO') || str_contains($latestText, 'RETURN'))) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
     }
 
     public function getShipmentAgeDaysAttribute(): ?int
@@ -640,12 +670,37 @@ final class Order extends Model
         return $this->latestShipmentLog()->first();
     }
 
+    public function hasLostShipment(): bool
+    {
+        return $this->shipmentLogs()->where('shipment_status', 'lost')->exists();
+    }
+
+    public function latestLostShipmentLog(): ?ShipmentLog
+    {
+        return $this->shipmentLogs()->where('shipment_status', 'lost')->latest('id')->first();
+    }
+
+    public function calculateNewShippingCost(float $newCost): float
+    {
+        if ($this->hasLostShipment() && $this->shipment_status !== 'booked') {
+            return round((float) $this->shipping_cost + $newCost, 2);
+        }
+
+        return round($newCost, 2);
+    }
+
     public function getTrackingUrlAttribute(?string $value): string
     {
+        if (in_array($this->shipment_status, ['not_booked', 'cancelled'], true)) {
+            return '#';
+        }
+
         $awb = trim((string) ($this->attributes['awb_number'] ?? $this->awb_number ?? ''));
         if (empty($awb)) {
             $latestLog = $this->latest_shipment_log;
-            $awb = trim((string) ($latestLog?->tracking_number ?? ''));
+            if ($latestLog && ! in_array($latestLog->shipment_status, ['cancelled', 'lost'], true)) {
+                $awb = trim((string) ($latestLog->tracking_number ?? ''));
+            }
         }
 
         if (empty($awb)) {
@@ -674,12 +729,16 @@ final class Order extends Model
 
     public function getAwbNumberAttribute(?string $value): ?string
     {
+        if (in_array($this->shipment_status, ['not_booked', 'cancelled'], true)) {
+            return null;
+        }
+
         if (! empty($value)) {
             return $value;
         }
 
         $latestLog = $this->latest_shipment_log;
-        if ($latestLog && ! empty($latestLog->tracking_number)) {
+        if ($latestLog && ! empty($latestLog->tracking_number) && ! in_array($latestLog->shipment_status, ['cancelled', 'lost'], true)) {
             return $latestLog->tracking_number;
         }
 

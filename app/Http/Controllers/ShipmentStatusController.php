@@ -16,7 +16,7 @@ final class ShipmentStatusController extends Controller
     public function update(Request $request, Order $order): RedirectResponse
     {
         $validated = $request->validate([
-            'status' => ['required', 'in:not_booked,booked,manifested,in_transit,ofd,ndr,delivered,RTO,cancelled,OFD,NDR,rto'],
+            'status' => ['required', 'in:not_booked,booked,manifested,in_transit,ofd,ndr,delivered,RTO,cancelled,OFD,NDR,rto,rto_delivered,RTO_DELIVERED'],
             'notes' => ['nullable', 'string'],
         ]);
 
