@@ -724,6 +724,9 @@ final class OrderController extends Controller
                     foreach ($ordersQuery->lazy(200) as $order) {
                         $targetDate = $order->effective_target_date;
                         $occCtx = $order->occasion_context;
+                        $rawAwb = trim((string) ($order->awb_number ?: ($order->latest_shipment_log ? $order->latest_shipment_log->tracking_number : '')));
+                        $awbValue = $rawAwb !== '' ? (is_numeric($rawAwb) ? '="' . $rawAwb . '"' : $rawAwb) : 'N/A';
+
                         fputcsv($file, [
                             $order->order_number,
                             $order->project ? $order->project->name : 'N/A',
@@ -748,7 +751,7 @@ final class OrderController extends Controller
                             $order->courier_name ?: ($order->latest_shipment_log ? $order->latest_shipment_log->courier_name : 'N/A'),
                             $order->shipment_id ?: ($order->latest_shipment_log ? $order->latest_shipment_log->id : 'N/A'),
                             ($order->manifest_id && in_array($order->shipment_status, ['manifested', 'in_transit', 'delivered', 'rto', 'RTO', 'rto_delivered', 'RTO_DELIVERED'], true)) ? $order->manifest_id : 'N/A',
-                            $order->awb_number ?: ($order->latest_shipment_log ? $order->latest_shipment_log->tracking_number : 'N/A'),
+                            $awbValue,
                             $order->amount,
                             $order->shipping_cost,
                             $order->length,
@@ -1584,6 +1587,9 @@ final class OrderController extends Controller
             ]);
 
             foreach ($query->lazy(200) as $order) {
+                $rawAwb = trim((string) ($order->awb_number ?: ($order->latest_shipment_log ? $order->latest_shipment_log->tracking_number : '')));
+                $awbValue = $rawAwb !== '' ? (is_numeric($rawAwb) ? '="' . $rawAwb . '"' : $rawAwb) : 'N/A';
+
                 fputcsv($file, [
                     $order->order_number,
                     $order->project ? $order->project->name : 'N/A',
@@ -1607,7 +1613,7 @@ final class OrderController extends Controller
                     $order->courier_name ?: ($order->latest_shipment_log ? $order->latest_shipment_log->courier_name : 'N/A'),
                     $order->shipment_id ?: ($order->latest_shipment_log ? $order->latest_shipment_log->id : 'N/A'),
                     ($order->manifest_id && in_array($order->shipment_status, ['manifested', 'in_transit', 'delivered', 'rto', 'RTO', 'rto_delivered', 'RTO_DELIVERED'], true)) ? $order->manifest_id : 'N/A',
-                    $order->awb_number ?: ($order->latest_shipment_log ? $order->latest_shipment_log->tracking_number : 'N/A'),
+                    $awbValue,
                     $order->amount,
                     $order->shipping_cost,
                     $order->length,

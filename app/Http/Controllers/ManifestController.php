@@ -611,7 +611,8 @@ final class ManifestController extends Controller
             $items = $manifest->items;
             foreach ($items as $item) {
                 $order = $item->order;
-                $awb = $order?->awb_number ?: ($item->awb_number ?: '');
+                $rawAwb = trim((string) ($order?->awb_number ?: ($item->awb_number ?: '')));
+                $awb = $rawAwb !== '' ? (is_numeric($rawAwb) ? '="' . $rawAwb . '"' : $rawAwb) : '';
                 $orderNo = $order?->order_number ?? '';
                 $courier = $order?->courier_name ?: ($manifest->courier_name ?: '');
                 $customer = $order?->customer_name ?? '';

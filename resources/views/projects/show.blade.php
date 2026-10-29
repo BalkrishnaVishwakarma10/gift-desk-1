@@ -9,6 +9,10 @@
         Back to Projects
     </a>
     @if(auth()->user()?->isAdmin())
+        <button type="button" class="btn" onclick="openSendToClientModal({{ $project->id }}, '{{ addslashes($project->name) }}')" style="display:inline-flex; align-items:center; gap:6px; background:var(--color-surface); border:1.5px solid var(--color-brand); color:var(--color-brand); font-weight:600;">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+            Send to Client
+        </button>
         <a class="btn btn-primary" href="{{ route('projects.edit', $project) }}">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5Z"/></svg>
             Edit Project
@@ -235,4 +239,8 @@
         </div>
     </div>
 </div>
+
+@if(auth()->user()?->isAdmin())
+    @include('projects.partials.send-to-client-modal')
+@endif
 @endsection

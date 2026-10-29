@@ -43,6 +43,14 @@ final class Project extends Model
         'occasion',
         'description',
         'status',
+        'client_access_id',
+        'client_token',
+        'client_passcode',
+        'client_token_created_at',
+        'client_token_expires_at',
+        'daily_access_limit',
+        'today_views_count',
+        'last_viewed_date',
         'start_date',
         'end_date',
         'notes',
@@ -54,6 +62,11 @@ final class Project extends Model
             'start_date' => 'date',
             'end_date' => 'date',
             'po_date' => 'date',
+            'last_viewed_date' => 'date',
+            'client_token_created_at' => 'datetime',
+            'client_token_expires_at' => 'datetime',
+            'daily_access_limit' => 'integer',
+            'today_views_count' => 'integer',
             'box_pack_size' => 'integer',
             'order_quantity' => 'integer',
             'amount' => 'decimal:2',
@@ -184,5 +197,132 @@ final class Project extends Model
         $this->setRelation('fulfillment', $fulfillment);
 
         return $fulfillment;
+    }
+
+    public function generateClientCredentials(int $dailyLimit = 10, ?\Carbon\Carbon $expiresAt = null): array
+    {
+        do {
+            $randomDigits = str_pad((string) random_int(1000, 9999), 4, '0', STR_PAD_LEFT);
+            $clientId = 'PG-PRJ' . $randomDigits;
+        } while (self::query()->where('client_access_id', $clientId)->where('id', '!=', $this->id)->exists());
+
+        $token = bin2hex(random_bytes(24));
+
+        $this->forceFill([
+            'client_access_id' => $clientId,
+            'client_token' => $token,
+            'client_passcode' => null,
+            'client_token_created_at' => now(),
+            'client_token_expires_at' => $expiresAt,
+            'daily_access_limit' => max(1, $dailyLimit),
+            'today_views_count' => 0,
+            'last_viewed_date' => now()->toDateString(),
+        ])->save();
+
+        return [
+            'client_id' => $clientId,
+            'token' => $token,
+        ];
+    }
+
+    public function revokeClientCredentials(): void
+    {
+        $this->forceFill([
+            'client_access_id' => null,
+            'client_token' => null,
+            'client_passcode' => null,
+            'client_token_created_at' => null,
+            'client_token_expires_at' => null,
+            'today_views_count' => 0,
+        ])->save();
+    }
+
+    public function isClientAccessValid(?string $tokenOrId): bool
+    {
+        if (empty($tokenOrId)) {
+            return false;
+        }
+
+        // Token destroyed / expired after project completion
+        if (in_array(strtolower((string) $this->status), ['completed', 'archived', 'cancelled'], true)) {
+            return false;
+        }
+
+        if ($this->client_token_expires_at && now()->greaterThan($this->client_token_expires_at)) {
+            return false;
+        }
+
+        if ($this->client_token === $tokenOrId || $this->client_access_id === $tokenOrId) {
+            return true;
+        }
+
+        return false;
+    }
+
+    public function recordClientPortalVisit(): bool
+    {
+        $today = now()->toDateString();
+        $currentDate = $this->last_viewed_date ? \Carbon\Carbon::parse($this->last_viewed_date)->toDateString() : null;
+
+        if ($currentDate !== $today) {
+            $this->today_views_count = 1;
+            $this->last_viewed_date = $today;
+            $this->save();
+
+            return true;
+        }
+
+        $this->today_views_count++;
+        $this->save();
+
+        return $this->today_views_count <= $this->daily_access_limit;
+    }
+
+    public function getShipmentMetrics(): array
+    {
+        $total = $this->orders()->count();
+
+        // 1 single efficient grouped SQL query (strict ONLY_FULL_GROUP_BY compatible)
+        $rawCounts = $this->orders()
+            ->selectRaw('shipment_status, count(*) as count')
+            ->groupBy('shipment_status')
+            ->pluck('count', 'shipment_status')
+            ->all();
+
+        $statusCounts = [];
+        foreach ($rawCounts as $status => $count) {
+            $key = ($status === null || $status === '') ? 'not_booked' : (string) $status;
+            $statusCounts[$key] = ($statusCounts[$key] ?? 0) + (int) $count;
+        }
+
+        $booked = (int) ($statusCounts['booked'] ?? 0);
+        $manifestPending = (int) ($statusCounts['manifest_pending'] ?? 0);
+        $manifested = (int) ($statusCounts['manifested'] ?? 0);
+        $dispatched = $manifestPending + $manifested;
+        $inTransit = (int) ($statusCounts['in_transit'] ?? 0);
+        $ofd = (int) ($statusCounts['ofd'] ?? 0);
+        $delivered = (int) ($statusCounts['delivered'] ?? 0);
+        $ndr = (int) ($statusCounts['ndr'] ?? 0);
+        $rto = (int) ($statusCounts['rto'] ?? 0);
+        $pending = (int) ($statusCounts['not_booked'] ?? 0);
+
+        return [
+            'total' => $total,
+            'pending' => $pending,
+            'booked' => $booked,
+            'dispatched' => $dispatched,
+            'in_transit' => $inTransit,
+            'ofd' => $ofd,
+            'delivered' => $delivered,
+            'ndr' => $ndr,
+            'rto' => $rto,
+            'exceptions' => $ndr + $rto,
+            'percentages' => [
+                'delivered' => $total > 0 ? round(($delivered / $total) * 100, 1) : 0,
+                'in_transit' => $total > 0 ? round((($inTransit + $ofd) / $total) * 100, 1) : 0,
+                'dispatched' => $total > 0 ? round(($dispatched / $total) * 100, 1) : 0,
+                'booked' => $total > 0 ? round(($booked / $total) * 100, 1) : 0,
+            ],
+        ];
     }
 }
