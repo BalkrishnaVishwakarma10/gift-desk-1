@@ -7,11 +7,13 @@ namespace App\Services;
 use App\Models\Order;
 use App\Models\ShipmentLog;
 use App\Models\Warehouse;
+use App\Services\Concerns\MakesHttpRequests;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 class ShipmozoService
 {
+    use MakesHttpRequests;
     // ─── Endpoint constants ──────────────────────────────────────────────────
     public const DEFAULT_PROD_URL = 'https://shipping-api.com/app/api/v1';
 
@@ -127,7 +129,7 @@ class ShipmozoService
         }
 
         try {
-            $response = Http::withoutVerifying()
+            $response = $this->httpClient()
                 ->withOptions([
                     'curl' => [
                         CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
@@ -293,7 +295,7 @@ class ShipmozoService
                 ],
             ];
 
-            $response = Http::withoutVerifying()
+            $response = $this->httpClient()
                 ->withOptions([
                     'curl' => [
                         CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
@@ -426,7 +428,7 @@ class ShipmozoService
 
                 Log::info("[Shipmozo] generateWaybill: Warehouse ID is empty. Querying warehouses from URL: {$whUrl}");
 
-                $whRes = Http::withoutVerifying()
+                $whRes = $this->httpClient()
                     ->withOptions(['curl' => [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4]])
                     ->withHeaders($this->headers($partner))
                     ->timeout(15)
@@ -529,7 +531,7 @@ class ShipmozoService
                 ];
 
                 Log::info("[Shipmozo] generateWaybill: Pushing order to URL: {$pushUrl}");
-                $pushResponse = Http::withoutVerifying()
+                $pushResponse = $this->httpClient()
                     ->withOptions(['curl' => [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4]])
                     ->withHeaders($this->headers($partner))
                     ->timeout(20)
@@ -551,7 +553,7 @@ class ShipmozoService
                     if ($isWarehouseInvalid) {
                         Log::warning('[Shipmozo] generateWaybill: Warehouse ID is invalid. Initiating self-healing retry.');
                         $whUrl = $this->baseUrl($partner).self::PATH_GET_WAREHOUSES;
-                        $whRes = Http::withoutVerifying()
+                        $whRes = $this->httpClient()
                             ->withOptions(['curl' => [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4]])
                             ->withHeaders($this->headers($partner))
                             ->timeout(15)
@@ -565,7 +567,7 @@ class ShipmozoService
                                     $warehouseId = $newWarehouseId;
                                     $pushPayload['warehouse_id'] = (string) $warehouseId;
                                     Log::info("[Shipmozo] generateWaybill: Retrying push order with Warehouse ID: {$warehouseId}");
-                                    $pushResponse = Http::withoutVerifying()
+                                    $pushResponse = $this->httpClient()
                                         ->withOptions(['curl' => [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4]])
                                         ->withHeaders($this->headers($partner))
                                         ->timeout(20)
@@ -645,7 +647,7 @@ class ShipmozoService
             ];
 
             Log::info("[Shipmozo] generateWaybill: Fetching couriers from rate-calculator to resolve ID for '{$courier}'. Origin: {$pickupPincode}, Dest: {$deliveryPincode}");
-            $rateResponse = Http::withoutVerifying()
+            $rateResponse = $this->httpClient()
                 ->withOptions(['curl' => [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4]])
                 ->withHeaders($this->headers($partner))
                 ->timeout(15)
@@ -707,7 +709,7 @@ class ShipmozoService
             // 6. Assign Courier to the pushed order using ship_id ($shipId)
             $assignUrl = $this->baseUrl($partner).self::PATH_ASSIGN_COURIER;
             Log::info("[Shipmozo] generateWaybill: Assigning Courier ID {$courierId} to Order: {$order->order_number} (ship_id: {$shipId}, Ref: {$referenceId}) at URL: {$assignUrl}");
-            $assignResponse = Http::withoutVerifying()
+            $assignResponse = $this->httpClient()
                 ->withOptions(['curl' => [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4]])
                 ->withHeaders($this->headers($partner))
                 ->timeout(20)
@@ -732,7 +734,7 @@ class ShipmozoService
             // 7. Schedule Pickup using ship_id ($shipId) and get AWB
             $scheduleUrl = $this->baseUrl($partner).self::PATH_SCHEDULE_PICKUP;
             Log::info("[Shipmozo] generateWaybill: Scheduling pickup for Order: {$order->order_number} (ship_id: {$shipId}) at URL: {$scheduleUrl}");
-            $scheduleResponse = Http::withoutVerifying()
+            $scheduleResponse = $this->httpClient()
                 ->withOptions(['curl' => [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4]])
                 ->withHeaders($this->headers($partner))
                 ->timeout(20)
@@ -800,7 +802,7 @@ class ShipmozoService
         Log::info("[Shipmozo] cancelWaybill: Cancelling order/AWB: {$orderNumberOrAwb} at URL: {$url}");
 
         try {
-            $response = Http::withoutVerifying()
+            $response = $this->httpClient()
                 ->withOptions(['curl' => [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4]])
                 ->withHeaders($this->headers($partner))
                 ->timeout(15)

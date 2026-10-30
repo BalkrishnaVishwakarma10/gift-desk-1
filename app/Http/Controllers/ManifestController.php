@@ -19,6 +19,7 @@ use App\Services\Logging\ActivityLogger;
 use App\Services\Manifest\ManifestService;
 use App\Services\ShipmozoService;
 use App\Services\ShreeMarutiService;
+use App\Support\CsvSanitizer;
 use App\Support\Module;
 use Dompdf\Dompdf;
 use Dompdf\Options;
@@ -625,12 +626,12 @@ final class ManifestController extends Controller
                     $manifest->formatted_id,
                     $orderNo,
                     $awb,
-                    $courier,
-                    $customer,
-                    $city,
-                    $pincode,
+                    CsvSanitizer::sanitize($courier),
+                    CsvSanitizer::sanitize($customer),
+                    CsvSanitizer::sanitize($city),
+                    CsvSanitizer::sanitize($pincode),
                     $dateTime,
-                    $status,
+                    CsvSanitizer::sanitize($status),
                 ]);
             }
 

@@ -170,10 +170,45 @@
         /* Shipping Status Single-Row Metric Boxes */
         .status-boxes-row {
             display: grid;
-            grid-template-columns: repeat(5, minmax(0, 1fr));
+            grid-auto-flow: column;
+            grid-auto-columns: 1fr;
             gap: 10px;
             width: 100%;
         }
+        .col-sno {
+            width: 45px;
+            text-align: center;
+        }
+
+        /* Desktop Proportional Column Widths & Balanced Gapping */
+        @media (min-width: 769px) {
+            table {
+                table-layout: fixed;
+            }
+            .col-sno {
+                width: 48px;
+                text-align: center;
+            }
+            .col-customer {
+                width: 20%;
+            }
+            .col-destination {
+                width: 17%;
+            }
+            .col-status {
+                width: 11%;
+            }
+            .col-awb {
+                width: 15%;
+            }
+            .col-courier {
+                width: 14%;
+            }
+            .col-date {
+                width: 14%;
+            }
+        }
+
         .status-metric-card {
             border: 1px solid #cbd5e1;
             border-radius: 8px;
@@ -231,15 +266,48 @@
         }
         @media (max-width: 768px) {
             .status-boxes-row {
-                display: flex;
-                overflow-x: auto;
-                padding-bottom: 4px;
-                scrollbar-width: thin;
-                -webkit-overflow-scrolling: touch;
+                display: grid !important;
+                grid-auto-flow: row !important;
+                grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+                gap: 8px !important;
+                overflow-x: visible !important;
+                padding-bottom: 0 !important;
             }
             .status-metric-card {
-                min-width: 130px;
-                flex: 0 0 auto;
+                min-width: 0 !important;
+                flex: initial !important;
+            }
+            .status-boxes-row > .status-metric-card:last-child:nth-child(odd) {
+                grid-column: span 2;
+            }
+
+            .table-card {
+                background: transparent !important;
+                border: none !important;
+                box-shadow: none !important;
+                padding: 0 !important;
+                border-radius: 0 !important;
+            }
+            .table-section-head {
+                margin-bottom: 6px;
+                padding: 0 2px;
+            }
+
+            .col-sno {
+                text-align: left !important;
+                width: auto !important;
+            }
+
+            table {
+                table-layout: auto !important;
+            }
+            .col-customer,
+            .col-destination,
+            .col-status,
+            .col-awb,
+            .col-courier,
+            .col-date {
+                width: auto !important;
             }
         }
 
@@ -606,6 +674,10 @@
                         'icon'  => '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>',
                     ],
                 ];
+
+                if ((int) ($metrics['booked'] ?? 0) <= 0) {
+                    $shipmentStatusCards = array_values(array_filter($shipmentStatusCards, fn($c) => $c['label'] !== 'Ready For Pick Up'));
+                }
             @endphp
 
             {{-- 5 Shipping Status Metric Boxes in a Single Row --}}
@@ -636,7 +708,7 @@
         </div>
 
         {{-- Shipments Table Section (S.No column) --}}
-        <div class="card">
+        <div class="card table-card">
             <div class="table-section-head">
                 <div class="table-section-title">Shipment Orders</div>
                 <div class="mobile-scroll-hint">← Swipe horizontally to see all columns →</div>
@@ -647,13 +719,13 @@
                 <table>
                     <thead>
                         <tr>
-                            <th style="width: 45px; text-align: center;">S.No</th>
-                            <th>Customer Name</th>
-                            <th>Destination</th>
-                            <th>Courier Partner</th>
-                            <th>AWB Number</th>
-                            <th>Status</th>
-                            <th>Expected / Delivered</th>
+                            <th class="col-sno">S.No</th>
+                            <th class="col-customer">Name</th>
+                            <th class="col-destination">Address</th>
+                            <th class="col-status">Status</th>
+                            <th class="col-awb">AWB Number</th>
+                            <th class="col-courier">Courier</th>
+                            <th class="col-date">Expected / Delivered</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -669,34 +741,34 @@
                                 };
                             @endphp
                             <tr>
-                                <td style="font-family:'IBM Plex Mono',monospace; font-weight:600; color:var(--text-muted); text-align: center;">
+                                <td class="col-sno" style="font-family:'IBM Plex Mono',monospace; font-weight:600; color:var(--text-muted);">
                                     {{ $orders->firstItem() ? ($orders->firstItem() + $loop->index) : $loop->iteration }}
                                 </td>
-                                <td>
+                                <td class="col-customer">
                                     <strong>{{ $order->customer_name }}</strong>
                                 </td>
-                                <td>
+                                <td class="col-destination">
                                     <div>{{ $order->city ?: '—' }}</div>
                                     @if($order->pincode)
                                         <small style="color:var(--text-muted); font-family:'IBM Plex Mono',monospace; font-size:0.7rem;">{{ $order->pincode }}</small>
                                     @endif
                                 </td>
-                                <td>
-                                    {{ $order->courier_name ?: '—' }}
+                                <td class="col-status">
+                                    <span class="status-badge {{ $badgeClass }}">
+                                        {{ $statusLabel }}
+                                    </span>
                                 </td>
-                                <td style="font-family:'IBM Plex Mono',monospace;">
+                                <td class="col-awb" style="font-family:'IBM Plex Mono',monospace;">
                                     @if($order->awb_number)
                                         <span style="font-weight:600;">{{ $order->awb_number }}</span>
                                     @else
                                         <span style="color:var(--text-muted);">—</span>
                                     @endif
                                 </td>
-                                <td>
-                                    <span class="status-badge {{ $badgeClass }}">
-                                        {{ $statusLabel }}
-                                    </span>
+                                <td class="col-courier">
+                                    {{ $order->courier_name ?: '—' }}
                                 </td>
-                                <td style="font-size:0.76rem; color:var(--text-muted); white-space:nowrap;">
+                                <td class="col-date" style="font-size:0.76rem; color:var(--text-muted); white-space:nowrap;">
                                     @if($order->expected_delivery_at)
                                         {{ $order->expected_delivery_at->format('d M Y') }}
                                     @elseif($order->shipped_at)

@@ -26,17 +26,17 @@ Route::get('/', static fn () => redirect()->route('login'));
 
 Route::middleware('guest')->group(static function (): void {
     Route::get('/login', [AuthenticatedSessionController::class, 'create'])->name('login');
-    Route::post('/login', [AuthenticatedSessionController::class, 'store']);
+    Route::post('/login', [AuthenticatedSessionController::class, 'store'])->middleware('throttle:10,1');
 
     Route::get('/forgot-password', [PasswordResetLinkController::class, 'create'])->name('password.request');
-    Route::post('/forgot-password', [PasswordResetLinkController::class, 'store'])->name('password.email');
+    Route::post('/forgot-password', [PasswordResetLinkController::class, 'store'])->middleware('throttle:5,1')->name('password.email');
 
     Route::get('/reset-password/{token}', [NewPasswordController::class, 'create'])->name('password.reset');
-    Route::post('/reset-password', [NewPasswordController::class, 'store'])->name('password.store');
+    Route::post('/reset-password', [NewPasswordController::class, 'store'])->middleware('throttle:10,1')->name('password.store');
 
     // Admin secret registration routes (accessible only via specific secret URL/token)
     Route::get('/admin/register/{secret?}', [AdminRegisterController::class, 'create'])->name('admin.register');
-    Route::post('/admin/register/{secret?}', [AdminRegisterController::class, 'store'])->name('admin.register.store');
+    Route::post('/admin/register/{secret?}', [AdminRegisterController::class, 'store'])->middleware('throttle:5,1')->name('admin.register.store');
 });
 
 // ── Client Portal Public Token-Based Routes ──

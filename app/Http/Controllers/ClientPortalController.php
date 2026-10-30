@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Models\Project;
+use App\Support\CsvSanitizer;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -246,12 +247,12 @@ final class ClientPortalController extends Controller
 
                     fputcsv($handle, [
                         $serialNo++,
-                        $order->customer_name ?: '-',
-                        $destination,
-                        $courierValue,
+                        CsvSanitizer::sanitize($order->customer_name ?: '-'),
+                        CsvSanitizer::sanitize($destination),
+                        CsvSanitizer::sanitize($courierValue),
                         $awbValue,
-                        $statusLabel,
-                        $bookedDate,
+                        CsvSanitizer::sanitize($statusLabel),
+                        CsvSanitizer::sanitize($bookedDate),
                     ]);
                 }
             });

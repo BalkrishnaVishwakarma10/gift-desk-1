@@ -32,5 +32,5 @@ return [
         ],
     ],
     'password_timeout' => 10800,
-    'admin_registration_secret' => env('ADMIN_REGISTRATION_SECRET', 'pg-admin-setup-key-2026'),
+    'admin_registration_secret' => env('ADMIN_REGISTRATION_SECRET'),
 ];

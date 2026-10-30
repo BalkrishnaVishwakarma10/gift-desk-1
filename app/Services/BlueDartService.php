@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Models\Order;
 use App\Models\Warehouse;
+use App\Services\Concerns\MakesHttpRequests;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -20,6 +21,7 @@ use Illuminate\Support\Facades\Log;
  */
 class BlueDartService
 {
+    use MakesHttpRequests;
     // ─── Endpoint paths ──────────────────────────────────────────────────────
     private const PATH_TOKEN = '/in/transportation/token/v1/login';
 
@@ -129,7 +131,7 @@ class BlueDartService
         Log::info('[BlueDart] Token generation URL: '.$url);
 
         try {
-            $request = Http::withoutVerifying()
+            $request = $this->httpClient()
                 ->withHeaders([
                     'client_id' => $clientId,
                     'client_secret' => $clientSecret,
@@ -198,7 +200,7 @@ class BlueDartService
         }
 
         try {
-            $response = Http::withoutVerifying()
+            $response = $this->httpClient()
                 ->withHeaders([
                     'JWTToken' => $token,
                     'Content-Type' => 'application/json',
@@ -347,7 +349,7 @@ class BlueDartService
             $milliseconds = time() * 1000;
             $wcfDate = '/Date('.$milliseconds.')/';
 
-            $response = Http::withoutVerifying()
+            $response = $this->httpClient()
                 ->withHeaders([
                     'JWTToken' => $token,
                     'Content-Type' => 'application/json',
@@ -478,7 +480,7 @@ class BlueDartService
         ];
 
         try {
-            $response = Http::withoutVerifying()
+            $response = $this->httpClient()
                 ->withHeaders([
                     'JWTToken' => $token,
                     'Content-Type' => 'application/json',
@@ -789,7 +791,7 @@ class BlueDartService
         ]);
 
         try {
-            $response = Http::withoutVerifying()
+            $response = $this->httpClient()
                 ->withHeaders([
                     'JWTToken' => $token,
                     'Content-Type' => 'application/json',
@@ -856,7 +858,7 @@ class BlueDartService
         $url = $this->baseUrl($partner).self::PATH_CANCEL_WAYBILL;
 
         try {
-            $response = Http::withoutVerifying()
+            $response = $this->httpClient()
                 ->withHeaders([
                     'JWTToken' => $token,
                     'Content-Type' => 'application/json',
@@ -957,7 +959,7 @@ class BlueDartService
         Log::info("[BlueDart] UpdateEWayBill Request: URL: {$url}, Payload: ".json_encode($payload));
 
         try {
-            $response = Http::withoutVerifying()
+            $response = $this->httpClient()
                 ->withHeaders([
                     'JWTToken' => $token,
                     'Content-Type' => 'application/json',
@@ -1098,7 +1100,7 @@ class BlueDartService
         ]);
 
         try {
-            $response = Http::withoutVerifying()
+            $response = $this->httpClient()
                 ->withHeaders([
                     'JWTToken' => $token,
                     'Content-Type' => 'application/json',

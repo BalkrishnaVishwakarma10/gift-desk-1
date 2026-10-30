@@ -470,4 +470,47 @@ final class ClientProjectPortalTest extends TestCase
         $response->assertSeeText('1 order');
         $response->assertDontSee('of total');
     }
+
+    public function test_ready_for_pickup_card_is_omitted_when_zero_and_responsive_column_classes_exist(): void
+    {
+        $project = Project::query()->create([
+            'name' => 'Zero Booked Project',
+            'code' => 'PRJ-ZERO-BOOKED',
+            'client_name' => 'Acme',
+            'status' => 'in_progress',
+        ]);
+        $creds = $project->generateClientCredentials();
+
+        // Create 1 delivered order, 0 booked orders
+        Order::query()->create([
+            'project_id' => $project->id,
+            'order_number' => 'ORD-Z-1',
+            'customer_name' => 'Jane Doe',
+            'city' => 'Delhi',
+            'shipment_status' => 'delivered',
+            'status' => 'confirmed',
+            'order_date' => now(),
+        ]);
+
+        $this->withSession([
+            'portal_authenticated_project_id' => $project->id,
+            'portal_authenticated_at' => now()->timestamp,
+        ]);
+
+        $response = $this->get(route('portal.project.show', $creds['token']));
+
+        $response->assertOk();
+        // Since booked count is 0, Ready For Pick Up card must be dynamically omitted
+        $response->assertDontSee('Ready For Pick Up');
+        $response->assertSee('Pending');
+        $response->assertSee('On The Way');
+        $response->assertSee('Delivered');
+        $response->assertSee('RTO');
+
+        // Verify column classes and table-card
+        $response->assertSee('col-sno');
+        $response->assertSee('table-card');
+        $response->assertSee('Status');
+        $response->assertSee('Courier');
+    }
 }

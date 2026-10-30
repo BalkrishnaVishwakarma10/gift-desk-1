@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Models\MarutiAwb;
 use App\Models\Order;
+use App\Services\Concerns\MakesHttpRequests;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -13,6 +14,7 @@ use Illuminate\Support\Facades\Log;
 
 final class ShreeMarutiService
 {
+    use MakesHttpRequests;
     /**
      * Official Growdesk Maruti Token API Endpoint URL constant.
      */
@@ -213,13 +215,13 @@ final class ShreeMarutiService
                 'X-Maruti-App-Key' => $tokenKey,
             ];
 
-            $response = Http::withoutVerifying()
+            $response = $this->httpClient()
                 ->withHeaders($headers)
                 ->timeout(15)
                 ->get($url);
 
             if ($response->status() === 405) {
-                $response = Http::withoutVerifying()
+                $response = $this->httpClient()
                     ->withHeaders($headers)
                     ->timeout(15)
                     ->post($url);
@@ -318,7 +320,7 @@ final class ShreeMarutiService
         }
 
         // 2. Initial request
-        $response = Http::withoutVerifying()->withHeaders([
+        $response = $this->httpClient()->withHeaders([
             'token' => (string) $authToken,
             'clientcode' => $cfg['client_code'],
             'Content-Type' => 'application/json',
@@ -337,7 +339,7 @@ final class ShreeMarutiService
             if ($authRes['success'] && ! empty($authRes['token'])) {
                 $authToken = (string) $authRes['token'];
 
-                $response = Http::withoutVerifying()->withHeaders([
+                $response = $this->httpClient()->withHeaders([
                     'token' => $authToken,
                     'clientcode' => $cfg['client_code'],
                     'Content-Type' => 'application/json',

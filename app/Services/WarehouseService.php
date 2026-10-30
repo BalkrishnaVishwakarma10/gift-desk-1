@@ -6,11 +6,13 @@ namespace App\Services;
 
 use App\Models\Setting;
 use App\Models\Warehouse;
+use App\Services\Concerns\MakesHttpRequests;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 class WarehouseService
 {
+    use MakesHttpRequests;
     public const DEFAULT_PROD_URL = 'https://shipping-api.com/app/api/v1';
 
     public const DEFAULT_TEST_URL = 'https://sandbox.shipping-api.com/app/api/v1';
@@ -126,7 +128,7 @@ class WarehouseService
         Log::info('[WarehouseService] getWarehousesFromApi: Querying warehouses.', ['url' => $url]);
 
         try {
-            $response = Http::withoutVerifying()
+            $response = $this->httpClient()
                 ->withOptions([
                     'curl' => [
                         CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
@@ -177,7 +179,7 @@ class WarehouseService
         Log::info('[WarehouseService] createWarehouseApi: Creating warehouse.', ['url' => $url, 'payload' => $payload]);
 
         try {
-            $response = Http::withoutVerifying()
+            $response = $this->httpClient()
                 ->withOptions([
                     'curl' => [
                         CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
@@ -231,7 +233,7 @@ class WarehouseService
         Log::info('[WarehouseService] updateWarehouseApi: Updating warehouse.', ['url' => $url, 'payload' => $payload]);
 
         try {
-            $response = Http::withoutVerifying()
+            $response = $this->httpClient()
                 ->withOptions([
                     'curl' => [
                         CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
