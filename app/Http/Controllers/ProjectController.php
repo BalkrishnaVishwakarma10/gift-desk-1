@@ -100,6 +100,8 @@ final class ProjectController extends Controller
 
     public function sendToClient(Request $request, Project $project): \Illuminate\Http\JsonResponse
     {
+        abort_unless($request->user()?->isAdmin(), 403, 'Unauthorized.');
+
         if (! $project->client_token || ! $project->client_access_id || $request->boolean('regenerate')) {
             $project->generateClientCredentials();
         }
