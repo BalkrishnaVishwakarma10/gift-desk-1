@@ -6,6 +6,7 @@ use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\NewPasswordController;
 use App\Http\Controllers\Auth\PasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
+use App\Http\Controllers\ClientPortalController;
 use App\Http\Controllers\CourierSettingsController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentController;
@@ -25,18 +26,26 @@ Route::get('/', static fn () => redirect()->route('login'));
 
 Route::middleware('guest')->group(static function (): void {
     Route::get('/login', [AuthenticatedSessionController::class, 'create'])->name('login');
-    Route::post('/login', [AuthenticatedSessionController::class, 'store']);
+    Route::post('/login', [AuthenticatedSessionController::class, 'store'])->middleware('throttle:10,1');
 
     Route::get('/forgot-password', [PasswordResetLinkController::class, 'create'])->name('password.request');
-    Route::post('/forgot-password', [PasswordResetLinkController::class, 'store'])->name('password.email');
+    Route::post('/forgot-password', [PasswordResetLinkController::class, 'store'])->middleware('throttle:5,1')->name('password.email');
 
     Route::get('/reset-password/{token}', [NewPasswordController::class, 'create'])->name('password.reset');
-    Route::post('/reset-password', [NewPasswordController::class, 'store'])->name('password.store');
+    Route::post('/reset-password', [NewPasswordController::class, 'store'])->middleware('throttle:10,1')->name('password.store');
 
     // Admin secret registration routes (accessible only via specific secret URL/token)
     Route::get('/admin/register/{secret?}', [AdminRegisterController::class, 'create'])->name('admin.register');
-    Route::post('/admin/register/{secret?}', [AdminRegisterController::class, 'store'])->name('admin.register.store');
+    Route::post('/admin/register/{secret?}', [AdminRegisterController::class, 'store'])->middleware('throttle:5,1')->name('admin.register.store');
 });
+
+// ── Client Portal Public Token-Based Routes ──
+Route::get('/portal/login', [ClientPortalController::class, 'showLoginForm'])->name('portal.login');
+Route::post('/portal/login', [ClientPortalController::class, 'login'])->middleware('throttle:20,1')->name('portal.login.submit');
+
+Route::get('/portal/logout', [ClientPortalController::class, 'logout'])->name('portal.logout');
+Route::get('/portal/projects/{token}', [ClientPortalController::class, 'show'])->name('portal.project.show');
+Route::get('/portal/projects/{token}/export', [ClientPortalController::class, 'export'])->name('portal.project.export');
 
 Route::middleware('auth')->group(static function (): void {
     // ── Common Authenticated Routes (Admin & Back Office) ──
@@ -63,13 +72,14 @@ Route::middleware('auth')->group(static function (): void {
         // Activity Logs
         Route::get('/activity-logs', [ActivityLogController::class, 'index'])->name('activity-logs.index');
 
-        // Project Create, Edit, Delete, Bulk Delete
+        // Project Create, Edit, Delete, Bulk Delete, Client Portal
         Route::get('/projects/create', [ProjectController::class, 'create'])->name('projects.create');
         Route::post('/projects', [ProjectController::class, 'store'])->name('projects.store');
         Route::post('/projects/bulk-delete', [ProjectController::class, 'bulkDestroy'])->name('projects.bulk-delete');
         Route::get('/projects/{project}/edit', [ProjectController::class, 'edit'])->name('projects.edit');
         Route::put('/projects/{project}', [ProjectController::class, 'update'])->name('projects.update');
         Route::delete('/projects/{project}', [ProjectController::class, 'destroy'])->name('projects.destroy');
+        Route::post('/projects/{project}/send-to-client', [ProjectController::class, 'sendToClient'])->name('projects.send-to-client');
 
         // Order Create, Edit, Delete, Bulk Delete, Import
         Route::get('/orders/create', [OrderController::class, 'create'])->name('orders.create');

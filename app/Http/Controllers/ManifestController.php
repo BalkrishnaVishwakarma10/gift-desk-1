@@ -19,6 +19,7 @@ use App\Services\Logging\ActivityLogger;
 use App\Services\Manifest\ManifestService;
 use App\Services\ShipmozoService;
 use App\Services\ShreeMarutiService;
+use App\Support\CsvSanitizer;
 use App\Support\Module;
 use Dompdf\Dompdf;
 use Dompdf\Options;
@@ -611,7 +612,8 @@ final class ManifestController extends Controller
             $items = $manifest->items;
             foreach ($items as $item) {
                 $order = $item->order;
-                $awb = $order?->awb_number ?: ($item->awb_number ?: '');
+                $rawAwb = trim((string) ($order?->awb_number ?: ($item->awb_number ?: '')));
+                $awb = $rawAwb !== '' ? (is_numeric($rawAwb) ? '="' . $rawAwb . '"' : $rawAwb) : '';
                 $orderNo = $order?->order_number ?? '';
                 $courier = $order?->courier_name ?: ($manifest->courier_name ?: '');
                 $customer = $order?->customer_name ?? '';
@@ -624,12 +626,12 @@ final class ManifestController extends Controller
                     $manifest->formatted_id,
                     $orderNo,
                     $awb,
-                    $courier,
-                    $customer,
-                    $city,
-                    $pincode,
+                    CsvSanitizer::sanitize($courier),
+                    CsvSanitizer::sanitize($customer),
+                    CsvSanitizer::sanitize($city),
+                    CsvSanitizer::sanitize($pincode),
                     $dateTime,
-                    $status,
+                    CsvSanitizer::sanitize($status),
                 ]);
             }
 

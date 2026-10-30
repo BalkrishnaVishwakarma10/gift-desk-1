@@ -20,7 +20,6 @@
 
             <div class="toolbar">
                 <button class="btn btn-primary" type="submit">Login</button>
-                <a class="btn" href="{{ route('password.request') }}">Forgot password</a>
             </div>
         </form>
 @endsection

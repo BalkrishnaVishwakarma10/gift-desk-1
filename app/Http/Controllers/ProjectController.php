@@ -97,4 +97,29 @@ final class ProjectController extends Controller
             ->with('status', 'projects-bulk-deleted')
             ->with('bulk_count', $deleted);
     }
+
+    public function sendToClient(Request $request, Project $project): \Illuminate\Http\JsonResponse
+    {
+        if (! $project->client_token || ! $project->client_access_id || $request->boolean('regenerate')) {
+            $project->generateClientCredentials();
+        }
+
+        $project->refresh();
+
+        $portalUrl = route('portal.project.show', $project->client_token);
+        $loginUrl = route('portal.login');
+
+        return response()->json([
+            'status' => 'success',
+            'client_id' => $project->client_access_id,
+            'portal_url' => $portalUrl,
+            'login_url' => $loginUrl,
+            'daily_access_limit' => $project->daily_access_limit,
+            'today_views_count' => $project->today_views_count,
+            'client_name' => $project->client_name,
+            'client_email' => $project->client_email,
+            'client_phone' => $project->client_phone,
+            'is_completed' => in_array(strtolower((string) $project->status), ['completed', 'archived', 'cancelled'], true),
+        ]);
+    }
 }

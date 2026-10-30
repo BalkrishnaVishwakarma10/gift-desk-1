@@ -806,6 +806,13 @@
                             @endif
                         </div>
 
+                        {{-- Event Description / Notes --}}
+                        @if(!empty($eventDesc))
+                            <div style="font-size: 0.78rem; color: var(--color-muted); word-break: break-word;">
+                                {{ $eventDesc }}
+                            </div>
+                        @endif
+
                         {{-- Time Stamp (Left-aligned) --}}
                         @if($eventDate)
                             @php

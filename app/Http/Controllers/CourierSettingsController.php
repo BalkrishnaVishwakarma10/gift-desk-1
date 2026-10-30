@@ -20,6 +20,8 @@ use Illuminate\View\View;
 
 final class CourierSettingsController extends Controller
 {
+    use \App\Services\Concerns\MakesHttpRequests;
+
     public function __construct(private readonly BlueDartService $blueDart) {}
 
     private function getDefaultApis(): array
@@ -856,7 +858,7 @@ final class CourierSettingsController extends Controller
         $url = rtrim($baseUrl, '/').'/info';
 
         try {
-            $response = Http::withoutVerifying()
+            $response = $this->httpClient()
                 ->withOptions(['curl' => [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4]])
                 ->withHeaders([
                     'public-key' => $validated['public_key'] ?? '',
@@ -893,7 +895,7 @@ final class CourierSettingsController extends Controller
     public function uploadMarutiAwbs(Request $request): RedirectResponse
     {
         $request->validate([
-            'csv_file' => ['required', 'file', 'max:10240'],
+            'csv_file' => ['required', 'file', 'mimes:csv,txt', 'max:10240'],
         ]);
 
         $file = $request->file('csv_file');

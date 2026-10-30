@@ -21,6 +21,7 @@ use App\Services\Contracts\DocumentServiceInterface;
 use App\Services\Contracts\OrderServiceInterface;
 use App\Services\Contracts\ShipmentServiceInterface;
 use App\Services\Logging\ActivityLogger;
+use App\Support\CsvSanitizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -724,31 +725,34 @@ final class OrderController extends Controller
                     foreach ($ordersQuery->lazy(200) as $order) {
                         $targetDate = $order->effective_target_date;
                         $occCtx = $order->occasion_context;
+                        $rawAwb = trim((string) ($order->awb_number ?: ($order->latest_shipment_log ? $order->latest_shipment_log->tracking_number : '')));
+                        $awbValue = $rawAwb !== '' ? (is_numeric($rawAwb) ? '="' . $rawAwb . '"' : $rawAwb) : 'N/A';
+
                         fputcsv($file, [
                             $order->order_number,
-                            $order->project ? $order->project->name : 'N/A',
-                            $order->project?->occasion ?: ($occCtx['label'] ?? 'N/A'),
-                            $order->customer_name,
-                            $order->customer_email,
-                            $order->customer_phone,
-                            $order->alternate_phone ?: '',
-                            $order->address_line1 ?: '',
-                            $order->address_line2 ?: '',
-                            $order->landmark ?: '',
-                            $order->formatted_shipping_address ?: $order->shipping_address ?: '',
-                            $order->city,
-                            $order->pincode,
-                            $order->zone ?: '',
+                            CsvSanitizer::sanitize($order->project ? $order->project->name : 'N/A'),
+                            CsvSanitizer::sanitize($order->project?->occasion ?: ($occCtx['label'] ?? 'N/A')),
+                            CsvSanitizer::sanitize($order->customer_name),
+                            CsvSanitizer::sanitize($order->customer_email),
+                            CsvSanitizer::sanitize($order->customer_phone),
+                            CsvSanitizer::sanitize($order->alternate_phone ?: ''),
+                            CsvSanitizer::sanitize($order->address_line1 ?: ''),
+                            CsvSanitizer::sanitize($order->address_line2 ?: ''),
+                            CsvSanitizer::sanitize($order->landmark ?: ''),
+                            CsvSanitizer::sanitize($order->formatted_shipping_address ?: $order->shipping_address ?: ''),
+                            CsvSanitizer::sanitize($order->city),
+                            CsvSanitizer::sanitize($order->pincode),
+                            CsvSanitizer::sanitize($order->zone ?: ''),
                             $order->order_date ? $order->order_date->format('Y-m-d') : '',
                             $targetDate ? $targetDate->format('Y-m-d') : '',
                             $order->ship_by_date ? $order->ship_by_date->format('Y-m-d') : '',
                             $order->status,
                             $order->printing_status,
                             $order->shipment_status,
-                            $order->courier_name ?: ($order->latest_shipment_log ? $order->latest_shipment_log->courier_name : 'N/A'),
+                            CsvSanitizer::sanitize($order->courier_name ?: ($order->latest_shipment_log ? $order->latest_shipment_log->courier_name : 'N/A')),
                             $order->shipment_id ?: ($order->latest_shipment_log ? $order->latest_shipment_log->id : 'N/A'),
                             ($order->manifest_id && in_array($order->shipment_status, ['manifested', 'in_transit', 'delivered', 'rto', 'RTO', 'rto_delivered', 'RTO_DELIVERED'], true)) ? $order->manifest_id : 'N/A',
-                            $order->awb_number ?: ($order->latest_shipment_log ? $order->latest_shipment_log->tracking_number : 'N/A'),
+                            $awbValue,
                             $order->amount,
                             $order->shipping_cost,
                             $order->length,
@@ -1584,30 +1588,33 @@ final class OrderController extends Controller
             ]);
 
             foreach ($query->lazy(200) as $order) {
+                $rawAwb = trim((string) ($order->awb_number ?: ($order->latest_shipment_log ? $order->latest_shipment_log->tracking_number : '')));
+                $awbValue = $rawAwb !== '' ? (is_numeric($rawAwb) ? '="' . $rawAwb . '"' : $rawAwb) : 'N/A';
+
                 fputcsv($file, [
                     $order->order_number,
-                    $order->project ? $order->project->name : 'N/A',
-                    $order->customer_name,
-                    $order->customer_email,
-                    $order->customer_phone,
-                    $order->alternate_phone ?: '',
-                    $order->address_line1 ?: '',
-                    $order->address_line2 ?: '',
-                    $order->landmark ?: '',
-                    $order->formatted_shipping_address ?: $order->shipping_address ?: '',
-                    $order->city,
-                    $order->pincode,
-                    $order->zone ?: '',
+                    CsvSanitizer::sanitize($order->project ? $order->project->name : 'N/A'),
+                    CsvSanitizer::sanitize($order->customer_name),
+                    CsvSanitizer::sanitize($order->customer_email),
+                    CsvSanitizer::sanitize($order->customer_phone),
+                    CsvSanitizer::sanitize($order->alternate_phone ?: ''),
+                    CsvSanitizer::sanitize($order->address_line1 ?: ''),
+                    CsvSanitizer::sanitize($order->address_line2 ?: ''),
+                    CsvSanitizer::sanitize($order->landmark ?: ''),
+                    CsvSanitizer::sanitize($order->formatted_shipping_address ?: $order->shipping_address ?: ''),
+                    CsvSanitizer::sanitize($order->city),
+                    CsvSanitizer::sanitize($order->pincode),
+                    CsvSanitizer::sanitize($order->zone ?: ''),
                     $order->order_date ? $order->order_date->format('Y-m-d') : '',
                     $order->dob ? $order->dob->format('Y-m-d') : '',
                     $order->ship_by_date ? $order->ship_by_date->format('Y-m-d') : '',
                     $order->status,
                     $order->printing_status,
                     $order->shipment_status,
-                    $order->courier_name ?: ($order->latest_shipment_log ? $order->latest_shipment_log->courier_name : 'N/A'),
+                    CsvSanitizer::sanitize($order->courier_name ?: ($order->latest_shipment_log ? $order->latest_shipment_log->courier_name : 'N/A')),
                     $order->shipment_id ?: ($order->latest_shipment_log ? $order->latest_shipment_log->id : 'N/A'),
                     ($order->manifest_id && in_array($order->shipment_status, ['manifested', 'in_transit', 'delivered', 'rto', 'RTO', 'rto_delivered', 'RTO_DELIVERED'], true)) ? $order->manifest_id : 'N/A',
-                    $order->awb_number ?: ($order->latest_shipment_log ? $order->latest_shipment_log->tracking_number : 'N/A'),
+                    $awbValue,
                     $order->amount,
                     $order->shipping_cost,
                     $order->length,

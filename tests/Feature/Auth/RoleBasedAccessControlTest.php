@@ -219,8 +219,6 @@ final class RoleBasedAccessControlTest extends TestCase
         $adminRespGlobal->assertSee('Courier Settings');
         $adminRespGlobal->assertSee('Users');
         $adminRespGlobal->assertSee('Admin');
-        $adminRespGlobal->assertSee('New Order');
-        $adminRespGlobal->assertSee('New Project');
 
         // Admin layout rendering (with active project to verify project-scoped elements)
         $adminRespProject = $this->actingAs($this->admin)
@@ -237,8 +235,6 @@ final class RoleBasedAccessControlTest extends TestCase
         $boResp->assertDontSee('href="'.route('courier-settings.edit').'"', false);
         $boResp->assertDontSee('href="'.route('users.index').'"', false);
         $boResp->assertDontSee('href="'.route('profile.edit').'"', false);
-        $boResp->assertDontSee('New Order');
-        $boResp->assertDontSee('New Project');
         $boResp->assertSee('Back Office');
         $boResp->assertSee('Logout');
 

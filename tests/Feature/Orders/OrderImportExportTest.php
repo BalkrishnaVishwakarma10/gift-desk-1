@@ -495,6 +495,8 @@ final class OrderImportExportTest extends TestCase
             'order_number' => 'ORD-SEL-1',
             'customer_name' => 'A Alice',
             'order_date' => '2026-07-01',
+            'shipment_status' => 'booked',
+            'awb_number' => '26010200094360',
         ]);
 
         $order2 = $this->createOrder([
@@ -523,5 +525,8 @@ final class OrderImportExportTest extends TestCase
         $this->assertStringContainsString('ORD-SEL-1', $content);
         $this->assertStringNotContainsString('ORD-SEL-2', $content);
         $this->assertStringContainsString('ORD-SEL-3', $content);
+        // Ensure numeric AWB is formatted to prevent Excel scientific notation
+        $this->assertStringContainsString('26010200094360', $content);
+        $this->assertStringContainsString('="', $content);
     }
 }
