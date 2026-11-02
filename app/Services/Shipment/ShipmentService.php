@@ -45,6 +45,7 @@ final class ShipmentService implements ShipmentServiceInterface
 
         $isValidTransition = ($nextIndex === $currentIndex + 1)
             || ($currentIndex === 0 && $nextIndex === 0)
+            || ($currentStatusLower === 'ofd' && $targetStatusLower === 'delivered')
             || (in_array($targetStatusLower, ['rto', 'rto_delivered'], true) && in_array($currentStatusLower, ['manifested', 'in_transit', 'ofd', 'ndr', 'rto', 'rto_delivered'], true))
             || ($targetStatusLower === 'cancelled');
 

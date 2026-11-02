@@ -47,8 +47,6 @@
         $shipmentValues = collect($shipmentStatus)->pluck('value');
         $shipmentColors = $shipmentLabels->map(fn($label) => $statusColorMap[$label] ?? '#64748b');
 
-        $dailyOrderLabels = collect($dailyOrders)->pluck('label');
-        $dailyOrderValues = collect($dailyOrders)->pluck('value');
         $dailyShipmentLabels = collect($dailyShipments)->pluck('label');
         $dailyShipmentValues = collect($dailyShipments)->pluck('value');
     @endphp
@@ -247,7 +245,7 @@
                 </div>
             </div>
 
-            <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 10px;">
+            <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 10px; min-height: 28px;">
                 <div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
                     <div style="display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 6px; background: {{ $overdueCount > 0 ? 'var(--color-danger-soft, #fef2f2)' : 'var(--color-surface, #ffffff)' }}; border: 1px solid {{ $overdueCount > 0 ? 'rgba(179,38,30,0.25)' : 'var(--color-border)' }}; font-size: 0.74rem; font-weight: 600; color: {{ $overdueCount > 0 ? 'var(--color-danger)' : 'var(--color-muted)' }}; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);">
                         <span style="width: 7px; height: 7px; border-radius: 50%; background: var(--color-danger); flex-shrink: 0;"></span>
@@ -390,6 +388,196 @@
                 </div>
             @endif
         </div>
+        {{-- ── Right Side: Return & Incident Action Required Table (RTO, Cancel, Lost) ── --}}
+        <div class="card card-pad" style="display: flex; flex-direction: column; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);">
+            @php
+                $incidentOrders = $actionRequiredAlerts['all_orders'] ?? [];
+                $rtoCount = $actionRequiredAlerts['rto_count'] ?? 0;
+                $lostCount = $actionRequiredAlerts['lost_count'] ?? 0;
+                $cancelledCount = $actionRequiredAlerts['cancelled_count'] ?? 0;
+                $isActionUrgent = ($rtoCount > 0 || $lostCount > 0);
+            @endphp
+
+            <div class="section-head" style="margin-bottom: 8px; display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 8px;">
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <div style="
+                        width: 30px;
+                        height: 30px;
+                        border-radius: 7px;
+                        background: {{ $isActionUrgent ? '#fee2e2' : 'var(--color-surface-alt, #f1f5f9)' }};
+                        border: 1px solid {{ $isActionUrgent ? '#fecaca' : 'var(--color-border)' }};
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                        font-size: 1.05rem;
+                        flex-shrink: 0;
+                        position: relative;
+                        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+                    ">
+                        ↩️
+                        @if($isActionUrgent)
+                            <span style="
+                                position: absolute;
+                                top: -2px;
+                                right: -2px;
+                                width: 7px;
+                                height: 7px;
+                                background: #ef4444;
+                                border-radius: 50%;
+                                border: 1.5px solid #fff;
+                                animation: pulse-ring 1.5s infinite;
+                            "></span>
+                        @endif
+                    </div>
+                    <div>
+                        <h2 style="margin: 0; font-size: 0.98rem; font-weight: 700; line-height: 1.2;">
+                            Return & Incident Action Required
+                        </h2>
+                        <p style="margin: 2px 0 0; font-size: 0.76rem; color: var(--color-muted);">RTO, cancelled &amp; lost shipments awaiting reship or discard.</p>
+                    </div>
+                </div>
+                <div style="display: flex; align-items: center; gap: 6px;">
+                    <a href="{{ route('orders.index', ['shipment_status' => 'rto']) }}" class="btn" style="height: 28px; padding: 0 10px; font-size: 0.76rem; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; border-radius: 6px; text-decoration: none;" title="View all RTO &amp; exception orders in Orders table">
+                        <span>View in Orders</span>
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+                    </a>
+                </div>
+            </div>
+
+            <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 10px; min-height: 28px;">
+                <div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
+                    <div style="display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 6px; background: {{ $rtoCount > 0 ? '#faf5ff' : 'var(--color-surface, #ffffff)' }}; border: 1px solid {{ $rtoCount > 0 ? '#e9d5ff' : 'var(--color-border)' }}; font-size: 0.74rem; font-weight: 600; color: {{ $rtoCount > 0 ? '#7e22ce' : 'var(--color-muted)' }}; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);">
+                        <span style="width: 7px; height: 7px; border-radius: 50%; background: #9333ea; flex-shrink: 0;"></span>
+                        <span>RTO:</span>
+                        <strong style="font-family: 'IBM Plex Mono', monospace;">{{ $rtoCount }}</strong>
+                    </div>
+
+                    <div style="display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 6px; background: {{ $lostCount > 0 ? 'var(--color-danger-soft, #fef2f2)' : 'var(--color-surface, #ffffff)' }}; border: 1px solid {{ $lostCount > 0 ? 'rgba(179,38,30,0.25)' : 'var(--color-border)' }}; font-size: 0.74rem; font-weight: 600; color: {{ $lostCount > 0 ? 'var(--color-danger)' : 'var(--color-muted)' }}; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);">
+                        <span style="width: 7px; height: 7px; border-radius: 50%; background: var(--color-danger); flex-shrink: 0;"></span>
+                        <span>Lost:</span>
+                        <strong style="font-family: 'IBM Plex Mono', monospace;">{{ $lostCount }}</strong>
+                    </div>
+
+                    <div style="display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 6px; background: {{ $cancelledCount > 0 ? '#fff7ed' : 'var(--color-surface, #ffffff)' }}; border: 1px solid {{ $cancelledCount > 0 ? '#fed7aa' : 'var(--color-border)' }}; font-size: 0.74rem; font-weight: 600; color: {{ $cancelledCount > 0 ? '#c2410c' : 'var(--color-muted)' }}; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);">
+                        <span style="width: 7px; height: 7px; border-radius: 50%; background: #ea580c; flex-shrink: 0;"></span>
+                        <span>Cancelled:</span>
+                        <strong style="font-family: 'IBM Plex Mono', monospace;">{{ $cancelledCount }}</strong>
+                    </div>
+                </div>
+
+                @if(!empty($incidentOrders))
+                    <div style="font-size: 0.72rem; color: var(--color-muted); font-weight: 600; display: inline-flex; align-items: center;">
+                        <span>{{ count($incidentOrders) }} order{{ count($incidentOrders) === 1 ? '' : 's' }} pending</span>
+                    </div>
+                @endif
+            </div>
+
+            @if(!empty($incidentOrders))
+                <div style="flex: 1; display: flex; flex-direction: column; min-width: 0;">
+                    <div style="height: 255px; overflow-y: auto; overflow-x: hidden; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); width: 100%;">
+                        <table style="width: 100% !important; min-width: 0 !important; max-width: 100%; border-collapse: collapse; font-size: 0.80rem; table-layout: fixed;">
+                            <colgroup>
+                                <col style="width: 15%;">
+                                <col style="width: 25%;">
+                                <col style="width: 16%;">
+                                <col style="width: 20%;">
+                                <col style="width: 24%;">
+                            </colgroup>
+                            <thead style="background: var(--color-surface-alt, #f8fafc); position: sticky; top: 0; z-index: 10; border-bottom: 1px solid var(--color-border);">
+                                <tr>
+                                    <th style="padding: 7px 10px; text-align: left; font-size: 0.70rem; text-transform: uppercase; color: var(--color-muted); font-weight: 700; letter-spacing: 0.02em;">Order</th>
+                                    <th style="padding: 7px 10px; text-align: left; font-size: 0.70rem; text-transform: uppercase; color: var(--color-muted); font-weight: 700; letter-spacing: 0.02em;">Customer</th>
+                                    <th style="padding: 7px 8px; text-align: center; font-size: 0.70rem; text-transform: uppercase; color: var(--color-muted); font-weight: 700; letter-spacing: 0.02em;">Status</th>
+                                    <th style="padding: 7px 10px; text-align: left; font-size: 0.70rem; text-transform: uppercase; color: var(--color-muted); font-weight: 700; letter-spacing: 0.02em;">Details</th>
+                                    <th style="padding: 7px 8px; text-align: center; font-size: 0.70rem; text-transform: uppercase; color: var(--color-muted); font-weight: 700; letter-spacing: 0.03em;">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach($incidentOrders as $item)
+                                    <tr style="border-bottom: 1px solid var(--color-border);">
+                                        <td style="padding: 6px 10px; vertical-align: middle; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                            <a href="{{ route('orders.show', $item['id']) }}" style="font-weight: 700; font-family: 'IBM Plex Mono', monospace; color: var(--color-brand); text-decoration: none; font-size: 0.78rem;" title="#{{ $item['order_number'] }}">
+                                                #{{ $item['order_number'] }}
+                                            </a>
+                                        </td>
+                                        <td style="padding: 6px 10px; vertical-align: middle; min-width: 0; overflow: hidden;">
+                                            <div style="font-weight: 600; color: var(--color-text); font-size: 0.80rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.25;" title="{{ $item['customer_name'] }}">
+                                                {{ $item['customer_name'] }}
+                                            </div>
+                                            <div style="font-size: 0.70rem; color: var(--color-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px;" title="{{ $item['city'] ?: '—' }}">
+                                                {{ $item['city'] ?: '—' }}
+                                            </div>
+                                        </td>
+                                        <td style="padding: 6px 8px; vertical-align: middle; text-align: center; white-space: nowrap;">
+                                            <span style="display: inline-block; padding: 2px 8px; border-radius: 9999px; font-size: 0.68rem; font-weight: 700; color: {{ $item['badge_color'] }}; background: {{ $item['badge_bg'] }}; border: 1px solid {{ $item['badge_color'] }}33; line-height: 1.3;">
+                                                {{ $item['badge_label'] }}
+                                            </span>
+                                        </td>
+                                        <td style="padding: 6px 10px; vertical-align: middle; min-width: 0; overflow: hidden;">
+                                            <div style="font-size: 0.73rem; color: var(--color-text); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.25;" title="{{ $item['reason'] }}">
+                                                {{ $item['reason'] }}
+                                            </div>
+                                            <div style="font-size: 0.68rem; color: var(--color-muted); white-space: nowrap; margin-top: 2px;">
+                                                {{ $item['date_formatted'] }}
+                                            </div>
+                                        </td>
+                                        <td style="padding: 6px 8px; text-align: right; vertical-align: middle; white-space: nowrap;">
+                                            <div style="display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
+                                                @if($item['type'] === 'rto')
+                                                    <button type="button"
+                                                            onclick='openDashRtoReshipModal(@json($item))'
+                                                            class="btn btn-primary"
+                                                            style="width: 58px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; cursor: pointer; white-space: nowrap; font-size: 0.72rem; font-weight: 600; box-sizing: border-box;"
+                                                            title="Reship RTO order #{{ $item['order_number'] }}">
+                                                        Reship
+                                                    </button>
+                                                    <button type="button"
+                                                            onclick='openDashRtoCloseModal(@json($item))'
+                                                            class="btn"
+                                                            style="width: 58px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; color: #dc2626; border: 1px solid rgba(220,38,38,0.35); background: #ffffff; cursor: pointer; white-space: nowrap; font-size: 0.72rem; font-weight: 600; box-sizing: border-box;"
+                                                            title="Discard / Close RTO order #{{ $item['order_number'] }}">
+                                                        Discard
+                                                    </button>
+                                                @else
+                                                    <a href="{{ route('orders.bulk-shipment', ['ids' => [$item['id']]]) }}"
+                                                       class="btn btn-primary"
+                                                       style="width: 58px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; text-decoration: none; white-space: nowrap; font-size: 0.72rem; font-weight: 600; box-sizing: border-box;"
+                                                       title="Reship {{ $item['type'] }} order #{{ $item['order_number'] }}">
+                                                        Reship
+                                                    </a>
+                                                    <a href="{{ route('orders.show', $item['id']) }}"
+                                                       class="btn"
+                                                       style="width: 58px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; color: #334155; border: 1px solid var(--color-border); background: #ffffff; text-decoration: none; white-space: nowrap; font-size: 0.72rem; font-weight: 600; box-sizing: border-box;"
+                                                       title="View order #{{ $item['order_number'] }}">
+                                                        View
+                                                    </a>
+                                                @endif
+                                            </div>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            @else
+                <div style="height: 255px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; border: 1px dashed var(--color-border); border-radius: 8px; background: var(--color-surface-alt, #f8fafc); padding: 20px;">
+                    <div style="width: 38px; height: 38px; border-radius: 50%; background: #dcfce7; color: #15803d; display: flex; align-items: center; justify-content: center; font-size: 1.15rem; margin-bottom: 8px;">
+                        ✓
+                    </div>
+                    <div style="font-weight: 700; font-size: 0.88rem; color: var(--color-text); margin-bottom: 2px;">
+                        All Returns &amp; Incidents Clear
+                    </div>
+                    <p style="font-size: 0.76rem; color: var(--color-muted); margin: 0; max-width: 280px; line-height: 1.4;">
+                        No pending RTO, cancelled, or lost orders require action. New returns or lost shipments will appear here automatically.
+                    </p>
+                </div>
+            @endif
+        </div>
+    </section>
+
+    {{-- ── Shipping Status & Daily Velocity Section (Daily Orders removed per request) ── --}}
+    <section class="grid grid-2" style="margin-top: 18px;">
         <div class="card card-pad">
             <div class="section-head" style="margin-bottom: 8px; display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 8px;">
                 <div>
@@ -512,18 +700,7 @@
 
             <div class="chart-box"><canvas id="shipmentStatusChart"></canvas></div>
         </div>
-    </section>
 
-    <section class="grid grid-2" style="margin-top: 18px;">
-        <div class="card card-pad">
-            <div class="section-head">
-                <div>
-                    <h2>Daily Orders</h2>
-                    <p>Incoming order trend by day.</p>
-                </div>
-            </div>
-            <div class="chart-box"><canvas id="dailyOrdersChart"></canvas></div>
-        </div>
         <div class="card card-pad">
             <div class="section-head">
                 <div>
@@ -534,6 +711,194 @@
             <div class="chart-box"><canvas id="dailyShipmentsChart"></canvas></div>
         </div>
     </section>
+
+    {{-- ── Dashboard RTO Reship Modal ───────────────────────── --}}
+    <div id="dash-rto-reship-modal" style="
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.55);
+        backdrop-filter: blur(4px);
+        z-index: 9999;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        opacity: 0;
+        transition: opacity 0.2s ease-in-out;
+    ">
+        <div class="dash-reship-card" style="
+            background: var(--color-surface, #ffffff);
+            border-radius: 14px;
+            box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1), 0 8px 10px -6px rgba(0,0,0,0.1);
+            width: 100%;
+            max-width: 580px;
+            max-height: 92vh;
+            overflow-y: auto;
+            border: 1px solid var(--color-border);
+            transform: scale(0.96);
+            transition: transform 0.2s ease-in-out;
+        ">
+            <form id="dash-rto-reship-form" method="POST" action="">
+                @csrf
+                <input type="hidden" name="redirect_to" value="{{ route('dashboard') }}">
+
+                <div style="padding: 18px 22px; border-bottom: 1px solid var(--color-border); display: flex; align-items: center; justify-content: space-between;">
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <div style="width: 32px; height: 32px; border-radius: 8px; background: #e0f2fe; color: #0284c7; display: flex; align-items: center; justify-content: center;">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><polyline points="23 20 23 14 17 14"/><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"/></svg>
+                        </div>
+                        <div>
+                            <h3 style="margin: 0; font-size: 1.02rem; font-weight: 700; color: var(--color-text);">Reship Order <span id="dash-reship-order-number" style="color: var(--color-brand); font-family: 'IBM Plex Mono', monospace;"></span></h3>
+                            <p style="margin: 2px 0 0 0; font-size: 0.76rem; color: var(--color-muted);">Verify or update shipping address before queuing for new dispatch.</p>
+                        </div>
+                    </div>
+                    <button type="button" onclick="closeDashRtoReshipModal()" style="background: none; border: none; font-size: 1.25rem; color: var(--color-muted); cursor: pointer; padding: 4px 8px; line-height: 1;">&times;</button>
+                </div>
+
+                <div style="padding: 18px 22px; display: grid; gap: 12px;">
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                        <div>
+                            <label style="display: block; font-size: 0.74rem; font-weight: 600; color: var(--color-muted); margin-bottom: 4px;">Customer Name *</label>
+                            <input type="text" name="customer_name" id="dash-reship-name" required class="form-control" style="width: 100%; padding: 7px 10px; font-size: 0.85rem; border: 1px solid var(--color-border); border-radius: 6px;">
+                        </div>
+                        <div>
+                            <label style="display: block; font-size: 0.74rem; font-weight: 600; color: var(--color-muted); margin-bottom: 4px;">Customer Phone *</label>
+                            <input type="text" name="customer_phone" id="dash-reship-phone" required class="form-control" style="width: 100%; padding: 7px 10px; font-size: 0.85rem; border: 1px solid var(--color-border); border-radius: 6px;">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label style="display: block; font-size: 0.74rem; font-weight: 600; color: var(--color-muted); margin-bottom: 4px;">Address Line 1 *</label>
+                        <input type="text" name="address_line1" id="dash-reship-addr1" required class="form-control" style="width: 100%; padding: 7px 10px; font-size: 0.85rem; border: 1px solid var(--color-border); border-radius: 6px;">
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                        <div>
+                            <label style="display: block; font-size: 0.74rem; font-weight: 600; color: var(--color-muted); margin-bottom: 4px;">Address Line 2</label>
+                            <input type="text" name="address_line2" id="dash-reship-addr2" class="form-control" style="width: 100%; padding: 7px 10px; font-size: 0.85rem; border: 1px solid var(--color-border); border-radius: 6px;">
+                        </div>
+                        <div>
+                            <label style="display: block; font-size: 0.74rem; font-weight: 600; color: var(--color-muted); margin-bottom: 4px;">Landmark</label>
+                            <input type="text" name="landmark" id="dash-reship-landmark" class="form-control" style="width: 100%; padding: 7px 10px; font-size: 0.85rem; border: 1px solid var(--color-border); border-radius: 6px;">
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px;">
+                        <div>
+                            <label style="display: block; font-size: 0.74rem; font-weight: 600; color: var(--color-muted); margin-bottom: 4px;">City *</label>
+                            <input type="text" name="city" id="dash-reship-city" required class="form-control" style="width: 100%; padding: 7px 10px; font-size: 0.85rem; border: 1px solid var(--color-border); border-radius: 6px;">
+                        </div>
+                        <div>
+                            <label style="display: block; font-size: 0.74rem; font-weight: 600; color: var(--color-muted); margin-bottom: 4px;">State</label>
+                            <input type="text" name="state" id="dash-reship-state" class="form-control" style="width: 100%; padding: 7px 10px; font-size: 0.85rem; border: 1px solid var(--color-border); border-radius: 6px;">
+                        </div>
+                        <div>
+                            <label style="display: block; font-size: 0.74rem; font-weight: 600; color: var(--color-muted); margin-bottom: 4px;">Pincode *</label>
+                            <input type="text" name="pincode" id="dash-reship-pincode" required class="form-control" style="width: 100%; padding: 7px 10px; font-size: 0.85rem; border: 1px solid var(--color-border); border-radius: 6px;">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label style="display: block; font-size: 0.74rem; font-weight: 600; color: var(--color-muted); margin-bottom: 4px;">Reship Reason *</label>
+                        <select name="reason" id="dash-reship-reason" required class="form-control" style="width: 100%; padding: 7px 10px; font-size: 0.85rem; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-surface);">
+                            <option value="Customer Requested Redelivery">Customer Requested Redelivery</option>
+                            <option value="Address Corrected / Verified">Address Corrected / Verified</option>
+                            <option value="Customer Phone Reached / Confirmed">Customer Phone Reached / Confirmed</option>
+                            <option value="Fresh Plant Replacement Packaged">Fresh Plant Replacement Packaged</option>
+                            <option value="Courier Delivery Issue / Alternative Courier">Courier Delivery Issue / Alternative Courier</option>
+                            <option value="Other">Other</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label style="display: block; font-size: 0.74rem; font-weight: 600; color: var(--color-muted); margin-bottom: 4px;">Notes / Remarks (Optional)</label>
+                        <textarea name="notes" id="dash-reship-notes" rows="2" class="form-control" placeholder="Add operational notes or customer communication summary..." style="width: 100%; padding: 7px 10px; font-size: 0.85rem; border: 1px solid var(--color-border); border-radius: 6px; resize: vertical;"></textarea>
+                    </div>
+                </div>
+
+                <div style="padding: 14px 22px; background: var(--color-surface-alt, #f8fafc); border-top: 1px solid var(--color-border); display: flex; justify-content: flex-end; gap: 8px; border-bottom-left-radius: 14px; border-bottom-right-radius: 14px;">
+                    <button type="button" onclick="closeDashRtoReshipModal()" class="btn" style="padding: 6px 14px; font-size: 0.82rem;">Cancel</button>
+                    <button type="submit" class="btn btn-primary" style="padding: 6px 16px; font-size: 0.82rem; font-weight: 600; background: #0284c7; border-color: #0284c7;">Confirm &amp; Queue Reship</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {{-- ── Dashboard RTO Close / Discard Modal ───────────────────────── --}}
+    <div id="dash-rto-close-modal" style="
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.55);
+        backdrop-filter: blur(4px);
+        z-index: 9999;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        opacity: 0;
+        transition: opacity 0.2s ease-in-out;
+    ">
+        <div class="dash-close-card" style="
+            background: var(--color-surface, #ffffff);
+            border-radius: 14px;
+            box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1), 0 8px 10px -6px rgba(0,0,0,0.1);
+            width: 100%;
+            max-width: 490px;
+            overflow: hidden;
+            border: 1px solid var(--color-border);
+            transform: scale(0.96);
+            transition: transform 0.2s ease-in-out;
+        ">
+            <form id="dash-rto-close-form" method="POST" action="">
+                @csrf
+                <input type="hidden" name="redirect_to" value="{{ route('dashboard') }}">
+
+                <div style="padding: 18px 22px; border-bottom: 1px solid var(--color-border); display: flex; align-items: center; justify-content: space-between;">
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <div style="width: 32px; height: 32px; border-radius: 8px; background: #fef2f2; color: #dc2626; display: flex; align-items: center; justify-content: center;">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="9" x2="15" y2="15"/><line x1="15" y1="9" x2="9" y2="15"/></svg>
+                        </div>
+                        <div>
+                            <h3 style="margin: 0; font-size: 1.02rem; font-weight: 700; color: var(--color-text);">Discard / Close RTO <span id="dash-close-order-number" style="color: #dc2626; font-family: 'IBM Plex Mono', monospace;"></span></h3>
+                            <p style="margin: 2px 0 0 0; font-size: 0.76rem; color: var(--color-muted);">Record parcel inspection disposition and close returned order.</p>
+                        </div>
+                    </div>
+                    <button type="button" onclick="closeDashRtoCloseModal()" style="background: none; border: none; font-size: 1.25rem; color: var(--color-muted); cursor: pointer; padding: 4px 8px; line-height: 1;">&times;</button>
+                </div>
+
+                <div style="padding: 18px 22px; display: grid; gap: 12px;">
+                    <div>
+                        <label style="display: block; font-size: 0.74rem; font-weight: 600; color: var(--color-muted); margin-bottom: 4px;">Parcel Disposition *</label>
+                        <select name="disposition" id="dash-close-disposition" required class="form-control" style="width: 100%; padding: 7px 10px; font-size: 0.85rem; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-surface);">
+                            <option value="damaged">Damaged in Transit / Discarded</option>
+                            <option value="restocked">Restocked to Nursery Inventory</option>
+                            <option value="customer_cancelled">Customer Cancelled / Refunded</option>
+                            <option value="project_completed">Client Project Completed / Expired</option>
+                            <option value="other">Other Closed Disposition</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label style="display: block; font-size: 0.74rem; font-weight: 600; color: var(--color-muted); margin-bottom: 4px;">Final Order Status *</label>
+                        <select name="order_status" id="dash-close-order-status" required class="form-control" style="width: 100%; padding: 7px 10px; font-size: 0.85rem; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-surface);">
+                            <option value="cancelled">Cancelled</option>
+                            <option value="completed">Completed</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label style="display: block; font-size: 0.74rem; font-weight: 600; color: var(--color-muted); margin-bottom: 4px;">Inspection Remarks (Optional)</label>
+                        <textarea name="notes" id="dash-close-notes" rows="2" class="form-control" placeholder="Plant health status, nursery intake confirmation, manager remarks..." style="width: 100%; padding: 7px 10px; font-size: 0.85rem; border: 1px solid var(--color-border); border-radius: 6px; resize: vertical;"></textarea>
+                    </div>
+                </div>
+
+                <div style="padding: 14px 22px; background: var(--color-surface-alt, #f8fafc); border-top: 1px solid var(--color-border); display: flex; justify-content: flex-end; gap: 8px;">
+                    <button type="button" onclick="closeDashRtoCloseModal()" class="btn" style="padding: 6px 14px; font-size: 0.82rem;">Cancel</button>
+                    <button type="submit" class="btn" style="padding: 6px 16px; font-size: 0.82rem; font-weight: 600; background: #dc2626; color: #ffffff; border-color: #dc2626;">Confirm &amp; Discard / Close</button>
+                </div>
+            </form>
+        </div>
+    </div>
 
 @endsection
 
@@ -592,15 +957,6 @@
             }
         });
 
-        new Chart(document.getElementById('dailyOrdersChart'), {
-            type: 'line',
-            data: {
-                labels: @json($dailyOrderLabels),
-                datasets: [{ data: @json($dailyOrderValues), borderColor: '#101826', backgroundColor: 'rgba(16,24,38,0.08)', tension: 0.35 }]
-            },
-            options: chartOptions
-        });
-
         new Chart(document.getElementById('dailyShipmentsChart'), {
             type: 'line',
             data: {
@@ -608,6 +964,102 @@
                 datasets: [{ data: @json($dailyShipmentValues), borderColor: '#2f6d4f', backgroundColor: 'rgba(47,109,79,0.10)', tension: 0.35 }]
             },
             options: chartOptions
+        });
+
+        /* ── Dashboard RTO Reship & Close Modal Handlers ── */
+        window.openDashRtoReshipModal = function(order) {
+            const modal = document.getElementById('dash-rto-reship-modal');
+            const form = document.getElementById('dash-rto-reship-form');
+            if (!modal || !form || !order) return;
+
+            form.action = `/orders/${order.id}/rto/reship`;
+            const numSpan = document.getElementById('dash-reship-order-number');
+            if (numSpan) numSpan.textContent = '#' + (order.order_number || order.id);
+
+            const nameInput = document.getElementById('dash-reship-name');
+            if (nameInput) nameInput.value = order.customer_name || '';
+
+            const phoneInput = document.getElementById('dash-reship-phone');
+            if (phoneInput) phoneInput.value = order.customer_phone || '';
+
+            const addr1Input = document.getElementById('dash-reship-addr1');
+            if (addr1Input) addr1Input.value = order.address_line1 || '';
+
+            const addr2Input = document.getElementById('dash-reship-addr2');
+            if (addr2Input) addr2Input.value = order.address_line2 || '';
+
+            const landmarkInput = document.getElementById('dash-reship-landmark');
+            if (landmarkInput) landmarkInput.value = order.landmark || '';
+
+            const cityInput = document.getElementById('dash-reship-city');
+            if (cityInput) cityInput.value = order.city || '';
+
+            const stateInput = document.getElementById('dash-reship-state');
+            if (stateInput) stateInput.value = order.state || '';
+
+            const pinInput = document.getElementById('dash-reship-pincode');
+            if (pinInput) pinInput.value = order.pincode || '';
+
+            modal.style.display = 'flex';
+            requestAnimationFrame(() => {
+                modal.style.opacity = '1';
+                const card = modal.querySelector('.dash-reship-card');
+                if (card) card.style.transform = 'scale(1)';
+            });
+        };
+
+        window.closeDashRtoReshipModal = function() {
+            const modal = document.getElementById('dash-rto-reship-modal');
+            if (!modal) return;
+            modal.style.opacity = '0';
+            const card = modal.querySelector('.dash-reship-card');
+            if (card) card.style.transform = 'scale(0.96)';
+            setTimeout(() => {
+                modal.style.display = 'none';
+            }, 180);
+        };
+
+        window.openDashRtoCloseModal = function(order) {
+            const modal = document.getElementById('dash-rto-close-modal');
+            const form = document.getElementById('dash-rto-close-form');
+            if (!modal || !form || !order) return;
+
+            form.action = `/orders/${order.id}/rto/close`;
+            const numSpan = document.getElementById('dash-close-order-number');
+            if (numSpan) numSpan.textContent = '#' + (order.order_number || order.id);
+
+            modal.style.display = 'flex';
+            requestAnimationFrame(() => {
+                modal.style.opacity = '1';
+                const card = modal.querySelector('.dash-close-card');
+                if (card) card.style.transform = 'scale(1)';
+            });
+        };
+
+        window.closeDashRtoCloseModal = function() {
+            const modal = document.getElementById('dash-rto-close-modal');
+            if (!modal) return;
+            modal.style.opacity = '0';
+            const card = modal.querySelector('.dash-close-card');
+            if (card) card.style.transform = 'scale(0.96)';
+            setTimeout(() => {
+                modal.style.display = 'none';
+            }, 180);
+        };
+
+        document.addEventListener('DOMContentLoaded', function() {
+            const reshipModal = document.getElementById('dash-rto-reship-modal');
+            if (reshipModal) {
+                reshipModal.addEventListener('click', function(e) {
+                    if (e.target === reshipModal) closeDashRtoReshipModal();
+                });
+            }
+            const closeModal = document.getElementById('dash-rto-close-modal');
+            if (closeModal) {
+                closeModal.addEventListener('click', function(e) {
+                    if (e.target === closeModal) closeDashRtoCloseModal();
+                });
+            }
         });
 
 

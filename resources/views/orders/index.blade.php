@@ -1449,8 +1449,17 @@
                                     @endif
                                 </div>
                             @else
-                                <div class="shipment-suggestion" data-order-id="{{ $order->id }}" style="font-size:0.70rem; line-height:1.2;">
-                                    <button type="button" onclick="getSingleSuggestion({{ $order->id }}, this)" style="background:none; border:none; color:var(--color-brand); font-size:0.80rem; font-weight:700; text-decoration:underline; cursor:pointer; padding:0; line-height:1.2;">Get Suggestion</button>
+                                @php
+                                    $isLostShipment = $order->hasLostShipment() || strtolower((string)($order->shipment_status ?? '')) === 'lost';
+                                @endphp
+                                <div @if(!$isLostShipment) class="shipment-suggestion" data-order-id="{{ $order->id }}" @endif style="font-size:0.70rem; line-height:1.2;">
+                                    @if($isLostShipment)
+                                        <div style="font-weight:700; font-size:0.80rem; color:#EF4444; margin-bottom:1px; line-height:1.2; letter-spacing:0.3px;">
+                                            Lost shipment
+                                        </div>
+                                    @else
+                                        <button type="button" onclick="getSingleSuggestion({{ $order->id }}, this)" style="background:none; border:none; color:var(--color-brand); font-size:0.80rem; font-weight:700; text-decoration:underline; cursor:pointer; padding:0; line-height:1.2;">Get Suggestion</button>
+                                    @endif
                                     @php
                                         $targetDate = $order->effective_target_date;
                                     @endphp
