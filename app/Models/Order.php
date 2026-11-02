@@ -70,6 +70,12 @@ final class Order extends Model
         'awb_number',
         'tracking_url',
         'shipped_at',
+        'rto_decision',
+        'rto_disposition',
+        'rto_decision_notes',
+        'rto_decided_at',
+        'rto_decided_by',
+        'reship_count',
     ];
 
     protected function casts(): array
@@ -84,6 +90,8 @@ final class Order extends Model
             'last_tracking_at' => 'datetime',
             'expected_delivery_at' => 'datetime',
             'shipped_at' => 'datetime',
+            'rto_decided_at' => 'datetime',
+            'reship_count' => 'integer',
             'movement_summary' => 'array',
             'shipping_cost' => 'decimal:2',
             'length' => 'decimal:2',
@@ -447,6 +455,11 @@ final class Order extends Model
         return false;
     }
 
+    public function isRtoActionRequired(): bool
+    {
+        return $this->isRtoDelivered() && empty($this->rto_decision);
+    }
+
     public function getShipmentAgeDaysAttribute(): ?int
     {
         $manifestDate = $this->manifested_at_date;
@@ -604,6 +617,11 @@ final class Order extends Model
         return $this->belongsTo(ShipmentLog::class, 'shipment_id');
     }
 
+    public function rtoDecidedByUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'rto_decided_by');
+    }
+
     public function getCityAndPincodeAttribute(): string
     {
         $city = trim($this->city ?? '');
@@ -672,6 +690,14 @@ final class Order extends Model
 
     public function hasLostShipment(): bool
     {
+        if ($this->relationLoaded('latestShipmentLog') && $this->latestShipmentLog?->shipment_status === 'lost') {
+            return true;
+        }
+
+        if ($this->relationLoaded('shipmentLogs')) {
+            return $this->shipmentLogs->contains(fn ($log) => $log->shipment_status === 'lost');
+        }
+
         return $this->shipmentLogs()->where('shipment_status', 'lost')->exists();
     }
 

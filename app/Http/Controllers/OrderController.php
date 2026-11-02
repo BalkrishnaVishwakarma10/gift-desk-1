@@ -1493,6 +1493,203 @@ final class OrderController extends Controller
         return back()->with('success', "Shipment marked as {$reason}. Order #{$order->order_number} is now ready for re-booking.");
     }
 
+    public function reshipRto(Request $request, Order $order): RedirectResponse
+    {
+        if (! $order->isRtoDelivered()) {
+            return back()->withErrors('Only RTO Delivered orders can be reshipped.');
+        }
+
+        $validated = $request->validate([
+            'customer_name' => ['required', 'string', 'max:255'],
+            'customer_phone' => ['required', 'string', 'max:20'],
+            'address_line1' => ['required', 'string', 'max:255'],
+            'address_line2' => ['nullable', 'string', 'max:255'],
+            'landmark' => ['nullable', 'string', 'max:255'],
+            'city' => ['required', 'string', 'max:100'],
+            'state' => ['nullable', 'string', 'max:100'],
+            'pincode' => ['required', 'string', 'max:20'],
+            'reason' => ['required', 'string', 'max:255'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $oldAwb = $order->awb_number ?: ($order->latest_shipment_log?->tracking_number ?? 'N/A');
+        $oldCourier = $order->courier_name ?: ($order->latest_shipment_log?->courier_name ?? 'N/A');
+        $reason = trim($validated['reason']);
+        $notes = trim($validated['notes'] ?? '');
+
+        DB::transaction(function () use ($order, $validated, $oldAwb, $oldCourier, $reason, $notes) {
+            // 1. Log previous shipment history before reset
+            ShipmentLog::create([
+                'order_id' => $order->id,
+                'shipment_status' => 'rto_reship',
+                'tracking_number' => $oldAwb,
+                'courier_name' => $oldCourier,
+                'remarks' => "RTO Reship initiated: {$reason}." . ($notes ? " Note: {$notes}" : ''),
+                'metadata' => [
+                    'previous_awb' => $oldAwb,
+                    'previous_courier' => $oldCourier,
+                    'reship_reason' => $reason,
+                    'user_note' => $notes,
+                    'decided_by' => auth()->id(),
+                    'decided_by_name' => auth()->user()?->name,
+                ],
+            ]);
+
+            // 2. Add OrderNote
+            $noteText = "RTO Reship Initiated\n"
+                . "Previous Courier: {$oldCourier}\n"
+                . "Previous AWB: {$oldAwb}\n"
+                . "Reason: {$reason}\n"
+                . ($notes ? "Notes: {$notes}\n" : '')
+                . "Destination: {$validated['customer_name']} ({$validated['customer_phone']}), {$validated['city']} - {$validated['pincode']}";
+
+            OrderNote::create([
+                'order_id' => $order->id,
+                'user_id' => auth()->id(),
+                'note' => $noteText,
+            ]);
+
+            // 3. Update destination details and reset shipment state for rebooking
+            $addressParts = array_filter([
+                $validated['address_line1'],
+                $validated['address_line2'] ?? null,
+                ! empty($validated['landmark']) ? 'Landmark: '.$validated['landmark'] : null,
+            ]);
+            $shippingAddress = implode(', ', $addressParts);
+
+            $order->forceFill([
+                'customer_name' => $validated['customer_name'],
+                'customer_phone' => $validated['customer_phone'],
+                'address_line1' => $validated['address_line1'],
+                'address_line2' => $validated['address_line2'] ?? null,
+                'landmark' => $validated['landmark'] ?? null,
+                'shipping_address' => $shippingAddress ?: $order->shipping_address,
+                'city' => $validated['city'],
+                'pincode' => $validated['pincode'],
+                'status' => 'pending',
+                'shipment_status' => 'not_booked',
+                'printing_status' => 'not_printed',
+                'awb_number' => null,
+                'tracking_url' => null,
+                'courier_name' => null,
+                'manifest_id' => null,
+                'shipment_id' => null,
+                'ship_id' => null,
+                'reference_id' => null,
+                'is_stuck' => false,
+                'stuck_reason' => null,
+                'stuck_detected_at' => null,
+                'current_location' => null,
+                'last_movement_at' => null,
+                'last_tracking_at' => null,
+                'expected_delivery_at' => null,
+                'normalized_shipment_status' => null,
+                'movement_summary' => null,
+                'rto_decision' => 'reship',
+                'rto_disposition' => 'reship_queued',
+                'rto_decision_notes' => $notes ?: $reason,
+                'rto_decided_at' => now(),
+                'rto_decided_by' => auth()->id(),
+                'reship_count' => ((int) $order->reship_count) + 1,
+            ])->save();
+
+            // 4. Activity Log
+            $this->activityLogger->record(
+                module: 'orders',
+                action: 'rto_reship',
+                previousValue: [],
+                newValue: [],
+                status: 'success',
+                metadata: [
+                    'order_id' => $order->id,
+                    'order_number' => $order->order_number,
+                    'reason' => $reason,
+                    'summary' => "RTO Order #{$order->order_number} marked for reshipment (Cycle #{$order->reship_count}).",
+                ]
+            );
+        });
+
+        if ($request->filled('redirect_to')) {
+            return redirect($request->input('redirect_to'))
+                ->with('success', "Order #{$order->order_number} has been queued for reshipment. You can now book a new courier.");
+        }
+
+        return redirect()->route('orders.show', $order)
+            ->with('success', "Order #{$order->order_number} has been queued for reshipment. You can now book a new courier.");
+    }
+
+    public function closeRto(Request $request, Order $order): RedirectResponse
+    {
+        if (! $order->isRtoDelivered()) {
+            return back()->withErrors('Only RTO Delivered orders can be closed.');
+        }
+
+        $validated = $request->validate([
+            'disposition' => ['required', 'string', 'in:restocked,damaged,customer_cancelled,project_completed,other'],
+            'order_status' => ['required', 'string', 'in:completed,cancelled'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $disposition = $validated['disposition'];
+        $notes = trim($validated['notes'] ?? '');
+        $status = $validated['order_status'];
+
+        $dispositionLabel = match ($disposition) {
+            'restocked' => 'Restocked to Inventory',
+            'damaged' => 'Damaged / Discarded',
+            'customer_cancelled' => 'Customer Cancelled',
+            'project_completed' => 'Client Project Completed',
+            default => 'Closed / Other',
+        };
+
+        DB::transaction(function () use ($order, $disposition, $notes, $status, $dispositionLabel) {
+            // 1. OrderNote
+            $noteText = "RTO Closed: {$dispositionLabel}\n"
+                . "Order Status: " . ucfirst($status) . "\n"
+                . ($notes ? "Notes: {$notes}" : '');
+
+            OrderNote::create([
+                'order_id' => $order->id,
+                'user_id' => auth()->id(),
+                'note' => $noteText,
+            ]);
+
+            // 2. Update order
+            $order->forceFill([
+                'status' => $status,
+                'rto_decision' => 'closed',
+                'rto_disposition' => $disposition,
+                'rto_decision_notes' => $notes ?: $dispositionLabel,
+                'rto_decided_at' => now(),
+                'rto_decided_by' => auth()->id(),
+            ])->save();
+
+            // 3. Activity Log
+            $this->activityLogger->record(
+                module: 'orders',
+                action: 'rto_close',
+                previousValue: [],
+                newValue: [],
+                status: 'success',
+                metadata: [
+                    'order_id' => $order->id,
+                    'order_number' => $order->order_number,
+                    'disposition' => $disposition,
+                    'status' => $status,
+                    'summary' => "RTO Order #{$order->order_number} closed with disposition: {$dispositionLabel}.",
+                ]
+            );
+        });
+
+        if ($request->filled('redirect_to')) {
+            return redirect($request->input('redirect_to'))
+                ->with('success', "Order #{$order->order_number} has been closed ({$dispositionLabel}).");
+        }
+
+        return redirect()->route('orders.show', $order)
+            ->with('success', "Order #{$order->order_number} has been closed ({$dispositionLabel}).");
+    }
+
     private function resolveTrackingUrl(string $courier, string $awb, ?string $providedUrl = null): string
     {
         if (! empty($providedUrl) && filter_var($providedUrl, FILTER_VALIDATE_URL)) {

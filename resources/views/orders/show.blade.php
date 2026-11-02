@@ -79,6 +79,18 @@
         </button>
     @endif
 
+    {{-- RTO Action Buttons --}}
+    @if($order->isRtoDelivered() && $order->rto_decision !== 'closed')
+        <button type="button" class="btn" onclick="openReshipRtoModal()" style="cursor:pointer; display:inline-flex; align-items:center; background:#0284c7; color:#ffffff; border-color:#0284c7;">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;"><polyline points="1 4 1 10 7 10"/><polyline points="23 20 23 14 17 14"/><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"/></svg>
+            Reship Order
+        </button>
+        <button type="button" class="btn" onclick="openCloseRtoModal()" style="cursor:pointer; display:inline-flex; align-items:center; color:#dc2626; border-color:rgba(239,68,68,0.35); background:rgba(239,68,68,0.04);">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="9" x2="15" y2="15"/><line x1="15" y1="9" x2="9" y2="15"/></svg>
+            Close RTO
+        </button>
+    @endif
+
     {{-- Manual Booking Button --}}
     @if($order->shipment_status === 'not_booked' || $order->shipment_status === 'ready_for_packing' || $order->shipment_status === 'cancelled')
         <button type="button" class="btn" onclick="openShowManualBookingModal()" style="cursor:pointer; display:inline-flex; align-items:center;">
@@ -383,6 +395,45 @@
     </div>
 </div>
 
+{{-- ── RTO Decision Status Banner ───────────────────────── --}}
+@if($order->rto_decision === 'closed')
+    <div style="margin-bottom: 20px; padding: 12px 18px; background: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid #64748b; border-radius: 10px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
+        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 0.85rem;">
+            <span style="display: inline-flex; align-items: center; gap: 5px; color: #475569; font-weight: 700; text-transform: uppercase; font-size: 0.78rem; letter-spacing: 0.02em;">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="9" x2="15" y2="15"/><line x1="15" y1="9" x2="9" y2="15"/></svg>
+                RTO Closed: {{ ucfirst(str_replace('_', ' ', (string)($order->rto_disposition ?: 'closed'))) }}
+            </span>
+            @if($order->rto_decision_notes)
+                <span style="color: var(--color-muted);">•</span>
+                <span style="color: var(--color-muted); font-style: italic;">“{{ $order->rto_decision_notes }}”</span>
+            @endif
+        </div>
+        @if($order->rto_decided_at)
+            <div style="font-size: 0.75rem; color: var(--color-muted); font-family: 'IBM Plex Mono', monospace;">
+                Closed on {{ $order->rto_decided_at->format('d M Y, h:i A') }}
+            </div>
+        @endif
+    </div>
+@elseif($order->rto_decision === 'reship')
+    <div style="margin-bottom: 20px; padding: 12px 18px; background: #eff6ff; border: 1px solid #bfdbfe; border-left: 4px solid #3b82f6; border-radius: 10px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
+        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 0.85rem;">
+            <span style="display: inline-flex; align-items: center; gap: 5px; color: #1d4ed8; font-weight: 700; text-transform: uppercase; font-size: 0.78rem; letter-spacing: 0.02em;">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><polyline points="23 20 23 14 17 14"/><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"/></svg>
+                RTO Reshipped (Cycle #{{ $order->reship_count }})
+            </span>
+            @if($order->rto_decision_notes)
+                <span style="color: var(--color-muted);">•</span>
+                <span style="color: var(--color-muted); font-style: italic;">“{{ $order->rto_decision_notes }}”</span>
+            @endif
+        </div>
+        @if($order->rto_decided_at)
+            <div style="font-size: 0.75rem; color: var(--color-muted); font-family: 'IBM Plex Mono', monospace;">
+                Reshipped on {{ $order->rto_decided_at->format('d M Y, h:i A') }}
+            </div>
+        @endif
+    </div>
+@endif
+
 {{-- Quick Status & Meta Banner --}}
 <div class="card" style="margin-bottom: 20px; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 12px; box-shadow: 0 1px 2px rgba(0,0,0,0.02);">
     <div style="display: flex; align-items: center; gap: 18px; flex-wrap: wrap;">
@@ -449,6 +500,17 @@
         <span style="display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--color-border); background: var(--color-surface-alt, #f7f8fa); color: var(--color-text); border-radius: 6px; padding: 4px 10px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em;">
             <span style="color: var(--color-muted); font-size: 0.68rem;">Label:</span> {{ str_replace('_', ' ', $order->printing_status) }}
         </span>
+
+        {{-- RTO Disposition Pill --}}
+        @if($order->rto_decision === 'closed')
+            <span style="display: inline-flex; align-items: center; gap: 4px; border: 1px solid #cbd5e1; background: #f1f5f9; color: #475569; border-radius: 6px; padding: 4px 10px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em;">
+                <span style="opacity: 0.8; font-size: 0.68rem;">RTO:</span> RTO Closed: {{ ucfirst(str_replace('_', ' ', (string)($order->rto_disposition ?: 'closed'))) }}
+            </span>
+        @elseif($order->rto_decision === 'reship')
+            <span style="display: inline-flex; align-items: center; gap: 4px; border: 1px solid #bfdbfe; background: #eff6ff; color: #1d4ed8; border-radius: 6px; padding: 4px 10px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em;">
+                <span style="opacity: 0.8; font-size: 0.68rem;">RTO:</span> RTO Reshipped (Cycle #{{ $order->reship_count }})
+            </span>
+        @endif
     </div>
 </div>
 
@@ -857,6 +919,276 @@
                 <span>Download Label</span>
             </button>
         </div>
+    </div>
+</div>
+
+{{-- ── RTO Reship Modal ───────────────────────── --}}
+<div id="rto-reship-modal" style="
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.5);
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+    z-index: 99999;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: opacity 180ms ease;
+">
+    <div class="rto-reship-card" style="
+        background: var(--color-surface, #fff);
+        border: 1px solid var(--color-border);
+        border-radius: 16px;
+        box-shadow: 0 20px 50px rgba(15, 23, 42, 0.2);
+        width: 100%;
+        max-width: 620px;
+        max-height: 90vh;
+        overflow-y: auto;
+        padding: 24px;
+        transform: scale(0.95);
+        transition: transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1);
+        position: relative;
+    ">
+        {{-- Header --}}
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; border-bottom:1px solid var(--color-border); padding-bottom:12px;">
+            <div>
+                <h3 style="font-size:1.15rem; font-weight:700; color:#0284c7; margin:0; display:flex; align-items:center; gap:8px;">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><polyline points="23 20 23 14 17 14"/><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"/></svg>
+                    Reship Order
+                </h3>
+                <div style="font-size:0.78rem; color:var(--color-muted); margin-top:2px;">
+                    Update destination address and queue order for re-dispatch
+                </div>
+            </div>
+            <button type="button" onclick="closeReshipRtoModal()" style="background:none; border:none; color:var(--color-muted); cursor:pointer; padding:6px; border-radius:6px; display:inline-flex; align-items:center; justify-content:center;">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+        </div>
+
+        {{-- Order Info Pill --}}
+        <div style="background:rgba(2,132,199,0.05); border:1px solid rgba(2,132,199,0.2); border-radius:8px; padding:10px 14px; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <div>
+                <span style="font-size:0.72rem; color:var(--color-muted); display:block;">Order</span>
+                <strong style="font-family:'IBM Plex Mono',monospace; font-size:0.88rem; color:var(--color-text);">#{{ $order->order_number }}</strong>
+            </div>
+            <div>
+                <span style="font-size:0.72rem; color:var(--color-muted); display:block;">Returned Courier</span>
+                <strong style="font-size:0.85rem; color:var(--color-text);">{{ $order->courier_name ?: ($order->latest_shipment_log?->courier_name ?? '—') }}</strong>
+            </div>
+            <div>
+                <span style="font-size:0.72rem; color:var(--color-muted); display:block;">Returned AWB</span>
+                <strong style="font-family:'IBM Plex Mono',monospace; font-size:0.85rem; color:var(--color-text);">{{ $order->awb_number ?: ($order->latest_shipment_log?->tracking_number ?? '—') }}</strong>
+            </div>
+            <div>
+                <span style="font-size:0.72rem; color:var(--color-muted); display:block;">Cycle</span>
+                <strong style="font-size:0.85rem; color:#0284c7;">#{{ (int)$order->reship_count }} &rarr; #{{ (int)$order->reship_count + 1 }}</strong>
+            </div>
+        </div>
+
+        <form action="{{ route('orders.rto.reship', $order) }}" method="POST" id="rto-reship-form">
+            @csrf
+            <div style="display:flex; flex-direction:column; gap:12px; margin-bottom:18px;">
+                {{-- Customer Name & Phone --}}
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+                    <div>
+                        <label style="display:block; font-size:0.82rem; font-weight:600; color:var(--color-text); margin-bottom:4px;">
+                            Customer Name <span style="color:#ef4444;">*</span>
+                        </label>
+                        <input type="text" name="customer_name" value="{{ old('customer_name', $order->customer_name) }}" required class="form-control" style="width:100%; padding:8px 10px; font-size:0.85rem; border-radius:6px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text);">
+                    </div>
+                    <div>
+                        <label style="display:block; font-size:0.82rem; font-weight:600; color:var(--color-text); margin-bottom:4px;">
+                            Customer Phone <span style="color:#ef4444;">*</span>
+                        </label>
+                        <input type="text" name="customer_phone" value="{{ old('customer_phone', $order->customer_phone) }}" required class="form-control" style="width:100%; padding:8px 10px; font-size:0.85rem; border-radius:6px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text);">
+                    </div>
+                </div>
+
+                {{-- Address Line 1 --}}
+                <div>
+                    <label style="display:block; font-size:0.82rem; font-weight:600; color:var(--color-text); margin-bottom:4px;">
+                        Address Line 1 <span style="color:#ef4444;">*</span>
+                    </label>
+                    <input type="text" name="address_line1" value="{{ old('address_line1', $order->address_line1) }}" required class="form-control" style="width:100%; padding:8px 10px; font-size:0.85rem; border-radius:6px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text);">
+                </div>
+
+                {{-- Address Line 2 & Landmark --}}
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+                    <div>
+                        <label style="display:block; font-size:0.82rem; font-weight:600; color:var(--color-text); margin-bottom:4px;">
+                            Address Line 2
+                        </label>
+                        <input type="text" name="address_line2" value="{{ old('address_line2', $order->address_line2) }}" class="form-control" style="width:100%; padding:8px 10px; font-size:0.85rem; border-radius:6px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text);">
+                    </div>
+                    <div>
+                        <label style="display:block; font-size:0.82rem; font-weight:600; color:var(--color-text); margin-bottom:4px;">
+                            Landmark
+                        </label>
+                        <input type="text" name="landmark" value="{{ old('landmark', $order->landmark) }}" class="form-control" style="width:100%; padding:8px 10px; font-size:0.85rem; border-radius:6px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text);">
+                    </div>
+                </div>
+
+                {{-- City, State, Pincode --}}
+                <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px;">
+                    <div>
+                        <label style="display:block; font-size:0.82rem; font-weight:600; color:var(--color-text); margin-bottom:4px;">
+                            City <span style="color:#ef4444;">*</span>
+                        </label>
+                        <input type="text" name="city" value="{{ old('city', $order->extracted_city ?: ($order->city ?? '')) }}" required class="form-control" style="width:100%; padding:8px 10px; font-size:0.85rem; border-radius:6px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text);">
+                    </div>
+                    <div>
+                        <label style="display:block; font-size:0.82rem; font-weight:600; color:var(--color-text); margin-bottom:4px;">
+                            State
+                        </label>
+                        <input type="text" name="state" value="{{ old('state', $order->extracted_state ?: ($order->state ?? '')) }}" class="form-control" style="width:100%; padding:8px 10px; font-size:0.85rem; border-radius:6px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text);">
+                    </div>
+                    <div>
+                        <label style="display:block; font-size:0.82rem; font-weight:600; color:var(--color-text); margin-bottom:4px;">
+                            Pincode <span style="color:#ef4444;">*</span>
+                        </label>
+                        <input type="text" name="pincode" value="{{ old('pincode', $order->extracted_pincode ?: ($order->pincode ?? '')) }}" required class="form-control" style="width:100%; padding:8px 10px; font-size:0.85rem; border-radius:6px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text);">
+                    </div>
+                </div>
+
+                {{-- Reship Reason --}}
+                <div>
+                    <label style="display:block; font-size:0.82rem; font-weight:600; color:var(--color-text); margin-bottom:4px;">
+                        Reship Reason <span style="color:#ef4444;">*</span>
+                    </label>
+                    <input type="text" name="reason" value="{{ old('reason', 'Customer confirmed updated address') }}" required placeholder="e.g. Customer confirmed updated address, re-attempt requested" class="form-control" style="width:100%; padding:8px 10px; font-size:0.85rem; border-radius:6px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text);">
+                </div>
+
+                {{-- Notes --}}
+                <div>
+                    <label style="display:block; font-size:0.82rem; font-weight:600; color:var(--color-text); margin-bottom:4px;">
+                        Internal Notes / Dispatch Instructions
+                    </label>
+                    <textarea name="notes" rows="2" placeholder="Optional notes for packing or dispatch team..." class="form-control" style="width:100%; padding:8px 10px; font-size:0.85rem; border-radius:6px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text); resize:vertical;">{{ old('notes') }}</textarea>
+                </div>
+            </div>
+
+            {{-- Actions --}}
+            <div style="display:flex; justify-content:flex-end; gap:10px; border-top:1px solid var(--color-border); padding-top:14px;">
+                <button type="button" class="btn" onclick="closeReshipRtoModal()" style="padding:7px 16px; font-size:0.85rem;">Cancel</button>
+                <button type="submit" class="btn" style="padding:7px 18px; font-size:0.85rem; background:#0284c7; color:#ffffff; border-color:#0284c7; display:inline-flex; align-items:center; gap:6px; font-weight:600;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><polyline points="23 20 23 14 17 14"/><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"/></svg>
+                    Confirm & Queue Reshipment
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{{-- ── RTO Close Modal ───────────────────────── --}}
+<div id="rto-close-modal" style="
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.5);
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+    z-index: 99999;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: opacity 180ms ease;
+">
+    <div class="rto-close-card" style="
+        background: var(--color-surface, #fff);
+        border: 1px solid var(--color-border);
+        border-radius: 16px;
+        box-shadow: 0 20px 50px rgba(15, 23, 42, 0.2);
+        width: 100%;
+        max-width: 520px;
+        max-height: 90vh;
+        overflow-y: auto;
+        padding: 24px;
+        transform: scale(0.95);
+        transition: transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1);
+        position: relative;
+    ">
+        {{-- Header --}}
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; border-bottom:1px solid var(--color-border); padding-bottom:12px;">
+            <div>
+                <h3 style="font-size:1.15rem; font-weight:700; color:#dc2626; margin:0; display:flex; align-items:center; gap:8px;">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="9" x2="15" y2="15"/><line x1="15" y1="9" x2="9" y2="15"/></svg>
+                    Close RTO
+                </h3>
+                <div style="font-size:0.78rem; color:var(--color-muted); margin-top:2px;">
+                    Record physical parcel disposition and close order handling
+                </div>
+            </div>
+            <button type="button" onclick="closeCloseRtoModal()" style="background:none; border:none; color:var(--color-muted); cursor:pointer; padding:6px; border-radius:6px; display:inline-flex; align-items:center; justify-content:center;">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+        </div>
+
+        {{-- Order Info Pill --}}
+        <div style="background:rgba(239,68,68,0.05); border:1px solid rgba(239,68,68,0.2); border-radius:8px; padding:10px 14px; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <div>
+                <span style="font-size:0.72rem; color:var(--color-muted); display:block;">Order</span>
+                <strong style="font-family:'IBM Plex Mono',monospace; font-size:0.88rem; color:var(--color-text);">#{{ $order->order_number }}</strong>
+            </div>
+            <div>
+                <span style="font-size:0.72rem; color:var(--color-muted); display:block;">Customer</span>
+                <strong style="font-size:0.85rem; color:var(--color-text);">{{ $order->customer_name }}</strong>
+            </div>
+            <div>
+                <span style="font-size:0.72rem; color:var(--color-muted); display:block;">Returned AWB</span>
+                <strong style="font-family:'IBM Plex Mono',monospace; font-size:0.85rem; color:var(--color-text);">{{ $order->awb_number ?: ($order->latest_shipment_log?->tracking_number ?? '—') }}</strong>
+            </div>
+        </div>
+
+        <form action="{{ route('orders.rto.close', $order) }}" method="POST" id="rto-close-form">
+            @csrf
+            <div style="display:flex; flex-direction:column; gap:14px; margin-bottom:18px;">
+                {{-- Disposition --}}
+                <div>
+                    <label style="display:block; font-size:0.82rem; font-weight:600; color:var(--color-text); margin-bottom:4px;">
+                        Parcel Disposition <span style="color:#ef4444;">*</span>
+                    </label>
+                    <select name="disposition" id="rto-close-disposition" required class="form-control" style="width:100%; padding:8px 10px; font-size:0.85rem; border-radius:6px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text);">
+                        <option value="restocked" {{ old('disposition') === 'restocked' ? 'selected' : '' }}>Restocked</option>
+                        <option value="damaged" {{ old('disposition') === 'damaged' ? 'selected' : '' }}>Damaged</option>
+                        <option value="customer_cancelled" {{ old('disposition') === 'customer_cancelled' ? 'selected' : '' }}>Customer Cancelled</option>
+                        <option value="project_completed" {{ old('disposition') === 'project_completed' ? 'selected' : '' }}>Project Completed</option>
+                        <option value="other" {{ old('disposition') === 'other' ? 'selected' : '' }}>Other</option>
+                    </select>
+                </div>
+
+                {{-- Order Status --}}
+                <div>
+                    <label style="display:block; font-size:0.82rem; font-weight:600; color:var(--color-text); margin-bottom:4px;">
+                        Final Order Status <span style="color:#ef4444;">*</span>
+                    </label>
+                    <select name="order_status" id="rto-close-order-status" required class="form-control" style="width:100%; padding:8px 10px; font-size:0.85rem; border-radius:6px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text);">
+                        <option value="completed" {{ old('order_status', 'completed') === 'completed' ? 'selected' : '' }}>Completed</option>
+                        <option value="cancelled" {{ old('order_status') === 'cancelled' ? 'selected' : '' }}>Cancelled</option>
+                    </select>
+                    <div style="font-size:0.75rem; color:var(--color-muted); margin-top:3px;">
+                        Choose "Completed" if items were restocked or handled; choose "Cancelled" if the order is completely terminated.
+                    </div>
+                </div>
+
+                {{-- Notes --}}
+                <div>
+                    <label style="display:block; font-size:0.82rem; font-weight:600; color:var(--color-text); margin-bottom:4px;">
+                        Disposition Notes / Parcel Condition
+                    </label>
+                    <textarea name="notes" rows="3" placeholder="Enter physical inspection remarks (e.g. Plant healthy and restocked, broken pot, customer unreachable)..." class="form-control" style="width:100%; padding:8px 10px; font-size:0.85rem; border-radius:6px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text); resize:vertical;">{{ old('notes') }}</textarea>
+                </div>
+            </div>
+
+            {{-- Actions --}}
+            <div style="display:flex; justify-content:flex-end; gap:10px; border-top:1px solid var(--color-border); padding-top:14px;">
+                <button type="button" class="btn" onclick="closeCloseRtoModal()" style="padding:7px 16px; font-size:0.85rem;">Cancel</button>
+                <button type="submit" class="btn" style="padding:7px 18px; font-size:0.85rem; background:#dc2626; color:#ffffff; border-color:#dc2626; display:inline-flex; align-items:center; gap:6px; font-weight:600;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>
+                    Confirm Close RTO
+                </button>
+            </div>
+        </form>
     </div>
 </div>
 @endsection
@@ -1490,6 +1822,51 @@
         }, 180);
     };
 
+    /* ── RTO Reship & Close Modals ── */
+    window.openReshipRtoModal = function() {
+        const modal = document.getElementById('rto-reship-modal');
+        if (!modal) return;
+        modal.style.display = 'flex';
+        requestAnimationFrame(() => {
+            modal.style.opacity = '1';
+            const card = modal.querySelector('.rto-reship-card');
+            if (card) card.style.transform = 'scale(1)';
+        });
+    };
+
+    window.closeReshipRtoModal = function() {
+        const modal = document.getElementById('rto-reship-modal');
+        if (!modal) return;
+        modal.style.opacity = '0';
+        const card = modal.querySelector('.rto-reship-card');
+        if (card) card.style.transform = 'scale(0.95)';
+        setTimeout(() => {
+            modal.style.display = 'none';
+        }, 180);
+    };
+
+    window.openCloseRtoModal = function() {
+        const modal = document.getElementById('rto-close-modal');
+        if (!modal) return;
+        modal.style.display = 'flex';
+        requestAnimationFrame(() => {
+            modal.style.opacity = '1';
+            const card = modal.querySelector('.rto-close-card');
+            if (card) card.style.transform = 'scale(1)';
+        });
+    };
+
+    window.closeCloseRtoModal = function() {
+        const modal = document.getElementById('rto-close-modal');
+        if (!modal) return;
+        modal.style.opacity = '0';
+        const card = modal.querySelector('.rto-close-card');
+        if (card) card.style.transform = 'scale(0.95)';
+        setTimeout(() => {
+            modal.style.display = 'none';
+        }, 180);
+    };
+
     document.addEventListener('DOMContentLoaded', function() {
         const modal = document.getElementById('show-manual-booking-modal');
         if (modal) {
@@ -1504,6 +1881,22 @@
             lostModal.addEventListener('click', function(e) {
                 if (e.target === lostModal) {
                     closeMarkLostModal();
+                }
+            });
+        }
+        const reshipModal = document.getElementById('rto-reship-modal');
+        if (reshipModal) {
+            reshipModal.addEventListener('click', function(e) {
+                if (e.target === reshipModal) {
+                    closeReshipRtoModal();
+                }
+            });
+        }
+        const closeRtoModal = document.getElementById('rto-close-modal');
+        if (closeRtoModal) {
+            closeRtoModal.addEventListener('click', function(e) {
+                if (e.target === closeRtoModal) {
+                    closeCloseRtoModal();
                 }
             });
         }
