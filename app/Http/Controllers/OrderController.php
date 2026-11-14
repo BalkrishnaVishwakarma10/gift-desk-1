@@ -222,19 +222,21 @@ final class OrderController extends Controller
 
     public function show(Order $order): View
     {
-        $order->load(['project', 'items']);
+        $order->load(['project', 'items', 'rtoDecidedByUser', 'orderNotes.user']);
 
         // Fetch ShipmentLog entries
         $shipmentLogs = ShipmentLog::query()
             ->where('order_id', $order->id)
             ->get();
+        $order->setRelation('shipmentLogs', $shipmentLogs);
 
         $isShipmentBooked = $shipmentLogs->isNotEmpty() || ! in_array($order->shipment_status, ['not_booked', null], true);
 
         // Load all users to look up shipment log actions user names
         $users = User::all()->keyBy('id');
 
-        $systemEvents = [];
+        $initialEvents = [];
+        $actionEvents = [];
         $courierEvents = [];
         $seenKeys = [];
 
@@ -256,7 +258,7 @@ final class OrderController extends Controller
             $createdUser = $createLog?->user?->name ?? 'System';
             $createAction = $createLog && $createLog->action === 'import' ? 'Order Imported' : 'Order Created';
 
-            $systemEvents[] = [
+            $initialEvents[] = [
                 'type' => 'lifecycle',
                 'order_seq' => 1,
                 'label' => $createAction,
@@ -290,7 +292,7 @@ final class OrderController extends Controller
             $bookingUser = $bookingUserId && $users->has($bookingUserId) ? $users->get($bookingUserId)->name : $bookingCourier;
 
             $bookingDesc = "Shipment booked via {$bookingCourier}" . ($bookingAwb ? " (AWB: {$bookingAwb})" : '');
-            $systemEvents[] = [
+            $initialEvents[] = [
                 'type' => 'lifecycle',
                 'order_seq' => 2,
                 'label' => 'Shipment Booked',
@@ -329,7 +331,7 @@ final class OrderController extends Controller
             $manifestIdRef = $manifestIdVal ? "Manifest #{$manifestIdVal}" : '';
             $manifestDesc = 'Shipment manifested and handed over to courier'.($manifestCode ? " ({$manifestCode}" . ($manifestIdRef ? " · {$manifestIdRef}" : '') . ")" : '');
 
-            $systemEvents[] = [
+            $initialEvents[] = [
                 'type' => 'lifecycle',
                 'order_seq' => 3,
                 'label' => 'Shipment Manifested',
@@ -355,6 +357,7 @@ final class OrderController extends Controller
                 $label = match ($logStatus) {
                     'manifest_pending' => 'Shipment Manifest Pending',
                     'cancelled' => 'Shipment Booking Cancelled',
+                    'lost' => 'Shipment Marked as Lost',
                     default => 'Shipment ' . ucwords(str_replace('_', ' ', $logStatus)),
                 };
 
@@ -364,7 +367,7 @@ final class OrderController extends Controller
                 };
 
                 $logDate = $log->created_at ?? now();
-                $systemEvents[] = [
+                $actionEvents[] = [
                     'type' => 'lifecycle',
                     'order_seq' => 4,
                     'label' => $label,
@@ -374,7 +377,7 @@ final class OrderController extends Controller
                     'date' => $logDate,
                     'description' => $log->remarks ?: ($log->cancel_reason ? 'Reason: '.$log->cancel_reason : $label),
                     'details' => $log->remarks ?: $label,
-                    'status' => $logStatus === 'cancelled' ? 'danger' : 'info',
+                    'status' => in_array($logStatus, ['cancelled', 'lost', 'damaged'], true) ? 'danger' : 'info',
                     'user' => $log->courier_name ?: 'Warehouse',
                 ];
             }
@@ -393,7 +396,7 @@ final class OrderController extends Controller
             if ($actLog->action === 'cancel_manifest') {
                 $manifestId = $actLog->metadata['manifest_id'] ?? null;
                 $actDesc = $actLog->metadata['remarks'] ?? ($manifestId ? "Manifest #{$manifestId} cancelled — reverted to booked" : 'Manifest cancelled');
-                $systemEvents[] = [
+                $actionEvents[] = [
                     'type' => 'activity',
                     'order_seq' => 5,
                     'label' => 'Manifest Cancelled',
@@ -406,28 +409,46 @@ final class OrderController extends Controller
                     'status' => 'warning',
                     'user' => $actLog->user?->name ?? 'User',
                 ];
+            } elseif ($actLog->action === 'incident_close') {
+                $disposition = $actLog->metadata['disposition'] ?? ($order->rto_disposition ?? 'closed');
+                $dispositionLabel = match ($disposition) {
+                    'carrier_lost' => 'Carrier Lost / Written Off',
+                    'restocked' => 'Restocked to Inventory',
+                    'damaged' => 'Damaged / Discarded',
+                    'customer_cancelled' => 'Customer Cancelled',
+                    'project_completed' => 'Client Project Completed',
+                    default => ucfirst(str_replace('_', ' ', (string) $disposition)),
+                };
+                $reasonNote = $order->rto_decision_notes ? "Reason: {$order->rto_decision_notes}" : "Disposition: {$dispositionLabel}";
+                $actionEvents[] = [
+                    'type' => 'activity',
+                    'order_seq' => 10,
+                    'label' => "Shipment Discarded ({$dispositionLabel})",
+                    'action' => 'Shipment Discarded',
+                    'location' => 'Warehouse',
+                    'timestamp' => $actLog->created_at->toIso8601String(),
+                    'date' => $actLog->created_at,
+                    'description' => $reasonNote,
+                    'details' => $reasonNote,
+                    'status' => 'danger',
+                    'user' => $actLog->user?->name ?? 'User',
+                ];
+            } elseif ($actLog->action === 'rto_reship') {
+                $actionEvents[] = [
+                    'type' => 'activity',
+                    'order_seq' => 10,
+                    'label' => 'Order Queued for Reshipment',
+                    'action' => 'Queued for Reshipment',
+                    'location' => 'Warehouse',
+                    'timestamp' => $actLog->created_at->toIso8601String(),
+                    'date' => $actLog->created_at,
+                    'description' => $order->rto_decision_notes ?: 'Order marked for reshipping.',
+                    'details' => $order->rto_decision_notes ?: 'Order marked for reshipping.',
+                    'status' => 'info',
+                    'user' => $actLog->user?->name ?? 'User',
+                ];
             }
         }
-
-        // Sort system events strictly by lifecycle sequence:
-        // Order Created (1) -> Shipment Booked (2) -> Shipment Manifested (3) -> Other system events (4+)
-        usort($systemEvents, function ($a, $b) {
-            $seqA = $a['order_seq'] ?? 99;
-            $seqB = $b['order_seq'] ?? 99;
-
-            if ($seqA !== $seqB) {
-                return $seqA <=> $seqB;
-            }
-
-            $dateA = $a['date'] instanceof \Carbon\CarbonInterface ? $a['date'] : ($a['date'] ? \Carbon\Carbon::parse($a['date']) : null);
-            $dateB = $b['date'] instanceof \Carbon\CarbonInterface ? $b['date'] : ($b['date'] ? \Carbon\Carbon::parse($b['date']) : null);
-
-            if ($dateA && $dateB) {
-                return $dateA <=> $dateB;
-            }
-
-            return 0;
-        });
 
         // 6. Courier Tracking Events (Scans & Updates)
         $rawScanIndex = 0;
@@ -587,30 +608,39 @@ final class OrderController extends Controller
             }
         }
 
-        // Sort courier events in descending order (latest courier event at top, earliest at bottom)
-        usort($courierEvents, function ($a, $b) {
+        // 7. Combine tracking and action events (sorted by date/time descending)
+        $actionAndTrackingEvents = array_merge($courierEvents, $actionEvents);
+
+        usort($actionAndTrackingEvents, function ($a, $b) {
             $dateA = $a['date'] instanceof \Carbon\CarbonInterface ? $a['date'] : ($a['date'] ? \Carbon\Carbon::parse($a['date']) : null);
             $dateB = $b['date'] instanceof \Carbon\CarbonInterface ? $b['date'] : ($b['date'] ? \Carbon\Carbon::parse($b['date']) : null);
 
             if ($dateA && $dateB) {
-                $cmp = $dateB <=> $dateA; // Descending: newest scan first
+                $cmp = $dateB <=> $dateA; // Descending: newest scan/action first
                 if ($cmp !== 0) {
                     return $cmp;
                 }
+            } elseif ($dateA && ! $dateB) {
+                return -1;
+            } elseif (! $dateA && $dateB) {
+                return 1;
             }
 
             // Tie breaker: preserve raw response order
             return ($a['raw_index'] ?? 0) <=> ($b['raw_index'] ?? 0);
         });
 
-        // 7. Combine timeline:
+        // Initial lifecycle sequence: Order Created (1) -> Shipment Booked (2) -> Shipment Manifested (3)
+        usort($initialEvents, function ($a, $b) {
+            return ($a['order_seq'] ?? 99) <=> ($b['order_seq'] ?? 99);
+        });
+
         // Top to bottom in UI:
-        // [Latest courier event -> Earliest courier event]
+        // [Latest action or courier event -> Earliest action or courier event]
         // [Shipment Manifested]
         // [Shipment Booked]
         // [Order Created] (Bottom-most event)
-        // When viewed from bottom up: Order Created -> Shipment Booked -> Shipment Manifested -> Courier events
-        $timeline = array_merge($courierEvents, array_reverse($systemEvents));
+        $timeline = array_merge($actionAndTrackingEvents, array_reverse($initialEvents));
 
         return view('orders.show', compact('order', 'timeline'));
     }
@@ -1197,22 +1227,39 @@ final class OrderController extends Controller
         return $this->orders->canGenerateDocuments($order);
     }
 
-    public function shipmentForm(Order $order): View
+    public function shipmentForm(Order $order): View|RedirectResponse
     {
+        if ($order->rto_decision === 'closed') {
+            return redirect()->route('orders.show', $order)->withErrors('Cannot create shipment. This order shipment has been discarded / closed.');
+        }
+
+        $order->loadMissing(['items', 'project']);
+        $warehouses = Warehouse::query()->orderBy('name')->get();
+        $items = $order->resolvePlantItems();
+        $packSize = max(1, (int) ($order->project?->box_pack_size ?? 1));
+        $itemUnitPrice = (float) ($order->project?->amount ?? 0);
+        $calculatedAmount = ! empty($items)
+            ? array_sum(array_column($items, 'line_total'))
+            : ($itemUnitPrice > 0 ? ($itemUnitPrice * $packSize) : floatval($order->amount ?? 0));
+
         // Try to parse pincode if order->pincode is empty
-        $pincode = trim($order->pincode ?? '');
-        if ($pincode === '') {
+        $pincode = $order->extracted_pincode ?? $order->pincode;
+        if (empty($pincode)) {
             $address = $order->shipping_address;
             if ($address && preg_match('/\b\d{6}\b/', $address, $matches)) {
                 $pincode = $matches[0];
             }
         }
 
-        return view('orders.shipment', compact('order', 'pincode'));
+        return view('orders.shipment', compact('order', 'pincode', 'warehouses', 'items', 'packSize', 'calculatedAmount'));
     }
 
     public function bookShipment(Request $request, Order $order)
     {
+        if ($order->rto_decision === 'closed') {
+            return redirect()->route('orders.show', $order)->withErrors('Cannot create shipment. This order shipment has been discarded / closed.');
+        }
+
         $validated = $request->validate([
             'length' => ['required', 'numeric', 'min:0.01'],
             'width' => ['required', 'numeric', 'min:0.01'],
@@ -1252,6 +1299,13 @@ final class OrderController extends Controller
 
     public function manualBooking(Request $request, Order $order): JsonResponse
     {
+        if ($order->rto_decision === 'closed') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Cannot book shipment. This order shipment has been discarded / closed.',
+            ], 422);
+        }
+
         $validated = $request->validate([
             'courier_name' => ['required', 'string', 'max:100'],
             'awb_number' => ['required', 'string', 'max:100'],
@@ -1620,12 +1674,16 @@ final class OrderController extends Controller
 
     public function closeRto(Request $request, Order $order): RedirectResponse
     {
-        if (! $order->isRtoDelivered()) {
-            return back()->withErrors('Only RTO Delivered orders can be closed.');
+        $isEligible = $order->isRtoDelivered()
+            || $order->hasLostShipment()
+            || in_array(strtolower((string) $order->shipment_status), ['rto', 'lost', 'cancelled'], true);
+
+        if (! $isEligible) {
+            return back()->withErrors('Only RTO, Lost, or Cancelled incident orders can be closed.');
         }
 
         $validated = $request->validate([
-            'disposition' => ['required', 'string', 'in:restocked,damaged,customer_cancelled,project_completed,other'],
+            'disposition' => ['required', 'string', 'in:restocked,damaged,carrier_lost,customer_cancelled,project_completed,other'],
             'order_status' => ['required', 'string', 'in:completed,cancelled'],
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
@@ -1635,6 +1693,7 @@ final class OrderController extends Controller
         $status = $validated['order_status'];
 
         $dispositionLabel = match ($disposition) {
+            'carrier_lost' => 'Carrier Lost / Written Off',
             'restocked' => 'Restocked to Inventory',
             'damaged' => 'Damaged / Discarded',
             'customer_cancelled' => 'Customer Cancelled',
@@ -1644,7 +1703,7 @@ final class OrderController extends Controller
 
         DB::transaction(function () use ($order, $disposition, $notes, $status, $dispositionLabel) {
             // 1. OrderNote
-            $noteText = "RTO Closed: {$dispositionLabel}\n"
+            $noteText = "Incident Closed: {$dispositionLabel}\n"
                 . "Order Status: " . ucfirst($status) . "\n"
                 . ($notes ? "Notes: {$notes}" : '');
 
@@ -1667,7 +1726,7 @@ final class OrderController extends Controller
             // 3. Activity Log
             $this->activityLogger->record(
                 module: 'orders',
-                action: 'rto_close',
+                action: 'incident_close',
                 previousValue: [],
                 newValue: [],
                 status: 'success',
@@ -1676,7 +1735,7 @@ final class OrderController extends Controller
                     'order_number' => $order->order_number,
                     'disposition' => $disposition,
                     'status' => $status,
-                    'summary' => "RTO Order #{$order->order_number} closed with disposition: {$dispositionLabel}.",
+                    'summary' => "Incident Order #{$order->order_number} closed with disposition: {$dispositionLabel}.",
                 ]
             );
         });
