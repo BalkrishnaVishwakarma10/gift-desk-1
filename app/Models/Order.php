@@ -703,6 +703,10 @@ final class Order extends Model
 
     public function latestLostShipmentLog(): ?ShipmentLog
     {
+        if ($this->relationLoaded('shipmentLogs')) {
+            return $this->shipmentLogs->where('shipment_status', 'lost')->sortByDesc('id')->first();
+        }
+
         return $this->shipmentLogs()->where('shipment_status', 'lost')->latest('id')->first();
     }
 

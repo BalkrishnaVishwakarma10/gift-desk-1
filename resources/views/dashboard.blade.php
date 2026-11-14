@@ -287,6 +287,7 @@
 
             @if(!empty($allOrders))
                 <form id="dob-bulk-shipment-form" method="GET" action="{{ route('orders.bulk-shipment') }}" style="flex: 1; display: flex; flex-direction: column; min-width: 0;">
+                    <input type="hidden" name="from" value="dashboard">
                     <div style="height: 255px; overflow-y: auto; overflow-x: hidden; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); width: 100%;">
                         <table style="width: 100% !important; min-width: 0 !important; max-width: 100%; border-collapse: collapse; font-size: 0.80rem; table-layout: fixed;">
                             <colgroup>
@@ -329,7 +330,7 @@
                                             <input type="checkbox" class="dob-order-cb" name="ids[]" value="{{ $bOrder['id'] }}" onchange="updateDobSelection()" style="accent-color: var(--color-brand); cursor: pointer; vertical-align: middle;">
                                         </td>
                                         <td style="padding: 5px 8px; vertical-align: middle; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                                            <a href="{{ route('orders.show', $bOrder['id']) }}" style="font-weight: 700; font-family: 'IBM Plex Mono', monospace; color: var(--color-brand); text-decoration: none; font-size: 0.78rem;" title="#{{ $bOrder['order_number'] }}">
+                                            <a href="{{ route('orders.show', [$bOrder['id'], 'from' => 'dashboard']) }}" style="font-weight: 700; font-family: 'IBM Plex Mono', monospace; color: var(--color-brand); text-decoration: none; font-size: 0.78rem;" title="#{{ $bOrder['order_number'] }}">
                                                 #{{ $bOrder['order_number'] }}
                                             </a>
                                         </td>
@@ -364,7 +365,7 @@
                                             @endif
                                         </td>
                                         <td style="padding: 5px 8px; text-align: right; vertical-align: middle; white-space: nowrap;">
-                                            <a href="{{ route('orders.bulk-shipment', ['ids' => [$bOrder['id']]]) }}" class="btn btn-primary" style="padding: 2px 8px; font-size: 0.70rem; height: 22px; display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; text-decoration: none; white-space: nowrap;">
+                                            <a href="{{ route('orders.shipment.form', ['order' => $bOrder['id'], 'from' => 'dashboard']) }}" class="btn btn-primary" style="padding: 2px 8px; font-size: 0.70rem; height: 22px; display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; text-decoration: none; white-space: nowrap;">
                                                 Ship Now
                                             </a>
                                         </td>
@@ -388,13 +389,12 @@
                 </div>
             @endif
         </div>
-        {{-- ── Right Side: Return & Incident Action Required Table (RTO, Cancel, Lost) ── --}}
+        {{-- ── Right Side: Return & Incident Action Required Table (RTO, Lost) ── --}}
         <div class="card card-pad" style="display: flex; flex-direction: column; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);">
             @php
                 $incidentOrders = $actionRequiredAlerts['all_orders'] ?? [];
                 $rtoCount = $actionRequiredAlerts['rto_count'] ?? 0;
                 $lostCount = $actionRequiredAlerts['lost_count'] ?? 0;
-                $cancelledCount = $actionRequiredAlerts['cancelled_count'] ?? 0;
                 $isActionUrgent = ($rtoCount > 0 || $lostCount > 0);
             @endphp
 
@@ -433,7 +433,7 @@
                         <h2 style="margin: 0; font-size: 0.98rem; font-weight: 700; line-height: 1.2;">
                             Return & Incident Action Required
                         </h2>
-                        <p style="margin: 2px 0 0; font-size: 0.76rem; color: var(--color-muted);">RTO, cancelled &amp; lost shipments awaiting reship or discard.</p>
+                        <p style="margin: 2px 0 0; font-size: 0.76rem; color: var(--color-muted);">RTO &amp; lost shipments awaiting reship or discard.</p>
                     </div>
                 </div>
                 <div style="display: flex; align-items: center; gap: 6px;">
@@ -457,50 +457,76 @@
                         <span>Lost:</span>
                         <strong style="font-family: 'IBM Plex Mono', monospace;">{{ $lostCount }}</strong>
                     </div>
-
-                    <div style="display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 6px; background: {{ $cancelledCount > 0 ? '#fff7ed' : 'var(--color-surface, #ffffff)' }}; border: 1px solid {{ $cancelledCount > 0 ? '#fed7aa' : 'var(--color-border)' }}; font-size: 0.74rem; font-weight: 600; color: {{ $cancelledCount > 0 ? '#c2410c' : 'var(--color-muted)' }}; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);">
-                        <span style="width: 7px; height: 7px; border-radius: 50%; background: #ea580c; flex-shrink: 0;"></span>
-                        <span>Cancelled:</span>
-                        <strong style="font-family: 'IBM Plex Mono', monospace;">{{ $cancelledCount }}</strong>
-                    </div>
                 </div>
 
                 @if(!empty($incidentOrders))
-                    <div style="font-size: 0.72rem; color: var(--color-muted); font-weight: 600; display: inline-flex; align-items: center;">
-                        <span>{{ count($incidentOrders) }} order{{ count($incidentOrders) === 1 ? '' : 's' }} pending</span>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <span style="font-size: 0.72rem; color: var(--color-muted); font-weight: 600;">
+                            {{ count($incidentOrders) }} order{{ count($incidentOrders) === 1 ? '' : 's' }} pending
+                        </span>
+                        <button type="submit" form="incident-bulk-shipment-form" id="btn-incident-create-shipment" class="btn btn-primary" style="
+                            height: 26px;
+                            font-size: 0.74rem;
+                            font-weight: 700;
+                            padding: 0 10px;
+                            border-radius: 6px;
+                            display: inline-flex;
+                            align-items: center;
+                            gap: 5px;
+                        " disabled>
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13" rx="1"/><path d="M16 8h4l3 3v5h-7V8Z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+                            <span>Create Shipment (<span id="incident-selected-count">0</span>)</span>
+                        </button>
                     </div>
                 @endif
             </div>
 
             @if(!empty($incidentOrders))
-                <div style="flex: 1; display: flex; flex-direction: column; min-width: 0;">
+                <form id="incident-bulk-shipment-form" method="GET" action="{{ route('orders.bulk-shipment') }}" style="flex: 1; display: flex; flex-direction: column; min-width: 0;">
+                    <input type="hidden" name="from" value="dashboard">
                     <div style="height: 255px; overflow-y: auto; overflow-x: hidden; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); width: 100%;">
                         <table style="width: 100% !important; min-width: 0 !important; max-width: 100%; border-collapse: collapse; font-size: 0.80rem; table-layout: fixed;">
                             <colgroup>
-                                <col style="width: 15%;">
-                                <col style="width: 25%;">
+                                <col style="width: 32px;">
                                 <col style="width: 16%;">
-                                <col style="width: 20%;">
-                                <col style="width: 24%;">
+                                <col style="width: 25%;">
+                                <col style="width: 14%;">
+                                <col style="width: 19%;">
+                                <col style="width: 22%;">
                             </colgroup>
                             <thead style="background: var(--color-surface-alt, #f8fafc); position: sticky; top: 0; z-index: 10; border-bottom: 1px solid var(--color-border);">
                                 <tr>
-                                    <th style="padding: 7px 10px; text-align: left; font-size: 0.70rem; text-transform: uppercase; color: var(--color-muted); font-weight: 700; letter-spacing: 0.02em;">Order</th>
-                                    <th style="padding: 7px 10px; text-align: left; font-size: 0.70rem; text-transform: uppercase; color: var(--color-muted); font-weight: 700; letter-spacing: 0.02em;">Customer</th>
-                                    <th style="padding: 7px 8px; text-align: center; font-size: 0.70rem; text-transform: uppercase; color: var(--color-muted); font-weight: 700; letter-spacing: 0.02em;">Status</th>
-                                    <th style="padding: 7px 10px; text-align: left; font-size: 0.70rem; text-transform: uppercase; color: var(--color-muted); font-weight: 700; letter-spacing: 0.02em;">Details</th>
-                                    <th style="padding: 7px 8px; text-align: center; font-size: 0.70rem; text-transform: uppercase; color: var(--color-muted); font-weight: 700; letter-spacing: 0.03em;">Action</th>
+                                    <th style="padding: 6px 4px; text-align: center; width: 32px;">
+                                        <input type="checkbox" id="incident-select-all" onchange="toggleSelectAllIncident(this)" title="Select all actionable orders" style="accent-color: var(--color-brand); cursor: pointer; vertical-align: middle;">
+                                    </th>
+                                    <th style="padding: 6px 8px; text-align: left; font-size: 0.70rem; text-transform: uppercase; color: var(--color-muted); font-weight: 700; letter-spacing: 0.02em;">Order</th>
+                                    <th style="padding: 6px 8px; text-align: left; font-size: 0.70rem; text-transform: uppercase; color: var(--color-muted); font-weight: 700; letter-spacing: 0.02em;">Customer</th>
+                                    <th style="padding: 6px 8px; text-align: center; font-size: 0.70rem; text-transform: uppercase; color: var(--color-muted); font-weight: 700; letter-spacing: 0.02em;">Status</th>
+                                    <th style="padding: 6px 8px; text-align: left; font-size: 0.70rem; text-transform: uppercase; color: var(--color-muted); font-weight: 700; letter-spacing: 0.02em;">Details</th>
+                                    <th style="padding: 6px 8px; text-align: right; font-size: 0.70rem; text-transform: uppercase; color: var(--color-muted); font-weight: 700; letter-spacing: 0.03em;">Action</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @foreach($incidentOrders as $item)
+                                    @php
+                                        $canReship = ($item['type'] !== 'rto' || !empty($item['is_rto_delivered']));
+                                    @endphp
                                     <tr style="border-bottom: 1px solid var(--color-border);">
-                                        <td style="padding: 6px 10px; vertical-align: middle; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                                            <a href="{{ route('orders.show', $item['id']) }}" style="font-weight: 700; font-family: 'IBM Plex Mono', monospace; color: var(--color-brand); text-decoration: none; font-size: 0.78rem;" title="#{{ $item['order_number'] }}">
+                                        <td style="padding: 5px 4px; text-align: center; vertical-align: middle;">
+                                            <input type="checkbox"
+                                                   class="incident-order-cb"
+                                                   name="ids[]"
+                                                   value="{{ $item['id'] }}"
+                                                   onchange="updateIncidentSelection()"
+                                                   {{ $canReship ? '' : 'disabled title="RTO in transit. Reship will be enabled after delivered to warehouse."' }}
+                                                   style="accent-color: var(--color-brand); cursor: {{ $canReship ? 'pointer' : 'not-allowed' }}; vertical-align: middle;">
+                                        </td>
+                                        <td style="padding: 6px 8px; vertical-align: middle; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                            <a href="{{ route('orders.show', [$item['id'], 'from' => 'dashboard']) }}" style="font-weight: 700; font-family: 'IBM Plex Mono', monospace; color: var(--color-brand); text-decoration: none; font-size: 0.78rem;" title="#{{ $item['order_number'] }}">
                                                 #{{ $item['order_number'] }}
                                             </a>
                                         </td>
-                                        <td style="padding: 6px 10px; vertical-align: middle; min-width: 0; overflow: hidden;">
+                                        <td style="padding: 6px 8px; vertical-align: middle; min-width: 0; overflow: hidden;">
                                             <div style="font-weight: 600; color: var(--color-text); font-size: 0.80rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.25;" title="{{ $item['customer_name'] }}">
                                                 {{ $item['customer_name'] }}
                                             </div>
@@ -513,7 +539,7 @@
                                                 {{ $item['badge_label'] }}
                                             </span>
                                         </td>
-                                        <td style="padding: 6px 10px; vertical-align: middle; min-width: 0; overflow: hidden;">
+                                        <td style="padding: 6px 8px; vertical-align: middle; min-width: 0; overflow: hidden;">
                                             <div style="font-size: 0.73rem; color: var(--color-text); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.25;" title="{{ $item['reason'] }}">
                                                 {{ $item['reason'] }}
                                             </div>
@@ -522,35 +548,52 @@
                                             </div>
                                         </td>
                                         <td style="padding: 6px 8px; text-align: right; vertical-align: middle; white-space: nowrap;">
-                                            <div style="display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
+                                            <div style="display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px;">
                                                 @if($item['type'] === 'rto')
-                                                    <button type="button"
-                                                            onclick='openDashRtoReshipModal(@json($item))'
-                                                            class="btn btn-primary"
-                                                            style="width: 58px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; cursor: pointer; white-space: nowrap; font-size: 0.72rem; font-weight: 600; box-sizing: border-box;"
-                                                            title="Reship RTO order #{{ $item['order_number'] }}">
-                                                        Reship
-                                                    </button>
-                                                    <button type="button"
-                                                            onclick='openDashRtoCloseModal(@json($item))'
-                                                            class="btn"
-                                                            style="width: 58px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; color: #dc2626; border: 1px solid rgba(220,38,38,0.35); background: #ffffff; cursor: pointer; white-space: nowrap; font-size: 0.72rem; font-weight: 600; box-sizing: border-box;"
-                                                            title="Discard / Close RTO order #{{ $item['order_number'] }}">
-                                                        Discard
-                                                    </button>
+                                                    @if(!empty($item['is_rto_delivered']))
+                                                        <a href="{{ route('orders.shipment.form', ['order' => $item['id'], 'from' => 'dashboard']) }}"
+                                                           class="btn btn-primary"
+                                                           style="width: 58px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; text-decoration: none; white-space: nowrap; font-size: 0.72rem; font-weight: 600; box-sizing: border-box;"
+                                                           title="Reship RTO order #{{ $item['order_number'] }}">
+                                                            Reship
+                                                        </a>
+                                                        <button type="button"
+                                                                onclick='openDashRtoCloseModal(@json($item))'
+                                                                class="btn"
+                                                                style="width: 58px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; color: #dc2626; border: 1px solid rgba(220,38,38,0.35); background: #ffffff; cursor: pointer; white-space: nowrap; font-size: 0.72rem; font-weight: 600; box-sizing: border-box;"
+                                                                title="Discard / Close RTO order #{{ $item['order_number'] }}">
+                                                            Discard
+                                                        </button>
+                                                    @else
+                                                        <button type="button"
+                                                                disabled
+                                                                class="btn btn-primary"
+                                                                style="width: 58px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; cursor: not-allowed; opacity: 0.45; white-space: nowrap; font-size: 0.72rem; font-weight: 600; box-sizing: border-box;"
+                                                                title="RTO in transit. Reship will be enabled after delivered to warehouse.">
+                                                            Reship
+                                                        </button>
+                                                        <button type="button"
+                                                                disabled
+                                                                class="btn"
+                                                                style="width: 58px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; cursor: not-allowed; opacity: 0.45; color: #dc2626; border: 1px solid rgba(220,38,38,0.35); background: #ffffff; white-space: nowrap; font-size: 0.72rem; font-weight: 600; box-sizing: border-box;"
+                                                                title="RTO in transit. Discard will be enabled after delivered to warehouse.">
+                                                            Discard
+                                                        </button>
+                                                    @endif
                                                 @else
-                                                    <a href="{{ route('orders.bulk-shipment', ['ids' => [$item['id']]]) }}"
+                                                    <a href="{{ route('orders.shipment.form', ['order' => $item['id'], 'from' => 'dashboard']) }}"
                                                        class="btn btn-primary"
                                                        style="width: 58px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; text-decoration: none; white-space: nowrap; font-size: 0.72rem; font-weight: 600; box-sizing: border-box;"
                                                        title="Reship {{ $item['type'] }} order #{{ $item['order_number'] }}">
                                                         Reship
                                                     </a>
-                                                    <a href="{{ route('orders.show', $item['id']) }}"
-                                                       class="btn"
-                                                       style="width: 58px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; color: #334155; border: 1px solid var(--color-border); background: #ffffff; text-decoration: none; white-space: nowrap; font-size: 0.72rem; font-weight: 600; box-sizing: border-box;"
-                                                       title="View order #{{ $item['order_number'] }}">
-                                                        View
-                                                    </a>
+                                                    <button type="button"
+                                                            onclick='openDashRtoCloseModal(@json($item))'
+                                                            class="btn"
+                                                            style="width: 58px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; color: #dc2626; border: 1px solid rgba(220,38,38,0.35); background: #ffffff; cursor: pointer; white-space: nowrap; font-size: 0.72rem; font-weight: 600; box-sizing: border-box;"
+                                                            title="Discard / Close {{ $item['type'] }} order #{{ $item['order_number'] }}">
+                                                        Discard
+                                                    </button>
                                                 @endif
                                             </div>
                                         </td>
@@ -559,7 +602,7 @@
                             </tbody>
                         </table>
                     </div>
-                </div>
+                </form>
             @else
                 <div style="height: 255px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; border: 1px dashed var(--color-border); border-radius: 8px; background: var(--color-surface-alt, #f8fafc); padding: 20px;">
                     <div style="width: 38px; height: 38px; border-radius: 50%; background: #dcfce7; color: #15803d; display: flex; align-items: center; justify-content: center; font-size: 1.15rem; margin-bottom: 8px;">
@@ -569,7 +612,7 @@
                         All Returns &amp; Incidents Clear
                     </div>
                     <p style="font-size: 0.76rem; color: var(--color-muted); margin: 0; max-width: 280px; line-height: 1.4;">
-                        No pending RTO, cancelled, or lost orders require action. New returns or lost shipments will appear here automatically.
+                        No pending RTO or lost orders require action. New returns or lost shipments will appear here automatically.
                     </p>
                 </div>
             @endif
@@ -859,8 +902,8 @@
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="9" x2="15" y2="15"/><line x1="15" y1="9" x2="9" y2="15"/></svg>
                         </div>
                         <div>
-                            <h3 style="margin: 0; font-size: 1.02rem; font-weight: 700; color: var(--color-text);">Discard / Close RTO <span id="dash-close-order-number" style="color: #dc2626; font-family: 'IBM Plex Mono', monospace;"></span></h3>
-                            <p style="margin: 2px 0 0 0; font-size: 0.76rem; color: var(--color-muted);">Record parcel inspection disposition and close returned order.</p>
+                            <h3 style="margin: 0; font-size: 1.02rem; font-weight: 700; color: var(--color-text);"><span id="dash-close-modal-title">Discard / Close Incident</span> <span id="dash-close-order-number" style="color: #dc2626; font-family: 'IBM Plex Mono', monospace;"></span></h3>
+                            <p id="dash-close-modal-desc" style="margin: 2px 0 0 0; font-size: 0.76rem; color: var(--color-muted);">Record parcel disposition and close order without reshipment.</p>
                         </div>
                     </div>
                     <button type="button" onclick="closeDashRtoCloseModal()" style="background: none; border: none; font-size: 1.25rem; color: var(--color-muted); cursor: pointer; padding: 4px 8px; line-height: 1;">&times;</button>
@@ -870,10 +913,10 @@
                     <div>
                         <label style="display: block; font-size: 0.74rem; font-weight: 600; color: var(--color-muted); margin-bottom: 4px;">Parcel Disposition *</label>
                         <select name="disposition" id="dash-close-disposition" required class="form-control" style="width: 100%; padding: 7px 10px; font-size: 0.85rem; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-surface);">
-                            <option value="damaged">Damaged in Transit / Discarded</option>
-                            <option value="restocked">Restocked to Nursery Inventory</option>
-                            <option value="customer_cancelled">Customer Cancelled / Refunded</option>
-                            <option value="project_completed">Client Project Completed / Expired</option>
+                            <option value="carrier_lost">Carrier Lost</option>
+                            <option value="damaged">Damaged in Transit</option>
+                            <option value="customer_cancelled">Customer Cancelled</option>
+                            <option value="project_completed">Client Project Completed</option>
                             <option value="other">Other Closed Disposition</option>
                         </select>
                     </div>
@@ -888,7 +931,7 @@
 
                     <div>
                         <label style="display: block; font-size: 0.74rem; font-weight: 600; color: var(--color-muted); margin-bottom: 4px;">Inspection Remarks (Optional)</label>
-                        <textarea name="notes" id="dash-close-notes" rows="2" class="form-control" placeholder="Plant health status, nursery intake confirmation, manager remarks..." style="width: 100%; padding: 7px 10px; font-size: 0.85rem; border: 1px solid var(--color-border); border-radius: 6px; resize: vertical;"></textarea>
+                        <textarea name="notes" id="dash-close-notes" rows="2" class="form-control" placeholder="Plant health status, write-off details, or manager remarks..." style="width: 100%; padding: 7px 10px; font-size: 0.85rem; border: 1px solid var(--color-border); border-radius: 6px; resize: vertical;"></textarea>
                     </div>
                 </div>
 
@@ -971,6 +1014,10 @@
             const modal = document.getElementById('dash-rto-reship-modal');
             const form = document.getElementById('dash-rto-reship-form');
             if (!modal || !form || !order) return;
+            if (!order.is_rto_delivered) {
+                alert('This RTO order is still in transit. Reship will be enabled after it is delivered to the warehouse.');
+                return;
+            }
 
             form.action = `/orders/${order.id}/rto/reship`;
             const numSpan = document.getElementById('dash-reship-order-number');
@@ -1023,10 +1070,35 @@
             const modal = document.getElementById('dash-rto-close-modal');
             const form = document.getElementById('dash-rto-close-form');
             if (!modal || !form || !order) return;
+            if (order.type === 'rto' && !order.is_rto_delivered) {
+                alert('This RTO order is still in transit. Discard will be enabled after it is delivered to the warehouse.');
+                return;
+            }
 
             form.action = `/orders/${order.id}/rto/close`;
             const numSpan = document.getElementById('dash-close-order-number');
             if (numSpan) numSpan.textContent = '#' + (order.order_number || order.id);
+
+            const titleSpan = document.getElementById('dash-close-modal-title');
+            const descP = document.getElementById('dash-close-modal-desc');
+            const dispSelect = document.getElementById('dash-close-disposition');
+            const notesTextarea = document.getElementById('dash-close-notes');
+
+            if (notesTextarea) notesTextarea.value = '';
+
+            if (order.type === 'lost') {
+                if (titleSpan) titleSpan.textContent = 'Discard / Close Lost Order';
+                if (descP) descP.textContent = 'Record lost shipment disposition and close order without reshipment.';
+                if (dispSelect) dispSelect.value = 'carrier_lost';
+            } else if (order.type === 'cancelled') {
+                if (titleSpan) titleSpan.textContent = 'Discard / Close Cancelled Order';
+                if (descP) descP.textContent = 'Record cancellation disposition and close incident.';
+                if (dispSelect) dispSelect.value = 'customer_cancelled';
+            } else {
+                if (titleSpan) titleSpan.textContent = 'Discard / Close RTO';
+                if (descP) descP.textContent = 'Record parcel inspection disposition and close returned order.';
+                if (dispSelect) dispSelect.value = 'damaged';
+            }
 
             modal.style.display = 'flex';
             requestAnimationFrame(() => {
@@ -1080,6 +1152,28 @@
             if (submitBtn) submitBtn.disabled = checked.length === 0;
             if (selectAll && allCbs.length > 0) {
                 selectAll.checked = checked.length === allCbs.length;
+                selectAll.indeterminate = checked.length > 0 && checked.length < allCbs.length;
+            }
+        }
+
+        function toggleSelectAllIncident(masterCb) {
+            const cbs = document.querySelectorAll('.incident-order-cb:not(:disabled)');
+            cbs.forEach(cb => cb.checked = masterCb.checked);
+            updateIncidentSelection();
+        }
+
+        function updateIncidentSelection() {
+            const checked = document.querySelectorAll('.incident-order-cb:checked');
+            const countSpan = document.getElementById('incident-selected-count');
+            const submitBtn = document.getElementById('btn-incident-create-shipment');
+            const selectAll = document.getElementById('incident-select-all');
+            const allCbs = document.querySelectorAll('.incident-order-cb:not(:disabled)');
+
+            if (countSpan) countSpan.textContent = checked.length;
+            if (submitBtn) submitBtn.disabled = checked.length === 0;
+            if (selectAll && allCbs.length > 0) {
+                selectAll.checked = checked.length === allCbs.length;
+                selectAll.indeterminate = checked.length > 0 && checked.length < allCbs.length;
             }
         }
     </script>

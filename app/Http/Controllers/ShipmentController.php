@@ -40,6 +40,10 @@ final class ShipmentController extends Controller
     // ── Create Shipment Modal: Order + Items data ─────────────────────
     public function getShipmentFormData(Order $order): JsonResponse
     {
+        if ($order->rto_decision === 'closed') {
+            return response()->json(['error' => 'Order shipment has been discarded / closed.'], 422);
+        }
+
         $order->load(['items', 'project']);
         $items = $order->resolvePlantItems();
         $packSize = max(1, (int) ($order->project?->box_pack_size ?? 1));
@@ -1148,6 +1152,10 @@ final class ShipmentController extends Controller
                 $q->whereNull('shipment_status')
                     ->orWhereNotIn('shipment_status', ['booked', 'manifested', 'in_transit', 'delivered']);
             })
+            ->where(function ($q) {
+                $q->whereNull('rto_decision')
+                    ->orWhere('rto_decision', '!=', 'closed');
+            })
             ->get();
 
         if ($orders->isEmpty()) {
@@ -1989,6 +1997,10 @@ final class ShipmentController extends Controller
     private function validateOrderForShipment(Order $order): array
     {
         $errors = [];
+
+        if ($order->rto_decision === 'closed') {
+            $errors[] = 'Order shipment has been discarded / closed';
+        }
 
         if (empty(trim($order->customer_name ?? ''))) {
             $errors[] = 'Customer Name is required';

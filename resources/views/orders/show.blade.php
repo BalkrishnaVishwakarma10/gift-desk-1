@@ -11,6 +11,9 @@
     } elseif ($from === 'shipments') {
         $backUrl = route('shipments.index');
         $backText = 'Back to Shipment';
+    } elseif ($from === 'dashboard') {
+        $backUrl = route('dashboard');
+        $backText = 'Back to Dashboard';
     } elseif ($from === 'orders') {
         $backUrl = session('orders_last_url') ?: route('orders.index');
         $backText = 'Back to Orders';
@@ -22,6 +25,8 @@
                 $backText = 'Back to Manifest';
             } elseif (str_contains($referer, '/shipments')) {
                 $backText = 'Back to Shipment';
+            } elseif (str_contains($referer, '/dashboard')) {
+                $backText = 'Back to Dashboard';
             }
         } elseif (session()->has('orders_last_url')) {
             $backUrl = session('orders_last_url');
@@ -38,74 +43,101 @@
         {{ $backText }}
     </a>
 
-    {{-- Download Label Button (Hidden after manifested) --}}
-    @if(in_array($order->shipment_status, ['booked', 'manifest_pending']))
-        <button type="button" class="btn" id="btn-download-label" onclick="confirmDownloadLabels([{{ $order->id }}])" style="cursor:pointer; display:inline-flex; align-items:center;">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            Download Label
-        </button>
-    @endif
-
-    {{-- Print Label Button (Only if Downloaded or Printed and not yet manifested) --}}
-    @if(in_array($order->shipment_status, ['booked', 'manifest_pending']) && in_array($order->printing_status, ['downloaded', 'printed']))
-        <button type="button" class="btn" id="btn-print-label" onclick="directPrintLabels([{{ $order->id }}])" style="cursor:pointer; display:inline-flex; align-items:center;">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
-            Print Label
-        </button>
-    @endif
-
-    {{-- Create/Download Invoice Button --}}
-    <form action="{{ route('orders.invoice', $order) }}" method="POST" style="margin:0; display:inline-flex;">
-        @csrf
-        <button type="submit" class="btn" style="cursor:pointer;">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
-            Invoice
-        </button>
-    </form>
-
-    {{-- Refresh Shipment Status Button --}}
-    @if(in_array($order->shipment_status, ['manifested', 'in_transit', 'ofd', 'OFD', 'delivered', 'rto', 'RTO', 'ndr', 'NDR',]))
-        <button type="button" onclick="syncOrderTrackingStatus({{ $order->id }})" class="btn" style="cursor:pointer;">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-            Refresh Status
-        </button>
-    @endif
-
-    {{-- Mark as Lost Button --}}
-    @if(!empty($order->awb_number) && !in_array(strtolower((string)$order->shipment_status), ['delivered', 'cancelled'], true))
-        <button type="button" class="btn" onclick="openMarkLostModal()" style="cursor:pointer; display:inline-flex; align-items:center; color:#dc2626; border-color:rgba(239,68,68,0.35); background:rgba(239,68,68,0.04);">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-            Mark as Lost
-        </button>
-    @endif
-
-    {{-- RTO Action Buttons --}}
-    @if($order->isRtoDelivered() && $order->rto_decision !== 'closed')
-        <button type="button" class="btn" onclick="openReshipRtoModal()" style="cursor:pointer; display:inline-flex; align-items:center; background:#0284c7; color:#ffffff; border-color:#0284c7;">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;"><polyline points="1 4 1 10 7 10"/><polyline points="23 20 23 14 17 14"/><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"/></svg>
-            Reship Order
-        </button>
-        <button type="button" class="btn" onclick="openCloseRtoModal()" style="cursor:pointer; display:inline-flex; align-items:center; color:#dc2626; border-color:rgba(239,68,68,0.35); background:rgba(239,68,68,0.04);">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="9" x2="15" y2="15"/><line x1="15" y1="9" x2="9" y2="15"/></svg>
-            Close RTO
-        </button>
-    @endif
-
-    {{-- Manual Booking Button --}}
-    @if($order->shipment_status === 'not_booked' || $order->shipment_status === 'ready_for_packing' || $order->shipment_status === 'cancelled')
-        <button type="button" class="btn" onclick="openShowManualBookingModal()" style="cursor:pointer; display:inline-flex; align-items:center;">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5Z"/></svg>
-            Manual Booking
-        </button>
-    @endif
-
-    {{-- Edit Order Button --}}
+    {{-- Direct Edit Order Button --}}
     @if (auth()->user()?->isAdmin() && ($order->shipment_status === 'not_booked' || $order->shipment_status === 'ready_for_packing' || $order->shipment_status === 'cancelled'))
         <a class="btn btn-primary" href="{{ route('orders.edit', $order) }}">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5Z"/></svg>
             Edit Order
         </a>
     @endif
+
+    {{-- Actions Dropdown --}}
+    <div id="order-actions-dropdown-wrap" style="position:relative; display:inline-block;">
+        <button type="button" class="btn" id="order-actions-btn" onclick="toggleOrderActionsDropdown(event)" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px;">
+            <span>Actions</span>
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+
+        <div id="order-actions-menu" style="display:none; position:absolute; right:0; top:calc(100% + 4px); background:var(--color-surface); border:1px solid var(--color-border); border-radius:8px; box-shadow:0 10px 25px rgba(0,0,0,0.12); z-index:1000; min-width:185px; overflow:hidden; padding:4px 0; text-align:left;">
+            {{-- Invoice --}}
+            <form id="order-header-invoice-form" action="{{ route('orders.invoice', $order) }}" method="POST" style="margin:0; display:none;">
+                @csrf
+            </form>
+            <button type="button" class="order-action-item" onclick="document.getElementById('order-header-invoice-form').submit()" style="width:100%; display:flex; align-items:center; gap:8px; padding:8px 14px; font-size:0.80rem; color:var(--color-text); background:transparent; border:none; text-align:left; cursor:pointer;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--color-muted);"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                <span>Invoice</span>
+            </button>
+
+            {{-- Create Shipment --}}
+            @if(($order->shipment_status === 'not_booked' || $order->shipment_status === 'ready_for_packing' || $order->shipment_status === 'cancelled') && $order->rto_decision !== 'closed')
+                <a class="order-action-item" href="{{ route('orders.shipment.form', $order) }}" style="width:100%; display:flex; align-items:center; gap:8px; padding:8px 14px; font-size:0.80rem; color:var(--color-text); text-decoration:none; text-align:left;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--color-muted);"><rect x="1" y="3" width="15" height="13" rx="1"/><path d="M16 8h4l3 3v5h-7V8Z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+                    <span>Create Shipment</span>
+                </a>
+            @endif
+
+            {{-- Manual Booking --}}
+            @if(($order->shipment_status === 'not_booked' || $order->shipment_status === 'ready_for_packing' || $order->shipment_status === 'cancelled') && $order->rto_decision !== 'closed')
+                <button type="button" class="order-action-item" onclick="closeOrderActionsDropdown(); openShowManualBookingModal();" style="width:100%; display:flex; align-items:center; gap:8px; padding:8px 14px; font-size:0.80rem; color:var(--color-text); background:transparent; border:none; text-align:left; cursor:pointer;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--color-muted);"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5Z"/></svg>
+                    <span>Manual Booking</span>
+                </button>
+            @endif
+
+            {{-- Download Label --}}
+            @if(in_array($order->shipment_status, ['booked', 'manifest_pending']))
+                <button type="button" class="order-action-item" id="btn-download-label" onclick="closeOrderActionsDropdown(); confirmDownloadLabels([{{ $order->id }}]);" style="width:100%; display:flex; align-items:center; gap:8px; padding:8px 14px; font-size:0.80rem; color:var(--color-text); background:transparent; border:none; text-align:left; cursor:pointer;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--color-muted);"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    <span>Download Label</span>
+                </button>
+                @if(in_array($order->printing_status, ['downloaded', 'printed']))
+                    <button type="button" class="order-action-item" id="btn-print-label" onclick="closeOrderActionsDropdown(); directPrintLabels([{{ $order->id }}]);" style="width:100%; display:flex; align-items:center; gap:8px; padding:8px 14px; font-size:0.80rem; color:var(--color-text); background:transparent; border:none; text-align:left; cursor:pointer;">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--color-muted);"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+                        <span>Print Label</span>
+                    </button>
+                @endif
+            @endif
+
+            {{-- Refresh Shipment Status --}}
+            @if(in_array($order->shipment_status, ['manifested', 'in_transit', 'ofd', 'OFD', 'delivered', 'rto', 'RTO', 'ndr', 'NDR',]))
+                <button type="button" class="order-action-item" onclick="closeOrderActionsDropdown(); syncOrderTrackingStatus({{ $order->id }});" style="width:100%; display:flex; align-items:center; gap:8px; padding:8px 14px; font-size:0.80rem; color:var(--color-text); background:transparent; border:none; text-align:left; cursor:pointer;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--color-muted);"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                    <span>Refresh Status</span>
+                </button>
+            @endif
+
+            {{-- Reship Order --}}
+            @if($order->isRtoDelivered() && $order->rto_decision !== 'closed')
+                <button type="button" class="order-action-item" onclick="closeOrderActionsDropdown(); openReshipRtoModal();" style="width:100%; display:flex; align-items:center; gap:8px; padding:8px 14px; font-size:0.80rem; color:#0284c7; background:transparent; border:none; text-align:left; cursor:pointer;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><polyline points="23 20 23 14 17 14"/><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"/></svg>
+                    <span>Reship Order</span>
+                </button>
+            @endif
+
+            {{-- Mark as Lost --}}
+            @if(!empty($order->awb_number) && !in_array(strtolower((string)$order->shipment_status), ['delivered', 'cancelled'], true))
+                <button type="button" class="order-action-item" onclick="closeOrderActionsDropdown(); openMarkLostModal();" style="width:100%; display:flex; align-items:center; gap:8px; padding:8px 14px; font-size:0.80rem; color:#dc2626; background:transparent; border:none; text-align:left; cursor:pointer;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                    <span>Mark as Lost</span>
+                </button>
+            @endif
+
+            {{-- Discard Order --}}
+            @if($order->hasLostShipment() && $order->rto_decision !== 'closed')
+                <div style="height:1px; background:var(--color-border); margin:4px 0;"></div>
+                <button type="button" class="order-action-item" onclick="closeOrderActionsDropdown(); openCloseRtoModal();" style="width:100%; display:flex; align-items:center; gap:8px; padding:8px 14px; font-size:0.80rem; color:#dc2626; background:transparent; border:none; text-align:left; cursor:pointer;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="9" x2="15" y2="15"/><line x1="15" y1="9" x2="9" y2="15"/></svg>
+                    <span>Discard Order</span>
+                </button>
+            @elseif($order->isRtoDelivered() && $order->rto_decision !== 'closed')
+                <div style="height:1px; background:var(--color-border); margin:4px 0;"></div>
+                <button type="button" class="order-action-item" onclick="closeOrderActionsDropdown(); openCloseRtoModal();" style="width:100%; display:flex; align-items:center; gap:8px; padding:8px 14px; font-size:0.80rem; color:#dc2626; background:transparent; border:none; text-align:left; cursor:pointer;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="9" x2="15" y2="15"/><line x1="15" y1="9" x2="9" y2="15"/></svg>
+                    <span>Discard Order</span>
+                </button>
+            @endif
+        </div>
+    </div>
 @endsection
 
 @section('content')
@@ -396,31 +428,25 @@
 </div>
 
 {{-- ── RTO Decision Status Banner ───────────────────────── --}}
-@if($order->rto_decision === 'closed')
-    <div style="margin-bottom: 20px; padding: 12px 18px; background: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid #64748b; border-radius: 10px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
-        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 0.85rem;">
-            <span style="display: inline-flex; align-items: center; gap: 5px; color: #475569; font-weight: 700; text-transform: uppercase; font-size: 0.78rem; letter-spacing: 0.02em;">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="9" x2="15" y2="15"/><line x1="15" y1="9" x2="9" y2="15"/></svg>
-                RTO Closed: {{ ucfirst(str_replace('_', ' ', (string)($order->rto_disposition ?: 'closed'))) }}
-            </span>
-            @if($order->rto_decision_notes)
-                <span style="color: var(--color-muted);">•</span>
-                <span style="color: var(--color-muted); font-style: italic;">“{{ $order->rto_decision_notes }}”</span>
-            @endif
-        </div>
-        @if($order->rto_decided_at)
-            <div style="font-size: 0.75rem; color: var(--color-muted); font-family: 'IBM Plex Mono', monospace;">
-                Closed on {{ $order->rto_decided_at->format('d M Y, h:i A') }}
-            </div>
-        @endif
-    </div>
-@elseif($order->rto_decision === 'reship')
+@if($order->rto_decision === 'reship')
+    @php
+        $reshipUserName = $order->rtoDecidedByUser?->name 
+            ?? (!empty($order->rto_decided_by) ? \App\Models\User::find($order->rto_decided_by)?->name : null);
+        if (!$reshipUserName && $order->relationLoaded('orderNotes')) {
+            $reshipNote = $order->orderNotes->first(fn($n) => str_starts_with($n->note, 'RTO Reship Requested') || str_starts_with($n->note, 'Order Reshipped'));
+            $reshipUserName = $reshipNote?->user?->name;
+        }
+    @endphp
     <div style="margin-bottom: 20px; padding: 12px 18px; background: #eff6ff; border: 1px solid #bfdbfe; border-left: 4px solid #3b82f6; border-radius: 10px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
         <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 0.85rem;">
             <span style="display: inline-flex; align-items: center; gap: 5px; color: #1d4ed8; font-weight: 700; text-transform: uppercase; font-size: 0.78rem; letter-spacing: 0.02em;">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><polyline points="23 20 23 14 17 14"/><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"/></svg>
                 RTO Reshipped (Cycle #{{ $order->reship_count }})
             </span>
+            @if($reshipUserName)
+                <span style="color: var(--color-muted);">•</span>
+                <span style="color: var(--color-muted);">By: <strong style="color: var(--color-text); font-weight: 600;">{{ $reshipUserName }}</strong></span>
+            @endif
             @if($order->rto_decision_notes)
                 <span style="color: var(--color-muted);">•</span>
                 <span style="color: var(--color-muted); font-style: italic;">“{{ $order->rto_decision_notes }}”</span>
@@ -452,10 +478,6 @@
             <span style="display: block; font-size: 0.88rem; font-weight: 600; color: var(--color-text); margin-top: 2px;">{{ optional($order->order_date)->format('d M Y') ?: 'Not specified' }}</span>
         </div>
         <div style="width: 1px; height: 26px; background: var(--color-border);" class="hidden md:block"></div>
-        <div>
-            <span style="display: block; font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-muted);">Total Amount</span>
-            <strong style="display: block; font-size: 1rem; color: var(--color-brand); font-family: 'IBM Plex Mono', monospace; font-weight: 700; margin-top: 2px;">₹{{ number_format((float) $order->amount, 2) }}</strong>
-        </div>
     </div>
 
     <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
@@ -514,38 +536,97 @@
     </div>
 </div>
 
-@if($order->hasLostShipment())
-    @php
-        $lostLog = $order->latestLostShipmentLog();
-        $lostUserNote = $lostLog?->metadata['user_note'] ?? null;
-        $retainedCost = (float) ($lostLog?->metadata['previous_shipping_cost'] ?? $order->shipping_cost);
-    @endphp
-    <div style="margin-bottom: 16px; padding: 10px 14px; background: var(--color-surface); border: 1px solid var(--color-border); border-left: 3px solid #ef4444; border-radius: 8px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: 0.82rem;">
-        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-            <span style="display: inline-flex; align-items: center; gap: 5px; color: #dc2626; font-weight: 700; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.02em;">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-                Lost / Damaged Shipment
-            </span>
-            <span style="color: var(--color-muted);">•</span>
-            <span style="font-weight: 600; color: var(--color-text);">{{ $lostLog?->cancel_reason ?: 'Lost in Transit' }}</span>
-            @if($lostLog?->courier_name)
-                <span style="color: var(--color-muted);">•</span>
-                <span style="color: var(--color-muted);">{{ $lostLog->courier_name }}</span>
-            @endif
-            @if($retainedCost > 0)
-                <span style="color: var(--color-muted);">•</span>
-                <span style="color: var(--color-muted);">
-                    Retained Cost: <strong style="font-family:'IBM Plex Mono',monospace; color: #b45309;">₹{{ number_format($retainedCost, 2) }}</strong>
-                </span>
-            @endif
-            @if($lostUserNote)
-                <span style="color: var(--color-muted);">•</span>
-                <span style="color: var(--color-muted); font-style: italic;">“{{ $lostUserNote }}”</span>
-            @endif
-        </div>
-        @if($lostLog?->created_at)
-            <div style="font-size: 0.74rem; color: var(--color-muted); font-family: 'IBM Plex Mono', monospace;">
-                {{ $lostLog->created_at->format('d M Y, h:i A') }}
+{{-- ── Incident & Disposition Alerts (Unified Single Box) ───────────────────────── --}}
+@if($order->hasLostShipment() || $order->rto_decision === 'closed')
+    <div style="margin-bottom: 16px; background: var(--color-surface); border: 1px solid var(--color-border); border-left: 3px solid #dc2626; border-radius: 8px; overflow: hidden; font-size: 0.82rem;">
+        {{-- Lost / Damaged Shipment Row --}}
+        @if($order->hasLostShipment())
+            @php
+                $lostLog = $order->latestLostShipmentLog();
+                $lostUserNote = $lostLog?->metadata['user_note'] ?? null;
+                $retainedCost = (float) ($lostLog?->metadata['previous_shipping_cost'] ?? $order->shipping_cost);
+                $lostUserName = $lostLog?->metadata['marked_by_name'] 
+                    ?? (!empty($lostLog?->metadata['marked_by']) ? \App\Models\User::find($lostLog->metadata['marked_by'])?->name : null);
+                if (!$lostUserName && $order->relationLoaded('orderNotes')) {
+                    $lostNote = $order->orderNotes->first(fn($n) => str_starts_with($n->note, 'Lost Shipment'));
+                    $lostUserName = $lostNote?->user?->name;
+                }
+            @endphp
+            <div style="padding: 10px 14px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                    <span style="display: inline-flex; align-items: center; gap: 5px; color: #dc2626; font-weight: 700; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.02em;">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                        Lost / Damaged Shipment
+                    </span>
+                    <span style="color: var(--color-muted);">•</span>
+                    <span style="font-weight: 600; color: var(--color-text);">{{ $lostLog?->cancel_reason ?: 'Lost in Transit' }}</span>
+                    @if($lostLog?->courier_name)
+                        <span style="color: var(--color-muted);">•</span>
+                        <span style="color: var(--color-muted);">{{ $lostLog->courier_name }}</span>
+                    @endif
+                    @if($retainedCost > 0)
+                        <span style="color: var(--color-muted);">•</span>
+                        <span style="color: var(--color-muted);">
+                            Retained Cost: <strong style="font-family:'IBM Plex Mono',monospace; color: #b45309;">₹{{ number_format($retainedCost, 2) }}</strong>
+                        </span>
+                    @endif
+                    @if($lostUserName)
+                        <span style="color: var(--color-muted);">•</span>
+                        <span style="color: var(--color-muted);">By: <strong style="color: var(--color-text); font-weight: 600;">{{ $lostUserName }}</strong></span>
+                    @endif
+                    @if($lostUserNote)
+                        <span style="color: var(--color-muted);">•</span>
+                        <span style="color: var(--color-muted); font-style: italic;">“{{ $lostUserNote }}”</span>
+                    @endif
+                </div>
+                @if($lostLog?->created_at)
+                    <div style="font-size: 0.74rem; color: var(--color-muted); font-family: 'IBM Plex Mono', monospace;">
+                        {{ $lostLog->created_at->format('d M Y, h:i A') }}
+                    </div>
+                @endif
+            </div>
+        @endif
+
+        {{-- Discarded Shipment Row --}}
+        @if($order->rto_decision === 'closed')
+            @php
+                $dispositionLabel = match ($order->rto_disposition) {
+                    'carrier_lost' => 'Carrier Lost / Written Off',
+                    'damaged' => 'Damaged / Discarded',
+                    'restocked' => 'Restocked to Inventory',
+                    'customer_cancelled' => 'Customer Cancelled',
+                    'project_completed' => 'Client Project Completed',
+                    default => ucfirst(str_replace('_', ' ', (string)($order->rto_disposition ?: 'Discarded'))),
+                };
+                $discardUserName = $order->rtoDecidedByUser?->name 
+                    ?? (!empty($order->rto_decided_by) ? \App\Models\User::find($order->rto_decided_by)?->name : null);
+                if (!$discardUserName && $order->relationLoaded('orderNotes')) {
+                    $discardNote = $order->orderNotes->first(fn($n) => str_starts_with($n->note, 'Shipment Discarded'));
+                    $discardUserName = $discardNote?->user?->name;
+                }
+            @endphp
+            <div style="padding: 10px 14px; {{ $order->hasLostShipment() ? 'border-top: 1px solid var(--color-border);' : '' }} display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                    <span style="display: inline-flex; align-items: center; gap: 5px; color: #dc2626; font-weight: 700; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.02em;">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="9" x2="15" y2="15"/><line x1="15" y1="9" x2="9" y2="15"/></svg>
+                        Discarded Shipment
+                    </span>
+                    <span style="color: var(--color-muted);">•</span>
+                    <span style="font-weight: 600; color: var(--color-text);">{{ $dispositionLabel }}</span>
+                    @if($discardUserName)
+                        <span style="color: var(--color-muted);">•</span>
+                        <span style="color: var(--color-muted);">By: <strong style="color: var(--color-text); font-weight: 600;">{{ $discardUserName }}</strong></span>
+                    @endif
+                    @if($order->rto_decision_notes)
+                        <span style="color: var(--color-muted);">•</span>
+                        <span style="color: var(--color-muted); font-style: italic;">“{{ $order->rto_decision_notes }}”</span>
+                    @endif
+                </div>
+                @if($order->rto_decided_at)
+                    <div style="font-size: 0.74rem; color: var(--color-muted); font-family: 'IBM Plex Mono', monospace;">
+                        {{ $order->rto_decided_at->format('d M Y, h:i A') }}
+                    </div>
+                @endif
             </div>
         @endif
     </div>
@@ -679,12 +760,6 @@
             </h3>
         </div>
         <div style="display: flex; flex-direction: column;">
-            <div style="display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px solid rgba(0,0,0,0.04);">
-                <span style="color: var(--color-muted); font-size: 0.82rem;">Fulfillment Status</span>
-                <span style="display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; background: {{ $shipmentStyle['bg'] }}; color: {{ $shipmentStyle['text'] }}; border: 1px solid {{ $shipmentStyle['border'] }};">
-                    {{ $displayShipmentStatus }}
-                </span>
-            </div>
             <div style="display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px solid rgba(0,0,0,0.04);">
                 <span style="color: var(--color-muted); font-size: 0.82rem;">Courier Partner</span>
                 <strong style="font-size: 0.86rem; color: var(--color-text);">{{ $order->courier_name ?: ($order->latest_shipment_log ? $order->latest_shipment_log->courier_name : '—') }}</strong>
@@ -1113,10 +1188,10 @@
             <div>
                 <h3 style="font-size:1.15rem; font-weight:700; color:#dc2626; margin:0; display:flex; align-items:center; gap:8px;">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="9" x2="15" y2="15"/><line x1="15" y1="9" x2="9" y2="15"/></svg>
-                    Close RTO
+                    {{ $order->hasLostShipment() ? 'Close Lost Order' : 'Close RTO' }}
                 </h3>
                 <div style="font-size:0.78rem; color:var(--color-muted); margin-top:2px;">
-                    Record physical parcel disposition and close order handling
+                    {{ $order->hasLostShipment() ? 'Record lost shipment disposition and close order handling' : 'Record physical parcel disposition and close order handling' }}
                 </div>
             </div>
             <button type="button" onclick="closeCloseRtoModal()" style="background:none; border:none; color:var(--color-muted); cursor:pointer; padding:6px; border-radius:6px; display:inline-flex; align-items:center; justify-content:center;">
@@ -1135,7 +1210,7 @@
                 <strong style="font-size:0.85rem; color:var(--color-text);">{{ $order->customer_name }}</strong>
             </div>
             <div>
-                <span style="font-size:0.72rem; color:var(--color-muted); display:block;">Returned AWB</span>
+                <span style="font-size:0.72rem; color:var(--color-muted); display:block;">AWB / Tracking</span>
                 <strong style="font-family:'IBM Plex Mono',monospace; font-size:0.85rem; color:var(--color-text);">{{ $order->awb_number ?: ($order->latest_shipment_log?->tracking_number ?? '—') }}</strong>
             </div>
         </div>
@@ -1149,10 +1224,16 @@
                         Parcel Disposition <span style="color:#ef4444;">*</span>
                     </label>
                     <select name="disposition" id="rto-close-disposition" required class="form-control" style="width:100%; padding:8px 10px; font-size:0.85rem; border-radius:6px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text);">
+                        @if($order->hasLostShipment())
+                            <option value="carrier_lost" selected>Carrier Lost / Written Off</option>
+                        @endif
                         <option value="restocked" {{ old('disposition') === 'restocked' ? 'selected' : '' }}>Restocked</option>
                         <option value="damaged" {{ old('disposition') === 'damaged' ? 'selected' : '' }}>Damaged</option>
                         <option value="customer_cancelled" {{ old('disposition') === 'customer_cancelled' ? 'selected' : '' }}>Customer Cancelled</option>
                         <option value="project_completed" {{ old('disposition') === 'project_completed' ? 'selected' : '' }}>Project Completed</option>
+                        @if(!$order->hasLostShipment())
+                            <option value="carrier_lost" {{ old('disposition') === 'carrier_lost' ? 'selected' : '' }}>Carrier Lost / Written Off</option>
+                        @endif
                         <option value="other" {{ old('disposition') === 'other' ? 'selected' : '' }}>Other</option>
                     </select>
                 </div>
@@ -1867,7 +1948,26 @@
         }, 180);
     };
 
+    window.toggleOrderActionsDropdown = function(e) {
+        if (e) e.stopPropagation();
+        const menu = document.getElementById('order-actions-menu');
+        if (!menu) return;
+        menu.style.display = menu.style.display === 'block' ? 'none' : 'block';
+    };
+
+    window.closeOrderActionsDropdown = function() {
+        const menu = document.getElementById('order-actions-menu');
+        if (menu) menu.style.display = 'none';
+    };
+
     document.addEventListener('DOMContentLoaded', function() {
+        document.addEventListener('click', function(e) {
+            const wrap = document.getElementById('order-actions-dropdown-wrap');
+            if (wrap && !wrap.contains(e.target)) {
+                closeOrderActionsDropdown();
+            }
+        });
+
         const modal = document.getElementById('show-manual-booking-modal');
         if (modal) {
             modal.addEventListener('click', function(e) {
@@ -1905,6 +2005,9 @@
 <style>
     @keyframes spin {
         to { transform: rotate(360deg); }
+    }
+    .order-action-item:hover {
+        background: var(--color-surface-alt, #f1f5f9) !important;
     }
 </style>
 @endpush

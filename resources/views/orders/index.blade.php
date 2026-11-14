@@ -1363,7 +1363,7 @@
                     @endphp
                     <tr id="order-row-{{ $order->id }}" data-id="{{ $order->id }}">
                         <td style="text-align:center;">
-                            <input type="checkbox" class="order-cb row-cb" name="ids[]" value="{{ $order->id }}" data-printing-status="{{ $order->printing_status }}" data-shipment-status="{{ $order->shipment_status }}">
+                            <input type="checkbox" class="order-cb row-cb" name="ids[]" value="{{ $order->id }}" data-printing-status="{{ $order->printing_status }}" data-shipment-status="{{ $order->shipment_status }}" data-rto-decision="{{ $order->rto_decision }}">
                         </td>
                         <td>
                             <a href="{{ route('orders.show', [$order, 'from' => 'orders']) }}" style="color:var(--color-text); text-decoration:none;" onmouseover="this.style.color='var(--color-brand)'" onmouseout="this.style.color='var(--color-text)'">
@@ -1452,10 +1452,14 @@
                                 @php
                                     $isLostShipment = $order->hasLostShipment() || strtolower((string)($order->shipment_status ?? '')) === 'lost';
                                 @endphp
-                                <div @if(!$isLostShipment) class="shipment-suggestion" data-order-id="{{ $order->id }}" @endif style="font-size:0.70rem; line-height:1.2;">
+                                <div @if(!$isLostShipment && $order->rto_decision !== 'closed') class="shipment-suggestion" data-order-id="{{ $order->id }}" @endif style="font-size:0.70rem; line-height:1.2;">
                                     @if($isLostShipment)
                                         <div style="font-weight:700; font-size:0.80rem; color:#EF4444; margin-bottom:1px; line-height:1.2; letter-spacing:0.3px;">
                                             Lost shipment
+                                        </div>
+                                    @elseif($order->rto_decision === 'closed')
+                                        <div style="font-size:0.75rem; color:var(--color-muted); line-height:1.1;">
+                                            —
                                         </div>
                                     @else
                                         <button type="button" onclick="getSingleSuggestion({{ $order->id }}, this)" style="background:none; border:none; color:var(--color-brand); font-size:0.80rem; font-weight:700; text-decoration:underline; cursor:pointer; padding:0; line-height:1.2;">Get Suggestion</button>
@@ -1593,12 +1597,12 @@
                                         View Details
                                     </a>
 
-                                    @if ($order->shipment_status === 'not_booked' || $order->shipment_status === 'ready_for_packing' || $order->shipment_status === 'cancelled')
+                                    @if (($order->shipment_status === 'not_booked' || $order->shipment_status === 'ready_for_packing' || $order->shipment_status === 'cancelled') && $order->rto_decision !== 'closed')
                                         {{-- create shipment --}}
-                                        <button type="button" class="dropdown-item" onclick="openCreateShipmentModal({{ $order->id }})" style="display:flex; align-items:center; gap:6px; width:100%; text-align:left; border:none; background:none; padding:6px 10px; font-size:0.76rem; color:var(--color-text); cursor:pointer; transition:background 120ms ease;">
+                                        <a href="{{ route('orders.shipment.form', $order) }}" class="dropdown-item" style="display:flex; align-items:center; gap:6px; width:100%; text-align:left; border:none; background:none; padding:6px 10px; font-size:0.76rem; color:var(--color-text); cursor:pointer; text-decoration:none; transition:background 120ms ease;">
                                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13" rx="1"/><path d="M16 8h4l3 3v5h-7V8Z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
                                             Create Shipment
-                                        </button>
+                                        </a>
                                         {{-- manual booking --}}
                                         <button type="button" class="dropdown-item btn-manual-booking-action"
                                             id="manual-booking-btn-{{ $order->id }}"
@@ -2106,13 +2110,14 @@
         const bookedStatuses = ['booked', 'manifest_pending', 'manifested', 'in_transit', 'ofd', 'ndr', 'delivered'];
         const manifestedStatuses = ['manifested', 'in_transit', 'ofd', 'ndr', 'delivered', 'rto'];
 
-        // 1. Create Shipment button: Hide after booked (if any selected order is already booked)
+        // 1. Create Shipment button: Hide after booked (if any selected order is already booked) or discarded
         const hasBooked = list.some(o => bookedStatuses.includes((o.shipment_status || '').toLowerCase()));
+        const hasClosed = list.some(o => (o.rto_decision || '').toLowerCase() === 'closed');
         const hasManifested = list.some(o => manifestedStatuses.includes((o.shipment_status || '').toLowerCase()));
 
         const createShipmentBtn = document.getElementById('bulk-create-shipment-btn');
         if (createShipmentBtn) {
-            createShipmentBtn.style.display = (n > 0 && !hasBooked) ? 'inline-flex' : 'none';
+            createShipmentBtn.style.display = (n > 0 && !hasBooked && !hasClosed) ? 'inline-flex' : 'none';
         }
 
         // 2. Generate Labels button: Hide after label is generated (generated, downloaded, printed) or after manifested
@@ -2165,6 +2170,7 @@
                 cb.closest('tr').classList.add('is-selected');
                 map[id].shipment_status = (cb.getAttribute('data-shipment-status') || '').toLowerCase();
                 map[id].printing_status = (cb.getAttribute('data-printing-status') || '').toLowerCase();
+                map[id].rto_decision = (cb.getAttribute('data-rto-decision') || '').toLowerCase();
             }
         });
         saveSelectedOrdersMap(map);
@@ -2182,6 +2188,7 @@
                     id: id,
                     shipment_status: (cb.getAttribute('data-shipment-status') || '').toLowerCase(),
                     printing_status: (cb.getAttribute('data-printing-status') || '').toLowerCase(),
+                    rto_decision: (cb.getAttribute('data-rto-decision') || '').toLowerCase(),
                 };
                 cb.closest('tr').classList.add('is-selected');
             } else {
@@ -2203,6 +2210,7 @@
                     id: id,
                     shipment_status: (this.getAttribute('data-shipment-status') || '').toLowerCase(),
                     printing_status: (this.getAttribute('data-printing-status') || '').toLowerCase(),
+                    rto_decision: (this.getAttribute('data-rto-decision') || '').toLowerCase(),
                 };
                 this.closest('tr').classList.add('is-selected');
             } else {

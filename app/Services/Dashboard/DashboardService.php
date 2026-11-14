@@ -206,8 +206,6 @@ final class DashboardService implements DashboardServiceInterface
             ->with(['project', 'shipmentLogs'])
             ->where(function ($q) {
                 $q->whereIn('shipment_status', ['rto', 'rto_delivered'])
-                    ->orWhere('shipment_status', 'cancelled')
-                    ->orWhere('status', 'cancelled')
                     ->orWhere('shipment_status', 'lost')
                     ->orWhereHas('shipmentLogs', function ($sq) {
                         $sq->where('shipment_status', 'lost');
@@ -222,16 +220,13 @@ final class DashboardService implements DashboardServiceInterface
             ->get();
 
         $rtoOrders = [];
-        $cancelledOrders = [];
         $lostOrders = [];
         $all = [];
 
         foreach ($orders as $order) {
             $shipmentStatus = strtolower((string) ($order->shipment_status ?? ''));
-            $orderStatus = strtolower((string) ($order->status ?? ''));
             $hasLost = $order->hasLostShipment() || $shipmentStatus === 'lost';
             $isRto = $order->isRtoDelivered() || in_array($shipmentStatus, ['rto', 'rto_delivered'], true);
-            $isCancelled = $shipmentStatus === 'cancelled' || $orderStatus === 'cancelled';
 
             if ($isRto) {
                 $type = 'rto';
@@ -239,19 +234,13 @@ final class DashboardService implements DashboardServiceInterface
                 $badgeColor = '#9333ea';
                 $badgeBg = '#f3e8ff';
                 $reason = $order->latest_shipment_log?->remarks ?: 'Parcel returned to origin';
-            } elseif ($hasLost && ! in_array($shipmentStatus, ['delivered', 'cancelled'], true) && $order->rto_decision !== 'closed') {
+            } elseif ($hasLost && $shipmentStatus !== 'delivered' && $order->rto_decision !== 'closed') {
                 $type = 'lost';
                 $badgeLabel = 'Lost';
                 $badgeColor = '#dc2626';
                 $badgeBg = '#fee2e2';
                 $lostLog = $order->latestLostShipmentLog();
                 $reason = $lostLog?->cancel_reason ?: 'Shipment reported lost';
-            } elseif ($isCancelled) {
-                $type = 'cancelled';
-                $badgeLabel = 'Cancelled';
-                $badgeColor = '#ea580c';
-                $badgeBg = '#ffedd5';
-                $reason = 'Order cancelled';
             } else {
                 continue;
             }
@@ -281,8 +270,6 @@ final class DashboardService implements DashboardServiceInterface
                 $rtoOrders[] = $itemData;
             } elseif ($type === 'lost') {
                 $lostOrders[] = $itemData;
-            } elseif ($type === 'cancelled') {
-                $cancelledOrders[] = $itemData;
             }
 
             $all[] = $itemData;
@@ -292,10 +279,10 @@ final class DashboardService implements DashboardServiceInterface
             'total_count' => count($all),
             'rto_count' => count($rtoOrders),
             'lost_count' => count($lostOrders),
-            'cancelled_count' => count($cancelledOrders),
+            'cancelled_count' => 0,
             'rto_orders' => $rtoOrders,
             'lost_orders' => $lostOrders,
-            'cancelled_orders' => $cancelledOrders,
+            'cancelled_orders' => [],
             'all_orders' => $all,
         ];
     }

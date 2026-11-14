@@ -867,4 +867,118 @@ final class OrderTimelineAndAlertsTest extends TestCase
         $res2->assertSee('ORD-FILTER-INTRANSIT');
         $res2->assertDontSee('ORD-FILTER-NOTBOOKED');
     }
+
+    public function test_order_show_renders_create_shipment_in_actions_dropdown_for_unbooked_orders(): void
+    {
+        $order = Order::factory()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-CS-TEST-1',
+            'shipment_status' => 'not_booked',
+            'rto_decision' => null,
+        ]);
+
+        $response = $this->actingAs($this->user)->get(route('orders.show', $order));
+
+        $response->assertOk();
+        $response->assertSee('Create Shipment');
+        $response->assertSee(route('orders.shipment.form', $order));
+        $response->assertSee('Manual Booking');
+    }
+
+    public function test_order_show_hides_create_shipment_when_order_is_discarded(): void
+    {
+        $order = Order::factory()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-CS-DISCARDED',
+            'shipment_status' => 'rto_delivered',
+            'rto_decision' => 'closed',
+            'rto_disposition' => 'damaged',
+        ]);
+
+        $response = $this->actingAs($this->user)->get(route('orders.show', $order));
+
+        $response->assertOk();
+        $response->assertDontSee(route('orders.shipment.form', $order));
+        $response->assertDontSee('openShowManualBookingModal()', false);
+    }
+
+    public function test_dashboard_return_table_has_multiselection_and_bulk_button(): void
+    {
+        $rtoOrder = Order::factory()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-RTO-DELIVERED-1',
+            'shipment_status' => 'rto_delivered',
+            'rto_decision' => null,
+            'weight' => 200,
+        ]);
+
+        $lostOrder = Order::factory()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-LOST-ALERT-1',
+            'shipment_status' => 'lost',
+            'rto_decision' => null,
+            'weight' => 200,
+        ]);
+
+        $response = $this->actingAs($this->user)->get(route('dashboard'));
+
+        $response->assertOk();
+        $response->assertSee('incident-bulk-shipment-form', false);
+        $response->assertSee('btn-incident-create-shipment', false);
+        $response->assertSee('incident-select-all', false);
+        $response->assertSee('incident-order-cb', false);
+        $response->assertSee((string) $rtoOrder->id, false);
+        $response->assertSee((string) $lostOrder->id, false);
+    }
+
+    public function test_dashboard_tables_link_single_shipment_to_individual_form_and_selection_to_bulk(): void
+    {
+        $targetOrder = Order::factory()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-TARGET-SINGLE-1',
+            'target_date' => now()->addDays(2)->toDateString(),
+            'shipment_status' => 'not_booked',
+            'weight' => 200,
+        ]);
+
+        $lostOrder = Order::factory()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-LOST-SINGLE-1',
+            'shipment_status' => 'lost',
+            'rto_decision' => null,
+            'weight' => 200,
+        ]);
+
+        $response = $this->actingAs($this->user)->get(route('dashboard'));
+
+        $response->assertOk();
+        // Individual buttons link to individual shipment page
+        $response->assertSee(route('orders.shipment.form', ['order' => $targetOrder->id, 'from' => 'dashboard']));
+        $response->assertSee(route('orders.shipment.form', ['order' => $lostOrder->id, 'from' => 'dashboard']));
+
+        // Bulk forms target bulk-shipment route
+        $response->assertSee(route('orders.bulk-shipment'));
+    }
+
+    public function test_shipment_and_bulk_pages_back_button_respects_previous_dashboard_page(): void
+    {
+        $order = Order::factory()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-BACK-TEST-1',
+            'shipment_status' => 'not_booked',
+            'weight' => 200,
+        ]);
+
+        // Individual shipment page with from=dashboard
+        $shipmentResponse = $this->actingAs($this->user)->get(route('orders.shipment.form', ['order' => $order->id, 'from' => 'dashboard']));
+        $shipmentResponse->assertOk();
+        $shipmentResponse->assertSee('Back to Dashboard ✕');
+        $shipmentResponse->assertSee(route('dashboard'));
+
+        // Bulk shipment page with from=dashboard
+        $bulkResponse = $this->actingAs($this->user)->get(route('orders.bulk-shipment', ['ids' => [$order->id], 'from' => 'dashboard']));
+        $bulkResponse->assertOk();
+        $bulkResponse->assertSee('Back to Dashboard');
+        $bulkResponse->assertSee(route('dashboard'));
+    }
 }

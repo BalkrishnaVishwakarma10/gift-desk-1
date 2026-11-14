@@ -5,15 +5,42 @@
     @php
         $defaultWh = isset($warehouses) ? $warehouses->firstWhere('is_default', true) : null;
         $defaultWhId = $defaultWh ? $defaultWh->warehouse_id : (auth()->user()->warehouse ?: optional($warehouses->first())->warehouse_id);
+
+        $from = request()->query('from');
+        $backUrl = null;
+        $backText = 'Back to Orders';
+
+        if ($from === 'dashboard') {
+            $backUrl = route('dashboard');
+            $backText = 'Back to Dashboard';
+        } elseif ($from === 'orders') {
+            $backUrl = session('orders_last_url') ?: route('orders.index');
+            $backText = 'Back to Orders';
+        } else {
+            $referer = request()->headers->get('referer');
+            if ($referer && $referer !== url()->current()) {
+                $backUrl = $referer;
+                if (str_contains($referer, '/dashboard')) {
+                    $backText = 'Back to Dashboard';
+                } elseif (str_contains($referer, '/orders')) {
+                    $backText = 'Back to Orders';
+                }
+            } else {
+                $backUrl = url()->previous() && url()->previous() !== url()->current() ? url()->previous() : route('orders.index');
+                if (str_contains($backUrl, '/dashboard')) {
+                    $backText = 'Back to Dashboard';
+                }
+            }
+        }
     @endphp
     <input type="hidden" id="global-warehouse" value="{{ $defaultWhId }}">
 
     {{-- Header Navigation Bar --}}
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 12px;">
         <div style="display: flex; align-items: center; gap: 12px;">
-            <a href="{{ route('orders.index') }}" class="btn" style="background: var(--color-surface); border: 1px solid var(--color-border); padding: 5px 12px; font-weight: 600; border-radius: 6px; display: inline-flex; align-items: center; gap: 6px; height: 30px;">
+            <a href="{{ $backUrl }}" onclick="if(window.history.length > 1) { event.preventDefault(); window.history.back(); }" class="btn" style="background: var(--color-surface); border: 1px solid var(--color-border); padding: 5px 12px; font-weight: 600; border-radius: 6px; display: inline-flex; align-items: center; gap: 6px; height: 30px;">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
-                Back to Orders
+                {{ $backText }}
             </a>
             <div>
                 <h1 style="margin: 0; font-size: 1.25rem; font-weight: 700; color: var(--color-text); display: flex; align-items: center; gap: 8px;">
@@ -212,7 +239,7 @@
         </div>
 
         <div style="display: flex; align-items: center; gap: 14px;">
-            <a href="{{ route('orders.index') }}" class="btn" style="padding: 10px 20px; font-weight: 600; border-radius: 10px; background: var(--color-surface-alt); border: 1px solid var(--color-border);">Cancel</a>
+            <a href="{{ $backUrl }}" onclick="if(window.history.length > 1) { event.preventDefault(); window.history.back(); }" class="btn" style="padding: 10px 20px; font-weight: 600; border-radius: 10px; background: var(--color-surface-alt); border: 1px solid var(--color-border); text-decoration: none;">Cancel</a>
             <button type="button" id="bulk-book-submit-btn" class="btn btn-primary" onclick="submitBulkBooking()" style="padding: 10px 26px; font-weight: 700; font-size: 0.95rem; border-radius: 10px; display: inline-flex; align-items: center; gap: 8px;">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 16l3-8 3 8-3-2-3 2z"/><path d="M2 12h14"/><path d="M16 6l3 6-3 6"/></svg>
                 Book All Shipments Now
@@ -1142,9 +1169,9 @@
 
             if (hasBooked) {
                 footer.innerHTML = `
-                    <button type="button" class="btn" style="padding:10px 20px; border-radius:10px; background:var(--color-surface-alt); margin-right:8px;" onclick="document.getElementById('booking-modal-overlay').style.display='none'">Close</button>
-                    <a href="{{ route('orders.index') }}" class="btn btn-primary" style="padding:10px 24px; font-weight:700; border-radius:10px;">
-                        Return to Orders
+                    <button type="button" class="btn" style="padding:10px 20px; border-radius:10px; background:var(--color-surface-alt); margin-right:8px;" onclick="if(window.history.length > 1){window.history.back();}else{window.location.href='{{ $backUrl }}';}">Close</button>
+                    <a href="{{ $backUrl }}" class="btn btn-primary" style="padding:10px 24px; font-weight:700; border-radius:10px; text-decoration: none;">
+                        {{ $backText }}
                     </a>
                 `;
             } else {
