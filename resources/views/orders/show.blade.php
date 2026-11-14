@@ -923,7 +923,6 @@
                     @php
                         $eventLabel = $event['label'] ?? $event['action'] ?? 'Tracking Event';
                         $eventLocation = $event['location'] ?? '';
-                        $eventDesc = $event['description'] ?? $event['details'] ?? '';
                         $eventDate = $event['date'] ?? null;
                         $isLatest = $index === 0;
                     @endphp
@@ -942,13 +941,6 @@
                                 </span>
                             @endif
                         </div>
-
-                        {{-- Event Description / Notes --}}
-                        @if(!empty($eventDesc))
-                            <div style="font-size: 0.78rem; color: var(--color-muted); word-break: break-word;">
-                                {{ $eventDesc }}
-                            </div>
-                        @endif
 
                         {{-- Time Stamp (Left-aligned) --}}
                         @if($eventDate)
