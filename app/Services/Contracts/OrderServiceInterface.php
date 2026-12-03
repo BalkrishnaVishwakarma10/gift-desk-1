@@ -6,11 +6,14 @@ namespace App\Services\Contracts;
 
 use App\Models\Order;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 interface OrderServiceInterface
 {
     public function paginate(array $filters = [], int $perPage = 100): LengthAwarePaginator;
+
+    public function filteredQuery(array $filters = []): Builder;
 
     public function create(array $data): Order;
 

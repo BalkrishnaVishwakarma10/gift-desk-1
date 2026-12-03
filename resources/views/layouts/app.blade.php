@@ -252,6 +252,42 @@
                 padding: 6px 10px !important;
                 font-size: 0.81rem !important;
             }
+            .courier-pill-group {
+                display: inline-flex;
+                align-items: center;
+                gap: 2px;
+                padding: 2px;
+                height: 30px;
+                background: var(--color-surface-alt);
+                border: 1px solid var(--color-border);
+                border-radius: 6px;
+                flex-wrap: wrap;
+            }
+            .courier-pill-btn {
+                height: 24px;
+                padding: 0 10px;
+                border-radius: 4px;
+                border: none;
+                background: transparent;
+                color: var(--color-muted);
+                font-size: 0.78rem;
+                font-weight: 600;
+                font-family: inherit;
+                cursor: pointer;
+                white-space: nowrap;
+                display: inline-flex;
+                align-items: center;
+                transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+            }
+            .courier-pill-btn:hover {
+                color: var(--color-text);
+                background: rgba(255, 255, 255, 0.75);
+            }
+            .courier-pill-btn.is-active {
+                background: var(--color-brand);
+                color: #ffffff;
+                box-shadow: 0 1px 2px rgba(16, 24, 38, 0.12);
+            }
             .form-grid { @apply grid gap-3.5; }
             label { @apply grid gap-1.5 font-medium; font-size: .92rem; }
             input, select, textarea {
@@ -417,6 +453,10 @@
                     </a>
                 @endif
             @endif
+            <button type="button" class="nav-link" id="nav-export-report-btn" onclick="openExportModal()" style="background:transparent; border-top:none; border-left:none; border-right:none; cursor:pointer; font-family:inherit;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                Export Report
+            </button>
         </nav>
 
         <div class="topnav-user">
@@ -501,6 +541,7 @@
                 <a class="nav-link {{ request()->routeIs('fulfillment.*') ? 'active' : '' }}" href="{{ route('fulfillment.show', $activeProject) }}">Fulfillment</a>
             @endif
         @endif
+        <button type="button" class="nav-link" onclick="openExportModal()" style="background:transparent; border:none; cursor:pointer; width:100%; text-align:left;">Export Report</button>
 
         @if(auth()->user()?->isAdmin())
             <a class="nav-link {{ request()->routeIs('profile.edit') ? 'active' : '' }}" href="{{ route('profile.edit') }}">Edit Profile</a>
@@ -536,6 +577,8 @@
 
 {{-- Toast Container --}}
 <div id="toast-container"></div>
+
+@include('partials.export-report-modal')
 
 <script>
     (function () {

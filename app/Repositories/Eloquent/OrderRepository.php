@@ -7,6 +7,7 @@ namespace App\Repositories\Eloquent;
 use App\Contracts\Repositories\OrderRepositoryInterface;
 use App\Models\Order;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator as ConcreteLengthAwarePaginator;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Collection;
@@ -18,25 +19,39 @@ final class OrderRepository implements OrderRepositoryInterface
         return Order::query()->with(['project', 'items'])->find($id);
     }
 
-    public function search(array $filters = [], int $perPage = 50): LengthAwarePaginator
+    public function buildFilteredQuery(array $filters = []): Builder
     {
-        $query = Order::query()
-            ->with(['project', 'labels', 'latestShipmentLog', 'manifest'])
-            ->withCount('orderNotes')
-            ->when($filters['project_id'] ?? null, fn ($query, $pId) => $query->where('project_id', $pId))
+        return Order::query()
+            ->when($filters['project_ids'] ?? $filters['project_id'] ?? null, function ($query, $projects): void {
+                $projectList = is_array($projects) ? $projects : [$projects];
+                $ids = array_values(array_filter(array_map(
+                    static fn ($v) => is_numeric($v) ? (int) $v : 0,
+                    array_filter($projectList, static fn ($v) => $v !== null && $v !== '' && $v !== 'all')
+                )));
+                if (! empty($ids)) {
+                    $query->whereIn('project_id', $ids);
+                }
+            })
+            ->when($filters['order_statuses'] ?? $filters['status'] ?? null, function ($query, $statuses): void {
+                $statusList = is_array($statuses) ? $statuses : [$statuses];
+                $cleaned = array_values(array_filter(array_map('trim', $statusList), static fn ($s) => $s !== '' && $s !== 'all'));
+                if (! empty($cleaned)) {
+                    $query->whereIn('status', $cleaned);
+                }
+            })
             ->when($filters['project_name'] ?? null, fn ($query, $name) => $query->whereHas(
                 'project', fn ($q) => $q->where('name', 'like', '%'.$name.'%')
             ))
             ->when($filters['printing_statuses'] ?? $filters['printing_status'] ?? null, function ($query, $status) {
                 $statusList = is_array($status) ? $status : [$status];
-                $cleaned = array_values(array_filter(array_map('trim', $statusList), fn ($s) => $s !== ''));
+                $cleaned = array_values(array_filter(array_map('trim', $statusList), static fn ($s) => $s !== '' && $s !== 'all'));
                 if (! empty($cleaned)) {
                     $query->whereIn('printing_status', $cleaned);
                 }
             })
             ->when($filters['shipment_statuses'] ?? $filters['shipment_status'] ?? null, function ($query, $status) {
                 $statusList = is_array($status) ? $status : [$status];
-                $cleaned = array_values(array_filter(array_map('trim', $statusList), fn ($s) => $s !== ''));
+                $cleaned = array_values(array_filter(array_map('trim', $statusList), static fn ($s) => $s !== '' && $s !== 'all'));
                 if (empty($cleaned)) {
                     return;
                 }
@@ -281,7 +296,14 @@ final class OrderRepository implements OrderRepositoryInterface
                     }
                 });
             });
-            $sort = $filters['sort'] ?? null;
+    }
+
+    public function search(array $filters = [], int $perPage = 50): LengthAwarePaginator
+    {
+        $query = $this->buildFilteredQuery($filters)
+            ->with(['project', 'labels', 'latestShipmentLog', 'manifest'])
+            ->withCount('orderNotes');
+        $sort = $filters['sort'] ?? null;
 
             if (in_array($sort, ['age_asc', 'age_desc'], true)) {
                 $allOrders = $query->with('shipmentLogs')->get();

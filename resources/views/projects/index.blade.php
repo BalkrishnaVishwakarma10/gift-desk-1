@@ -66,6 +66,43 @@
         /* ── Table Wrap min-height ────────────────────── */
         .table-wrap { min-height: 380px !important; }
 
+        /* ── Project Status Filter Pills ──────────────── */
+        .status-pill-group {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            padding: 3px;
+            background: var(--color-surface-alt);
+            border: 1px solid var(--color-border);
+            border-radius: 8px;
+            flex-wrap: wrap;
+        }
+        .status-pill-btn {
+            height: 26px;
+            padding: 0 11px;
+            border-radius: 6px;
+            border: none;
+            background: transparent;
+            color: var(--color-muted);
+            font-size: 0.78rem;
+            font-weight: 600;
+            font-family: inherit;
+            cursor: pointer;
+            white-space: nowrap;
+            display: inline-flex;
+            align-items: center;
+            transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+        }
+        .status-pill-btn:hover {
+            color: var(--color-text);
+            background: rgba(255, 255, 255, 0.7);
+        }
+        .status-pill-btn.is-active {
+            background: var(--color-brand);
+            color: #ffffff;
+            box-shadow: 0 1px 2px rgba(16, 24, 38, 0.12);
+        }
+
         /* ── Action Dropdown ───────────────────────────── */
         .dropdown-menu {
             display: none;
@@ -118,25 +155,42 @@
 
 @section('content')
 
-    <div class="card" style="padding: 6px 12px; margin-bottom: 8px; border: 1.5px solid var(--color-border); background: var(--color-surface); border-radius: 8px;">
-        <form method="GET" action="{{ route('projects.index') }}" style="display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; margin: 0;">
-            <label style="width: 200px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
-                <span>Search Projects</span>
-                <input type="text" name="search" value="{{ request('search') }}" placeholder="Search…" style="width: 100%; height: 30px; padding: 0 8px; border-radius: 5px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem;">
-            </label>
-            <label style="width: 150px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
-                <span>Status</span>
-                <select name="status" style="width: 100%; height: 30px; padding: 0 20px 0 8px; border-radius: 5px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 6px center; background-size: 11px;">
-                    <option value="">All Statuses</option>
-                    <option value="active" {{ request('status') === 'active' ? 'selected' : '' }}>Active</option>
-                    <option value="on_hold" {{ request('status') === 'on_hold' ? 'selected' : '' }}>On Hold</option>
-                    <option value="completed" {{ request('status') === 'completed' ? 'selected' : '' }}>Completed</option>
-                    <option value="archived" {{ request('status') === 'archived' ? 'selected' : '' }}>Archived</option>
-                </select>
-            </label>
-            <div style="display: flex; gap: 5px; align-items: center;">
-                <button class="btn btn-primary" type="submit" style="height: 30px; padding: 0 12px; font-size: 0.80rem; font-weight: 600; border-radius: 5px;">Filter</button>
-                <a class="btn" href="{{ route('projects.index') }}" style="height: 30px; padding: 0 10px; font-size: 0.80rem; border-radius: 5px; border: 1px solid var(--color-border); color: var(--color-text); background: var(--color-surface);">Reset</a>
+    @php
+        $currentStatus = request('status', '');
+        $statusButtons = [
+            '' => 'All',
+            'active' => 'Active',
+            'on_hold' => 'On Hold',
+            'completed' => 'Completed',
+            'archived' => 'Archived',
+        ];
+    @endphp
+
+    <div class="card" style="padding: 8px 12px; margin-bottom: 10px; border: 1px solid var(--color-border); background: var(--color-surface); border-radius: 10px;">
+        <form method="GET" action="{{ route('projects.index') }}" id="projects-filter-form" style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 0;">
+            <input type="hidden" name="status" id="project-status-input" value="{{ $currentStatus }}">
+
+            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                <div style="position: relative; width: 230px;">
+                    <svg style="position:absolute; left:9px; top:50%; transform:translateY(-50%); color:var(--color-muted); pointer-events:none;" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+                    <input type="text" name="search" value="{{ request('search') }}" placeholder="Search projects, code, client…" aria-label="Search Projects" style="width: 100%; height: 32px; padding: 0 10px 0 29px; border-radius: 6px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem;">
+                </div>
+                <button class="btn btn-primary" type="submit" style="height: 32px; padding: 0 12px; font-size: 0.80rem; font-weight: 600; border-radius: 6px;">Filter</button>
+                @if(request()->filled('search') || request()->filled('status'))
+                    <a class="btn" href="{{ route('projects.index') }}" style="height: 32px; padding: 0 10px; font-size: 0.80rem; border-radius: 6px; border: 1px solid var(--color-border); color: var(--color-text); background: var(--color-surface);">Reset</a>
+                @endif
+            </div>
+
+            <div class="status-pill-group" role="group" aria-label="Filter projects by status">
+                @foreach($statusButtons as $statusVal => $statusLabel)
+                    @php($isActive = $currentStatus === $statusVal)
+                    <button type="submit"
+                            onclick="document.getElementById('project-status-input').value = '{{ $statusVal }}'"
+                            class="status-pill-btn {{ $isActive ? 'is-active' : '' }}"
+                            aria-pressed="{{ $isActive ? 'true' : 'false' }}">
+                        {{ $statusLabel }}
+                    </button>
+                @endforeach
             </div>
         </form>
     </div>

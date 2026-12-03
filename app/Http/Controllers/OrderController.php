@@ -13,7 +13,6 @@ use App\Models\ActivityLog;
 use App\Models\Order;
 use App\Models\OrderNote;
 use App\Models\Project;
-use App\Models\Setting;
 use App\Models\ShipmentLog;
 use App\Models\User;
 use App\Models\Warehouse;
@@ -21,6 +20,7 @@ use App\Services\Contracts\DocumentServiceInterface;
 use App\Services\Contracts\OrderServiceInterface;
 use App\Services\Contracts\ShipmentServiceInterface;
 use App\Services\Logging\ActivityLogger;
+use App\Services\Orders\OrderService;
 use App\Support\CsvSanitizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -130,26 +130,18 @@ final class OrderController extends Controller
             'to_date',
             'sort',
         ]);
-        if (session()->has('active_project_id')) {
-            $filters['project_id'] = session('active_project_id');
+        $activeProject = Project::activeFromSession();
+
+        if ($activeProject) {
+            $filters['project_id'] = $activeProject->id;
         } elseif ($request->filled('project_id')) {
             $filters['project_id'] = $request->input('project_id');
         }
         $perPage = (int) $request->input('per_page', 100);
         session(['orders_last_url' => $request->fullUrl()]);
 
-        $existingZones = Order::query()->whereNotNull('zone')->where('zone', '!=', '')->distinct()->orderBy('zone')->pluck('zone')->toArray();
-        $defaultZones = ['North', 'South', 'East', 'West', 'North East'];
-        $availableZones = array_values(array_unique(array_filter(array_merge($defaultZones, $existingZones))));
-
-        $settingsPartners = json_decode(Setting::getValue('courier_partners', '[]'), true) ?: [];
-        $settingsCourierNames = collect($settingsPartners)->pluck('name')->filter()->toArray();
-        $allowedPartners = ['Bluedart', 'Shipmozo', 'Shree Maruti'];
-        $availableCouriers = array_values(array_intersect($allowedPartners, array_unique(array_filter(array_merge($allowedPartners, $settingsCourierNames)))));
-        if (empty($availableCouriers)) {
-            $availableCouriers = $allowedPartners;
-        }
-        sort($availableCouriers);
+        $availableZones = OrderService::availableZones();
+        $availableCouriers = OrderService::availableCouriers();
 
         $baseCountQuery = Order::query()
             ->when($filters['project_id'] ?? null, fn ($q, $pId) => $q->where('project_id', $pId))
@@ -210,6 +202,7 @@ final class OrderController extends Controller
             'shipmentStatusCounts' => $shipmentStatusCounts,
             'labelStatusCounts' => $labelStatusCounts,
             'totalOrderCount' => $totalOrderCount,
+            'activeProject' => $activeProject,
         ]);
     }
 
@@ -217,6 +210,7 @@ final class OrderController extends Controller
     {
         return view('orders.create', [
             'projects' => Project::query()->orderBy('name')->get(),
+            'activeProject' => Project::activeFromSession(),
         ]);
     }
 
@@ -727,9 +721,6 @@ final class OrderController extends Controller
                         'Customer Email',
                         'Customer Phone',
                         'Alternate Phone',
-                        'Address Line 1',
-                        'Address Line 2',
-                        'Landmark',
                         'Shipping Address',
                         'City',
                         'Pincode',
@@ -766,9 +757,6 @@ final class OrderController extends Controller
                             CsvSanitizer::sanitize($order->customer_email),
                             CsvSanitizer::sanitize($order->customer_phone),
                             CsvSanitizer::sanitize($order->alternate_phone ?: ''),
-                            CsvSanitizer::sanitize($order->address_line1 ?: ''),
-                            CsvSanitizer::sanitize($order->address_line2 ?: ''),
-                            CsvSanitizer::sanitize($order->landmark ?: ''),
                             CsvSanitizer::sanitize($order->formatted_shipping_address ?: $order->shipping_address ?: ''),
                             CsvSanitizer::sanitize($order->city),
                             CsvSanitizer::sanitize($order->pincode),
@@ -1772,29 +1760,33 @@ final class OrderController extends Controller
         return "https://www.google.com/search?q=track+package+{$awb}";
     }
 
-    public function exportReport(Request $request)
+    public function exportReport(Request $request): StreamedResponse
     {
-        $startDate = $request->input('start_date');
-        $endDate = $request->input('end_date');
-        $projectId = $request->input('project_id');
-        $shipmentStatus = $request->input('shipment_status');
+        $filters = [
+            'from_date' => $request->input('start_date') ?: $request->input('from_date'),
+            'to_date' => $request->input('end_date') ?: $request->input('to_date'),
+            'project_ids' => $request->input('project_ids', $request->input('project_id')),
+            'shipment_statuses' => $request->input('shipment_statuses', $request->input('shipment_status')),
+            'order_statuses' => $request->input('order_statuses', $request->input('order_status')),
+            'printing_statuses' => $request->input('printing_statuses', $request->input('printing_status')),
+            'courier_partner' => $request->input('courier_partners', $request->input('courier_partner')),
+            'zones' => $request->input('zones', $request->input('zone')),
+        ];
 
-        $query = Order::query()->with(['project', 'latestShipmentLog']);
+        $query = $this->orders->filteredQuery($filters)
+            ->with(['project', 'latestShipmentLog'])
+            ->orderBy('order_date', 'desc')
+            ->orderBy('id', 'desc');
 
-        if ($startDate) {
-            $query->whereDate('order_date', '>=', $startDate);
-        }
-        if ($endDate) {
-            $query->whereDate('order_date', '<=', $endDate);
-        }
-        if ($projectId && $projectId !== 'all') {
-            $query->where('project_id', $projectId);
-        }
-        if ($shipmentStatus && $shipmentStatus !== 'all') {
-            $query->where('shipment_status', $shipmentStatus);
-        }
+        $allColumns = OrderService::EXPORT_COLUMNS;
+        $requestedColumns = array_values(array_filter(
+            (array) $request->input('columns', []),
+            static fn ($col): bool => is_string($col) && array_key_exists($col, $allColumns)
+        ));
 
-        $query->orderBy('order_date', 'desc');
+        $selectedColumns = empty($requestedColumns)
+            ? array_keys($allColumns)
+            : array_values(array_intersect(array_keys($allColumns), $requestedColumns));
 
         $headers = [
             'Content-type' => 'text/csv',
@@ -1804,86 +1796,61 @@ final class OrderController extends Controller
             'Expires' => '0',
         ];
 
-        $callback = function () use ($query) {
+        $callback = function () use ($query, $allColumns, $selectedColumns): void {
             $file = fopen('php://output', 'w');
 
             // UTF-8 BOM for Excel compatibility
             fwrite($file, "\xEF\xBB\xBF");
 
-            // CSV headers
-            fputcsv($file, [
-                'Order Number',
-                'Project',
-                'Customer Name',
-                'Customer Email',
-                'Customer Phone',
-                'Alternate Phone',
-                'Address Line 1',
-                'Address Line 2',
-                'Landmark',
-                'Shipping Address',
-                'City',
-                'Pincode',
-                'Zone',
-                'Order Date',
-                'DOB (Birthday)',
-                'Target Ship Date',
-                'Status',
-                'Label Status',
-                'Shipment Status',
-                'Courier Name',
-                'Shipment ID',
-                'Manifest ID',
-                'AWB Number',
-                'Amount',
-                'Shipping Cost',
-                'Length',
-                'Width',
-                'Height',
-                'Weight',
-            ]);
+            fputcsv($file, array_map(static fn (string $col): string => $allColumns[$col], $selectedColumns));
 
             foreach ($query->lazy(200) as $order) {
-                $rawAwb = trim((string) ($order->awb_number ?: ($order->latest_shipment_log ? $order->latest_shipment_log->tracking_number : '')));
-                $awbValue = $rawAwb !== '' ? (is_numeric($rawAwb) ? '="' . $rawAwb . '"' : $rawAwb) : 'N/A';
-
-                fputcsv($file, [
-                    $order->order_number,
-                    CsvSanitizer::sanitize($order->project ? $order->project->name : 'N/A'),
-                    CsvSanitizer::sanitize($order->customer_name),
-                    CsvSanitizer::sanitize($order->customer_email),
-                    CsvSanitizer::sanitize($order->customer_phone),
-                    CsvSanitizer::sanitize($order->alternate_phone ?: ''),
-                    CsvSanitizer::sanitize($order->address_line1 ?: ''),
-                    CsvSanitizer::sanitize($order->address_line2 ?: ''),
-                    CsvSanitizer::sanitize($order->landmark ?: ''),
-                    CsvSanitizer::sanitize($order->formatted_shipping_address ?: $order->shipping_address ?: ''),
-                    CsvSanitizer::sanitize($order->city),
-                    CsvSanitizer::sanitize($order->pincode),
-                    CsvSanitizer::sanitize($order->zone ?: ''),
-                    $order->order_date ? $order->order_date->format('Y-m-d') : '',
-                    $order->dob ? $order->dob->format('Y-m-d') : '',
-                    $order->ship_by_date ? $order->ship_by_date->format('Y-m-d') : '',
-                    $order->status,
-                    $order->printing_status,
-                    $order->shipment_status,
-                    CsvSanitizer::sanitize($order->courier_name ?: ($order->latest_shipment_log ? $order->latest_shipment_log->courier_name : 'N/A')),
-                    $order->shipment_id ?: ($order->latest_shipment_log ? $order->latest_shipment_log->id : 'N/A'),
-                    ($order->manifest_id && in_array($order->shipment_status, ['manifested', 'in_transit', 'delivered', 'rto', 'RTO', 'rto_delivered', 'RTO_DELIVERED'], true)) ? $order->manifest_id : 'N/A',
-                    $awbValue,
-                    $order->amount,
-                    $order->shipping_cost,
-                    $order->length,
-                    $order->width,
-                    $order->height,
-                    $order->weight,
-                ]);
+                fputcsv($file, array_map(
+                    fn (string $col): mixed => $this->resolveExportColumnValue($order, $col),
+                    $selectedColumns
+                ));
             }
 
             fclose($file);
         };
 
         return response()->stream($callback, 200, $headers);
+    }
+
+    private function resolveExportColumnValue(Order $order, string $column): mixed
+    {
+        $rawAwb = trim((string) ($order->awb_number ?: ($order->latest_shipment_log ? $order->latest_shipment_log->tracking_number : '')));
+        $awbValue = $rawAwb !== '' ? (is_numeric($rawAwb) ? '="'.$rawAwb.'"' : $rawAwb) : 'N/A';
+
+        return match ($column) {
+            'order_number' => $order->order_number,
+            'project' => CsvSanitizer::sanitize($order->project ? $order->project->name : 'N/A'),
+            'customer_name' => CsvSanitizer::sanitize($order->customer_name),
+            'customer_email' => CsvSanitizer::sanitize($order->customer_email),
+            'customer_phone' => CsvSanitizer::sanitize($order->customer_phone),
+            'alternate_phone' => CsvSanitizer::sanitize($order->alternate_phone ?: ''),
+            'shipping_address' => CsvSanitizer::sanitize($order->formatted_shipping_address ?: $order->shipping_address ?: ''),
+            'city' => CsvSanitizer::sanitize($order->city),
+            'pincode' => CsvSanitizer::sanitize($order->pincode),
+            'zone' => CsvSanitizer::sanitize($order->zone ?: ''),
+            'order_date' => $order->order_date ? $order->order_date->format('Y-m-d') : '',
+            'dob' => $order->dob ? $order->dob->format('Y-m-d') : '',
+            'ship_by_date' => $order->ship_by_date ? $order->ship_by_date->format('Y-m-d') : '',
+            'status' => $order->status,
+            'printing_status' => $order->printing_status,
+            'shipment_status' => $order->shipment_status,
+            'courier_name' => CsvSanitizer::sanitize($order->courier_name ?: ($order->latest_shipment_log ? $order->latest_shipment_log->courier_name : 'N/A')),
+            'shipment_id' => $order->shipment_id ?: ($order->latest_shipment_log ? $order->latest_shipment_log->id : 'N/A'),
+            'manifest_id' => ($order->manifest_id && in_array($order->shipment_status, ['manifested', 'in_transit', 'delivered', 'rto', 'RTO', 'rto_delivered', 'RTO_DELIVERED'], true)) ? $order->manifest_id : 'N/A',
+            'awb_number' => $awbValue,
+            'amount' => $order->amount,
+            'shipping_cost' => $order->shipping_cost,
+            'length' => $order->length,
+            'width' => $order->width,
+            'height' => $order->height,
+            'weight' => $order->weight,
+            default => '',
+        };
     }
 
     public function downloadImportErrors(string $token): StreamedResponse|BinaryFileResponse|RedirectResponse

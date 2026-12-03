@@ -248,52 +248,32 @@
 @section('content')
 
     {{-- Filter Bar --}}
-    <div class="card" style="padding: 8px 14px; margin-bottom: 12px; border: 1.5px solid var(--color-border); background: var(--color-surface); border-radius: 8px;">
-        <form id="manifest-filter-form" method="GET" action="{{ route('manifest.index') }}" style="display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin: 0;">
+    @php
+        $currentManifestCourier = (string) request('courier', '');
+        $currentManifestCourierLower = strtolower(trim($currentManifestCourier));
+    @endphp
+    <div class="card" style="padding: 8px 12px; margin-bottom: 12px; border: 1.5px solid var(--color-border); background: var(--color-surface); border-radius: 8px;">
+        <form id="manifest-filter-form" method="GET" action="{{ route('manifest.index') }}" style="display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 0;">
             <input type="hidden" name="from_date" id="manifest-filter-from-date" value="{{ request('from_date', request('date')) }}">
             <input type="hidden" name="to_date" id="manifest-filter-to-date" value="{{ request('to_date') }}">
-            {{-- Search --}}
-            <label style="flex: 1; min-width: 180px; max-width: 260px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted); margin: 0;">
-                <span>Search</span>
-                <div style="position:relative;">
+            <input type="hidden" name="courier" id="manifest-courier-input" value="{{ $currentManifestCourier }}">
+
+            <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap; flex: 1;">
+                {{-- Search --}}
+                <div style="position:relative; flex: 1; min-width: 180px; max-width: 240px;">
                     <svg style="position:absolute;left:8px;top:50%;transform:translateY(-50%);color:var(--color-muted);pointer-events:none;" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-                    <input type="text" name="search" value="{{ request('search') }}" placeholder="Manifest ID, AWB, Courier…" style="width: 100%; height: 32px; padding: 0 8px 0 28px; border-radius: 6px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem;">
+                    <input type="text" name="search" value="{{ request('search') }}" placeholder="Manifest ID, AWB, Courier…" aria-label="Search Manifests" style="width: 100%; height: 30px; padding: 0 8px 0 28px; border-radius: 6px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem;">
                 </div>
-            </label>
 
-            {{-- Project --}}
-            <label style="flex: 1; min-width: 140px; max-width: 190px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted); margin: 0;">
-                <span>Project</span>
-                <select name="project_id" style="width: 100%; height: 32px; padding: 0 20px 0 8px; border-radius: 6px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 6px center; background-size: 11px;">
-                    <option value="">All Projects</option>
-                    @foreach ($projects as $project)
-                        <option value="{{ $project->id }}" {{ request('project_id') == $project->id ? 'selected' : '' }}>
-                            {{ $project->name }}
-                        </option>
-                    @endforeach
-                </select>
-            </label>
-
-            {{-- Courier --}}
-            <label style="flex: 1; min-width: 130px; max-width: 170px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted); margin: 0;">
-                <span>Courier</span>
-                <select name="courier" style="width: 100%; height: 32px; padding: 0 20px 0 8px; border-radius: 6px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 6px center; background-size: 11px;">
-                    <option value="">All Couriers</option>
-                    @foreach ($couriers as $c)
-                        <option value="{{ $c }}" {{ request('courier') === $c ? 'selected' : '' }}>{{ $c }}</option>
-                    @endforeach
-                </select>
-            </label>
-
-            {{-- Date Filter (Calendar Symbol Button + Dropdown Just Below) --}}
+                {{-- Date Filter (Calendar Symbol Button + Dropdown Just Below) --}}
             @php
                 $mHasDateFilter = request()->filled('from_date') || request()->filled('to_date') || request()->filled('date');
             @endphp
-            <div style="position: relative; display: inline-flex; align-items: flex-end; flex-shrink: 0;">
+            <div style="position: relative; display: inline-flex; align-items: center; flex-shrink: 0;">
                 <button type="button"
                         id="manifest-date-filter-btn"
                         onclick="toggleDateFilterMenu(event)"
-                        style="width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; border: 1px solid {{ $mHasDateFilter ? 'var(--color-brand)' : 'var(--color-border)' }}; background: {{ $mHasDateFilter ? 'rgba(79, 70, 229, 0.08)' : 'var(--color-surface)' }}; color: {{ $mHasDateFilter ? 'var(--color-brand)' : 'var(--color-muted)' }}; cursor: pointer; transition: all 0.15s; position: relative;"
+                        style="width: 30px; height: 30px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; border: 1px solid {{ $mHasDateFilter ? 'var(--color-brand)' : 'var(--color-border)' }}; background: {{ $mHasDateFilter ? 'rgba(79, 70, 229, 0.08)' : 'var(--color-surface)' }}; color: {{ $mHasDateFilter ? 'var(--color-brand)' : 'var(--color-muted)' }}; cursor: pointer; transition: all 0.15s; position: relative;"
                         title="Filter by Date"
                         aria-label="Filter by Date">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -344,22 +324,36 @@
                 </div>
             </div>
 
-            {{-- Status --}}
-            <label style="flex: 1; min-width: 130px; max-width: 170px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted); margin: 0;">
-                <span>Status</span>
-                <select name="status" style="width: 100%; height: 32px; padding: 0 20px 0 8px; border-radius: 6px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 6px center; background-size: 11px;">
-                    <option value="">All Statuses ({{ $counts['all'] }})</option>
-                    <option value="manifested" {{ request('status') === 'manifested' ? 'selected' : '' }}>Manifested ({{ $counts['manifested'] }})</option>
-                    <option value="pending" {{ request('status') === 'pending' ? 'selected' : '' }}>Pending/Draft ({{ $counts['pending'] }})</option>
-                </select>
-            </label>
+                <div style="display: flex; gap: 6px; align-items: center;">
+                    <button class="btn btn-primary" type="submit" id="manifest-search-btn" style="height: 30px; padding: 0 12px; font-size: 0.80rem; font-weight: 600; border-radius: 6px; display: inline-flex; align-items: center; gap: 5px;">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+                        Search
+                    </button>
+                    <a class="btn" href="{{ route('manifest.index') }}" style="height: 30px; padding: 0 10px; font-size: 0.80rem; border-radius: 6px; border: 1px solid var(--color-border); color: var(--color-text); background: var(--color-surface); display:inline-flex; align-items:center;">Reset</a>
+                </div>
+            </div>
 
-            <div style="display: flex; gap: 6px; align-items: center;">
-                <button class="btn btn-primary" type="submit" style="height: 32px; padding: 0 12px; font-size: 0.80rem; font-weight: 600; border-radius: 6px; display: inline-flex; align-items: center; gap: 5px;">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
-                    Filter
+            {{-- Courier Clickable Filter Buttons (Right Side) --}}
+            <div class="courier-pill-group" id="manifest-courier-filter-group" role="group" aria-label="Filter manifests by courier">
+                <button type="submit"
+                        data-courier-value=""
+                        onclick="document.getElementById('manifest-courier-input').value = ''"
+                        class="courier-pill-btn {{ $currentManifestCourierLower === '' ? 'is-active' : '' }}"
+                        aria-pressed="{{ $currentManifestCourierLower === '' ? 'true' : 'false' }}">
+                    All Couriers
                 </button>
-                <a class="btn" href="{{ route('manifest.index') }}" style="height: 32px; padding: 0 10px; font-size: 0.80rem; border-radius: 6px; border: 1px solid var(--color-border); color: var(--color-text); background: var(--color-surface); display:inline-flex; align-items:center;">Reset</a>
+                @foreach ($couriers as $c)
+                    @php
+                        $isCSelected = $currentManifestCourierLower !== '' && strtolower(trim((string) $c)) === $currentManifestCourierLower;
+                    @endphp
+                    <button type="submit"
+                            data-courier-value="{{ $c }}"
+                            onclick="document.getElementById('manifest-courier-input').value = @js($c)"
+                            class="courier-pill-btn {{ $isCSelected ? 'is-active' : '' }}"
+                            aria-pressed="{{ $isCSelected ? 'true' : 'false' }}">
+                        {{ $c }}
+                    </button>
+                @endforeach
             </div>
         </form>
     </div>

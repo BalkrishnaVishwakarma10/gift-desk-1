@@ -7,10 +7,12 @@ namespace App\Services\Orders;
 use App\Contracts\Repositories\OrderRepositoryInterface;
 use App\Exceptions\OrderImportValidationException;
 use App\Models\Order;
+use App\Models\Setting;
 use App\Services\Contracts\OrderServiceInterface;
 use App\Services\Logging\ActivityLogger;
 use App\Support\Module;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -29,6 +31,40 @@ use SplFileObject;
 final class OrderService implements OrderServiceInterface
 {
     public const SHIPMENT_SEQUENCE = ['not_booked', 'booked', 'manifested', 'in_transit', 'ofd', 'ndr', 'delivered', 'RTO', 'rto_delivered', 'cancelled'];
+
+    /**
+     * Canonical export report columns in default output order.
+     *
+     * @var array<string, string>
+     */
+    public const EXPORT_COLUMNS = [
+        'order_number' => 'Order Number',
+        'project' => 'Project',
+        'customer_name' => 'Customer Name',
+        'customer_email' => 'Customer Email',
+        'customer_phone' => 'Customer Phone',
+        'alternate_phone' => 'Alternate Phone',
+        'shipping_address' => 'Shipping Address',
+        'city' => 'City',
+        'pincode' => 'Pincode',
+        'zone' => 'Zone',
+        'order_date' => 'Order Date',
+        'dob' => 'DOB (Birthday)',
+        'ship_by_date' => 'Target Ship Date',
+        'status' => 'Status',
+        'printing_status' => 'Label Status',
+        'shipment_status' => 'Shipment Status',
+        'courier_name' => 'Courier Name',
+        'shipment_id' => 'Shipment ID',
+        'manifest_id' => 'Manifest ID',
+        'awb_number' => 'AWB Number',
+        'amount' => 'Amount',
+        'shipping_cost' => 'Shipping Cost',
+        'length' => 'Length',
+        'width' => 'Width',
+        'height' => 'Height',
+        'weight' => 'Weight',
+    ];
 
     private const HEADER_ALIASES = [
         'order_number' => ['order_number', 'order_no', 'order_id', 'ordernumber', 'orderno', 'order id', 'order #'],
@@ -75,6 +111,51 @@ final class OrderService implements OrderServiceInterface
     public function paginate(array $filters = [], int $perPage = 100): LengthAwarePaginator
     {
         return $this->orders->search($filters, $perPage);
+    }
+
+    public function filteredQuery(array $filters = []): Builder
+    {
+        return $this->orders->buildFilteredQuery($filters);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function availableZones(): array
+    {
+        $existingZones = Order::query()
+            ->whereNotNull('zone')
+            ->where('zone', '!=', '')
+            ->distinct()
+            ->orderBy('zone')
+            ->pluck('zone')
+            ->toArray();
+
+        $defaultZones = ['North', 'South', 'East', 'West', 'North East'];
+
+        return array_values(array_unique(array_filter(array_merge($defaultZones, $existingZones))));
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function availableCouriers(): array
+    {
+        $settingsPartners = json_decode(Setting::getValue('courier_partners', '[]'), true) ?: [];
+        $settingsCourierNames = collect($settingsPartners)->pluck('name')->filter()->toArray();
+        $allowedPartners = ['Bluedart', 'Shipmozo', 'Shree Maruti'];
+        $availableCouriers = array_values(array_intersect(
+            $allowedPartners,
+            array_unique(array_filter(array_merge($allowedPartners, $settingsCourierNames)))
+        ));
+
+        if (empty($availableCouriers)) {
+            $availableCouriers = $allowedPartners;
+        }
+
+        sort($availableCouriers);
+
+        return $availableCouriers;
     }
 
     public function create(array $data): Order

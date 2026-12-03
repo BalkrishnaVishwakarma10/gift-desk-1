@@ -6,11 +6,14 @@ namespace App\Contracts\Repositories;
 
 use App\Models\Order;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 interface OrderRepositoryInterface
 {
     public function findById(int $id): ?Order;
+
+    public function buildFilteredQuery(array $filters = []): Builder;
 
     public function search(array $filters = [], int $perPage = 100): LengthAwarePaginator;
 

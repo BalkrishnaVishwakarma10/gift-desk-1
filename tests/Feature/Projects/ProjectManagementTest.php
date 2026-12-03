@@ -285,4 +285,31 @@ final class ProjectManagementTest extends TestCase
             'amount' => 490.00,
         ]);
     }
+
+    public function test_projects_index_renders_clickable_status_filter_buttons_and_filters_results(): void
+    {
+        Project::factory()->create(['name' => 'Active Green Project', 'status' => 'active']);
+        Project::factory()->create(['name' => 'Completed Gold Project', 'status' => 'completed']);
+
+        $allResp = $this->actingAs($this->user)->get(route('projects.index'));
+        $allResp->assertOk();
+        $allResp->assertDontSee('<select name="status"', false);
+        $allResp->assertSee('class="status-pill-group"', false);
+        $allResp->assertSee('Active Green Project');
+        $allResp->assertSee('Completed Gold Project');
+
+        $filteredResp = $this->actingAs($this->user)->get(route('projects.index', ['status' => 'completed']));
+        $filteredResp->assertOk();
+        $filteredResp->assertSee("value = 'completed'", false);
+
+        $html = $filteredResp->getContent();
+        $tableStart = strpos($html, '<form method="POST" id="bulk-action-form"');
+        $tableEnd = strpos($html, '</table>', (int) $tableStart);
+        $this->assertNotFalse($tableStart);
+        $this->assertNotFalse($tableEnd);
+        $tableHtml = substr($html, $tableStart, $tableEnd - $tableStart);
+
+        $this->assertStringContainsString('Completed Gold Project', $tableHtml);
+        $this->assertStringNotContainsString('Active Green Project', $tableHtml);
+    }
 }

@@ -27,10 +27,19 @@ final class OrderSearchAndFilterTest extends TestCase
         $response = $this->actingAs($this->admin)->get(route('orders.index'));
 
         $response->assertOk();
-        // Top filter bar has courier partner select
+        // Top filter bar has clickable courier partner buttons on the right side (no select dropdown)
         $response->assertSee('name="courier_partner"', false);
+        $response->assertSee('id="courier-filter-group"', false);
+        $response->assertDontSee('<select name="courier_partner"', false);
         // Top filter bar does NOT have label select
         $response->assertDontSee('<select name="printing_status"', false);
+
+        $html = $response->getContent();
+        $refreshPos = strpos($html, 'id="btn-refresh-tracking"');
+        $courierGroupPos = strpos($html, 'id="courier-filter-group"');
+        $this->assertNotFalse($refreshPos);
+        $this->assertNotFalse($courierGroupPos);
+        $this->assertGreaterThan($refreshPos, $courierGroupPos);
 
         // Column header cells have dropdown filters
         $response->assertSee('id="label-filter-btn"', false);
@@ -65,13 +74,13 @@ final class OrderSearchAndFilterTest extends TestCase
             'awb_number' => null,
         ]);
 
-        // 1. Verify dropdown options do NOT include sub-courier 'Amazon ATS 2KG'
+        // 1. Verify clickable courier buttons do NOT include sub-courier 'Amazon ATS 2KG'
         $indexResponse = $this->actingAs($admin)->get(route('orders.index'));
         $indexResponse->assertOk();
-        $indexResponse->assertDontSee('<option value="Amazon ATS 2KG"', false);
-        $indexResponse->assertSee('<option value="Bluedart"', false);
-        $indexResponse->assertSee('<option value="Shipmozo"', false);
-        $indexResponse->assertSee('<option value="Shree Maruti"', false);
+        $indexResponse->assertDontSee('data-courier-value="Amazon ATS 2KG"', false);
+        $indexResponse->assertSee('data-courier-value="Bluedart"', false);
+        $indexResponse->assertSee('data-courier-value="Shipmozo"', false);
+        $indexResponse->assertSee('data-courier-value="Shree Maruti"', false);
 
         // 2. Filter by Bluedart
         $blueResponse = $this->actingAs($admin)->get(route('orders.index', ['courier_partner' => 'Bluedart']));

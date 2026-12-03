@@ -62,19 +62,15 @@ final class AppServiceProvider extends ServiceProvider
         // 2. Register dynamic model auditing
         $this->registerAuditing();
 
-        // 3. Register global View Composer for active project
+        // 3. Register global View Composer for active project & export report modal options
         \Illuminate\Support\Facades\View::composer('layouts.app', static function ($view): void {
-            $activeProjectId = session('active_project_id');
-            $activeProject = null;
-
-            if ($activeProjectId) {
-                $activeProject = Project::find($activeProjectId);
-                if (! $activeProject) {
-                    session()->forget('active_project_id');
-                }
-            }
-
-            $view->with('activeProject', $activeProject);
+            $view->with([
+                'activeProject' => Project::activeFromSession(),
+                'exportProjects' => Project::query()->orderBy('name')->get(['id', 'name']),
+                'exportCouriers' => OrderService::availableCouriers(),
+                'exportZones' => OrderService::availableZones(),
+                'exportColumns' => OrderService::EXPORT_COLUMNS,
+            ]);
         });
     }
 

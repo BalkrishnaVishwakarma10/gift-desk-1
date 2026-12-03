@@ -325,4 +325,26 @@ final class Project extends Model
             ],
         ];
     }
+
+    /**
+     * Resolve the currently active project from session, clearing stale IDs.
+     */
+    public static function activeFromSession(): ?self
+    {
+        $activeProjectId = session('active_project_id');
+
+        if (! $activeProjectId) {
+            return null;
+        }
+
+        $project = self::query()->find($activeProjectId);
+
+        if (! $project) {
+            session()->forget('active_project_id');
+
+            return null;
+        }
+
+        return $project;
+    }
 }

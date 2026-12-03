@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Order;
 
+use App\Rules\MatchesActiveProject;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class ImportOrdersRequest extends FormRequest
@@ -17,7 +18,7 @@ final class ImportOrdersRequest extends FormRequest
     {
         return [
             'csv_file' => ['required', 'file', 'mimes:csv,txt', 'max:20480'],
-            'project_id' => ['required', 'exists:projects,id'],
+            'project_id' => ['bail', 'required', 'exists:projects,id', new MatchesActiveProject('import orders')],
         ];
     }
 }

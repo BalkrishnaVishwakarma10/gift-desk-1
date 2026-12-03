@@ -109,13 +109,21 @@ select.form-control:not([multiple]) {
             Order Information
         </div>
         <div class="form-grid-3">
+            @php($lockedProject = ! isset($order) && isset($activeProject) && $activeProject ? $activeProject : null)
             <label class="form-label">
                 <span>Project<span class="req">*</span></span>
-                <select name="project_id" id="project_select" class="form-control @error('project_id') field-invalid @enderror" required>
-                    @foreach ($projects as $project)
-                        <option value="{{ $project->id }}" data-products="{{ $project->product_name ?? '' }}" data-amount="{{ $project->amount ?? '0.00' }}" @selected((string) old('project_id', $order->project_id ?? '') === (string) $project->id)>{{ $project->name }}</option>
-                    @endforeach
-                </select>
+                @if($lockedProject)
+                    <input type="hidden" name="project_id" value="{{ $lockedProject->id }}">
+                    <select id="project_select" class="form-control @error('project_id') field-invalid @enderror" disabled style="background: var(--color-surface-alt); cursor: not-allowed;">
+                        <option value="{{ $lockedProject->id }}" data-products="{{ $lockedProject->product_name ?? '' }}" data-amount="{{ $lockedProject->amount ?? '0.00' }}" selected>{{ $lockedProject->name }}</option>
+                    </select>
+                @else
+                    <select name="project_id" id="project_select" class="form-control @error('project_id') field-invalid @enderror" required>
+                        @foreach ($projects as $project)
+                            <option value="{{ $project->id }}" data-products="{{ $project->product_name ?? '' }}" data-amount="{{ $project->amount ?? '0.00' }}" @selected((string) old('project_id', $order->project_id ?? request('project_id', '')) === (string) $project->id)>{{ $project->name }}</option>
+                        @endforeach
+                    </select>
+                @endif
                 @error('project_id')<small class="input-error">{{ $message }}</small>@enderror
             </label>
 

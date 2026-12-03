@@ -539,17 +539,41 @@ final class Order extends Model
 
     public function getFormattedShippingAddressAttribute(): string
     {
-        if (! empty($this->address_line1)) {
-            $parts = array_filter([
-                trim((string) $this->address_line1),
-                ! empty($this->address_line2) ? trim((string) $this->address_line2) : null,
-                ! empty($this->landmark) ? 'Landmark: '.trim((string) $this->landmark) : null,
-            ]);
+        $parts = array_filter([
+            ! empty($this->address_line1) ? trim((string) $this->address_line1) : null,
+            ! empty($this->address_line2) ? trim((string) $this->address_line2) : null,
+            ! empty($this->landmark) ? 'Landmark: '.trim((string) $this->landmark) : null,
+        ]);
 
-            return implode(', ', $parts);
+        if (! empty($parts)) {
+            if (empty($this->address_line1) && ! empty($this->shipping_address)) {
+                array_unshift($parts, trim((string) $this->shipping_address));
+            }
+
+            return implode(', ', array_unique($parts));
         }
 
         return (string) ($this->shipping_address ?? '');
+    }
+
+    /**
+     * Mask the second half of a phone number for privacy on printed labels (e.g. 12345*****).
+     */
+    public static function maskPhone(?string $phone): string
+    {
+        $clean = trim((string) $phone);
+        if ($clean === '') {
+            return '';
+        }
+
+        $len = mb_strlen($clean);
+        if ($len === 1) {
+            return '*';
+        }
+
+        $visibleCount = (int) ceil($len / 2);
+
+        return mb_substr($clean, 0, $visibleCount).str_repeat('*', $len - $visibleCount);
     }
 
     public function getFullAddressAttribute(): string

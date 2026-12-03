@@ -274,12 +274,12 @@ final class OrderCrudAndManagementTest extends TestCase
 
         $response->assertStatus(200);
         $content = $response->streamedContent();
-        $this->assertStringContainsString('Address Line 1', $content);
-        $this->assertStringContainsString('Address Line 2', $content);
-        $this->assertStringContainsString('Landmark', $content);
-        $this->assertStringContainsString('Plot 88, Sunrise Enclave', $content);
-        $this->assertStringContainsString('Sector 21', $content);
-        $this->assertStringContainsString('Opp Community Center', $content);
+        $lines = array_values(array_filter(explode("\n", trim(str_replace("\xEF\xBB\xBF", '', $content)))));
+        $this->assertStringContainsString('Shipping Address', $lines[0]);
+        $this->assertStringNotContainsString('Address Line 1', $lines[0]);
+        $this->assertStringNotContainsString('Address Line 2', $lines[0]);
+        $this->assertStringNotContainsString('Landmark', $lines[0]);
+        $this->assertStringContainsString('Plot 88, Sunrise Enclave, Sector 21, Landmark: Opp Community Center', $content);
     }
 
     public function test_shipping_label_sheet_renders_address_lines_and_landmark(): void
@@ -317,6 +317,8 @@ final class OrderCrudAndManagementTest extends TestCase
         $response->assertSee('Landmark: Near Eco Space');
         $response->assertSee('Bengaluru');
         $response->assertSee('560103');
+        $response->assertSee('98765*****');
+        $response->assertDontSee('9876543210');
     }
 
     public function test_single_order_is_permanently_deleted_from_database(): void
