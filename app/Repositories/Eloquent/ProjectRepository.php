@@ -31,7 +31,8 @@ final class ProjectRepository implements ProjectRepositoryInterface
             })
             ->withCount('orders')
             ->latest()
-            ->paginate($perPage);
+            ->paginate($perPage)
+            ->withQueryString();
     }
 
     public function create(array $data): Project

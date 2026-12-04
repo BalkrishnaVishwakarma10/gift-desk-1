@@ -730,7 +730,7 @@
                                 <div>{{ $order->shipping_address }}</div>
                             @endif
                             @if($order->customer_phone)
-                                <div style="font-weight: 600; margin-top: 1px;">{{ $order->customer_phone }}</div>
+                                <div style="font-weight: 600; margin-top: 1px;">{{ \App\Models\Order::maskPhone($order->customer_phone) }}</div>
                             @endif
                         </div>
                     </div>

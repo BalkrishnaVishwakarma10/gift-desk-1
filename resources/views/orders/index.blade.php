@@ -4,10 +4,6 @@
 @section('page_subtitle', 'Search, import, and manage every order')
 
 @section('page_actions')
-    <button type="button" class="btn btn-secondary" onclick="openExportModal()" style="display:inline-flex; align-items:center; gap:6px; margin-right:8px;">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-        Export Report
-    </button>
     @if(auth()->user()?->isAdmin())
         <button type="button" class="btn btn-secondary" onclick="openImportModal()" style="display:inline-flex; align-items:center; gap:6px; margin-right:8px;">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
@@ -200,40 +196,21 @@
             @endforeach
             <input type="hidden" name="from_date" id="filter-from-date" value="{{ request('from_date', request('date')) }}">
             <input type="hidden" name="to_date" id="filter-to-date" value="{{ request('to_date') }}">
-            <div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; width: 100%;">
-                {{-- Search --}}
-                <label style="flex: 1.5; min-width: 160px; max-width: 210px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
-                    <span>Search</span>
-                    <div style="position: relative;">
-                        <svg style="position:absolute;left:8px;top:50%;transform:translateY(-50%);color:var(--color-muted);pointer-events:none;" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-                        <input type="text" name="search" value="{{ request('search') }}" placeholder="Order #, AWB, Phone, Name..." style="width: 100%; height: 30px; padding: 0 8px 0 28px; border-radius: 5px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem;">
+            <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; width: 100%;">
+                <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px;">
+                    {{-- Search --}}
+                    <div style="position: relative; width: 210px;">
+                        <svg style="position:absolute;left:9px;top:50%;transform:translateY(-50%);color:var(--color-muted);pointer-events:none;" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+                        <input type="text" name="search" value="{{ request('search') }}" placeholder="Order #, AWB, Phone, Name..." aria-label="Search Orders" style="width: 100%; height: 30px; padding: 0 8px 0 28px; border-radius: 5px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem;">
                     </div>
-                </label>
 
-                {{-- Courier Partner --}}
-                <label style="flex: 1; min-width: 130px; max-width: 180px; display: flex; flex-direction: column; gap: 2px; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted);">
-                    <span>Courier Partner</span>
-                    <select name="courier_partner" style="width: 100%; height: 30px; padding: 0 20px 0 8px; border-radius: 5px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); box-sizing: border-box; font-size: 0.80rem; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2364748B\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpolyline points=\'6 9 12 15 18 9\'/%3E%3C/svg%3E'); background-repeat: no-repeat; background-position: right 6px center; background-size: 11px;">
-                        <option value="">All Couriers</option>
-                        @foreach ($availableCouriers ?? ['Bluedart', 'Shipmozo', 'Shree Maruti'] as $courier)
-                            @php
-                                $currentReq = request('courier_partner', request('courier_name', ''));
-                                $currLower = strtolower(trim((string)$currentReq));
-                                $optLower = strtolower(trim((string)$courier));
-                                $isSelected = ($currentReq === $courier)
-                                    || ($currLower !== '' && $currLower === $optLower)
-                                    || (str_contains($optLower, 'maruti') && (str_contains($currLower, 'maruti') || str_contains($currLower, 'shree')))
-                                    || (str_contains($optLower, 'blue') && (str_contains($currLower, 'blue') || str_contains($currLower, 'dart')))
-                                    || (str_contains($optLower, 'mozo') && (str_contains($currLower, 'mozo') || str_contains($currLower, 'shipmozo')));
-                            @endphp
-                            <option value="{{ $courier }}" {{ $isSelected ? 'selected' : '' }}>
-                                {{ $courier }}
-                            </option>
-                        @endforeach
-                    </select>
-                </label>
+                    @php
+                        $currentCourierReq = (string) request('courier_partner', request('courier_name', ''));
+                        $currLower = strtolower(trim($currentCourierReq));
+                    @endphp
+                    <input type="hidden" name="courier_partner" id="courier-partner-input" value="{{ $currentCourierReq }}">
 
-                {{-- Date Filter (Calendar Symbol Button + Dropdown Just Below) --}}
+                    {{-- Date Filter (Calendar Symbol Button + Dropdown Just Below) --}}
                 @php
                     $hasDateFilter = request()->filled('from_date') || request()->filled('to_date') || request()->filled('date') || request()->filled('order_date');
                 @endphp
@@ -352,18 +329,47 @@
                     </div>
                 </div>
 
-                {{-- Action Buttons --}}
-                <div style="display: flex; gap: 5px; flex-shrink: 0; align-items: center;">
-                    <button class="btn btn-primary justify-center" type="submit" style="white-space: nowrap; height: 30px; padding: 0 12px; display: inline-flex; align-items: center; border-radius: 5px; font-size: 0.80rem; font-weight: 600;">
-                        Apply
+                    {{-- Action Buttons --}}
+                    <div style="display: flex; gap: 5px; flex-shrink: 0; align-items: center;">
+                        <button class="btn btn-primary justify-center" type="submit" style="white-space: nowrap; height: 30px; padding: 0 12px; display: inline-flex; align-items: center; border-radius: 5px; font-size: 0.80rem; font-weight: 600;">
+                            Apply
+                        </button>
+                        <a class="btn justify-center" href="{{ route('orders.index') }}" style="min-width: 50px; white-space: nowrap; height: 30px; padding: 0 10px; display: inline-flex; align-items: center; border-radius: 5px; border: 1px solid var(--color-border); color: var(--color-text); text-decoration: none; font-size: 0.80rem; font-weight: 500; background: var(--color-surface);">Reset</a>
+                        <button type="button" id="btn-refresh-tracking" class="btn btn-secondary justify-center" onclick="refreshTrackingStatuses()" style="white-space: nowrap; height: 30px; padding: 0 11px; display: inline-flex; align-items: center; gap: 5px; border-radius: 5px; font-size: 0.80rem; font-weight: 500;" title="{{ isset($activeProject) && $activeProject ? 'Refresh tracking status for active shipments in ' . $activeProject->name : 'Refresh tracking status for all active shipments' }}">
+                            <svg class="refresh-icon" xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
+                            </svg>
+                            <span>Refresh Tracking</span>
+                        </button>
+                    </div>
+                </div>
+
+                {{-- Courier Partner Clickable Filter Buttons (Right Side) --}}
+                <div class="courier-pill-group" id="courier-filter-group" role="group" aria-label="Filter by courier partner">
+                    <button type="submit"
+                            data-courier-value=""
+                            onclick="document.getElementById('courier-partner-input').value = ''"
+                            class="courier-pill-btn {{ $currLower === '' ? 'is-active' : '' }}"
+                            aria-pressed="{{ $currLower === '' ? 'true' : 'false' }}">
+                        All Couriers
                     </button>
-                    <a class="btn justify-center" href="{{ route('orders.index') }}" style="min-width: 50px; white-space: nowrap; height: 30px; padding: 0 10px; display: inline-flex; align-items: center; border-radius: 5px; border: 1px solid var(--color-border); color: var(--color-text); text-decoration: none; font-size: 0.80rem; font-weight: 500; background: var(--color-surface);">Reset</a>
-                    <button type="button" id="btn-refresh-tracking" class="btn btn-secondary justify-center" onclick="refreshTrackingStatuses()" style="white-space: nowrap; height: 30px; padding: 0 11px; display: inline-flex; align-items: center; gap: 5px; border-radius: 5px; font-size: 0.80rem; font-weight: 500;" title="{{ isset($activeProject) && $activeProject ? 'Refresh tracking status for active shipments in ' . $activeProject->name : 'Refresh tracking status for all active shipments' }}">
-                        <svg class="refresh-icon" xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
-                        </svg>
-                        <span>Refresh Tracking</span>
-                    </button>
+                    @foreach ($availableCouriers ?? ['Bluedart', 'Shipmozo', 'Shree Maruti'] as $courier)
+                        @php
+                            $optLower = strtolower(trim((string) $courier));
+                            $isSelected = ($currentCourierReq === $courier)
+                                || ($currLower !== '' && $currLower === $optLower)
+                                || (str_contains($optLower, 'maruti') && (str_contains($currLower, 'maruti') || str_contains($currLower, 'shree')))
+                                || (str_contains($optLower, 'blue') && (str_contains($currLower, 'blue') || str_contains($currLower, 'dart')))
+                                || (str_contains($optLower, 'mozo') && (str_contains($currLower, 'mozo') || str_contains($currLower, 'shipmozo')));
+                        @endphp
+                        <button type="submit"
+                                data-courier-value="{{ $courier }}"
+                                onclick="document.getElementById('courier-partner-input').value = @js($courier)"
+                                class="courier-pill-btn {{ $isSelected ? 'is-active' : '' }}"
+                                aria-pressed="{{ $isSelected ? 'true' : 'false' }}">
+                            {{ $courier }}
+                        </button>
+                    @endforeach
                 </div>
             </div>
 
@@ -436,90 +442,6 @@
 
 
 
-    {{-- Export Report Modal --}}
-    <div id="export-orders-modal" style="
-        display: none;
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        background: rgba(15, 23, 42, 0.45);
-        backdrop-filter: blur(5px);
-        -webkit-backdrop-filter: blur(5px);
-        z-index: 99999;
-        align-items: center;
-        justify-content: center;
-        opacity: 0;
-        transition: opacity 200ms ease;
-    ">
-        <div class="export-card" style="
-            background: var(--color-surface);
-            border: 1px solid var(--color-border);
-            border-radius: 20px;
-            box-shadow: 0 20px 50px rgba(15, 23, 42, 0.18);
-            width: 100%;
-            max-width: 580px;
-            padding: 28px;
-            transform: scale(0.95);
-            transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
-        ">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:18px;">
-                <h2 style="font-size:1.3rem; font-weight:700; color:var(--color-text); margin:0;">Export Orders Report</h2>
-                <button type="button" onclick="closeExportModal()" style="background:none; border:none; color:var(--color-muted); cursor:pointer; padding:4px;">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-                </button>
-            </div>
-            <p style="font-size:0.9rem; color:var(--color-muted); margin-bottom:20px; line-height:1.5;">
-                Select filters below to export order details in CSV format.
-            </p>
-            <form method="POST" action="{{ route('orders.export-report') }}" class="form-grid">
-                @csrf
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:16px;">
-                    <label>
-                        <span>Start Date</span>
-                        <input type="date" name="start_date" style="width:100%;">
-                    </label>
-                    <label>
-                        <span>End Date</span>
-                        <input type="date" name="end_date" style="width:100%;">
-                    </label>
-                </div>
-                <label style="margin-bottom:16px;">
-                    <span>Project</span>
-                    <select name="project_id" style="width:100%;">
-                        <option value="all">All Projects</option>
-                        @foreach ($projects as $project)
-                            <option value="{{ $project->id }}">
-                                {{ $project->name }}
-                            </option>
-                        @endforeach
-                    </select>
-                </label>
-                <label style="margin-bottom:24px;">
-                    <span>Shipment Status</span>
-                    <select name="shipment_status" style="width:100%;">
-                        <option value="all">All Statuses</option>
-                        <option value="not_booked">Pending</option>
-                        <option value="booked">Booked</option>
-                        <option value="manifest_pending">Manifest Pending</option>
-                        <option value="manifested">Manifested</option>
-                        <option value="in_transit">In Transit</option>
-                        <option value="ofd">Out for Delivery</option>
-                        <option value="ndr">NDR (Non-Delivery Report)</option>
-                        <option value="delivered">Delivered</option>
-                        <option value="RTO">RTO</option>
-                        <option value="cancelled">Cancelled</option>
-                    </select>
-                </label>
-                <div style="display:flex; gap:12px; justify-content:flex-end;">
-                    <button type="button" class="btn" onclick="closeExportModal()">Cancel</button>
-                    <button class="btn btn-primary" type="submit">Export CSV</button>
-                </div>
-            </form>
-        </div>
-    </div>
-
     @if(auth()->user()?->isAdmin())
     {{-- Bulk Import CSV Modal --}}
     <div id="import-orders-modal" style="
@@ -556,20 +478,32 @@
                 </button>
             </div>
             <p style="font-size:0.9rem; color:var(--color-muted); margin-bottom:20px; line-height:1.5;">
-                Select a project and upload a CSV file. Required columns: <strong>order_number</strong>, <strong>customer_name</strong>, <strong>customer_phone</strong>, <strong>shipping_address</strong>, <strong>city</strong>, <strong>pincode</strong>, <strong>order_date</strong>. (Optional: <strong>alternate_phone</strong>, Dimensions &amp; Weight).
+                @if(isset($activeProject) && $activeProject)
+                    Upload a CSV file to import orders into <strong>{{ $activeProject->name }}</strong>.
+                @else
+                    Select a project and upload a CSV file.
+                @endif
+                Required columns: <strong>order_number</strong>, <strong>customer_name</strong>, <strong>customer_phone</strong>, <strong>shipping_address</strong>, <strong>city</strong>, <strong>pincode</strong>, <strong>order_date</strong>. (Optional: <strong>alternate_phone</strong>, Dimensions &amp; Weight).
             </p>
             <form method="POST" action="{{ route('orders.import') }}" enctype="multipart/form-data" class="form-grid">
                 @csrf
                 <label style="margin-bottom:16px;">
                     <span>Project <span style="color:var(--color-danger);">*</span></span>
-                    <select name="project_id" required style="width:100%;">
-                        <option value="">— select project —</option>
-                        @foreach ($projects as $project)
-                            <option value="{{ $project->id }}" {{ old('project_id') == $project->id ? 'selected' : '' }}>
-                                {{ $project->name }}
-                            </option>
-                        @endforeach
-                    </select>
+                    @if(isset($activeProject) && $activeProject)
+                        <input type="hidden" name="project_id" value="{{ $activeProject->id }}">
+                        <select id="import_project_id" disabled style="width:100%; background: var(--color-surface-alt); cursor: not-allowed;">
+                            <option value="{{ $activeProject->id }}" selected>{{ $activeProject->name }}</option>
+                        </select>
+                    @else
+                        <select name="project_id" id="import_project_id" required style="width:100%;">
+                            <option value="">— select project —</option>
+                            @foreach ($projects as $project)
+                                <option value="{{ $project->id }}" {{ (string) old('project_id', request('project_id')) === (string) $project->id ? 'selected' : '' }}>
+                                    {{ $project->name }}
+                                </option>
+                            @endforeach
+                        </select>
+                    @endif
                 </label>
                 <label style="margin-bottom:24px;">
                     <span>CSV File <span style="color:var(--color-danger);">*</span></span>
@@ -2781,27 +2715,6 @@
             window.location.reload();
         }
     });
-
-    // ── Export Report Modal Visibility ──────────────────────────────
-    window.openExportModal = function() {
-        const modal = document.getElementById('export-orders-modal');
-        const card = modal.querySelector('.export-card');
-        modal.style.display = 'flex';
-        requestAnimationFrame(() => {
-            modal.style.opacity = '1';
-            card.style.transform = 'scale(1)';
-        });
-    };
-
-    window.closeExportModal = function() {
-        const modal = document.getElementById('export-orders-modal');
-        const card = modal.querySelector('.export-card');
-        modal.style.opacity = '0';
-        card.style.transform = 'scale(0.95)';
-        setTimeout(() => {
-            modal.style.display = 'none';
-        }, 200);
-    };
 
     // ── Bulk Import CSV Modal Visibility ──────────────────────────────
     window.openImportModal = function() {

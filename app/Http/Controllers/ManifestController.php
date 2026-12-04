@@ -48,13 +48,43 @@ final class ManifestController extends Controller
      */
     public function index(Request $request): View
     {
-        $activeProjectId = session('active_project_id') ?: ($request->filled('project_id') ? $request->project_id : null);
+        $activeProjectId = session('active_project_id');
 
         $baseQuery = Manifest::query()
             ->with(['project', 'creator', 'items.order'])
             ->withCount('items')
             ->when($activeProjectId, fn ($q) => $q->where('project_id', $activeProjectId))
-            ->when($request->filled('courier'), fn ($q) => $q->where('courier_name', 'like', '%'.$request->courier.'%'))
+            ->when($request->filled('courier'), function ($q) use ($request) {
+                $courier = trim((string) $request->courier);
+                $normalized = strtolower($courier);
+
+                if (str_contains($normalized, 'blue') || str_contains($normalized, 'dart')) {
+                    $q->where(function ($sub) {
+                        $sub->where('courier_name', 'like', '%blue%')
+                            ->orWhere('courier_name', 'like', '%dart%');
+                    });
+                } elseif (str_contains($normalized, 'maruti') || str_contains($normalized, 'shree')) {
+                    $q->where(function ($sub) {
+                        $sub->where('courier_name', 'like', '%maruti%')
+                            ->orWhere('courier_name', 'like', '%shree%');
+                    });
+                } elseif (str_contains($normalized, 'mozo') || str_contains($normalized, 'shipmozo')) {
+                    $q->where(function ($sub) {
+                        $sub->where('courier_name', 'like', '%shipmozo%')
+                            ->orWhere('courier_name', 'like', '%mozo%')
+                            ->orWhere(function ($other) {
+                                $other->whereNotNull('courier_name')
+                                    ->where('courier_name', '!=', '')
+                                    ->where('courier_name', 'not like', '%blue%')
+                                    ->where('courier_name', 'not like', '%dart%')
+                                    ->where('courier_name', 'not like', '%maruti%')
+                                    ->where('courier_name', 'not like', '%shree%');
+                            });
+                    });
+                } else {
+                    $q->where('courier_name', 'like', '%'.$courier.'%');
+                }
+            })
             ->when($request->filled('from_date'), function ($q) use ($request) {
                 $fromDate = $request->from_date;
                 $q->where(function ($inner) use ($fromDate) {
@@ -116,36 +146,15 @@ final class ManifestController extends Controller
                 });
             });
 
-        $counts = [
-            'all' => (clone $baseQuery)->count(),
-            'manifested' => (clone $baseQuery)->where('status', 'manifested')->count(),
-            'pending' => (clone $baseQuery)->whereIn('status', ['draft', 'pending'])->count(),
-        ];
-
         $manifests = (clone $baseQuery)
-            ->when($request->filled('status'), function ($q) use ($request) {
-                $status = $request->status;
-                if ($status === 'pending') {
-                    $q->whereIn('status', ['draft', 'pending']);
-                } elseif ($status === 'manifested') {
-                    $q->where('status', 'manifested');
-                }
-            })
             ->orderByDesc('id')
             ->paginate(15)
             ->withQueryString();
 
-        $courierOptions = collect(['Blue Dart', 'Shree Maruti', 'Delhivery', 'Shipmozo'])
-            ->merge(Manifest::query()->whereNotNull('courier_name')->where('courier_name', '!=', '')->pluck('courier_name'))
-            // ->merge(Order::query()->whereNotNull('courier_name')->where('courier_name', '!=', '')->pluck('courier_name'))
-            ->unique()
-            ->filter()
-            ->values();
+        $courierOptions = collect(['Blue Dart', 'Shipmozo', 'Shree Maruti']);
 
         return view('manifest.index', [
             'manifests' => $manifests,
-            'projects' => Project::query()->orderBy('name')->get(),
-            'counts' => $counts,
             'couriers' => $courierOptions,
         ]);
     }

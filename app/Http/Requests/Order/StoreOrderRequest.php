@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Order;
 
+use App\Rules\MatchesActiveProject;
 use App\Services\Orders\OrderService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -46,7 +47,7 @@ final class StoreOrderRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'project_id' => ['required', 'exists:projects,id'],
+            'project_id' => ['bail', 'required', 'exists:projects,id', new MatchesActiveProject('create an order')],
             'order_number' => ['required', 'string', 'max:100', Rule::unique('orders', 'order_number')],
             'customer_name' => ['required', 'string', 'max:255'],
             'customer_email' => ['nullable', 'email', 'max:255'],

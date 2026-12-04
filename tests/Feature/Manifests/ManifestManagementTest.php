@@ -624,4 +624,77 @@ final class ManifestManagementTest extends TestCase
         $this->assertSame('manifested', $order3->fresh()->shipment_status);
         $this->assertSame('booked', $orderBD->fresh()->shipment_status);
     }
+
+    public function test_manifest_index_hides_project_and_status_filters_and_keeps_three_courier_options(): void
+    {
+        $bdManifest = Manifest::create([
+            'project_id' => $this->project->id,
+            'pickup_location' => 'Main Warehouse',
+            'courier_name' => 'Blue Dart',
+            'manager_name' => 'John',
+            'created_by' => $this->user->id,
+            'status' => 'manifested',
+        ]);
+
+        $marutiManifest = Manifest::create([
+            'project_id' => $this->project->id,
+            'pickup_location' => 'Main Warehouse',
+            'courier_name' => 'Shree Maruti',
+            'manager_name' => 'John',
+            'created_by' => $this->user->id,
+            'status' => 'manifested',
+        ]);
+
+        $delhiveryManifest = Manifest::create([
+            'project_id' => $this->project->id,
+            'pickup_location' => 'Main Warehouse',
+            'courier_name' => 'Delhivery Surface',
+            'manager_name' => 'John',
+            'created_by' => $this->user->id,
+            'status' => 'manifested',
+        ]);
+
+        $response = $this->get(route('manifest.index'));
+        $response->assertOk();
+        $response->assertDontSee('<select name="project_id"', false);
+        $response->assertDontSee('<select name="status"', false);
+        $response->assertDontSee('<select name="courier"', false);
+        $response->assertSee('id="manifest-courier-filter-group"', false);
+        $response->assertSee('id="manifest-search-btn"', false);
+
+        $html = $response->getContent();
+        $courierGroupStart = strpos($html, 'id="manifest-courier-filter-group"');
+        $courierGroupEnd = strpos($html, '</div>', (int) $courierGroupStart);
+        $this->assertNotFalse($courierGroupStart);
+        $this->assertNotFalse($courierGroupEnd);
+
+        $courierGroupHtml = substr($html, $courierGroupStart, $courierGroupEnd - $courierGroupStart);
+        $this->assertStringContainsString('data-courier-value=""', $courierGroupHtml);
+        $this->assertStringContainsString('data-courier-value="Blue Dart"', $courierGroupHtml);
+        $this->assertStringContainsString('data-courier-value="Shipmozo"', $courierGroupHtml);
+        $this->assertStringContainsString('data-courier-value="Shree Maruti"', $courierGroupHtml);
+        $this->assertStringNotContainsString('Delhivery', $courierGroupHtml);
+
+        $searchPos = strpos($html, 'aria-label="Search Manifests"');
+        $this->assertNotFalse($searchPos);
+        $this->assertGreaterThan($searchPos, $courierGroupStart);
+
+        $bdRes = $this->get(route('manifest.index', ['courier' => 'Blue Dart']));
+        $bdRes->assertOk();
+        $bdRes->assertSee($bdManifest->formatted_id);
+        $bdRes->assertDontSee($marutiManifest->formatted_id);
+        $bdRes->assertDontSee($delhiveryManifest->formatted_id);
+
+        $marutiRes = $this->get(route('manifest.index', ['courier' => 'Shree Maruti']));
+        $marutiRes->assertOk();
+        $marutiRes->assertSee($marutiManifest->formatted_id);
+        $marutiRes->assertDontSee($bdManifest->formatted_id);
+        $marutiRes->assertDontSee($delhiveryManifest->formatted_id);
+
+        $mozoRes = $this->get(route('manifest.index', ['courier' => 'Shipmozo']));
+        $mozoRes->assertOk();
+        $mozoRes->assertSee($delhiveryManifest->formatted_id);
+        $mozoRes->assertDontSee($bdManifest->formatted_id);
+        $mozoRes->assertDontSee($marutiManifest->formatted_id);
+    }
 }
