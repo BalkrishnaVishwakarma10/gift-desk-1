@@ -204,6 +204,25 @@
             </div>
         </div>
 
+        @php
+            $mbResolvedBooking = $order->resolveBookingItemsAndPackSize();
+        @endphp
+
+        {{-- Master Box Items & Quantities (Total Shipment Price) --}}
+        <div id="show-modal-mb-pack-section" style="background:var(--color-surface-alt, rgba(0,0,0,0.02)); border:1px solid var(--color-border); border-radius:8px; padding:12px 14px; margin-bottom:16px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:10px;">
+                <div>
+                    <span style="font-size:0.80rem; font-weight:700; color:var(--color-text); display:block;">Master Box Items (Pack Size)</span>
+                    <span style="font-size:0.70rem; color:var(--color-muted);">Uncheck to remove or adjust quantity per item (<span id="show-modal-mb-total-qty">{{ collect($mbResolvedBooking['items'])->sum('quantity') }}</span> plants)</span>
+                </div>
+                <div style="text-align:right;">
+                    <span style="font-size:0.70rem; color:var(--color-muted); display:block;">Total Shipment Value</span>
+                    <strong id="show-modal-mb-total-amount" style="font-family:'IBM Plex Mono',monospace; font-size:0.95rem; font-weight:800; color:var(--color-brand);">₹{{ number_format((float) $mbResolvedBooking['amount'], 2, '.', '') }}</strong>
+                </div>
+            </div>
+            <div id="show-modal-mb-items-list" style="display:flex; flex-direction:column; gap:6px; max-height:155px; overflow-y:auto;"></div>
+        </div>
+
         {{-- Form Fields --}}
         <div style="display:flex; flex-direction:column; gap:14px; margin-bottom:18px;">
             {{-- Courier Partner & Custom Courier --}}
@@ -1686,6 +1705,7 @@
         if (!modal) return;
         updateShowManualModalCalculations();
         updateShowManualTrackingUrl();
+        renderShowManualBookingItems();
 
         const card = modal.querySelector('.manual-booking-card');
         modal.style.display = 'flex';
@@ -1771,6 +1791,78 @@
         document.getElementById('show-modal-mb-calc-vol').textContent = (volKg > 0 ? parseFloat(volKg.toFixed(2)) + 'kg' : '0kg');
     };
 
+    const showManualBookingItems = @json($mbResolvedBooking['items']).map(it => Object.assign({}, it, { selected: true }));
+
+    function updateShowManualTotalsDisplay() {
+        let totalQty = 0;
+        let totalAmt = 0;
+        showManualBookingItems.forEach(it => {
+            if (it.selected === false) return;
+            totalQty += Math.max(1, parseInt(it.quantity) || 1);
+            totalAmt += parseFloat(it.line_total) || 0;
+        });
+        const qtyEl = document.getElementById('show-modal-mb-total-qty');
+        const amtEl = document.getElementById('show-modal-mb-total-amount');
+        if (qtyEl) qtyEl.textContent = totalQty;
+        if (amtEl) amtEl.textContent = '₹' + totalAmt.toFixed(2);
+    }
+
+    function renderShowManualBookingItems() {
+        const listEl = document.getElementById('show-modal-mb-items-list');
+        if (!listEl) return;
+
+        if (!showManualBookingItems.length) {
+            listEl.innerHTML = '<div style="font-size:0.76rem; color:var(--color-muted);">No plant items configured.</div>';
+            updateShowManualTotalsDisplay();
+            return;
+        }
+
+        const esc = str => String(str ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+        listEl.innerHTML = showManualBookingItems.map((it, idx) => {
+            const isChecked = it.selected !== false;
+            return `
+            <div id="show-modal-mb-item-row-${idx}" style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 8px; background:var(--color-surface); border:1px solid var(--color-border); border-radius:6px; font-size:0.78rem; opacity:${isChecked ? '1' : '0.45'};">
+                <input type="checkbox" ${isChecked ? 'checked' : ''} id="show-modal-mb-item-cb-${idx}" onchange="onShowManualItemToggle(${idx}, this.checked)" style="width:14px; height:14px; cursor:pointer; accent-color:var(--color-brand); flex-shrink:0;" title="Include or remove item from master box">
+                <div style="min-width:0; flex:1;">
+                    <div style="font-weight:600; color:var(--color-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(it.product_name || 'Plant Item')}</div>
+                    <div style="font-size:0.70rem; color:var(--color-muted);">${it.sku ? esc(it.sku) + ' · ' : ''}₹${parseFloat(it.unit_price || 0).toFixed(2)} / unit</div>
+                </div>
+                <div style="display:flex; align-items:center; gap:6px;">
+                    <input type="number" min="1" step="1" value="${Math.max(1, parseInt(it.quantity) || 1)}" ${isChecked ? '' : 'disabled'} id="show-modal-mb-item-qty-${idx}" class="form-control" style="width:68px; padding:4px 6px; font-size:0.78rem; text-align:center; font-family:'IBM Plex Mono',monospace;" oninput="onShowManualItemQtyChange(${idx}, this.value)">
+                    <strong id="show-modal-mb-item-total-${idx}" style="min-width:74px; text-align:right; font-family:'IBM Plex Mono',monospace; color:var(--color-text);">₹${isChecked ? parseFloat(it.line_total || 0).toFixed(2) : '0.00'}</strong>
+                </div>
+            </div>
+            `;
+        }).join('');
+
+        updateShowManualTotalsDisplay();
+    }
+
+    window.onShowManualItemToggle = function(idx, checked) {
+        const it = showManualBookingItems[idx];
+        if (!it) return;
+        it.selected = !!checked;
+        const row = document.getElementById(`show-modal-mb-item-row-${idx}`);
+        const qtyInput = document.getElementById(`show-modal-mb-item-qty-${idx}`);
+        const lineEl = document.getElementById(`show-modal-mb-item-total-${idx}`);
+        if (row) row.style.opacity = it.selected ? '1' : '0.45';
+        if (qtyInput) qtyInput.disabled = !it.selected;
+        if (lineEl) lineEl.textContent = it.selected ? ('₹' + parseFloat(it.line_total || 0).toFixed(2)) : '₹0.00';
+        updateShowManualTotalsDisplay();
+    };
+
+    window.onShowManualItemQtyChange = function(idx, rawVal) {
+        const it = showManualBookingItems[idx];
+        if (!it) return;
+        const qty = Math.max(1, parseInt(rawVal) || 1);
+        it.quantity = qty;
+        it.line_total = parseFloat((qty * (parseFloat(it.unit_price) || 0)).toFixed(2));
+
+        const lineEl = document.getElementById(`show-modal-mb-item-total-${idx}`);
+        if (lineEl && it.selected !== false) lineEl.textContent = '₹' + it.line_total.toFixed(2);
+        updateShowManualTotalsDisplay();
+    };
+
     window.submitShowManualBooking = function() {
         const select = document.getElementById('show-modal-mb-courier-select');
         const customInput = document.getElementById('show-modal-mb-custom-courier');
@@ -1784,10 +1876,25 @@
         const weight = parseFloat(document.getElementById('show-modal-mb-weight').value) || null;
         const shippingCost = document.getElementById('show-modal-mb-cost').value !== '' ? parseFloat(document.getElementById('show-modal-mb-cost').value) : null;
         const remarks = document.getElementById('show-modal-mb-remarks').value.trim();
+        const selectedItems = showManualBookingItems
+            .filter(it => it.selected !== false)
+            .map(it => ({
+                product_name: it.product_name,
+                sku: it.sku,
+                quantity: Math.max(1, parseInt(it.quantity) || 1),
+                unit_price: parseFloat(it.unit_price) || 0,
+                line_total: parseFloat(it.line_total) || 0,
+            }));
 
         const errBox = document.getElementById('show-modal-mb-error');
         errBox.style.display = 'none';
         errBox.textContent = '';
+
+        if (showManualBookingItems.length > 0 && selectedItems.length === 0) {
+            errBox.textContent = 'Please select at least one item in the master box.';
+            errBox.style.display = 'block';
+            return;
+        }
 
         if (!courierName) {
             errBox.textContent = 'Please specify a courier partner.';
@@ -1824,6 +1931,8 @@
                     height: height,
                     weight: weight,
                     shipping_cost: shippingCost,
+                    box_pack_size: selectedItems.length ? selectedItems[0].quantity : null,
+                    items: selectedItems.length ? selectedItems : null,
                     remarks: remarks
                 })
             })

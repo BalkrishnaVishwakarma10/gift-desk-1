@@ -841,6 +841,75 @@ final class OrderTimelineAndAlertsTest extends TestCase
         $this->assertEquals($customUrl, $order->tracking_url);
     }
 
+    public function test_manual_booking_updates_box_pack_size_quantities_and_recalculates_order_amount(): void
+    {
+        $packProject = Project::query()->create([
+            'name' => 'Manual Pack Size Project',
+            'code' => 'MPSP-01',
+            'client_name' => 'Green Corp',
+            'status' => 'active',
+            'product_name' => 'Jade Plant',
+            'plant_items' => [
+                ['name' => 'Jade Plant'],
+            ],
+            'box_pack_size' => 5,
+            'amount' => 100.00,
+        ]);
+
+        $order = Order::factory()->create([
+            'project_id' => $packProject->id,
+            'shipment_status' => 'not_booked',
+            'amount' => 500.00,
+        ]);
+
+        // Verify both orders.index and orders.show render only the single items container (no duplicate header pack input)
+        $this->actingAs($this->user)->get(route('orders.index'))
+            ->assertOk()
+            ->assertSee('modal-mb-items-list')
+            ->assertDontSee('id="modal-mb-pack-size"', false);
+
+        $this->actingAs($this->user)->get(route('orders.show', $order))
+            ->assertOk()
+            ->assertSee('show-modal-mb-items-list')
+            ->assertDontSee('id="show-modal-mb-pack-size"', false);
+
+        // Increase box pack size during manual booking from 5 to 8
+        $response = $this->actingAs($this->user)->postJson(route('orders.manual-booking', $order), [
+            'courier_name' => 'Blue Dart',
+            'awb_number' => 'MBPACK123456',
+            'length' => 20,
+            'width' => 15,
+            'height' => 12,
+            'weight' => 900,
+            'box_pack_size' => 8,
+        ]);
+
+        $response->assertOk();
+        $response->assertJson([
+            'success' => true,
+            'order' => [
+                'id' => $order->id,
+                'amount' => 800.00,
+                'box_pack_size' => 8,
+            ],
+        ]);
+
+        $order->refresh();
+        $this->assertEquals('booked', $order->shipment_status);
+        $this->assertEquals(800.00, (float) $order->amount);
+        $this->assertEquals(8, (int) $order->items()->sum('quantity'));
+        $this->assertEquals(800.00, (float) $order->items()->sum('line_total'));
+
+        // Project master config must remain unchanged
+        $packProject->refresh();
+        $this->assertEquals(5, (int) $packProject->box_pack_size);
+
+        $log = ShipmentLog::where('order_id', $order->id)->latest()->first();
+        $this->assertNotNull($log);
+        $this->assertEquals(8, $log->metadata['box_pack_size'] ?? null);
+        $this->assertEquals(800.00, (float) ($log->metadata['order_amount'] ?? 0));
+    }
+
     public function test_orders_index_filters_by_shipment_status(): void
     {
         $notBookedOrder = Order::factory()->create([

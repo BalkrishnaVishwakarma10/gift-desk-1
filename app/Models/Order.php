@@ -1280,5 +1280,147 @@ final class Order extends Model
             $this->unsetRelation('items');
         }
     }
+
+    /**
+     * Resolve booking items, effective box pack size, and total order amount for booking modals.
+     * Preserves previously customized order items so re-opened bookings retain adjusted quantities.
+     *
+     * @return array{box_pack_size: int, items: array<int, array<string, mixed>>, amount: float}
+     */
+    public function resolveBookingItemsAndPackSize(): array
+    {
+        $project = $this->project ?? ($this->project_id ? Project::find($this->project_id) : null);
+        $projectPackSize = max(1, (int) ($project?->box_pack_size ?? 1));
+        $existingItems = $this->relationLoaded('items') ? $this->items : $this->items()->get();
+        $resolvedFromProject = $this->resolvePlantItems();
+
+        $totalExistingQty = (int) $existingItems->sum('quantity');
+        $totalExistingAmount = round((float) $existingItems->sum('line_total'), 2);
+        $isStaleSingleItem = $totalExistingQty === 1 && $projectPackSize > 1 && $totalExistingAmount < (float) $this->amount;
+
+        if ($existingItems->isNotEmpty() && ! $isStaleSingleItem) {
+            $items = [];
+            foreach ($existingItems as $idx => $item) {
+                $qty = max(1, (int) $item->quantity);
+                $unitPrice = round((float) $item->unit_price, 2);
+                $lineTotal = round((float) $item->line_total, 2);
+                if ($unitPrice <= 0 && $lineTotal > 0) {
+                    $unitPrice = round($lineTotal / $qty, 2);
+                }
+
+                $items[] = [
+                    'id' => $item->id ?? ($idx + 1),
+                    'product_name' => $item->product_name ?: ($project?->product_name ?: 'Plant Item'),
+                    'sku' => $item->sku ?: (($project?->code ?: 'PLT').'-0'.($idx + 1)),
+                    'quantity' => $qty,
+                    'max_qty' => $qty,
+                    'unit_price' => $unitPrice,
+                    'line_total' => $lineTotal > 0 ? $lineTotal : round($qty * $unitPrice, 2),
+                ];
+            }
+
+            $packSize = max(1, (int) ($items[0]['quantity'] ?? $projectPackSize));
+            $amount = round(collect($items)->sum('line_total'), 2);
+
+            return [
+                'box_pack_size' => $packSize,
+                'items' => $items,
+                'amount' => $amount > 0 ? $amount : (float) $this->amount,
+            ];
+        }
+
+        $calculatedAmount = round(collect($resolvedFromProject)->sum('line_total'), 2);
+
+        return [
+            'box_pack_size' => $projectPackSize,
+            'items' => $resolvedFromProject,
+            'amount' => $calculatedAmount > 0 ? $calculatedAmount : (float) $this->amount,
+        ];
+    }
+
+    /**
+     * Synchronize order line items and recalculate order amount when box pack size
+     * or custom item quantities are updated during shipment booking.
+     *
+     * @param  array<int, array<string, mixed>>|null  $customItems
+     * @return array<int, array<string, mixed>>
+     */
+    public function syncBookingItems(?int $boxPackSize = null, ?array $customItems = null): array
+    {
+        if (! empty($customItems) && is_array($customItems)) {
+            $this->items()->delete();
+            $customTotal = 0.0;
+            $syncedItems = [];
+
+            foreach ($customItems as $cItem) {
+                $cQty = max(1, (int) ($cItem['quantity'] ?? 1));
+                $cUnitPrice = max(0.0, floatval($cItem['unit_price'] ?? 0));
+                $cLineTotal = isset($cItem['line_total']) && $cItem['line_total'] !== '' && $cUnitPrice <= 0
+                    ? round(floatval($cItem['line_total']), 2)
+                    : round($cQty * $cUnitPrice, 2);
+
+                if (isset($cItem['line_total']) && $cUnitPrice > 0) {
+                    $explicitTotal = round(floatval($cItem['line_total']), 2);
+                    if (abs($explicitTotal - round($cQty * $cUnitPrice, 2)) <= 1.0) {
+                        $cLineTotal = $explicitTotal;
+                    }
+                }
+
+                $createdItem = $this->items()->create([
+                    'product_name' => trim((string) ($cItem['product_name'] ?? 'Plant Item')) ?: 'Plant Item',
+                    'sku' => $cItem['sku'] ?? null,
+                    'quantity' => $cQty,
+                    'unit_price' => $cUnitPrice,
+                    'line_total' => $cLineTotal,
+                ]);
+                $customTotal += $cLineTotal;
+                $syncedItems[] = $createdItem->toArray();
+            }
+
+            if ($customTotal > 0) {
+                $this->update(['amount' => round($customTotal, 2)]);
+            }
+            $this->unsetRelation('items');
+
+            return $syncedItems;
+        }
+
+        if ($boxPackSize !== null && $boxPackSize >= 1) {
+            $resolved = $this->resolveBookingItemsAndPackSize();
+            $baseItems = $resolved['items'];
+            if (! empty($baseItems)) {
+                $this->items()->delete();
+                $customTotal = 0.0;
+                $syncedItems = [];
+
+                foreach ($baseItems as $bItem) {
+                    $unitPrice = max(0.0, floatval($bItem['unit_price'] ?? 0));
+                    $lineTotal = round($boxPackSize * $unitPrice, 2);
+
+                    $createdItem = $this->items()->create([
+                        'product_name' => $bItem['product_name'] ?? 'Plant Item',
+                        'sku' => $bItem['sku'] ?? null,
+                        'quantity' => $boxPackSize,
+                        'unit_price' => $unitPrice,
+                        'line_total' => $lineTotal,
+                    ]);
+                    $customTotal += $lineTotal;
+                    $syncedItems[] = $createdItem->toArray();
+                }
+
+                if ($customTotal > 0) {
+                    $this->update(['amount' => round($customTotal, 2)]);
+                }
+                $this->unsetRelation('items');
+
+                return $syncedItems;
+            }
+        }
+
+        $this->ensureItemsSynced();
+        $items = $this->relationLoaded('items') ? $this->items : $this->items()->get();
+
+        return $items->toArray();
+    }
 }
 

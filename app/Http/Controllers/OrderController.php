@@ -1223,12 +1223,10 @@ final class OrderController extends Controller
 
         $order->loadMissing(['items', 'project']);
         $warehouses = Warehouse::query()->orderBy('name')->get();
-        $items = $order->resolvePlantItems();
-        $packSize = max(1, (int) ($order->project?->box_pack_size ?? 1));
-        $itemUnitPrice = (float) ($order->project?->amount ?? 0);
-        $calculatedAmount = ! empty($items)
-            ? array_sum(array_column($items, 'line_total'))
-            : ($itemUnitPrice > 0 ? ($itemUnitPrice * $packSize) : floatval($order->amount ?? 0));
+        $resolvedBooking = $order->resolveBookingItemsAndPackSize();
+        $items = $resolvedBooking['items'];
+        $packSize = $resolvedBooking['box_pack_size'];
+        $calculatedAmount = $resolvedBooking['amount'];
 
         // Try to parse pincode if order->pincode is empty
         $pincode = $order->extracted_pincode ?? $order->pincode;
@@ -1304,8 +1302,21 @@ final class OrderController extends Controller
             'width' => ['nullable', 'numeric', 'min:0'],
             'height' => ['nullable', 'numeric', 'min:0'],
             'weight' => ['nullable', 'numeric', 'min:0'],
+            'box_pack_size' => ['nullable', 'integer', 'min:1'],
+            'items' => ['nullable', 'array'],
+            'items.*.product_name' => ['required_with:items', 'string', 'max:255'],
+            'items.*.sku' => ['nullable', 'string', 'max:100'],
+            'items.*.quantity' => ['required_with:items', 'integer', 'min:1'],
+            'items.*.unit_price' => ['required_with:items', 'numeric', 'min:0'],
+            'items.*.line_total' => ['nullable', 'numeric', 'min:0'],
             'remarks' => ['nullable', 'string', 'max:500'],
         ]);
+
+        // Synchronize order items & recalculate total amount before logging/booking
+        $requestedPackSize = ! empty($validated['box_pack_size']) ? (int) $validated['box_pack_size'] : null;
+        $syncedItems = $order->syncBookingItems($requestedPackSize, $validated['items'] ?? null);
+        $order->refresh();
+        $effectivePackSize = $requestedPackSize ?? max(1, (int) ($syncedItems[0]['quantity'] ?? ($order->project?->box_pack_size ?? 1)));
 
         $courierName = trim($validated['courier_name']);
         $awbNumber = trim($validated['awb_number']);
@@ -1342,6 +1353,9 @@ final class OrderController extends Controller
                     'height' => $validated['height'] ?? $order->height,
                 ],
                 'weight' => $validated['weight'] ?? $order->weight,
+                'box_pack_size' => $effectivePackSize,
+                'items' => $syncedItems,
+                'order_amount' => floatval($order->amount),
                 'booked_by' => auth()->id(),
                 'booked_by_name' => auth()->user()?->name,
             ],
@@ -1423,6 +1437,9 @@ final class OrderController extends Controller
                 'width' => floatval($fresh->width),
                 'height' => floatval($fresh->height),
                 'weight' => floatval($fresh->weight),
+                'amount' => floatval($fresh->amount),
+                'box_pack_size' => $effectivePackSize,
+                'items' => $syncedItems,
                 'shipped_at' => $fresh->shipped_at ? $fresh->shipped_at->format('Y-m-d') : null,
             ],
         ]);
