@@ -82,6 +82,7 @@
                         </th>
                         <th style="width: 150px; padding: 6px 8px;">Order Details</th>
                         <th style="width: 130px; padding: 6px 8px;">Destination</th>
+                        <th style="width: 175px; padding: 6px 8px;">Box Pack & Value</th>
                         <th style="width: 220px; padding: 6px 8px;">Dimensions & Weight</th>
                         <th style="width: 320px; padding: 6px 8px; position: relative;">
                             {{-- Integrated Dropdown Column Header --}}
@@ -131,6 +132,9 @@
                     </tr>
                 </thead>
                 <tbody id="bulk-orders-tbody">
+                    @php
+                        $bulkOrderStates = [];
+                    @endphp
                     @foreach($orders as $order)
                         @php
                             $len = floatval($order->length > 0 ? $order->length : 10);
@@ -141,6 +145,9 @@
                             $deadWtFormatted = $deadWtKg > 0 ? (rtrim(rtrim(number_format($deadWtKg, 2), '0'), '.') . 'kg') : '0kg';
                             $volumetricKg = ($len > 0 && $wid > 0 && $hgt > 0) ? (($len * $wid * $hgt) / 5000) : 0;
                             $volFormatted = $volumetricKg > 0 ? (rtrim(rtrim(number_format($volumetricKg, 2), '0'), '.') . 'kg') : '0kg';
+                            $resolvedPackData = $order->resolveBookingItemsAndPackSize();
+                            $bulkOrderStates[$order->id] = $resolvedPackData;
+                            $totalPlantsCount = collect($resolvedPackData['items'])->sum('quantity');
                         @endphp
                         <tr id="order-row-{{ $order->id }}" class="order-row" data-order-id="{{ $order->id }}">
                             <td style="text-align: center; vertical-align: middle; padding: 4px 8px;">
@@ -175,6 +182,23 @@
                                 </div>
                                 <div style="font-size: 0.74rem; color: var(--color-muted);">
                                     <span class="order-pincode" style="font-family: 'IBM Plex Mono', monospace; font-weight: 600; color: var(--color-muted); font-size: 0.78rem;">{{ $order->pincode }}</span>
+                                </div>
+                            </td>
+                            <td style="vertical-align: middle; padding: 6px 8px;">
+                                <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 4px;">
+                                    <label for="bulk-pack-size-{{ $order->id }}" style="font-size: 0.70rem; color: var(--color-muted); margin: 0; white-space: nowrap;">Pack:</label>
+                                    <input type="number"
+                                           min="1"
+                                           step="1"
+                                           id="bulk-pack-size-{{ $order->id }}"
+                                           class="form-control bulk-pack-size-input"
+                                           value="{{ $resolvedPackData['box_pack_size'] }}"
+                                           oninput="onBulkPackSizeChange({{ $order->id }}, this.value)"
+                                           style="width: 68px; padding: 3px 6px; font-size: 0.80rem; font-weight: 700; font-family: 'IBM Plex Mono', monospace; text-align: center; border-radius: 5px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text);">
+                                </div>
+                                <div style="font-size: 0.72rem; color: var(--color-muted); line-height: 1.25;">
+                                    <span id="bulk-total-qty-{{ $order->id }}">{{ $totalPlantsCount }}</span> plant{{ $totalPlantsCount === 1 ? '' : 's' }} ·
+                                    <strong id="bulk-order-amount-{{ $order->id }}" style="font-family: 'IBM Plex Mono', monospace; color: var(--color-text);">₹{{ number_format((float) $resolvedPackData['amount'], 2, '.', '') }}</strong>
                                 </div>
                             </td>
                             <td style="vertical-align: middle; padding: 6px 8px;">
@@ -235,6 +259,10 @@
             <div>
                 <span style="font-size: 0.75rem; font-weight: 700; color: var(--color-muted); display: block; letter-spacing: 0.5px; text-transform: uppercase;">SELECTED ORDERS</span>
                 <strong id="footer-selected-count" style="font-size: 1.15rem; color: var(--color-text);">0 Orders</strong>
+            </div>
+            <div>
+                <span style="font-size: 0.75rem; font-weight: 700; color: var(--color-muted); display: block; letter-spacing: 0.5px; text-transform: uppercase;">TOTAL ORDER VALUE</span>
+                <strong id="footer-total-order-value" style="font-size: 1.15rem; font-family: 'IBM Plex Mono', monospace; color: var(--color-brand);">₹0.00</strong>
             </div>
         </div>
 
@@ -477,6 +505,7 @@
 (function() {
     'use strict';
     const CSRF = () => document.querySelector('meta[name="csrf-token"]').content;
+    const bulkPackState = @json($bulkOrderStates ?? []);
     let rateCache = {};
     let isFetchingRates = false;
 
@@ -743,6 +772,55 @@
         }
     });
 
+    function refreshBulkOrderPackRowUI(orderId) {
+        const state = bulkPackState[orderId];
+        if (!state) return;
+
+        let totalQty = 0;
+        let totalAmt = 0;
+        (state.items || []).forEach(it => {
+            totalQty += Math.max(1, parseInt(it.quantity) || 1);
+            totalAmt += parseFloat(it.line_total) || 0;
+        });
+        state.amount = parseFloat(totalAmt.toFixed(2));
+        if ((state.items || []).length > 0) {
+            state.box_pack_size = Math.max(1, parseInt(state.items[0].quantity) || 1);
+        }
+
+        const packInput = document.getElementById(`bulk-pack-size-${orderId}`);
+        const qtyEl = document.getElementById(`bulk-total-qty-${orderId}`);
+        const amtEl = document.getElementById(`bulk-order-amount-${orderId}`);
+
+        if (packInput && parseInt(packInput.value) !== state.box_pack_size) {
+            packInput.value = state.box_pack_size;
+        }
+        if (qtyEl) {
+            qtyEl.textContent = totalQty;
+            if (qtyEl.nextSibling && qtyEl.nextSibling.nodeType === Node.TEXT_NODE) {
+                qtyEl.nextSibling.textContent = ` plant${totalQty === 1 ? '' : 's'} · `;
+            }
+        }
+        if (amtEl) {
+            amtEl.textContent = '₹' + state.amount.toFixed(2);
+        }
+
+        recalculateTotals();
+    }
+
+    window.onBulkPackSizeChange = function(orderId, rawVal) {
+        const state = bulkPackState[orderId];
+        if (!state) return;
+        const newPack = Math.max(1, parseInt(rawVal) || 1);
+        state.box_pack_size = newPack;
+
+        (state.items || []).forEach(it => {
+            it.quantity = newPack;
+            it.line_total = parseFloat((newPack * (parseFloat(it.unit_price) || 0)).toFixed(2));
+        });
+
+        refreshBulkOrderPackRowUI(orderId);
+    };
+
     window.fetchRatesForAllOrders = function() {
         if (isFetchingRates) return;
         isFetchingRates = true;
@@ -948,16 +1026,23 @@
 
     window.recalculateTotals = function() {
         let selectedCount = 0;
+        let selectedTotalValue = 0;
 
         document.querySelectorAll('.order-row').forEach(row => {
             const cb = row.querySelector('.order-cb');
             if (cb && cb.checked) {
                 selectedCount++;
+                const orderId = row.getAttribute('data-order-id');
+                if (bulkPackState[orderId]) {
+                    selectedTotalValue += parseFloat(bulkPackState[orderId].amount) || 0;
+                }
             }
         });
 
         const countEl = document.getElementById('footer-selected-count');
         if (countEl) countEl.textContent = selectedCount + ' ' + (selectedCount === 1 ? 'Order' : 'Orders');
+        const valEl = document.getElementById('footer-total-order-value');
+        if (valEl) valEl.textContent = '₹' + selectedTotalValue.toFixed(2);
     };
 
     window.submitBulkBooking = function() {
@@ -1000,6 +1085,29 @@
                 return;
             }
 
+            const packState = bulkPackState[orderId] || null;
+            const packInputEl = document.getElementById(`bulk-pack-size-${orderId}`);
+            const boxPackSize = packInputEl
+                ? Math.max(1, parseInt(packInputEl.value) || 1)
+                : (packState ? Math.max(1, parseInt(packState.box_pack_size) || 1) : 1);
+            const selectedItems = packState && Array.isArray(packState.items)
+                ? packState.items
+                    .filter(it => it.selected !== false)
+                    .map(it => ({
+                        product_name: it.product_name,
+                        sku: it.sku,
+                        quantity: Math.max(1, parseInt(it.quantity) || 1),
+                        unit_price: parseFloat(it.unit_price) || 0,
+                        line_total: parseFloat(it.line_total) || 0,
+                    }))
+                : null;
+
+            if (packState && Array.isArray(packState.items) && packState.items.length > 0 && (!selectedItems || selectedItems.length === 0)) {
+                const orderNum = row.querySelector('div').textContent.trim();
+                validationError = `Please keep at least one item in the master box for Order ${orderNum}`;
+                return;
+            }
+
             selectedShipments.push({
                 order_id: parseInt(orderId),
                 courier_name: selectedOpt.value,
@@ -1008,6 +1116,8 @@
                 width: wid,
                 height: hgt,
                 weight: wgt,
+                box_pack_size: boxPackSize,
+                items: selectedItems && selectedItems.length ? selectedItems : null,
                 warehouse_id: globalWh || ''
             });
         });

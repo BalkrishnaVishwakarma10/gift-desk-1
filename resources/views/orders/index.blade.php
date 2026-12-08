@@ -904,6 +904,23 @@
                 </div>
             </div>
 
+            {{-- Master Box Items & Quantities (Total Shipment Price) --}}
+            <div id="modal-mb-pack-section" style="background:var(--color-surface-alt, rgba(0,0,0,0.02)); border:1px solid var(--color-border); border-radius:8px; padding:12px 14px; margin-bottom:16px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:10px;">
+                    <div>
+                        <span style="font-size:0.80rem; font-weight:700; color:var(--color-text); display:block;">Master Box Items (Pack Size)</span>
+                        <span style="font-size:0.70rem; color:var(--color-muted);">Uncheck to remove or adjust quantity per item (<span id="modal-mb-total-qty">0</span> plants)</span>
+                    </div>
+                    <div style="text-align:right;">
+                        <span style="font-size:0.70rem; color:var(--color-muted); display:block;">Total Shipment Value</span>
+                        <strong id="modal-mb-total-amount" style="font-family:'IBM Plex Mono',monospace; font-size:0.95rem; font-weight:800; color:var(--color-brand);">₹0.00</strong>
+                    </div>
+                </div>
+                <div id="modal-mb-items-list" style="display:flex; flex-direction:column; gap:6px; max-height:155px; overflow-y:auto;">
+                    <div style="font-size:0.76rem; color:var(--color-muted);">Loading items...</div>
+                </div>
+            </div>
+
             {{-- Form Fields --}}
             <div style="display:flex; flex-direction:column; gap:14px; margin-bottom:18px;">
                 {{-- Courier Partner & Custom Courier --}}
@@ -3094,6 +3111,33 @@
         document.getElementById('modal-mb-booking-date').value = todayStr;
         document.getElementById('modal-mb-remarks').value = '';
 
+        // Reset Master Box Plant Items
+        manualBookingOrderId = orderId;
+        manualBookingItems = [];
+        const itemsListEl = document.getElementById('modal-mb-items-list');
+        if (itemsListEl) itemsListEl.innerHTML = '<div style="font-size:0.76rem; color:var(--color-muted);">Loading items...</div>';
+        updateManualTotalsDisplay();
+
+        fetch(`/api/orders/${orderId}/shipment-form`)
+            .then(r => r.json())
+            .then(data => {
+                if (String(manualBookingOrderId) !== String(orderId)) return;
+                manualBookingItems = Array.isArray(data.items) ? data.items.map(it => ({
+                    product_name: it.product_name || 'Plant Item',
+                    sku: it.sku || '',
+                    quantity: Math.max(1, parseInt(it.quantity) || 1),
+                    unit_price: parseFloat(it.unit_price) || 0,
+                    line_total: parseFloat(it.line_total) || 0,
+                    selected: true,
+                })) : [];
+
+                renderManualBookingItems();
+            })
+            .catch(() => {
+                if (String(manualBookingOrderId) !== String(orderId)) return;
+                if (itemsListEl) itemsListEl.innerHTML = '<div style="font-size:0.76rem; color:var(--color-muted);">Unable to load plant items.</div>';
+            });
+
         // Reset errors & calculations
         document.getElementById('modal-mb-error').style.display = 'none';
         document.getElementById('modal-mb-error').textContent = '';
@@ -3183,6 +3227,79 @@
         document.getElementById('modal-mb-calc-vol').textContent = formatVolumetricDisplay(l, w, h);
     };
 
+    let manualBookingOrderId = null;
+    let manualBookingItems = [];
+
+    function updateManualTotalsDisplay() {
+        let totalQty = 0;
+        let totalAmt = 0;
+        manualBookingItems.forEach(it => {
+            if (it.selected === false) return;
+            totalQty += Math.max(1, parseInt(it.quantity) || 1);
+            totalAmt += parseFloat(it.line_total) || 0;
+        });
+        const qtyEl = document.getElementById('modal-mb-total-qty');
+        const amtEl = document.getElementById('modal-mb-total-amount');
+        if (qtyEl) qtyEl.textContent = totalQty;
+        if (amtEl) amtEl.textContent = '₹' + totalAmt.toFixed(2);
+    }
+
+    function renderManualBookingItems() {
+        const listEl = document.getElementById('modal-mb-items-list');
+        if (!listEl) return;
+
+        if (!manualBookingItems.length) {
+            listEl.innerHTML = '<div style="font-size:0.76rem; color:var(--color-muted);">No plant items configured.</div>';
+            updateManualTotalsDisplay();
+            return;
+        }
+
+        const escMbHtml = str => String(str ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+        listEl.innerHTML = manualBookingItems.map((it, idx) => {
+            const isChecked = it.selected !== false;
+            return `
+            <div id="modal-mb-item-row-${idx}" style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 8px; background:var(--color-surface); border:1px solid var(--color-border); border-radius:6px; font-size:0.78rem; opacity:${isChecked ? '1' : '0.45'};">
+                <input type="checkbox" ${isChecked ? 'checked' : ''} id="modal-mb-item-cb-${idx}" onchange="onManualItemToggle(${idx}, this.checked)" style="width:14px; height:14px; cursor:pointer; accent-color:var(--color-brand); flex-shrink:0;" title="Include or remove item from master box">
+                <div style="min-width:0; flex:1;">
+                    <div style="font-weight:600; color:var(--color-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escMbHtml(it.product_name)}</div>
+                    <div style="font-size:0.70rem; color:var(--color-muted);">${it.sku ? escMbHtml(it.sku) + ' · ' : ''}₹${parseFloat(it.unit_price).toFixed(2)} / unit</div>
+                </div>
+                <div style="display:flex; align-items:center; gap:6px;">
+                    <input type="number" min="1" step="1" value="${it.quantity}" ${isChecked ? '' : 'disabled'} id="modal-mb-item-qty-${idx}" class="form-control" style="width:68px; padding:4px 6px; font-size:0.78rem; text-align:center; font-family:'IBM Plex Mono',monospace;" oninput="onManualItemQtyChange(${idx}, this.value)">
+                    <strong id="modal-mb-item-total-${idx}" style="min-width:74px; text-align:right; font-family:'IBM Plex Mono',monospace; color:var(--color-text);">₹${isChecked ? parseFloat(it.line_total).toFixed(2) : '0.00'}</strong>
+                </div>
+            </div>
+            `;
+        }).join('');
+
+        updateManualTotalsDisplay();
+    }
+
+    window.onManualItemToggle = function(idx, checked) {
+        const it = manualBookingItems[idx];
+        if (!it) return;
+        it.selected = !!checked;
+        const row = document.getElementById(`modal-mb-item-row-${idx}`);
+        const qtyInput = document.getElementById(`modal-mb-item-qty-${idx}`);
+        const lineEl = document.getElementById(`modal-mb-item-total-${idx}`);
+        if (row) row.style.opacity = it.selected ? '1' : '0.45';
+        if (qtyInput) qtyInput.disabled = !it.selected;
+        if (lineEl) lineEl.textContent = it.selected ? ('₹' + parseFloat(it.line_total).toFixed(2)) : '₹0.00';
+        updateManualTotalsDisplay();
+    };
+
+    window.onManualItemQtyChange = function(idx, rawVal) {
+        const it = manualBookingItems[idx];
+        if (!it) return;
+        const qty = Math.max(1, parseInt(rawVal) || 1);
+        it.quantity = qty;
+        it.line_total = parseFloat((qty * it.unit_price).toFixed(2));
+
+        const lineEl = document.getElementById(`modal-mb-item-total-${idx}`);
+        if (lineEl && it.selected !== false) lineEl.textContent = '₹' + it.line_total.toFixed(2);
+        updateManualTotalsDisplay();
+    };
+
     window.submitManualBooking = function() {
         const orderId = document.getElementById('modal-mb-order-id').value;
         if (!orderId) return;
@@ -3199,10 +3316,25 @@
         const weight = parseFloat(document.getElementById('modal-mb-weight').value) || null;
         const shippingCost = document.getElementById('modal-mb-cost').value !== '' ? parseFloat(document.getElementById('modal-mb-cost').value) : null;
         const remarks = document.getElementById('modal-mb-remarks').value.trim();
+        const selectedItems = manualBookingItems
+            .filter(it => it.selected !== false)
+            .map(it => ({
+                product_name: it.product_name,
+                sku: it.sku,
+                quantity: Math.max(1, parseInt(it.quantity) || 1),
+                unit_price: parseFloat(it.unit_price) || 0,
+                line_total: parseFloat(it.line_total) || 0,
+            }));
 
         const errBox = document.getElementById('modal-mb-error');
         errBox.style.display = 'none';
         errBox.textContent = '';
+
+        if (manualBookingItems.length > 0 && selectedItems.length === 0) {
+            errBox.textContent = 'Please select at least one item in the master box.';
+            errBox.style.display = 'block';
+            return;
+        }
 
         if (!courierName) {
             errBox.textContent = 'Please specify a courier partner.';
@@ -3238,6 +3370,8 @@
                 height: height,
                 weight: weight,
                 shipping_cost: shippingCost,
+                box_pack_size: selectedItems.length ? selectedItems[0].quantity : null,
+                items: selectedItems.length ? selectedItems : null,
                 remarks: remarks
             })
         })
@@ -4040,8 +4174,8 @@
                     <td style="padding:4px 8px; vertical-align:middle; white-space:nowrap;">
                         <span style="display:inline-block; white-space:nowrap; background:var(--color-surface-alt); border:1px solid var(--color-border); padding:2px 6px; border-radius:4px; font-family:'IBM Plex Mono',monospace; font-size:0.76rem; font-weight:600; color:var(--color-text); letter-spacing:0.02em;">${item.sku || '—'}</span>
                     </td>
-                    <td style="padding:4px 8px; text-align:right; font-weight:700; font-family:'IBM Plex Mono',monospace; font-size:0.84rem; color:var(--color-muted); vertical-align:middle; white-space:nowrap;">
-                        ${item.max_qty || itemQty}
+                    <td id="cs-pack-qty-${item.id}" style="padding:4px 8px; text-align:right; font-weight:700; font-family:'IBM Plex Mono',monospace; font-size:0.84rem; color:var(--color-muted); vertical-align:middle; white-space:nowrap;">
+                        ${itemQty}
                     </td>
                     <td style="padding:4px 8px; text-align:right; vertical-align:middle; white-space:nowrap;">
                         <input type="number" value="${itemQty}" min="1"
@@ -4124,10 +4258,14 @@
         let selectedCount = 0;
 
         Object.values(csItemSelections).forEach(item => {
+            const itemPackQtyEl = document.getElementById('cs-pack-qty-' + item.id);
             if (item.selected) {
                 selectedCount++;
                 totalQty += item.quantity;
                 totalVal += item.quantity * item.unit_price;
+                if (itemPackQtyEl) itemPackQtyEl.textContent = item.quantity;
+            } else {
+                if (itemPackQtyEl) itemPackQtyEl.textContent = '0';
             }
         });
 
@@ -4139,6 +4277,16 @@
 
         const qtyEl = document.getElementById('cs-total-ship-qty');
         if (qtyEl) qtyEl.textContent = totalQty;
+
+        const packPill = document.getElementById('cs-box-pack-size-pill');
+        if (packPill) {
+            packPill.textContent = `📦 Box Pack Size: ${totalQty} ${totalQty === 1 ? 'unit' : 'units'}`;
+        }
+
+        const boxSizeInfo = document.getElementById('cs-box-size-info');
+        if (boxSizeInfo) {
+            boxSizeInfo.textContent = `(Pack Size: ${totalQty})`;
+        }
 
         const valEl = document.getElementById('cs-declared-value');
         if (valEl) valEl.textContent = '₹' + totalVal.toFixed(2);

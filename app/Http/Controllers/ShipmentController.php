@@ -45,12 +45,7 @@ final class ShipmentController extends Controller
         }
 
         $order->load(['items', 'project']);
-        $items = $order->resolvePlantItems();
-        $packSize = max(1, (int) ($order->project?->box_pack_size ?? 1));
-        $itemUnitPrice = (float) ($order->project?->amount ?? 0);
-        $calculatedAmount = ! empty($items)
-            ? array_sum(array_column($items, 'line_total'))
-            : ($itemUnitPrice > 0 ? ($itemUnitPrice * $packSize) : floatval($order->amount ?? 0));
+        $resolvedBooking = $order->resolveBookingItemsAndPackSize();
 
         return response()->json([
             'id' => $order->id,
@@ -63,13 +58,13 @@ final class ShipmentController extends Controller
             'landmark' => $order->landmark,
             'city' => $order->extracted_city,
             'pincode' => $order->extracted_pincode ?? $order->pincode,
-            'amount' => floatval($calculatedAmount),
-            'box_pack_size' => $packSize,
+            'amount' => floatval($resolvedBooking['amount']),
+            'box_pack_size' => $resolvedBooking['box_pack_size'],
             'length' => floatval($order->length ?? 0),
             'width' => floatval($order->width ?? 0),
             'height' => floatval($order->height ?? 0),
             'weight' => floatval($order->weight ?? 0),
-            'items' => $items,
+            'items' => $resolvedBooking['items'],
         ]);
     }
 
@@ -754,8 +749,10 @@ final class ShipmentController extends Controller
         $json = Setting::getValue('courier_partners', '[]');
         $partners = json_decode($json, true) ?: [];
 
+        $customPackSize = $request->input('box_pack_size') ? (int) $request->input('box_pack_size') : null;
+
         try {
-            DB::transaction(function () use ($ordersToBook, $partners, $customItems, &$results) {
+            DB::transaction(function () use ($ordersToBook, $partners, $customItems, $customPackSize, &$results) {
                 foreach ($ordersToBook as $booking) {
                     $order = $booking['order'];
                     $courier = $booking['courier_name'];
@@ -763,32 +760,11 @@ final class ShipmentController extends Controller
                     // $labelPdfContent = null;
                     $awbResponse = null;
 
-                    // Sync items for this order if provided or if empty
-                    $orderItemsToLog = [];
-                    if (! empty($customItems) && is_array($customItems)) {
-                        $order->items()->delete();
-                        $customTotal = 0.0;
-                        foreach ($customItems as $cItem) {
-                            $cQty = max(1, (int) ($cItem['quantity'] ?? 1));
-                            $cUnitPrice = floatval($cItem['unit_price'] ?? 0);
-                            $cLineTotal = floatval($cItem['line_total'] ?? ($cQty * $cUnitPrice));
-                            $createdItem = $order->items()->create([
-                                'product_name' => $cItem['product_name'] ?? 'Plant Item',
-                                'sku' => $cItem['sku'] ?? null,
-                                'quantity' => $cQty,
-                                'unit_price' => $cUnitPrice,
-                                'line_total' => $cLineTotal,
-                            ]);
-                            $customTotal += $cLineTotal;
-                            $orderItemsToLog[] = $createdItem->toArray();
-                        }
-                        if ($customTotal > 0) {
-                            $order->update(['amount' => $customTotal]);
-                        }
-                    } else {
-                        $order->ensureItemsSynced();
-                        $orderItemsToLog = $order->items->toArray();
-                    }
+                    // Sync items for this order if provided, box pack size overridden, or empty
+                    $orderItemsToLog = $order->syncBookingItems(
+                        $customPackSize,
+                        is_array($customItems) ? $customItems : null
+                    );
 
                     Log::info("createShipment: Starting booking for Order ID: {$order->id}, Number: {$order->order_number}, Courier: {$courier}");
 
@@ -1146,7 +1122,7 @@ final class ShipmentController extends Controller
 
         $ids = $request->input('ids');
         $orders = Order::query()
-            ->with(['project'])
+            ->with(['project', 'items'])
             ->whereIn('id', $ids)
             ->where(function ($q) {
                 $q->whereNull('shipment_status')
@@ -1453,6 +1429,13 @@ final class ShipmentController extends Controller
             'shipments.*.width' => ['required', 'numeric', 'min:0.01'],
             'shipments.*.height' => ['required', 'numeric', 'min:0.01'],
             'shipments.*.weight' => ['required', 'numeric', 'min:0.01'],
+            'shipments.*.box_pack_size' => ['nullable', 'integer', 'min:1'],
+            'shipments.*.items' => ['nullable', 'array'],
+            'shipments.*.items.*.product_name' => ['required_with:shipments.*.items', 'string', 'max:255'],
+            'shipments.*.items.*.sku' => ['nullable', 'string', 'max:100'],
+            'shipments.*.items.*.quantity' => ['required_with:shipments.*.items', 'integer', 'min:1'],
+            'shipments.*.items.*.unit_price' => ['required_with:shipments.*.items', 'numeric', 'min:0'],
+            'shipments.*.items.*.line_total' => ['nullable', 'numeric', 'min:0'],
         ]);
 
         $shipmentsData = $request->input('shipments');
@@ -1495,6 +1478,8 @@ final class ShipmentController extends Controller
                     'height' => floatval($data['height']),
                     'weight' => floatval($data['weight']),
                     'pincode' => $pincode,
+                    'box_pack_size' => ! empty($data['box_pack_size']) ? (int) $data['box_pack_size'] : null,
+                    'items' => $data['items'] ?? null,
                 ];
             }
         }
@@ -1552,7 +1537,8 @@ final class ShipmentController extends Controller
                     $items = [];
                     foreach ($bluedartList as $b) {
                         $bOrder = $b['order'];
-                        $bOrder->ensureItemsSynced();
+                        $bSyncedItems = $bOrder->syncBookingItems($b['box_pack_size'] ?? null, $b['items'] ?? null);
+                        $b['synced_items'] = $bSyncedItems;
                         $items[] = [
                             'order' => $bOrder,
                             'booking' => $b,
@@ -1606,6 +1592,8 @@ final class ShipmentController extends Controller
                                 'rate' => $shippingCost,
                                 'dimensions' => ['length' => $b['length'], 'width' => $b['width'], 'height' => $b['height']],
                                 'weight' => $b['weight'],
+                                'box_pack_size' => $b['box_pack_size'] ?? max(1, (int) ($order->items()->value('quantity') ?? 1)),
+                                'items' => $order->items()->get()->toArray(),
                                 'booked_by' => auth()->id(),
                             ],
                         ]);
@@ -1677,7 +1665,7 @@ final class ShipmentController extends Controller
 
                     foreach ($marutiList as $b) {
                         $order = $b['order'];
-                        $order->ensureItemsSynced();
+                        $b['synced_items'] = $order->syncBookingItems($b['box_pack_size'] ?? null, $b['items'] ?? null);
                         $awbRecord = MarutiAwb::query()
                             ->where('status', 'available')
                             ->whereNotIn('id', $assignedIds)
@@ -1780,6 +1768,8 @@ final class ShipmentController extends Controller
                                 'rate' => $shippingCost,
                                 'dimensions' => ['length' => $b['length'], 'width' => $b['width'], 'height' => $b['height']],
                                 'weight' => $b['weight'],
+                                'box_pack_size' => $b['box_pack_size'] ?? max(1, (int) ($order->items()->value('quantity') ?? 1)),
+                                'items' => $order->items()->get()->toArray(),
                                 'booked_by' => auth()->id(),
                             ],
                         ]);
@@ -1839,7 +1829,8 @@ final class ShipmentController extends Controller
                 $courier = $booking['courier_name'];
 
                 try {
-                    $order->ensureItemsSynced();
+                    $syncedItems = $order->syncBookingItems($booking['box_pack_size'] ?? null, $booking['items'] ?? null);
+                    $booking['synced_items'] = $syncedItems;
                     $activePartner = $this->resolveActivePartnerConfig($booking['partner'] ?? null, $partners, 'shipmozo');
 
                     Log::info("bulkCreateShipments: Booking via Shipmozo API for Order ID: {$order->id}");
@@ -1858,7 +1849,7 @@ final class ShipmentController extends Controller
                         throw new \RuntimeException($bookResult['message'] ?? 'Shipmozo booking failed.');
                     }
 
-                    DB::transaction(function () use ($booking, $order, $courier, $bookResult, &$results) {
+                    DB::transaction(function () use ($booking, $order, $courier, $bookResult, $syncedItems, &$results) {
                         $awb = $bookResult['awb'] ?? null;
                         $awbResponse = $bookResult['raw_response'] ?? [];
 
@@ -1892,6 +1883,8 @@ final class ShipmentController extends Controller
                                     'height' => $booking['height'],
                                 ],
                                 'weight' => $booking['weight'],
+                                'box_pack_size' => $booking['box_pack_size'] ?? max(1, (int) ($syncedItems[0]['quantity'] ?? 1)),
+                                'items' => $syncedItems,
                                 'booked_by' => auth()->id(),
                             ],
                         ]);

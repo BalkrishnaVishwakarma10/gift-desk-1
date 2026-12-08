@@ -136,8 +136,8 @@
                                     {{ $item['sku'] ?: '—' }}
                                 </span>
                             </td>
-                            <td style="padding:8px 10px; text-align:right; font-weight:700; font-family:'IBM Plex Mono',monospace; font-size:0.86rem; color:var(--color-muted); vertical-align:middle; white-space:nowrap;">
-                                {{ $maxQty }}
+                            <td id="cs-pack-qty-{{ $itemId }}" style="padding:8px 10px; text-align:right; font-weight:700; font-family:'IBM Plex Mono',monospace; font-size:0.86rem; color:var(--color-muted); vertical-align:middle; white-space:nowrap;">
+                                {{ $itemQty }}
                             </td>
                             <td style="padding:8px 10px; text-align:right; vertical-align:middle; white-space:nowrap;">
                                 <input type="number" value="{{ $itemQty }}" min="1"
@@ -500,10 +500,14 @@ document.addEventListener('DOMContentLoaded', function () {
         let selectedCount = 0;
 
         Object.values(csItemSelections).forEach(item => {
+            const itemPackQtyEl = document.getElementById('cs-pack-qty-' + item.id);
             if (item.selected) {
                 selectedCount++;
                 totalQty += item.quantity;
                 totalVal += item.quantity * item.unit_price;
+                if (itemPackQtyEl) itemPackQtyEl.textContent = item.quantity;
+            } else {
+                if (itemPackQtyEl) itemPackQtyEl.textContent = '0';
             }
         });
 
@@ -518,8 +522,18 @@ document.addEventListener('DOMContentLoaded', function () {
         const qtyEl = document.getElementById('cs-total-ship-qty');
         if (qtyEl) qtyEl.textContent = totalQty;
 
+        const packPill = document.getElementById('cs-box-pack-size-pill');
+        if (packPill) {
+            packPill.textContent = `📦 Box Pack Size: ${totalQty} ${totalQty === 1 ? 'unit' : 'units'}`;
+        }
+
+        const boxSizeInfo = document.getElementById('cs-box-size-info');
+        if (boxSizeInfo) {
+            boxSizeInfo.textContent = `(Pack Size: ${totalQty})`;
+        }
+
         const orderValEl = document.getElementById('cs-order-value');
-        if (orderValEl && totalVal > 0) {
+        if (orderValEl) {
             orderValEl.textContent = '₹' + totalVal.toFixed(2);
         }
     }

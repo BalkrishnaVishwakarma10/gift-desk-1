@@ -1101,5 +1101,282 @@ final class ShipmentOperationsTest extends TestCase
         $this->assertEquals(2450.00, (float) $order->items->sum('line_total'));
         $this->assertEquals(2450.00, (float) $order->amount);
     }
+
+    public function test_bulk_shipment_with_edited_box_pack_size_updates_quantities_and_total_price(): void
+    {
+        $project = Project::query()->create([
+            'name' => 'Bulk Box Pack Resize Project',
+            'code' => 'PRJ-BBPR',
+            'client_name' => 'Acme Corp',
+            'amount' => 800.00,
+            'box_pack_size' => 4,
+            'plant_items' => [
+                ['name' => 'Snake Plant'],
+                ['name' => 'Money Plant'],
+            ],
+        ]);
+
+        $order1 = Order::query()->create([
+            'project_id' => $project->id,
+            'order_number' => 'ORD-BULK-PACK-01',
+            'customer_name' => 'Customer One',
+            'customer_phone' => '9876543210',
+            'order_date' => now(),
+            'shipping_address' => '123 Bulk St, Pune',
+            'pincode' => '411001',
+            'city' => 'Pune',
+            'amount' => 800.00,
+            'length' => 20,
+            'width' => 15,
+            'height' => 15,
+            'weight' => 1000,
+        ]);
+
+        // Bulk shipment screen renders editable box pack size input and initial value
+        $this->actingAs($this->user)->get(route('orders.bulk-shipment', ['ids' => [$order1->id]]))
+            ->assertOk()
+            ->assertSee("bulk-pack-size-{$order1->id}")
+            ->assertSee("bulk-order-amount-{$order1->id}")
+            ->assertDontSee('edit-bulk-pack-modal')
+            ->assertDontSee('openBulkPackModal');
+
+        Http::fake([
+            'https://apigateway-uat.bluedart.com/in/transportation/token/v1/login*' => Http::response(['JWTToken' => 'fake-jwt-token-123'], 200),
+            'https://apigateway-uat.bluedart.com/in/transportation/waybill/v1/GenerateWayBill*' => Http::response([
+                'GenerateWayBillResult' => [
+                    'IsError' => false,
+                    'AWBNo' => '76662236001',
+                    'DestinationArea' => 'PNQ',
+                    'DestinationLocation' => 'PNQ',
+                ],
+            ], 200),
+            'https://apigateway-uat.bluedart.com/in/transportation/waybill/v1/ImportData*' => Http::response([
+                'ImportDataResult' => [
+                    'IsError' => false,
+                    'AWBNo' => '76662236001',
+                ],
+            ], 200),
+            'https://apigateway-uat.bluedart.com/in/transportation/finder/v1/GetServicesforPincodeAndProduct*' => Http::response(['IsError' => false], 200),
+            'https://apigateway-uat.bluedart.com/in/transportation/transit/v1/GetDomesticTransitTimeForPinCodeandProduct*' => Http::response([
+                'GetDomesticTransitTimeForPinCodeandProductResult' => [
+                    'ErrorMessage' => 'Valid',
+                    'ExpectedDateDelivery' => '2026-10-20',
+                    'ExpectedDatePOD' => '2026-10-20',
+                    'ServiceCenter' => 'PNQ',
+                    'IsError' => 'false',
+                ],
+            ], 200),
+        ]);
+
+        Setting::setValue('courier_partners', json_encode([
+            [
+                'id' => 'bd-1',
+                'name' => 'Blue Dart',
+                'api_base_url' => 'https://apigateway-uat.bluedart.com',
+                'public_key' => 'test-id',
+                'private_key' => 'test-secret',
+                'client_code' => 'BOM00001',
+                'password' => 'test-jwt-token-123',
+                'is_active' => true,
+            ],
+        ]), 'courier');
+
+        // Increase box pack size from 4 to 6 during bulk booking (6 each * ₹100 = ₹1200)
+        $response = $this->actingAs($this->user)->postJson('/api/shipments/bulk-create', [
+            'shipments' => [
+                [
+                    'order_id' => $order1->id,
+                    'courier_name' => 'Blue Dart',
+                    'length' => 20,
+                    'width' => 15,
+                    'height' => 15,
+                    'weight' => 1200,
+                    'box_pack_size' => 6,
+                ],
+            ],
+        ]);
+
+        $response->assertOk();
+        $this->assertTrue($response->json('success'));
+
+        $order1->refresh();
+        $this->assertEquals('booked', $order1->shipment_status);
+        $this->assertCount(2, $order1->items);
+        $this->assertEquals(12, (int) $order1->items->sum('quantity'));
+        $this->assertEquals(1200.00, (float) $order1->items->sum('line_total'));
+        $this->assertEquals(1200.00, (float) $order1->amount);
+
+        // Project's default box_pack_size should stay 4
+        $project->refresh();
+        $this->assertEquals(4, (int) $project->box_pack_size);
+
+        $log = $order1->latest_shipment_log;
+        $this->assertNotNull($log);
+        $this->assertEquals(6, $log->metadata['box_pack_size'] ?? null);
+    }
+
+    public function test_single_manual_and_bulk_booking_update_only_order_items_and_never_mutate_project(): void
+    {
+        $project = Project::query()->create([
+            'name' => 'Isolation Master Box Project',
+            'code' => 'ISO-01',
+            'client_name' => 'Test Client',
+            'amount' => 800.00,
+            'box_pack_size' => 4,
+            'plant_items' => [
+                ['name' => 'Snake Plant'],
+                ['name' => 'Money Plant'],
+            ],
+        ]);
+
+        $singleOrder = Order::query()->create([
+            'project_id' => $project->id,
+            'order_number' => 'ORD-ISO-SINGLE',
+            'customer_name' => 'Single User',
+            'customer_phone' => '9876543210',
+            'order_date' => now(),
+            'shipping_address' => '123 St, Pune',
+            'pincode' => '411001',
+            'city' => 'Pune',
+            'amount' => 800.00,
+            'length' => 20,
+            'width' => 15,
+            'height' => 15,
+            'weight' => 1000,
+        ]);
+
+        $manualOrder = Order::query()->create([
+            'project_id' => $project->id,
+            'order_number' => 'ORD-ISO-MANUAL',
+            'customer_name' => 'Manual User',
+            'customer_phone' => '9876543211',
+            'order_date' => now(),
+            'shipping_address' => '456 St, Pune',
+            'pincode' => '411001',
+            'city' => 'Pune',
+            'amount' => 800.00,
+            'length' => 20,
+            'width' => 15,
+            'height' => 15,
+            'weight' => 1000,
+        ]);
+
+        $bulkOrder = Order::query()->create([
+            'project_id' => $project->id,
+            'order_number' => 'ORD-ISO-BULK',
+            'customer_name' => 'Bulk User',
+            'customer_phone' => '9876543212',
+            'order_date' => now(),
+            'shipping_address' => '789 St, Pune',
+            'pincode' => '411001',
+            'city' => 'Pune',
+            'amount' => 800.00,
+            'length' => 20,
+            'width' => 15,
+            'height' => 15,
+            'weight' => 1000,
+        ]);
+
+        Setting::setValue('courier_partners', json_encode([
+            [
+                'id' => 'bd-1',
+                'name' => 'Blue Dart',
+                'api_base_url' => 'https://apigateway-uat.bluedart.com',
+                'public_key' => 'test-id',
+                'private_key' => 'test-secret',
+                'client_code' => 'BOM00001',
+                'password' => 'test-jwt-token-123',
+                'is_active' => true,
+            ],
+        ]), 'courier');
+
+        Http::fake([
+            'https://apigateway-uat.bluedart.com/in/transportation/token/v1/login*' => Http::response(['JWTToken' => 'fake-jwt-token-123'], 200),
+            'https://apigateway-uat.bluedart.com/in/transportation/waybill/v1/GenerateWayBill*' => Http::response([
+                'GenerateWayBillResult' => [
+                    'IsError' => false,
+                    'AWBNo' => '76669990001',
+                    'DestinationArea' => 'PNQ',
+                    'DestinationLocation' => 'PNQ',
+                ],
+            ], 200),
+            'https://apigateway-uat.bluedart.com/in/transportation/waybill/v1/ImportData*' => Http::response([
+                'ImportDataResult' => ['IsError' => false, 'AWBNo' => '76669990001'],
+            ], 200),
+            'https://apigateway-uat.bluedart.com/in/transportation/finder/v1/GetServicesforPincodeAndProduct*' => Http::response(['IsError' => false], 200),
+            'https://apigateway-uat.bluedart.com/in/transportation/transit/v1/GetDomesticTransitTimeForPinCodeandProduct*' => Http::response([
+                'GetDomesticTransitTimeForPinCodeandProductResult' => [
+                    'ErrorMessage' => 'Valid',
+                    'ExpectedDateDelivery' => '2026-10-20',
+                    'ExpectedDatePOD' => '2026-10-20',
+                    'ServiceCenter' => 'PNQ',
+                    'IsError' => 'false',
+                ],
+            ], 200),
+        ]);
+
+        // 1. Single Booking: remove Money Plant, bump Snake Plant from 4 -> 6 (₹600)
+        $this->actingAs($this->user)->postJson('/api/shipments/create', [
+            'order_ids' => [$singleOrder->id],
+            'courier_selection' => 'Blue Dart',
+            'items' => [
+                ['product_name' => 'Snake Plant', 'sku' => 'ISO-01-01', 'quantity' => 6, 'unit_price' => 100.00, 'line_total' => 600.00],
+            ],
+        ])->assertOk();
+
+        // Single shipment page resolves the updated order items (not stale project defaults)
+        $this->actingAs($this->user)->get(route('orders.shipment.form', $singleOrder))
+            ->assertOk()
+            ->assertSee('600.00');
+
+        // 2. Manual Booking: customize both plants differently (7 + 4 = 11 -> ₹1,100)
+        $this->actingAs($this->user)->postJson(route('orders.manual-booking', $manualOrder), [
+            'courier_name' => 'Blue Dart',
+            'awb_number' => 'MAN-ISO-002',
+            'items' => [
+                ['product_name' => 'Snake Plant', 'sku' => 'ISO-01-01', 'quantity' => 7, 'unit_price' => 100.00, 'line_total' => 700.00],
+                ['product_name' => 'Money Plant', 'sku' => 'ISO-01-02', 'quantity' => 4, 'unit_price' => 100.00, 'line_total' => 400.00],
+            ],
+        ])->assertOk();
+
+        // 3. Bulk Booking: remove Snake Plant, set Money Plant to 9 (₹900)
+        $this->actingAs($this->user)->postJson('/api/shipments/bulk-create', [
+            'shipments' => [
+                [
+                    'order_id' => $bulkOrder->id,
+                    'courier_name' => 'Blue Dart',
+                    'length' => 20,
+                    'width' => 15,
+                    'height' => 15,
+                    'weight' => 1000,
+                    'items' => [
+                        ['product_name' => 'Money Plant', 'sku' => 'ISO-01-02', 'quantity' => 9, 'unit_price' => 100.00, 'line_total' => 900.00],
+                    ],
+                ],
+            ],
+        ])->assertOk();
+
+        $singleOrder->refresh();
+        $manualOrder->refresh();
+        $bulkOrder->refresh();
+        $project->refresh();
+
+        $this->assertCount(1, $singleOrder->items);
+        $this->assertEquals(6, (int) $singleOrder->items->sum('quantity'));
+        $this->assertEquals(600.00, (float) $singleOrder->amount);
+
+        $this->assertCount(2, $manualOrder->items);
+        $this->assertEquals(11, (int) $manualOrder->items->sum('quantity'));
+        $this->assertEquals(1100.00, (float) $manualOrder->amount);
+
+        $this->assertCount(1, $bulkOrder->items);
+        $this->assertEquals(9, (int) $bulkOrder->items->sum('quantity'));
+        $this->assertEquals(900.00, (float) $bulkOrder->amount);
+
+        // Project must remain untouched
+        $this->assertEquals(4, (int) $project->box_pack_size);
+        $this->assertEquals(800.00, (float) $project->amount);
+        $this->assertCount(2, $project->plant_items);
+    }
 }
 
