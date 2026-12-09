@@ -145,6 +145,8 @@
                             $deadWtFormatted = $deadWtKg > 0 ? (rtrim(rtrim(number_format($deadWtKg, 2), '0'), '.') . 'kg') : '0kg';
                             $volumetricKg = ($len > 0 && $wid > 0 && $hgt > 0) ? (($len * $wid * $hgt) / 5000) : 0;
                             $volFormatted = $volumetricKg > 0 ? (rtrim(rtrim(number_format($volumetricKg, 2), '0'), '.') . 'kg') : '0kg';
+                            $blueDartVolKg = ($len > 0 && $wid > 0 && $hgt > 0) ? (($len * $wid * $hgt * 7) / 27000) : 0;
+                            $blueDartVolFormatted = $blueDartVolKg > 0 ? (rtrim(rtrim(number_format($blueDartVolKg, 2), '0'), '.') . 'kg') : '0kg';
                             $resolvedPackData = $order->resolveBookingItemsAndPackSize();
                             $bulkOrderStates[$order->id] = $resolvedPackData;
                             $totalPlantsCount = collect($resolvedPackData['items'])->sum('quantity');
@@ -215,8 +217,11 @@
                                         <div class="dim-text-dead" style="color:var(--color-text-muted, #64748b); font-size:0.73rem;">
                                             Weight: <span class="val" style="color:var(--color-text); font-weight:600;">{{ $deadWtFormatted }}</span>
                                         </div>
+                                        <div class="dim-text-vol-bd" style="color:var(--color-text-muted, #64748b); font-size:0.73rem;">
+                                            Blue Dart Vol: <span class="val-bd" style="color:var(--color-text); font-weight:600;">{{ $blueDartVolFormatted }}</span>
+                                        </div>
                                         <div class="dim-text-vol" style="color:var(--color-text-muted, #64748b); font-size:0.73rem;">
-                                            Volumetric: <span class="val" style="color:var(--color-text); font-weight:600;">{{ $volFormatted }}</span>
+                                            Other Vol (/5000): <span class="val" style="color:var(--color-text); font-weight:600;">{{ $volFormatted }}</span>
                                         </div>
                                     </div>
                                     <div>
@@ -382,16 +387,20 @@
                 </div>
             </div>
 
-            {{-- Live Calculation Box --}}
+            {{-- Live Calculation Box (Display Only) --}}
             <div style="background:var(--color-surface-alt, rgba(0,0,0,0.02)); border:1px solid var(--color-border); border-radius:8px; padding:10px 14px;">
                 <div style="font-size:0.75rem; font-weight:700; text-transform:uppercase; letter-spacing:0.5px; color:var(--color-muted); margin-bottom:6px;">Calculated Weights</div>
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; font-size:0.80rem;">
+                <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; font-size:0.80rem;">
                     <div>
                         <div style="color:var(--color-muted); font-size:0.72rem;">Dead Wt:</div>
                         <div style="font-weight:700; color:var(--color-text); font-family:'IBM Plex Mono',monospace;" id="modal-calc-dead">0kg</div>
                     </div>
                     <div>
-                        <div style="color:var(--color-muted); font-size:0.72rem;">Volumetric Wt:</div>
+                        <div style="color:var(--color-muted); font-size:0.72rem;">Blue Dart Vol:</div>
+                        <div style="font-weight:700; color:var(--color-text); font-family:'IBM Plex Mono',monospace;" id="modal-calc-vol-bd">0kg</div>
+                    </div>
+                    <div>
+                        <div style="color:var(--color-muted); font-size:0.72rem;">Other Vol (/5000):</div>
                         <div style="font-weight:700; color:var(--color-text); font-family:'IBM Plex Mono',monospace;" id="modal-calc-vol">0kg</div>
                     </div>
                 </div>
@@ -601,6 +610,12 @@
         return parseFloat(volKg.toFixed(2)) + 'kg';
     }
 
+    function formatBlueDartVolumetricDisplay(length, width, height) {
+        if (length <= 0 || width <= 0 || height <= 0) return '0kg';
+        const volKg = (length * width * height * 7) / 27000;
+        return parseFloat(volKg.toFixed(2)) + 'kg';
+    }
+
     window.openEditDimensionsModal = function(orderId, event) {
         if (event) {
             event.stopPropagation();
@@ -654,6 +669,7 @@
         const wt = parseFloat(document.getElementById('modal-dim-weight').value) || 0;
 
         document.getElementById('modal-calc-dead').textContent = formatWeightDisplay(wt);
+        document.getElementById('modal-calc-vol-bd').textContent = formatBlueDartVolumetricDisplay(l, w, h);
         document.getElementById('modal-calc-vol').textContent = formatVolumetricDisplay(l, w, h);
     };
 
@@ -710,10 +726,12 @@
                 if (cell) {
                     const dimsEl = cell.querySelector('.dim-text-dims');
                     const deadEl = cell.querySelector('.dim-text-dead .val');
+                    const volBdEl = cell.querySelector('.dim-text-vol-bd .val-bd');
                     const volEl = cell.querySelector('.dim-text-vol .val');
 
                     if (dimsEl) dimsEl.textContent = `${length} x ${width} x ${height} (cm)`;
                     if (deadEl) deadEl.textContent = formatWeightDisplay(weight);
+                    if (volBdEl) volBdEl.textContent = formatBlueDartVolumetricDisplay(length, width, height);
                     if (volEl) volEl.textContent = formatVolumetricDisplay(length, width, height);
 
                     // Flash cell feedback

@@ -543,13 +543,24 @@ document.addEventListener('DOMContentLoaded', function () {
         const l = parseFloat(document.getElementById('cs-length').value) || 0;
         const b = parseFloat(document.getElementById('cs-width').value)  || 0;
         const h = parseFloat(document.getElementById('cs-height').value) || 0;
+        const infoEl = document.getElementById('cs-weight-info');
+        if (!infoEl) return;
+
         if (w > 0 && l > 0 && b > 0 && h > 0) {
-            const volWeight = (l * b * h * 7) / 27000;
-            const chargeableKg = Math.max(w / 1000, volWeight);
-            document.getElementById('cs-weight-info').textContent =
-                `Volumetric weight: ${volWeight.toFixed(3)} kg | Chargeable: ${chargeableKg.toFixed(3)} kg`;
+            const deadKg = w / 1000;
+            const blueDartVolKg = (l * b * h * 7) / 27000;
+            const blueDartChargeKg = Math.max(deadKg, blueDartVolKg);
+            const otherVolKg = (l * b * h) / 5000;
+            const otherChargeKg = Math.max(deadKg, otherVolKg);
+
+            infoEl.innerHTML = `
+                <div style="display:flex; flex-wrap:wrap; gap:8px 18px; align-items:center; background:var(--color-surface-alt, rgba(0,0,0,0.02)); border:1px solid var(--color-border); border-radius:8px; padding:8px 12px;">
+                    <div><strong style="color:var(--color-text);">Blue Dart:</strong> Volumetric <span style="font-family:'IBM Plex Mono',monospace; font-weight:600; color:var(--color-text);">${blueDartVolKg.toFixed(3)} kg</span> · Chargeable <span style="font-family:'IBM Plex Mono',monospace; font-weight:700; color:var(--color-brand);">${blueDartChargeKg.toFixed(3)} kg</span></div>
+                    <div><strong style="color:var(--color-text);">Other Couriers:</strong> Volumetric <span style="font-family:'IBM Plex Mono',monospace; font-weight:600; color:var(--color-text);">${otherVolKg.toFixed(3)} kg</span> · Chargeable <span style="font-family:'IBM Plex Mono',monospace; font-weight:700; color:var(--color-brand);">${otherChargeKg.toFixed(3)} kg</span></div>
+                </div>
+            `;
         } else {
-            document.getElementById('cs-weight-info').textContent = '';
+            infoEl.innerHTML = '';
         }
     };
 
