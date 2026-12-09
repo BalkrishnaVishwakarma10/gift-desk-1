@@ -91,6 +91,8 @@ final class ShipmentController extends Controller
         $weightKg = $weight / 1000;
         $volumetricWeight = ($length * $width * $height * 7) / 27000; // Blue Dart formula
         $chargeableWeight = max($weightKg, $volumetricWeight);
+        $standardVolumetricWeight = ($length * $width * $height) / 5000;
+        $standardChargeableWeight = max($weightKg, $standardVolumetricWeight);
 
         // Resolve pickup pincode from warehouse
         $pickupPincode = 412201;
@@ -294,6 +296,8 @@ final class ShipmentController extends Controller
             'couriers' => $couriers,
             'chargeable_weight' => round($chargeableWeight, 2),
             'volumetric_weight' => round($volumetricWeight, 2),
+            'standard_chargeable_weight' => round($standardChargeableWeight, 2),
+            'standard_volumetric_weight' => round($standardVolumetricWeight, 2),
             'actual_weight_kg' => round($weightKg, 2),
         ]);
     }
