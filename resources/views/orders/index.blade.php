@@ -1130,13 +1130,23 @@
     </div>
 
     {{-- ── Order List ───────────────────────────────────── --}}
-    <div class="section-head">
+    <div class="section-head" style="align-items: center; gap: 12px; flex-wrap: wrap;">
         <div>
             <h2>Order List</h2>
             <p>{{ $orders->total() }} records found</p>
         </div>
-        <div id="select-info" style="display:none; font-size:.88rem; color:var(--color-muted);">
-            <span id="selected-count">0</span> selected
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-left:auto;">
+            <div id="select-info" style="display:none; font-size:.88rem; color:var(--color-muted);">
+                <span id="selected-count">0</span> selected
+            </div>
+            <div id="delivered-plants-badge"
+                 style="display:inline-flex; align-items:center; gap:7px; padding:5px 11px; border-radius:8px; background:var(--color-surface); border:1.5px solid var(--color-border); box-shadow:0 1px 2px rgba(15,23,42,0.04);">
+                <span style="display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px; border-radius:5px; background:rgba(16,185,129,0.12); color:#059669; flex-shrink:0;">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>
+                </span>
+                <span style="font-size:0.74rem; font-weight:700; color:var(--color-muted); text-transform:uppercase; letter-spacing:0.03em; white-space:nowrap;">Delivered Plants</span>
+                <strong id="delivered-plants-count" style="font-family:'IBM Plex Mono',monospace; font-size:0.88rem; font-weight:700; color:#059669;">{{ number_format((int) ($deliveredPlantsCount ?? 0)) }}</strong>
+            </div>
         </div>
     </div>
 

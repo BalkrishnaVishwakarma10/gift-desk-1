@@ -77,7 +77,7 @@ final class ProjectService implements ProjectServiceInterface
                 ->get();
 
             foreach ($unbookedOrders as $uOrder) {
-                $uOrder->ensureItemsSynced();
+                $uOrder->ensureItemsSynced($uOrder->box_pack_size === null);
             }
         }
 

@@ -15,6 +15,8 @@ interface OrderServiceInterface
 
     public function filteredQuery(array $filters = []): Builder;
 
+    public function deliveredPlantsCount(array $filters = []): int;
+
     public function create(array $data): Order;
 
     public function update(Order $order, array $data): Order;

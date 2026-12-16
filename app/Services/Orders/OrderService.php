@@ -7,6 +7,7 @@ namespace App\Services\Orders;
 use App\Contracts\Repositories\OrderRepositoryInterface;
 use App\Exceptions\OrderImportValidationException;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Setting;
 use App\Services\Contracts\OrderServiceInterface;
 use App\Services\Logging\ActivityLogger;
@@ -16,6 +17,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
@@ -119,6 +121,53 @@ final class OrderService implements OrderServiceInterface
     }
 
     /**
+     * Compute exact total delivered plant quantities across orders matching active non-status filters.
+     */
+    public function deliveredPlantsCount(array $filters = []): int
+    {
+        $deliveredFilters = $filters;
+        unset($deliveredFilters['shipment_statuses'], $deliveredFilters['shipment_status']);
+
+        $baseDeliveredQuery = $this->orders->buildFilteredQuery($deliveredFilters)
+            ->whereRaw('LOWER(orders.shipment_status) = ?', ['delivered']);
+
+        if ((clone $baseDeliveredQuery)->doesntExist()) {
+            return 0;
+        }
+
+        $itemTotalsSub = OrderItem::query()
+            ->selectRaw('order_id as oi_order_id, COUNT(*) as oi_item_count, SUM(quantity) as oi_total_qty')
+            ->groupBy('order_id');
+
+        $effectivePackSql = Schema::hasColumn('orders', 'box_pack_size')
+            ? 'COALESCE(orders.box_pack_size, (SELECT p.box_pack_size FROM projects p WHERE p.id = orders.project_id LIMIT 1), 1)'
+            : 'COALESCE((SELECT p.box_pack_size FROM projects p WHERE p.id = orders.project_id LIMIT 1), 1)';
+
+        $syncedPlantsSum = (int) (clone $baseDeliveredQuery)
+            ->leftJoinSub($itemTotalsSub, 'oi', fn ($join) => $join->on('oi.oi_order_id', '=', 'orders.id'))
+            ->whereRaw('COALESCE(oi.oi_item_count, 0) > 0')
+            ->whereRaw("NOT (oi.oi_total_qty = 1 AND {$effectivePackSql} > 1)")
+            ->sum(DB::raw('COALESCE(oi.oi_total_qty, 0)'));
+
+        $unsyncedOrders = (clone $baseDeliveredQuery)
+            ->leftJoinSub($itemTotalsSub, 'oi', fn ($join) => $join->on('oi.oi_order_id', '=', 'orders.id'))
+            ->where(function ($q) use ($effectivePackSql): void {
+                $q->whereRaw('COALESCE(oi.oi_item_count, 0) = 0')
+                    ->orWhereRaw("oi.oi_total_qty = 1 AND {$effectivePackSql} > 1");
+            })
+            ->select('orders.*')
+            ->with(['project', 'items'])
+            ->get();
+
+        $unsyncedPlantsSum = 0;
+        foreach ($unsyncedOrders as $order) {
+            $unsyncedPlantsSum += (int) collect($order->resolvePlantItems())->sum('quantity');
+        }
+
+        return $syncedPlantsSum + $unsyncedPlantsSum;
+    }
+
+    /**
      * @return list<string>
      */
     public static function availableZones(): array
@@ -198,22 +247,29 @@ final class OrderService implements OrderServiceInterface
 
         $updated = DB::transaction(function () use ($order, $data, $itemsData) {
             $updated = $this->orders->update($order, $data);
-            $updated->items()->delete();
 
-            $totalQty = max(1, (int) collect($itemsData)->sum(fn ($i) => max(1, (int) ($i['quantity'] ?? 1))));
-            foreach ($itemsData as $item) {
-                $qty = max(1, (int) ($item['quantity'] ?? 1));
-                $unitPrice = (float) ($item['unit_price'] ?? 0);
-                $fallbackAmount = $updated->amount > 0 ? (float) $updated->amount : (float) ($updated->project->amount ?? 0.00);
+            if (! empty($itemsData)) {
+                $updated->items()->delete();
 
-                if ($unitPrice <= 0 && $fallbackAmount > 0) {
-                    $unitPrice = round($fallbackAmount / $totalQty, 2);
+                $totalQty = max(1, (int) collect($itemsData)->sum(fn ($i) => max(1, (int) ($i['quantity'] ?? 1))));
+                foreach ($itemsData as $item) {
+                    $qty = max(1, (int) ($item['quantity'] ?? 1));
+                    $unitPrice = (float) ($item['unit_price'] ?? 0);
+                    $fallbackAmount = $updated->amount > 0 ? (float) $updated->amount : (float) ($updated->project->amount ?? 0.00);
+
+                    if ($unitPrice <= 0 && $fallbackAmount > 0) {
+                        $unitPrice = round($fallbackAmount / $totalQty, 2);
+                    }
+
+                    $item['quantity'] = $qty;
+                    $item['unit_price'] = round($unitPrice, 2);
+                    $item['line_total'] = round($qty * $unitPrice, 2);
+                    $updated->items()->create($item);
                 }
-
-                $item['quantity'] = $qty;
-                $item['unit_price'] = round($unitPrice, 2);
-                $item['line_total'] = round($qty * $unitPrice, 2);
-                $updated->items()->create($item);
+            } elseif (array_key_exists('box_pack_size', $data) && ! empty($data['box_pack_size'])) {
+                $updated->syncBookingItems((int) $data['box_pack_size']);
+            } else {
+                $updated->ensureItemsSynced(false);
             }
 
             return $updated;
