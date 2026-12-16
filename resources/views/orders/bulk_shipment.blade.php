@@ -1246,10 +1246,14 @@
                                 </thead><tbody>`;
 
                     res.failed.forEach(item => {
+                        const shipBadge = item.order_created_on_shipmozo
+                            ? `<div style="margin-bottom:4px;"><span style="background:#fef3c7; color:#b45309; padding:2px 6px; border-radius:4px; font-size:0.70rem; font-weight:700;">Created on Shipmozo${item.ship_id ? ' (ID: ' + item.ship_id + ')' : ''}</span></div>`
+                            : '';
                         html += `<tr style="border-bottom:1px solid var(--color-border);">
                                     <td style="padding:6px 10px; font-weight:600; font-size:0.84rem; color:#dc2626;">#${item.order_number || item.order_id}</td>
                                     <td style="padding:6px 10px; font-size:0.82rem;">${item.courier_name || '—'}</td>
-                                    <td style="padding:6px 10px; font-size:0.80rem; color:#b91c1c;">
+                                    <td style="padding:6px 10px; font-size:0.80rem; color:${item.order_created_on_shipmozo ? '#92400e' : '#b91c1c'};">
+                                        ${shipBadge}
                                         ${item.error || 'Booking failed'}
                                     </td>
                                  </tr>`;
@@ -1257,8 +1261,9 @@
                     html += `</tbody></table>`;
                 }
             } else {
-                html += `<div style="padding:12px 16px; background:#fee2e2; color:#dc2626; border:1px solid #fecaca; border-radius:10px; font-weight:600; margin-bottom:16px;">
-                            ${res.message || 'Failed to create bulk shipments.'}
+                const hasShipmozoPartial = hasFailed && res.failed.some(item => item.order_created_on_shipmozo);
+                html += `<div style="padding:12px 16px; background:${hasShipmozoPartial ? '#fef3c7' : '#fee2e2'}; color:${hasShipmozoPartial ? '#b45309' : '#dc2626'}; border:1px solid ${hasShipmozoPartial ? '#fde68a' : '#fecaca'}; border-radius:10px; font-weight:600; margin-bottom:16px;">
+                            ${hasShipmozoPartial ? 'Not serviceable for selected courier, but order(s) created on Shipmozo.' : (res.message || 'Failed to create bulk shipments.')}
                          </div>`;
 
                 if (hasFailed) {
@@ -1272,10 +1277,14 @@
                                 </thead><tbody>`;
 
                     res.failed.forEach(item => {
+                        const shipBadge = item.order_created_on_shipmozo
+                            ? `<div style="margin-bottom:4px;"><span style="background:#fef3c7; color:#b45309; padding:2px 6px; border-radius:4px; font-size:0.70rem; font-weight:700;">Created on Shipmozo${item.ship_id ? ' (ID: ' + item.ship_id + ')' : ''}</span></div>`
+                            : '';
                         html += `<tr style="border-bottom:1px solid var(--color-border);">
                                     <td style="padding:6px 10px; font-weight:600; font-size:0.84rem; color:#dc2626;">#${item.order_number || item.order_id}</td>
                                     <td style="padding:6px 10px; font-size:0.82rem;">${item.courier_name || '—'}</td>
-                                    <td style="padding:6px 10px; font-size:0.80rem; color:#b91c1c;">
+                                    <td style="padding:6px 10px; font-size:0.80rem; color:${item.order_created_on_shipmozo ? '#92400e' : '#b91c1c'};">
+                                        ${shipBadge}
                                         ${item.error || 'Booking failed'}
                                     </td>
                                  </tr>`;

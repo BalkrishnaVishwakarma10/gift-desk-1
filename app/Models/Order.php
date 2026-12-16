@@ -67,6 +67,7 @@ final class Order extends Model
         'pincode',
         'zone',
         'amount',
+        'box_pack_size',
         'awb_number',
         'tracking_url',
         'shipped_at',
@@ -99,7 +100,19 @@ final class Order extends Model
             'height' => 'decimal:2',
             'weight' => 'decimal:2',
             'amount' => 'decimal:2',
+            'box_pack_size' => 'integer',
         ];
+    }
+
+    public function getEffectiveBoxPackSizeAttribute(): int
+    {
+        if (! empty($this->attributes['box_pack_size']) && (int) $this->attributes['box_pack_size'] >= 1) {
+            return (int) $this->attributes['box_pack_size'];
+        }
+
+        $project = $this->project ?? ($this->project_id ? Project::find($this->project_id) : null);
+
+        return max(1, (int) ($project?->box_pack_size ?? 1));
     }
 
     public function getAmountAttribute($value): float
@@ -112,7 +125,7 @@ final class Order extends Model
         $project = $this->project ?? ($this->project_id ? Project::find($this->project_id) : null);
         $projectAmount = (float) ($project?->amount ?? 0);
         if ($projectAmount > 0) {
-            $packSize = max(1, (int) ($project?->box_pack_size ?? 1));
+            $packSize = $this->effective_box_pack_size;
             return $projectAmount * $packSize;
         }
 
@@ -505,7 +518,7 @@ final class Order extends Model
             if ($rawAmount <= 0 && $order->project_id) {
                 $project = $order->project ?? Project::find($order->project_id);
                 if ($project && $project->amount > 0) {
-                    $packSize = max(1, (int) ($project->box_pack_size ?? 1));
+                    $packSize = max(1, (int) ($order->box_pack_size ?: ($project->box_pack_size ?? 1)));
                     $order->amount = (float) $project->amount * $packSize;
                 }
             }
@@ -1102,7 +1115,7 @@ final class Order extends Model
     public function resolvePlantItems(): array
     {
         $project = $this->project ?? ($this->project_id ? Project::find($this->project_id) : null);
-        $packSize = max(1, (int) ($project?->box_pack_size ?? 1));
+        $packSize = max(1, (int) ($this->box_pack_size ?: ($project?->box_pack_size ?? 1)));
         $itemUnitPrice = (float) ($project?->amount ?? 0);
         $orderAmount = floatval(($this->amount > 0) ? $this->amount : ($itemUnitPrice * $packSize));
 
@@ -1225,7 +1238,7 @@ final class Order extends Model
     public function ensureItemsSynced(bool $force = false): void
     {
         $project = $this->project ?? ($this->project_id ? Project::find($this->project_id) : null);
-        $packSize = max(1, (int) ($project?->box_pack_size ?? 1));
+        $packSize = max(1, (int) ($this->box_pack_size ?: ($project?->box_pack_size ?? 1)));
         $itemUnitPrice = (float) ($project?->amount ?? 0);
         $expectedOrderAmount = floatval(($this->amount > 0) ? $this->amount : ($itemUnitPrice * $packSize));
 
@@ -1290,7 +1303,7 @@ final class Order extends Model
     public function resolveBookingItemsAndPackSize(): array
     {
         $project = $this->project ?? ($this->project_id ? Project::find($this->project_id) : null);
-        $projectPackSize = max(1, (int) ($project?->box_pack_size ?? 1));
+        $projectPackSize = max(1, (int) ($this->box_pack_size ?: ($project?->box_pack_size ?? 1)));
         $existingItems = $this->relationLoaded('items') ? $this->items : $this->items()->get();
         $resolvedFromProject = $this->resolvePlantItems();
 
@@ -1377,9 +1390,13 @@ final class Order extends Model
                 $syncedItems[] = $createdItem->toArray();
             }
 
+            $orderUpdates = [
+                'box_pack_size' => $boxPackSize ?: max(1, (int) ($syncedItems[0]['quantity'] ?? 1)),
+            ];
             if ($customTotal > 0) {
-                $this->update(['amount' => round($customTotal, 2)]);
+                $orderUpdates['amount'] = round($customTotal, 2);
             }
+            $this->update($orderUpdates);
             $this->unsetRelation('items');
 
             return $syncedItems;
@@ -1408,9 +1425,11 @@ final class Order extends Model
                     $syncedItems[] = $createdItem->toArray();
                 }
 
+                $orderUpdates = ['box_pack_size' => $boxPackSize];
                 if ($customTotal > 0) {
-                    $this->update(['amount' => round($customTotal, 2)]);
+                    $orderUpdates['amount'] = round($customTotal, 2);
                 }
+                $this->update($orderUpdates);
                 $this->unsetRelation('items');
 
                 return $syncedItems;

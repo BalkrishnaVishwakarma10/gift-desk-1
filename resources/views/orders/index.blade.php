@@ -4583,13 +4583,25 @@
                 
                 document.getElementById('shipment-success-modal').style.display = 'flex';
             } else {
-                const msg = data.errors ? Object.values(data.errors).flat().join('\n') : 'Failed to create shipment.';
-                window.customConfirm({
-                    title: 'Creation Failed',
-                    message: msg,
-                    confirmText: 'OK',
-                    alertOnly: true
-                });
+                const msg = data.errors ? Object.values(data.errors).flat().join('\n') : (data.message || 'Failed to create shipment.');
+                const isShipmozoPartial = Boolean(data.order_created_on_shipmozo) || msg.toLowerCase().includes('created on shipmozo');
+                if (isShipmozoPartial) {
+                    const shipIdHtml = data.ship_id ? `<div style="margin-top:8px; font-size:0.84rem; color:var(--color-muted);">Shipmozo Order ID: <strong style="font-family:'IBM Plex Mono',monospace; color:var(--color-text);">${data.ship_id}</strong></div>` : '';
+                    window.customConfirm({
+                        title: 'Not Serviceable — Order Created on Shipmozo',
+                        message: `<div style="line-height:1.45;">Selected courier is <strong>not serviceable</strong>, but your <strong>order is created on Shipmozo</strong>.${shipIdHtml}<div style="margin-top:8px; font-size:0.82rem; color:var(--color-muted);">Please select another serviceable courier or assign a courier directly from your Shipmozo panel.</div></div>`,
+                        confirmText: 'OK',
+                        alertOnly: true,
+                        isWarning: true
+                    });
+                } else {
+                    window.customConfirm({
+                        title: 'Creation Failed',
+                        message: msg,
+                        confirmText: 'OK',
+                        alertOnly: true
+                    });
+                }
                 submitBtn.disabled = false;
                 submitBtn.style.opacity = '1';
                 submitBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> Create Shipment`;
