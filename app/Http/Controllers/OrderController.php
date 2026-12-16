@@ -202,6 +202,7 @@ final class OrderController extends Controller
             'shipmentStatusCounts' => $shipmentStatusCounts,
             'labelStatusCounts' => $labelStatusCounts,
             'totalOrderCount' => $totalOrderCount,
+            'deliveredPlantsCount' => $this->orders->deliveredPlantsCount($filters),
             'activeProject' => $activeProject,
         ]);
     }
