@@ -633,6 +633,9 @@ class ShipmozoCourierTest extends TestCase
         $response1->assertStatus(422);
         $this->assertCount(1, $response1->json('failed'));
         $this->assertStringContainsString('not serviceable', $response1->json('failed.0.error'));
+        $this->assertStringContainsString('order is created on Shipmozo', $response1->json('failed.0.error'));
+        $this->assertTrue((bool) $response1->json('failed.0.order_created_on_shipmozo'));
+        $this->assertSame('56146AP378948947416', $response1->json('failed.0.ship_id'));
 
         // Assert ship_id and reference_id WERE PERSISTED despite booking failure
         $order->refresh();
@@ -664,6 +667,88 @@ class ShipmozoCourierTest extends TestCase
         $this->assertSame('booked', $order->shipment_status);
         $this->assertSame('AWB-DELHIVERY-2278551', $order->awb_number);
         $this->assertSame('56146AP378948947416', $order->ship_id);
+    }
+
+    public function test_single_shipment_not_serviceable_after_push_order_returns_shipmozo_created_flag_and_message(): void
+    {
+        $user = $this->createAdminUser();
+
+        $project = Project::query()->create([
+            'name' => 'Single Shipmozo Partial Project',
+            'code' => 'SSP-01',
+            'client_name' => 'Demo Client',
+        ]);
+
+        $order = Order::query()->create([
+            'project_id' => $project->id,
+            'order_number' => 'ORD-SSP-01',
+            'customer_name' => 'Test Customer',
+            'customer_phone' => '9876543210',
+            'order_date' => now(),
+            'shipping_address' => '123 MG Road, Bengaluru',
+            'pincode' => '560001',
+            'weight' => 500,
+            'length' => 10,
+            'width' => 10,
+            'height' => 10,
+            'amount' => 1200,
+            'shipment_status' => 'not_booked',
+        ]);
+
+        Setting::setValue('courier_partners', json_encode([
+            [
+                'id' => 'shipmozo-1',
+                'name' => 'Shipmozo',
+                'active_environment' => 'production',
+                'is_active' => true,
+                'production' => [
+                    'api_base_url' => 'https://api.shipmozo.com/app/api/v1',
+                    'public_key' => 'test-pub-key',
+                    'private_key' => 'test-priv-key',
+                    'warehouse_id' => 'WH-01',
+                ],
+            ],
+        ]));
+
+        Http::fake([
+            '*/rate-calculator*' => Http::response([
+                'result' => '1',
+                'data' => [
+                    ['id' => 303, 'name' => 'Delhivery Surface 5KG', 'total_charges' => 95],
+                ],
+            ], 200),
+            '*/push-order*' => Http::response([
+                'result' => '1',
+                'message' => 'Success',
+                'data' => [
+                    'order_id' => 'SMZ-ORD-998877',
+                    'reference_id' => 'ORD-SSP-01',
+                ],
+            ], 200),
+            '*/assign-courier*' => Http::response([
+                'result' => '0',
+                'message' => 'Pincode not serviceable by selected courier',
+            ], 400),
+        ]);
+
+        $response = $this->actingAs($user)->postJson('/api/shipments/create', [
+            'order_ids' => [$order->id],
+            'courier_selection' => 'Delhivery Surface 5KG',
+        ]);
+
+        $response->assertStatus(422)
+            ->assertJson([
+                'success' => false,
+                'order_created_on_shipmozo' => true,
+                'ship_id' => 'SMZ-ORD-998877',
+                'reference_id' => 'ORD-SSP-01',
+            ]);
+
+        $this->assertStringContainsString('not serviceable, but your order is created on Shipmozo', (string) $response->json('message'));
+
+        $this->actingAs($user)->get(route('orders.shipment.form', $order))
+            ->assertOk()
+            ->assertSee('order is created on Shipmozo');
     }
 }
 

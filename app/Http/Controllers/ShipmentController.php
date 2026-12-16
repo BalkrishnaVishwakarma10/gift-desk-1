@@ -724,7 +724,9 @@ final class ShipmentController extends Controller
             if (empty($errors[$id])) {
                 $rateResult = $this->calculateRateForOrder($length, $width, $height, $weight, $pincode, $courierSelection, 412201, $id);
                 if (! $rateResult['serviceable']) {
-                    $errors[$id][] = $rateResult['message'] ?? 'Selected courier partner is not serviceable for this pincode';
+                    $rawErr = $rateResult['message'] ?? 'Selected courier partner is not serviceable for this pincode';
+                    $formatted = $this->formatShipmozoFailure($order, $rawErr);
+                    $errors[$id][] = $formatted['message'];
                 } else {
                     $ordersToBook[] = [
                         'order' => $order,
@@ -741,8 +743,16 @@ final class ShipmentController extends Controller
         }
 
         if (! empty($errors)) {
+            $firstOrder = ! empty($orderIds[0]) ? $ordersById->get($orderIds[0]) : null;
+            $firstErrMsg = collect($errors)->flatten()->first() ?? 'Validation error';
+            $shipmozoInfo = $this->formatShipmozoFailure($firstOrder, (string) $firstErrMsg);
+
             return response()->json([
                 'success' => false,
+                'message' => $shipmozoInfo['order_created_on_shipmozo'] ? $shipmozoInfo['message'] : $firstErrMsg,
+                'order_created_on_shipmozo' => $shipmozoInfo['order_created_on_shipmozo'],
+                'ship_id' => $shipmozoInfo['ship_id'],
+                'reference_id' => $shipmozoInfo['reference_id'],
                 'errors' => $errors,
             ], 422);
         }
@@ -906,6 +916,7 @@ final class ShipmentController extends Controller
         } catch (\Throwable $e) {
             Log::error('createShipment: Booking failed - '.$e->getMessage());
 
+            $shipmozoOrder = null;
             if (! empty($ordersToBook)) {
                 foreach ($ordersToBook as $booking) {
                     $order = $booking['order'] ?? null;
@@ -915,14 +926,20 @@ final class ShipmentController extends Controller
                             'reference_id' => $order->reference_id,
                             'shipment_status' => $order->shipment_status ?: 'not_booked',
                         ])->saveQuietly();
+                        $shipmozoOrder ??= $order;
                     }
                 }
             }
 
+            $shipmozoInfo = $this->formatShipmozoFailure($shipmozoOrder, $e->getMessage());
+
             return response()->json([
                 'success' => false,
-                'message' => $e->getMessage(),
-                'errors' => [$orderIds[0] ?? 0 => [$e->getMessage()]],
+                'message' => $shipmozoInfo['message'],
+                'order_created_on_shipmozo' => $shipmozoInfo['order_created_on_shipmozo'],
+                'ship_id' => $shipmozoInfo['ship_id'],
+                'reference_id' => $shipmozoInfo['reference_id'],
+                'errors' => [$orderIds[0] ?? 0 => [$shipmozoInfo['message']]],
             ], 422);
         }
 
@@ -1489,8 +1506,16 @@ final class ShipmentController extends Controller
         }
 
         if (! empty($errors)) {
+            $firstOrder = ! empty($orderIds[0]) ? $ordersById->get($orderIds[0]) : null;
+            $firstErrMsg = collect($errors)->flatten()->first() ?? 'Validation error';
+            $shipmozoInfo = $this->formatShipmozoFailure($firstOrder, (string) $firstErrMsg);
+
             return response()->json([
                 'success' => false,
+                'message' => $shipmozoInfo['order_created_on_shipmozo'] ? $shipmozoInfo['message'] : $firstErrMsg,
+                'order_created_on_shipmozo' => $shipmozoInfo['order_created_on_shipmozo'],
+                'ship_id' => $shipmozoInfo['ship_id'],
+                'reference_id' => $shipmozoInfo['reference_id'],
                 'errors' => $errors,
             ], 422);
         }
@@ -1931,11 +1956,15 @@ final class ShipmentController extends Controller
                     }
 
                     Log::error("bulkCreateShipments: Exception while booking Shipmozo order #{$order->id}: {$e->getMessage()}");
+                    $shipmozoInfo = $this->formatShipmozoFailure($order, $e->getMessage());
                     $failed[] = [
                         'order_id' => $order->id,
                         'order_number' => $order->order_number,
                         'courier_name' => $courier,
-                        'error' => $e->getMessage(),
+                        'order_created_on_shipmozo' => $shipmozoInfo['order_created_on_shipmozo'],
+                        'ship_id' => $shipmozoInfo['ship_id'],
+                        'reference_id' => $shipmozoInfo['reference_id'],
+                        'error' => $shipmozoInfo['message'],
                     ];
                 }
             }
@@ -1966,6 +1995,41 @@ final class ShipmentController extends Controller
             'results' => $results,
             'failed' => $failed,
         ]);
+    }
+
+    /**
+     * Format courier booking failure message when Shipmozo already created the order (ship_id/reference_id).
+     *
+     * @return array{order_created_on_shipmozo: bool, ship_id: ?string, reference_id: ?string, message: string}
+     */
+    private function formatShipmozoFailure(?Order $order, string $rawMessage): array
+    {
+        $orderCreatedOnShipmozo = $order !== null && (! empty($order->ship_id) || ! empty($order->reference_id));
+        $message = $rawMessage;
+
+        if ($orderCreatedOnShipmozo) {
+            $isServiceabilityOrAssign = stripos($rawMessage, 'serviceable') !== false
+                || stripos($rawMessage, 'could not be assigned') !== false
+                || stripos($rawMessage, 'assign-courier') !== false;
+
+            $message = $isServiceabilityOrAssign
+                ? 'Selected courier is not serviceable, but your order is created on Shipmozo.'
+                : 'Shipment could not be assigned, but your order is created on Shipmozo.';
+
+            if (! empty($order->ship_id)) {
+                $message .= " (Shipmozo Order ID: {$order->ship_id})";
+            }
+            if ($rawMessage !== '') {
+                $message .= " [{$rawMessage}]";
+            }
+        }
+
+        return [
+            'order_created_on_shipmozo' => $orderCreatedOnShipmozo,
+            'ship_id' => $order?->ship_id ? (string) $order->ship_id : null,
+            'reference_id' => $order?->reference_id ? (string) $order->reference_id : null,
+            'message' => $message,
+        ];
     }
 
     /**

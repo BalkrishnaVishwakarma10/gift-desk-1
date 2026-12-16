@@ -166,12 +166,18 @@ final class OrderService implements OrderServiceInterface
         $order = DB::transaction(function () use ($data, $itemsData) {
             $order = $this->orders->create($data);
             if (! empty($itemsData)) {
+                $totalQty = max(1, (int) collect($itemsData)->sum(fn ($i) => max(1, (int) ($i['quantity'] ?? 1))));
                 foreach ($itemsData as $item) {
-                    $itemAmount = $order->amount > 0 ? $order->amount : ($order->project->amount ?? 0.00);
-                    if ($itemAmount > 0 && empty($item['unit_price'])) {
-                        $item['unit_price'] = $itemAmount;
-                        $item['line_total'] = ($item['quantity'] ?? 1) * $itemAmount;
+                    $qty = max(1, (int) ($item['quantity'] ?? 1));
+                    $unitPrice = (float) ($item['unit_price'] ?? 0);
+                    $fallbackAmount = $order->amount > 0 ? (float) $order->amount : (float) ($order->project->amount ?? 0.00);
+
+                    if ($unitPrice <= 0 && $fallbackAmount > 0) {
+                        $unitPrice = round($fallbackAmount / $totalQty, 2);
                     }
+                    $item['quantity'] = $qty;
+                    $item['unit_price'] = round($unitPrice, 2);
+                    $item['line_total'] = round($qty * $unitPrice, 2);
                     $order->items()->create($item);
                 }
             } else {
@@ -193,12 +199,20 @@ final class OrderService implements OrderServiceInterface
         $updated = DB::transaction(function () use ($order, $data, $itemsData) {
             $updated = $this->orders->update($order, $data);
             $updated->items()->delete();
+
+            $totalQty = max(1, (int) collect($itemsData)->sum(fn ($i) => max(1, (int) ($i['quantity'] ?? 1))));
             foreach ($itemsData as $item) {
-                $itemAmount = $updated->amount > 0 ? $updated->amount : ($updated->project->amount ?? 0.00);
-                if ($itemAmount > 0) {
-                    $item['unit_price'] = $itemAmount;
-                    $item['line_total'] = $item['quantity'] * $itemAmount;
+                $qty = max(1, (int) ($item['quantity'] ?? 1));
+                $unitPrice = (float) ($item['unit_price'] ?? 0);
+                $fallbackAmount = $updated->amount > 0 ? (float) $updated->amount : (float) ($updated->project->amount ?? 0.00);
+
+                if ($unitPrice <= 0 && $fallbackAmount > 0) {
+                    $unitPrice = round($fallbackAmount / $totalQty, 2);
                 }
+
+                $item['quantity'] = $qty;
+                $item['unit_price'] = round($unitPrice, 2);
+                $item['line_total'] = round($qty * $unitPrice, 2);
                 $updated->items()->create($item);
             }
 

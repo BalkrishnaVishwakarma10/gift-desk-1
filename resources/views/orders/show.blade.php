@@ -847,9 +847,14 @@
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--color-muted);"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
                 <span style="font-size: 0.95rem; font-weight: 700; color: var(--color-text);">Ordered Products & Pack Items</span>
             </div>
-            <span style="font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--color-surface-alt, #f7f8fa); color: var(--color-muted); border: 1px solid var(--color-border);">
-                {{ $order->items->count() }} item(s)
-            </span>
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <span style="font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--color-brand-soft, #e6f0ea); color: var(--color-brand); border: 1px solid rgba(26, 77, 51, 0.2);">
+                    Box Pack Size: {{ $order->effective_box_pack_size }}
+                </span>
+                <span style="font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--color-surface-alt, #f7f8fa); color: var(--color-muted); border: 1px solid var(--color-border);">
+                    {{ $order->items->count() }} item(s)
+                </span>
+            </div>
         </div>
 
         <div class="table-wrap" style="min-height: auto; overflow-x: auto; border: 1px solid var(--color-border); border-radius: 8px;">
