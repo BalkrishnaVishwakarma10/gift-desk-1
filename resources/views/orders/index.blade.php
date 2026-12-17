@@ -162,6 +162,32 @@
             opacity: 0.35;
             cursor: not-allowed;
         }
+        .btn-copy-awb {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 18px;
+            height: 18px;
+            padding: 0;
+            margin-left: 3px;
+            border-radius: 4px;
+            border: 1px solid var(--color-border);
+            background: var(--color-surface);
+            color: var(--color-muted);
+            cursor: pointer;
+            vertical-align: middle;
+            transition: all 140ms ease;
+        }
+        .btn-copy-awb:hover {
+            color: var(--color-brand);
+            border-color: var(--color-brand);
+            background: var(--color-brand-soft);
+        }
+        .btn-copy-awb.is-copied {
+            color: #059669;
+            border-color: rgba(16, 185, 129, 0.45);
+            background: rgba(16, 185, 129, 0.12);
+        }
 
         @keyframes spin {
             to { transform: rotate(360deg); }
@@ -1136,9 +1162,6 @@
             <p>{{ $orders->total() }} records found</p>
         </div>
         <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-left:auto;">
-            <div id="select-info" style="display:none; font-size:.88rem; color:var(--color-muted);">
-                <span id="selected-count">0</span> selected
-            </div>
             <div id="delivered-plants-badge"
                  style="display:inline-flex; align-items:center; gap:7px; padding:5px 11px; border-radius:8px; background:var(--color-surface); border:1.5px solid var(--color-border); box-shadow:0 1px 2px rgba(15,23,42,0.04);">
                 <span style="display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px; border-radius:5px; background:rgba(16,185,129,0.12); color:#059669; flex-shrink:0;">
@@ -1403,6 +1426,16 @@
                                     <a href="{{ $order->tracking_url }}" target="_blank" rel="noopener noreferrer" onclick="copyAwbToClipboard('{{ $awb }}')" style="font-family:'IBM Plex Mono',monospace; font-weight:600; text-decoration:underline; color:var(--color-brand);" title="Track Order & Copy AWB">
                                         {{ $awb }}
                                     </a>
+                                    @if($awb)
+                                        <button type="button"
+                                                class="btn-copy-awb"
+                                                data-awb="{{ $awb }}"
+                                                onclick="copyAwbFromRow(this, event)"
+                                                title="Copy AWB"
+                                                aria-label="Copy AWB {{ $awb }}">
+                                            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                                        </button>
+                                    @endif
                                     @if($order->current_location)
                                         <div class="muted" style="font-size:0.65rem; line-height:1; margin-top:2px;" title="Current Location / Hub">
                                             📍 {{ $order->current_location }}
@@ -2019,8 +2052,6 @@
     const selectAll    = document.getElementById('select-all');
     const bulkBar      = document.getElementById('bulk-bar');
     const bulkCount    = document.getElementById('bulk-bar-count');
-    const selectInfo   = document.getElementById('select-info');
-    const selectedCnt  = document.getElementById('selected-count');
     const bulkForm     = document.getElementById('bulk-form');
     const actionInput  = document.getElementById('bulk-action-input');
     const deleteForm   = document.getElementById('delete-single-form');
@@ -2107,9 +2138,6 @@
         if (printBtn) {
             printBtn.style.display = (n > 0 && hasDownloadedOrPrinted && !hasManifested) ? 'inline-flex' : 'none';
         }
-
-        selectInfo.style.display = n > 0 ? '' : 'none';
-        selectedCnt.textContent = n;
 
         document.querySelectorAll('.row-cb').forEach(cb => {
             cb.closest('tr').classList.toggle('is-selected', cb.checked);
@@ -3420,6 +3448,33 @@
         });
     };
 
+    window.copyAwbFromRow = function(btn, evt) {
+        if (evt) {
+            evt.preventDefault();
+            evt.stopPropagation();
+        }
+        if (!btn) return;
+        const awb = btn.getAttribute('data-awb') || '';
+        if (!awb) return;
+        if (typeof window.copyAwbToClipboard === 'function') {
+            window.copyAwbToClipboard(awb);
+        }
+        if (!btn.dataset.origHtml) {
+            btn.dataset.origHtml = btn.innerHTML;
+        }
+        btn.classList.add('is-copied');
+        btn.title = 'Copied!';
+        btn.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+        clearTimeout(btn._copyResetTimer);
+        btn._copyResetTimer = setTimeout(() => {
+            btn.classList.remove('is-copied');
+            btn.title = 'Copy AWB';
+            if (btn.dataset.origHtml) {
+                btn.innerHTML = btn.dataset.origHtml;
+            }
+        }, 1400);
+    };
+
     window.updateOrderRowAfterManualBooking = function(orderId, orderData) {
         const tr = document.getElementById(`order-row-${orderId}`) || document.querySelector(`tr[data-id="${orderId}"]`);
         if (!tr) return;
@@ -3442,6 +3497,7 @@
                     <a href="${trackingUrl}" target="_blank" rel="noopener noreferrer" onclick="copyAwbToClipboard('${awb}')" style="font-family:'IBM Plex Mono',monospace; font-weight:600; text-decoration:underline; color:var(--color-brand);" title="Track Order & Copy AWB">
                         ${awb}
                     </a>
+                    ${awb ? `<button type="button" class="btn-copy-awb" data-awb="${awb}" onclick="copyAwbFromRow(this, event)" title="Copy AWB" aria-label="Copy AWB ${awb}"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>` : ''}
                 </div>
             `;
         }

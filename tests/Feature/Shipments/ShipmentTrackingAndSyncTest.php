@@ -976,5 +976,102 @@ final class ShipmentTrackingAndSyncTest extends TestCase
         $parsedBdDelivered = $bdMethod->invoke($blueDart, $bdDelivered, true);
         $this->assertSame('RTO Delivered', $parsedBdDelivered['status']);
     }
+
+    public function test_shipmozo_reattempt_and_consignee_delivery_after_refusal_updates_rto_order_to_delivered(): void
+    {
+        \App\Models\Setting::updateOrCreate(
+            ['key' => 'courier_partners'],
+            ['value' => json_encode([
+                [
+                    'name' => 'Shipmozo',
+                    'environment' => 'production',
+                    'api_key' => 'test-public',
+                    'secret_key' => 'test-private',
+                    'active' => true,
+                ],
+            ])]
+        );
+
+        // Simulate order already marked rto_delivered / RTO after initial consignee refusal
+        $order = Order::factory()->create([
+            'project_id' => $this->project->id,
+            'order_number' => 'ORD-REATTEMPT-DELIVERED',
+            'courier_name' => 'Shipmozo',
+            'awb_number' => '22785599999999',
+            'shipment_status' => 'rto_delivered',
+            'status' => 'pending',
+        ]);
+
+        \Illuminate\Support\Facades\Http::fake([
+            '*track-order*' => \Illuminate\Support\Facades\Http::response([
+                'result' => '1',
+                'message' => 'Success',
+                'data' => [
+                    'awb_number' => '22785599999999',
+                    'order_status' => 'DELIVERED',
+                    'current_status' => 'Delivered to consignee - Code Verified delivery',
+                    'scan_detail' => [
+                        [
+                            'date' => '2026-12-16 08:10:00',
+                            'status' => 'Delivered to consignee - Code Verified delivery',
+                            'location' => 'Jaipur_Bhakrota_L (Rajasthan)',
+                        ],
+                        [
+                            'date' => '2026-12-16 05:19:00',
+                            'status' => 'Out for delivery',
+                            'location' => 'Jaipur_Bhakrota_L (Rajasthan)',
+                        ],
+                        [
+                            'date' => '2026-12-15 17:06:00',
+                            'status' => "Reattempt as per Client's instruction",
+                            'location' => 'Jaipur_Bhakrota_L (Rajasthan)',
+                        ],
+                        [
+                            'date' => '2026-12-15 13:04:00',
+                            'status' => 'Consignee refused to accept/order cancelled',
+                            'location' => 'Jaipur_Bhakrota_L (Rajasthan)',
+                        ],
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/api/shipments/sync-tracking', [
+                'order_id' => $order->id,
+            ]);
+
+        $response->assertStatus(200)
+            ->assertJson([
+                'success' => true,
+                'results' => [
+                    [
+                        'order_id' => $order->id,
+                        'order_number' => 'ORD-REATTEMPT-DELIVERED',
+                        'status' => 'delivered',
+                    ],
+                ],
+            ]);
+
+        $order->refresh();
+        $this->assertSame('delivered', $order->shipment_status);
+        $this->assertSame('completed', $order->status);
+        $this->assertSame('DELIVERED', $order->normalized_shipment_status);
+
+        // Intermediate sync while Out for delivery after reattempt should resolve to ofd (not RTO)
+        $shipmentService = app(\App\Services\Shipment\ShipmentService::class);
+        $mapMethod = new \ReflectionMethod(\App\Services\Shipment\ShipmentService::class, 'mapTrackingStatus');
+        $mapMethod->setAccessible(true);
+        $ofdStatus = $mapMethod->invoke($shipmentService, 'Out for delivery', 'RTO', true, [
+            'data' => [
+                'scan_detail' => [
+                    ['date' => '2026-12-16 05:19:00', 'status' => 'Out for delivery', 'location' => 'Jaipur_Bhakrota_L'],
+                    ['date' => '2026-12-15 17:06:00', 'status' => "Reattempt as per Client's instruction", 'location' => 'Jaipur_Bhakrota_L'],
+                    ['date' => '2026-12-15 13:04:00', 'status' => 'Consignee refused to accept/order cancelled', 'location' => 'Jaipur_Bhakrota_L'],
+                ],
+            ],
+        ]);
+        $this->assertSame('ofd', $ofdStatus);
+    }
 }
 

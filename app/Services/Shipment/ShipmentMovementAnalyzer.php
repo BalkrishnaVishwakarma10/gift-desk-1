@@ -112,10 +112,17 @@ final class ShipmentMovementAnalyzer
             $normalizedStatus = $latestEvent->normalizedStatus;
         }
 
-        // If the scan history contains an RTO/cancellation event or order is already in RTO,
-        // it remains RETURNED unless explicitly delivered.
-        $hasRtoEvent = strtolower((string) $order->shipment_status) === 'rto'
-            || $sortedEvents->contains(fn (TrackingEventDTO $e) => $e->normalizedStatus === NormalizedShipmentStatus::RETURNED || NormalizedShipmentStatus::isRtoStatus($e->rawStatus));
+        if (
+            NormalizedShipmentStatus::isConsigneeDeliveryStatus($topStatusRaw)
+            || ($latestEvent && NormalizedShipmentStatus::isConsigneeDeliveryStatus($latestEvent->rawStatus))
+        ) {
+            $normalizedStatus = NormalizedShipmentStatus::DELIVERED;
+        }
+
+        // Walk chronologically so a later reattempt/consignee delivery overrides an earlier refusal/cancellation scan
+        $rtoProgression = $this->resolveRtoProgression($sortedEvents);
+        $hasRtoEvent = $rtoProgression['has_active_rto']
+            || (in_array(strtolower((string) $order->shipment_status), ['rto', 'rto_delivered'], true) && ! $rtoProgression['reattempt_cleared_rto']);
 
         if ($hasRtoEvent && $normalizedStatus !== NormalizedShipmentStatus::DELIVERED) {
             $normalizedStatus = NormalizedShipmentStatus::RETURNED;
@@ -257,6 +264,34 @@ final class ShipmentMovementAnalyzer
                 'normalized_status' => $normalizedStatus->value,
                 'reasons' => $detectionReasons,
             ],
+        ];
+    }
+
+    /**
+     * Evaluate chronologically sorted events to determine whether RTO/refusal remains active
+     * or was overturned by a subsequent forward reattempt/consignee delivery.
+     *
+     * @param  iterable<TrackingEventDTO>  $sortedEvents
+     * @return array{has_active_rto: bool, reattempt_cleared_rto: bool}
+     */
+    public function resolveRtoProgression(iterable $sortedEvents): array
+    {
+        $hasActiveRto = false;
+        $reattemptClearedRto = false;
+
+        foreach ($sortedEvents as $event) {
+            if ($event->normalizedStatus === NormalizedShipmentStatus::RETURNED || NormalizedShipmentStatus::isRtoStatus($event->rawStatus)) {
+                $hasActiveRto = true;
+                $reattemptClearedRto = false;
+            } elseif ($hasActiveRto && NormalizedShipmentStatus::isReattemptOrForwardDeliveryStatus($event->rawStatus)) {
+                $hasActiveRto = false;
+                $reattemptClearedRto = true;
+            }
+        }
+
+        return [
+            'has_active_rto' => $hasActiveRto,
+            'reattempt_cleared_rto' => $reattemptClearedRto,
         ];
     }
 
