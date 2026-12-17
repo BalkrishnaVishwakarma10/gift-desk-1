@@ -248,19 +248,32 @@ final class ShipmentService implements ShipmentServiceInterface
         $normalizedLive = NormalizedShipmentStatus::fromRawStatus($liveStatus, $isShipmozo ? 'Shipmozo' : null);
         $upperLive = strtoupper(trim($liveStatus));
 
-        // 1. Check if shipment is already in RTO or if history contains RTO events
-        $isAlreadyRto = in_array(strtoupper((string) $currentStatus), ['RTO', 'RTO_DELIVERED'], true);
-        $hasRtoEvent = false;
-
+        // 1. Inspect scan history chronologically so reattempts/consignee deliveries override prior refusal scans
+        $sortedEvents = [];
+        $latestRawStatus = '';
         if (! empty($rawResponse)) {
             $events = $this->movementAnalyzer->extractStandardEvents($rawResponse, $isShipmozo ? 'Shipmozo' : 'generic');
-            foreach ($events as $event) {
-                if ($event->normalizedStatus === NormalizedShipmentStatus::RETURNED || NormalizedShipmentStatus::isRtoStatus($event->rawStatus)) {
-                    $hasRtoEvent = true;
-                    break;
-                }
+            $sortedEvents = collect($events)->sortBy(fn ($e) => $e->eventDateTime?->timestamp ?? 0)->values()->all();
+            if (! empty($sortedEvents)) {
+                $latestRawStatus = (string) end($sortedEvents)->rawStatus;
             }
         }
+
+        if (NormalizedShipmentStatus::isExplicitRtoReturnDelivery($liveStatus)) {
+            return 'rto_delivered';
+        }
+
+        if (
+            NormalizedShipmentStatus::isConsigneeDeliveryStatus($liveStatus)
+            || ($normalizedLive === NormalizedShipmentStatus::DELIVERED && $latestRawStatus !== '' && NormalizedShipmentStatus::isConsigneeDeliveryStatus($latestRawStatus))
+        ) {
+            return 'delivered';
+        }
+
+        $rtoProgression = $this->movementAnalyzer->resolveRtoProgression($sortedEvents);
+        $isAlreadyRto = in_array(strtoupper((string) $currentStatus), ['RTO', 'RTO_DELIVERED'], true)
+            && ! $rtoProgression['reattempt_cleared_rto'];
+        $hasRtoEvent = $rtoProgression['has_active_rto'];
 
         // If it's an RTO shipment:
         if ($isAlreadyRto || $hasRtoEvent || NormalizedShipmentStatus::isRtoStatus($liveStatus)) {
@@ -273,12 +286,7 @@ final class ShipmentService implements ShipmentServiceInterface
 
             $isCompletedDelivery = ! $isNotDelivered && (
                 $normalizedLive === NormalizedShipmentStatus::DELIVERED
-                || str_contains($upperLive, 'RTO DELIVERED')
-                || str_contains($upperLive, 'RETURN DELIVERED')
-                || str_contains($upperLive, 'RETURN_DELIVERED')
-                || str_contains($upperLive, 'DELIVERED TO ORIGIN')
-                || str_contains($upperLive, 'DELIVERED TO SHIPPER')
-                || (str_contains($upperLive, 'DELIVERED') && (str_contains($upperLive, 'RTO') || str_contains($upperLive, 'RETURN') || $isAlreadyRto))
+                || NormalizedShipmentStatus::isExplicitRtoReturnDelivery($liveStatus)
             );
 
             if ($isCompletedDelivery) {

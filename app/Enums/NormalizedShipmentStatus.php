@@ -72,6 +72,78 @@ enum NormalizedShipmentStatus: string
     }
 
     /**
+     * Determine if a raw status explicitly represents a return delivery back to origin/shipper.
+     */
+    public static function isExplicitRtoReturnDelivery(?string $rawStatus): bool
+    {
+        if (empty($rawStatus)) {
+            return false;
+        }
+
+        $status = strtoupper(trim($rawStatus));
+        if (str_contains($status, 'UNDELIVERED') || str_contains($status, 'NOT DELIVERED') || str_contains($status, 'OUT FOR DELIVERY') || str_contains($status, 'OFD') || str_contains($status, 'ATTEMPT')) {
+            return false;
+        }
+
+        return str_contains($status, 'RTO DELIVERED')
+            || str_contains($status, 'RETURN DELIVERED')
+            || str_contains($status, 'RETURN_DELIVERED')
+            || str_contains($status, 'DELIVERED TO ORIGIN')
+            || str_contains($status, 'DELIVERED TO SHIPPER')
+            || (str_contains($status, 'DELIVERED') && (str_contains($status, 'RTO') || str_contains($status, 'RETURN')) && ! str_contains($status, 'CONSIGNEE'));
+    }
+
+    /**
+     * Determine if a raw status explicitly represents delivery to the consignee/customer.
+     */
+    public static function isConsigneeDeliveryStatus(?string $rawStatus): bool
+    {
+        if (empty($rawStatus)) {
+            return false;
+        }
+
+        $status = strtoupper(trim($rawStatus));
+        if (
+            str_contains($status, 'UNDELIVERED') ||
+            str_contains($status, 'NOT DELIVERED') ||
+            str_contains($status, 'OUT FOR DELIVERY') ||
+            str_contains($status, 'OFD') ||
+            str_contains($status, 'DELIVERED TO ORIGIN') ||
+            str_contains($status, 'DELIVERED TO SHIPPER') ||
+            str_contains($status, 'RTO') ||
+            str_contains($status, 'RETURN')
+        ) {
+            return false;
+        }
+
+        return str_contains($status, 'DELIVERED TO CONSIGNEE')
+            || str_contains($status, 'CODE VERIFIED DELIVERY');
+    }
+
+    /**
+     * Determine if a scan represents an explicit reattempt or active forward delivery after an earlier refusal.
+     */
+    public static function isReattemptOrForwardDeliveryStatus(?string $rawStatus): bool
+    {
+        if (empty($rawStatus)) {
+            return false;
+        }
+
+        $status = strtoupper(trim($rawStatus));
+        if (self::isRtoStatus($status) || str_contains($status, 'RTO') || str_contains($status, 'RETURN')) {
+            return false;
+        }
+
+        return str_contains($status, 'REATTEMPT')
+            || str_contains($status, 'RE-ATTEMPT')
+            || str_contains($status, 'OUT FOR DELIVERY')
+            || str_contains($status, 'OFD')
+            || str_contains($status, 'WITH COURIER FOR DELIVERY')
+            || str_contains($status, 'CALL PLACED TO CONSIGNEE')
+            || self::isConsigneeDeliveryStatus($status);
+    }
+
+    /**
      * Normalize any courier-specific status string to a canonical NormalizedShipmentStatus.
      */
     public static function fromRawStatus(?string $rawStatus, ?string $courier = null): self
