@@ -106,6 +106,14 @@
                 </button>
             @endif
 
+            {{-- Mark RTO Delivered (only for RTO in-transit) --}}
+            @if(strtolower((string)$order->shipment_status) === 'rto' && !$order->isRtoDelivered() && $order->rto_decision !== 'closed')
+                <button type="button" class="order-action-item btn-mark-rto-delivered" onclick="closeOrderActionsDropdown(); markShowRtoDelivered();" style="width:100%; display:flex; align-items:center; gap:8px; padding:8px 14px; font-size:0.80rem; color:#047857; font-weight:600; background:transparent; border:none; text-align:left; cursor:pointer;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                    <span>Mark RTO Delivered</span>
+                </button>
+            @endif
+
             {{-- Reship Order --}}
             @if($order->isRtoDelivered() && $order->rto_decision !== 'closed')
                 <button type="button" class="order-action-item" onclick="closeOrderActionsDropdown(); openReshipRtoModal();" style="width:100%; display:flex; align-items:center; gap:8px; padding:8px 14px; font-size:0.80rem; color:#0284c7; background:transparent; border:none; text-align:left; cursor:pointer;">
@@ -142,6 +150,9 @@
 
 @section('content')
 {{-- ── Manual Booking Modal ───────────────────────── --}}
+<form id="show-mark-rto-delivered-form" method="POST" action="{{ route('orders.rto.mark-delivered', $order) }}" style="display:none;">
+    @csrf
+</form>
 <div id="show-manual-booking-modal" style="
     display: none;
     position: fixed;
@@ -2064,6 +2075,22 @@
     window.closeOrderActionsDropdown = function() {
         const menu = document.getElementById('order-actions-menu');
         if (menu) menu.style.display = 'none';
+    };
+
+    window.markShowRtoDelivered = function() {
+        const form = document.getElementById('show-mark-rto-delivered-form');
+        if (!form) return;
+        const submitAction = () => form.submit();
+        if (typeof window.customConfirm === 'function') {
+            window.customConfirm({
+                title: 'Mark RTO as Delivered',
+                message: 'Confirm that this RTO shipment has been physically delivered back to your warehouse?',
+                confirmText: 'Mark RTO Delivered',
+                cancelText: 'Cancel',
+            }, submitAction);
+        } else if (confirm('Mark this RTO in-transit shipment as RTO Delivered?')) {
+            submitAction();
+        }
     };
 
     document.addEventListener('DOMContentLoaded', function() {

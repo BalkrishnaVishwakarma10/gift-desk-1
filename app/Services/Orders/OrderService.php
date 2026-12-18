@@ -80,6 +80,7 @@ final class OrderService implements OrderServiceInterface
         'landmark' => ['landmark', 'land_mark', 'near_by', 'nearby', 'shipping_landmark'],
         'billing_address' => ['billing_address', 'billingaddress'],
         'city' => ['city', 'destination_city', 'shipping_city'],
+        'state' => ['state', 'destination_state', 'shipping_state', 'customer_state'],
         'pincode' => ['pincode', 'pin', 'postal_code', 'postalcode', 'zip', 'zipcode', 'zip_code', 'pin_code'],
         'order_date' => ['order_date', 'date', 'orderdate', 'creation_date'],
         'target_date' => ['target_date', 'targetdate', 'target date', 'target_delivery_date', 'target delivery date', 'delivery_date', 'delivery date', 'estimated_delivery_date', 'estimated_date', 'event_date', 'eventdate', 'event date', 'dob', 'date_of_birth', 'birth_date', 'birthdate', 'birthday', 'doj', 'date_of_joining', 'joining_date', 'joiningdate', 'date of joining', 'date of birth', 'anniversary', 'work_anniversary', 'work anniversary', 'anniversary_date'],
@@ -548,10 +549,16 @@ final class OrderService implements OrderServiceInterface
             }
 
             // Standard Defaults
+            $rawState = isset($mapped['state']) && trim((string) $mapped['state']) !== '' ? trim((string) $mapped['state']) : null;
+            if ($rawState === null && ! empty($mapped['pincode'])) {
+                $derivedState = Order::getStateFromPincode((string) $mapped['pincode']);
+                $rawState = ($derivedState && $derivedState !== 'Unknown') ? $derivedState : null;
+            }
+            $mapped['state'] = $rawState;
+
             $rawZone = isset($mapped['zone']) && trim((string) $mapped['zone']) !== '' ? trim((string) $mapped['zone']) : null;
-            if ($rawZone === null && ! empty($mapped['pincode'])) {
-                $state = Order::getStateFromPincode((string) $mapped['pincode']);
-                $rawZone = Order::getZoneFromState($state) ?: null;
+            if ($rawZone === null && $rawState !== null) {
+                $rawZone = Order::getZoneFromState($rawState) ?: null;
             }
             $mapped['zone'] = $rawZone;
             $mapped['status'] = $this->normalizeOption($mapped['status'] ?? null, ['pending', 'processing', 'confirmed', 'cancelled', 'completed'], 'pending');

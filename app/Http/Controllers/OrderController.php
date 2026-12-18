@@ -28,6 +28,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -1128,6 +1129,7 @@ final class OrderController extends Controller
                         'height' => $row['height'] ?? 0,
                         'weight' => $row['weight'] ?? 0,
                         'city' => $row['city'] ?? null,
+                        ...(Schema::hasColumn('orders', 'state') ? ['state' => $row['state'] ?? null] : []),
                         'pincode' => $row['pincode'] ?? null,
                         'zone' => $row['zone'] ?? null,
                     ]);
@@ -1551,6 +1553,62 @@ final class OrderController extends Controller
         });
 
         return back()->with('success', "Shipment marked as {$reason}. Order #{$order->order_number} is now ready for re-booking.");
+    }
+
+    public function markRtoDelivered(
+        Request $request,
+        Order $order,
+        ShipmentServiceInterface $shipmentService
+    ): RedirectResponse {
+        if (strtolower((string) $order->shipment_status) !== 'rto' || $order->isRtoDelivered() || $order->rto_decision === 'closed') {
+            return back()->withErrors('Only active RTO in-transit orders can be marked as RTO Delivered.');
+        }
+
+        $awb = $order->awb_number ?: ($order->latest_shipment_log?->tracking_number ?? '—');
+        $courier = $order->courier_name ?: ($order->latest_shipment_log?->courier_name ?? '—');
+
+        DB::transaction(function () use ($order, $shipmentService, $awb, $courier): void {
+            $shipmentService->updateStatus(
+                $order,
+                'rto_delivered',
+                'Manually marked as RTO Delivered (received at warehouse).'
+            );
+
+            $order->forceFill([
+                'normalized_shipment_status' => NormalizedShipmentStatus::RETURNED->value,
+                'is_stuck' => false,
+                'stuck_reason' => null,
+                'stuck_detected_at' => null,
+            ])->save();
+
+            OrderNote::create([
+                'order_id' => $order->id,
+                'user_id' => auth()->id(),
+                'note' => "Manually Marked as RTO Delivered\nCourier: {$courier}\nAWB: {$awb}\nStatus updated manually after warehouse receipt.",
+            ]);
+
+            $this->activityLogger->record(
+                module: 'orders',
+                action: 'mark_rto_delivered',
+                previousValue: [],
+                newValue: [],
+                status: 'success',
+                metadata: [
+                    'order_id' => $order->id,
+                    'order_number' => $order->order_number,
+                    'courier_name' => $courier,
+                    'awb_number' => $awb,
+                    'summary' => "Manually marked RTO in-transit Order #{$order->order_number} as RTO Delivered.",
+                ]
+            );
+        });
+
+        if ($request->filled('redirect_to')) {
+            return redirect((string) $request->input('redirect_to'))
+                ->with('success', "Order #{$order->order_number} marked as RTO Delivered.");
+        }
+
+        return back()->with('success', "Order #{$order->order_number} marked as RTO Delivered.");
     }
 
     public function reshipRto(Request $request, Order $order): RedirectResponse
