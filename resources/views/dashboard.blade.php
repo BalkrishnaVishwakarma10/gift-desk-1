@@ -394,8 +394,9 @@
             @php
                 $incidentOrders = $actionRequiredAlerts['all_orders'] ?? [];
                 $rtoCount = $actionRequiredAlerts['rto_count'] ?? 0;
+                $ndrCount = $actionRequiredAlerts['ndr_count'] ?? 0;
                 $lostCount = $actionRequiredAlerts['lost_count'] ?? 0;
-                $isActionUrgent = ($rtoCount > 0 || $lostCount > 0);
+                $isActionUrgent = ($rtoCount > 0 || $ndrCount > 0 || $lostCount > 0);
             @endphp
 
             <div class="section-head" style="margin-bottom: 8px; display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 8px;">
@@ -433,7 +434,7 @@
                         <h2 style="margin: 0; font-size: 0.98rem; font-weight: 700; line-height: 1.2;">
                             Return & Incident Action Required
                         </h2>
-                        <p style="margin: 2px 0 0; font-size: 0.76rem; color: var(--color-muted);">RTO &amp; lost shipments awaiting reship or discard.</p>
+                        <p style="margin: 2px 0 0; font-size: 0.76rem; color: var(--color-muted);">RTO, NDR &amp; lost shipments awaiting action.</p>
                     </div>
                 </div>
                 <div style="display: flex; align-items: center; gap: 6px;">
@@ -450,6 +451,12 @@
                         <span style="width: 7px; height: 7px; border-radius: 50%; background: #9333ea; flex-shrink: 0;"></span>
                         <span>RTO:</span>
                         <strong style="font-family: 'IBM Plex Mono', monospace;">{{ $rtoCount }}</strong>
+                    </div>
+
+                    <div style="display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 6px; background: {{ $ndrCount > 0 ? '#fff7ed' : 'var(--color-surface, #ffffff)' }}; border: 1px solid {{ $ndrCount > 0 ? '#fed7aa' : 'var(--color-border)' }}; font-size: 0.74rem; font-weight: 600; color: {{ $ndrCount > 0 ? '#c2410c' : 'var(--color-muted)' }}; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);">
+                        <span style="width: 7px; height: 7px; border-radius: 50%; background: #ea580c; flex-shrink: 0;"></span>
+                        <span>NDR:</span>
+                        <strong style="font-family: 'IBM Plex Mono', monospace;">{{ $ndrCount }}</strong>
                     </div>
 
                     <div style="display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 6px; background: {{ $lostCount > 0 ? 'var(--color-danger-soft, #fef2f2)' : 'var(--color-surface, #ffffff)' }}; border: 1px solid {{ $lostCount > 0 ? 'rgba(179,38,30,0.25)' : 'var(--color-border)' }}; font-size: 0.74rem; font-weight: 600; color: {{ $lostCount > 0 ? 'var(--color-danger)' : 'var(--color-muted)' }}; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);">
@@ -509,7 +516,7 @@
                             <tbody>
                                 @foreach($incidentOrders as $item)
                                     @php
-                                        $canReship = ($item['type'] !== 'rto' || !empty($item['is_rto_delivered']));
+                                        $canReship = ($item['type'] === 'lost') || ($item['type'] === 'rto' && !empty($item['is_rto_delivered']));
                                     @endphp
                                     <tr style="border-bottom: 1px solid var(--color-border);">
                                         <td style="padding: 5px 4px; text-align: center; vertical-align: middle;">
@@ -518,7 +525,7 @@
                                                    name="ids[]"
                                                    value="{{ $item['id'] }}"
                                                    onchange="updateIncidentSelection()"
-                                                   {{ $canReship ? '' : 'disabled title="RTO in transit. Reship will be enabled after delivered to warehouse."' }}
+                                                   {{ $canReship ? '' : 'disabled title="' . ($item['type'] === 'ndr' ? 'NDR shipment is still active with courier.' : 'RTO in transit. Reship will be enabled after delivered to warehouse.') . '"' }}
                                                    style="accent-color: var(--color-brand); cursor: {{ $canReship ? 'pointer' : 'not-allowed' }}; vertical-align: middle;">
                                         </td>
                                         <td style="padding: 6px 8px; vertical-align: middle; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
@@ -566,20 +573,27 @@
                                                         </button>
                                                     @else
                                                         <button type="button"
-                                                                disabled
-                                                                class="btn btn-primary"
-                                                                style="width: 58px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; cursor: not-allowed; opacity: 0.45; white-space: nowrap; font-size: 0.72rem; font-weight: 600; box-sizing: border-box;"
-                                                                title="RTO in transit. Reship will be enabled after delivered to warehouse.">
-                                                            Reship
-                                                        </button>
-                                                        <button type="button"
-                                                                disabled
-                                                                class="btn"
-                                                                style="width: 58px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; cursor: not-allowed; opacity: 0.45; color: #dc2626; border: 1px solid rgba(220,38,38,0.35); background: #ffffff; white-space: nowrap; font-size: 0.72rem; font-weight: 600; box-sizing: border-box;"
-                                                                title="RTO in transit. Discard will be enabled after delivered to warehouse.">
-                                                            Discard
+                                                                onclick="markDashRtoDelivered({{ $item['id'] }}, @js($item['order_number']))"
+                                                                class="btn btn-mark-rto-delivered"
+                                                                style="height: 24px; padding: 0 9px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; border-radius: 5px; color: #047857; border: 1px solid rgba(5,150,105,0.35); background: #ecfdf5; cursor: pointer; white-space: nowrap; font-size: 0.71rem; font-weight: 700; box-sizing: border-box;"
+                                                                title="Manually mark RTO in-transit order #{{ $item['order_number'] }} as RTO Delivered">
+                                                            Mark Delivered
                                                         </button>
                                                     @endif
+                                                @elseif($item['type'] === 'ndr')
+                                                    <a href="{{ route('orders.show', [$item['id'], 'from' => 'dashboard']) }}"
+                                                       class="btn"
+                                                       style="width: 56px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; text-decoration: none; white-space: nowrap; font-size: 0.72rem; font-weight: 600; box-sizing: border-box; color: var(--color-text); border: 1px solid var(--color-border); background: var(--color-surface);"
+                                                       title="Open NDR order #{{ $item['order_number'] }}">
+                                                        View
+                                                    </a>
+                                                    <button type="button"
+                                                            onclick="syncDashNdrOrder({{ $item['id'] }}, this)"
+                                                            class="btn"
+                                                            style="width: 58px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; color: #c2410c; border: 1px solid rgba(234,88,12,0.35); background: #fff7ed; cursor: pointer; white-space: nowrap; font-size: 0.72rem; font-weight: 600; box-sizing: border-box;"
+                                                            title="Refresh tracking status for #{{ $item['order_number'] }}">
+                                                        Refresh
+                                                    </button>
                                                 @else
                                                     <a href="{{ route('orders.shipment.form', ['order' => $item['id'], 'from' => 'dashboard']) }}"
                                                        class="btn btn-primary"
@@ -612,7 +626,7 @@
                         All Returns &amp; Incidents Clear
                     </div>
                     <p style="font-size: 0.76rem; color: var(--color-muted); margin: 0; max-width: 280px; line-height: 1.4;">
-                        No pending RTO or lost orders require action. New returns or lost shipments will appear here automatically.
+                        No pending RTO, NDR, or lost orders require action. New exceptions will appear here automatically.
                     </p>
                 </div>
             @endif
@@ -754,6 +768,11 @@
             <div class="chart-box"><canvas id="dailyShipmentsChart"></canvas></div>
         </div>
     </section>
+
+    {{-- Hidden form for marking RTO in-transit orders as RTO Delivered --}}
+    <form id="dash-mark-rto-delivered-form" method="POST" style="display: none;">
+        @csrf
+    </form>
 
     {{-- ── Dashboard RTO Reship Modal ───────────────────────── --}}
     <div id="dash-rto-reship-modal" style="
@@ -1175,6 +1194,55 @@
                 selectAll.checked = checked.length === allCbs.length;
                 selectAll.indeterminate = checked.length > 0 && checked.length < allCbs.length;
             }
+        }
+
+        function markDashRtoDelivered(orderId, orderNumber) {
+            const form = document.getElementById('dash-mark-rto-delivered-form');
+            if (!form) return;
+            const runSubmit = () => {
+                form.action = `/orders/${orderId}/rto/mark-delivered`;
+                form.submit();
+            };
+            if (typeof window.customConfirm === 'function') {
+                window.customConfirm({
+                    title: 'Mark RTO as Delivered',
+                    message: `Confirm that RTO shipment for order <strong>#${orderNumber}</strong> has been received back at your warehouse?`,
+                    confirmText: 'Mark Delivered',
+                    cancelText: 'Cancel',
+                }, runSubmit);
+            } else if (confirm(`Mark RTO order #${orderNumber} as RTO Delivered?`)) {
+                runSubmit();
+            }
+        }
+
+        function syncDashNdrOrder(orderId, btn) {
+            const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '{{ csrf_token() }}';
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = '...';
+            }
+            fetch('/api/shipments/sync-tracking', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': csrf,
+                },
+                body: JSON.stringify({ order_id: orderId }),
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (data && data.success) {
+                    window.location.reload();
+                } else {
+                    alert(data?.message || 'Could not refresh tracking.');
+                    if (btn) { btn.disabled = false; btn.textContent = 'Refresh'; }
+                }
+            })
+            .catch(() => {
+                alert('Failed to refresh tracking.');
+                if (btn) { btn.disabled = false; btn.textContent = 'Refresh'; }
+            });
         }
     </script>
 @endpush

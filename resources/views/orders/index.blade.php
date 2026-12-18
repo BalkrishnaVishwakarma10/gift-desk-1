@@ -89,10 +89,12 @@
 
         #orders-table {
             width: 100%;
+            min-width: 1180px;
+            table-layout: fixed;
             border-collapse: collapse;
         }
         #orders-table thead th {
-            padding: 6px 8px !important;
+            padding: 6px 10px !important;
             font-size: 0.75rem !important;
             font-weight: 700 !important;
             text-transform: uppercase !important;
@@ -104,7 +106,7 @@
             vertical-align: middle !important;
         }
         #orders-table tbody td {
-            padding: 4px 8px !important;
+            padding: 5px 10px !important;
             font-size: 0.84rem !important;
             vertical-align: middle !important;
             border-bottom: 1px solid var(--color-border) !important;
@@ -1180,15 +1182,27 @@
 
         <div class="card table-wrap">
             <table id="orders-table">
+                <colgroup>
+                    <col style="width: 3%;">
+                    <col style="width: 12%;">
+                    <col style="width: 13%;">
+                    <col style="width: 12%;">
+                    <col style="width: 9%;">
+                    <col style="width: 11%;">
+                    <col style="width: 16%;">
+                    <col style="width: 6%;">
+                    <col style="width: 14%;">
+                    <col style="width: 4%;">
+                </colgroup>
                 <thead>
                 <tr>
-                    <th style="width:34px; text-align:center;">
+                    <th style="text-align:center;">
                         <input type="checkbox" class="order-cb" id="select-all" title="Select all on this page">
                     </th>
                     <th>Order</th>
                     <th>Customer</th>
                     <th>Address</th>
-                    <th style="position: relative; width: 110px;">
+                    <th style="position: relative;">
                         {{-- Integrated Dropdown Column Header for Zone --}}
                         <div style="position: relative; display: inline-block;">
                             <button type="button" id="zone-filter-btn" onclick="toggleZoneFilterDropdown(event)" style="background: transparent; border: none; padding: 0; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: {{ !empty($selectedZones) ? 'var(--color-brand)' : 'var(--color-muted)' }}; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font-family: inherit;">
@@ -1223,7 +1237,7 @@
                             </div>
                         </div>
                     </th>
-                    <th style="position: relative; width: 130px;">
+                    <th style="position: relative;">
                         {{-- Integrated Dropdown Column Header for Label Status --}}
                         <div style="position: relative; display: inline-block;">
                             <button type="button" id="label-filter-btn" onclick="toggleLabelFilterDropdown(event)" style="background: transparent; border: none; padding: 0; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: {{ !empty($selectedLabels) ? 'var(--color-brand)' : 'var(--color-muted)' }}; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font-family: inherit;">
@@ -1273,7 +1287,7 @@
                             </div>
                         </div>
                     </th>
-                    <th style="position: relative; width: 145px;">
+                    <th style="position: relative;">
                         {{-- Integrated Dropdown Column Header for Shipping Status --}}
                         <div style="position: relative; display: inline-block;">
                             <button type="button" id="shipment-filter-btn" onclick="toggleShipmentFilterDropdown(event)" style="background: transparent; border: none; padding: 0; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: {{ !empty($selectedShipments) ? 'var(--color-brand)' : 'var(--color-muted)' }}; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font-family: inherit;">
@@ -1331,7 +1345,7 @@
                     </th>
                     <th>Age</th>
                     <th>Dimensions & Weight</th>
-                    <th style="width:36px;"></th>
+                    <th></th>
                 </tr>
                 </thead>
                 <tbody>
@@ -1350,27 +1364,37 @@
                             <input type="checkbox" class="order-cb row-cb" name="ids[]" value="{{ $order->id }}" data-printing-status="{{ $order->printing_status }}" data-shipment-status="{{ $order->shipment_status }}" data-rto-decision="{{ $order->rto_decision }}">
                         </td>
                         <td>
-                            <a href="{{ route('orders.show', [$order, 'from' => 'orders']) }}" style="color:var(--color-text); text-decoration:none;" onmouseover="this.style.color='var(--color-brand)'" onmouseout="this.style.color='var(--color-text)'">
-                                <strong style="font-family:'IBM Plex Mono',monospace; font-size:.80rem; font-weight:700;">{{ $order->order_number }}</strong>
-                            </a>
-                            <div class="muted" style="font-size:.70rem; line-height:1.1; margin-top:1px;">{{ optional($order->project)->name ?? '—' }}</div>
-                        </td>
-                        <td>
-                            <div style="font-size:0.80rem; font-weight:700; line-height:1.2; color:var(--color-text); white-space:nowrap; max-width:140px; overflow:hidden; text-overflow:ellipsis;" title="{{ $order->customer_name }}">{{ $order->customer_name }}</div>
-                            <div class="muted" style="font-size:.70rem; line-height:1.1; margin-top:1px;">{{ $order->customer_phone ?: 'No phone' }}</div>
-                            @if($order->alternate_phone)
-                                <div class="muted" style="font-size:.67rem; line-height:1; margin-top:1px;">Alt: {{ $order->alternate_phone }}</div>
-                            @endif
-                        </td>
-                        <td>
-                            <div title="{{ $order->formatted_shipping_address ?: $order->shipping_address }}">
-                                <div style="font-size:0.80rem; font-weight:700; line-height:1.2; color:var(--color-text); white-space:nowrap; max-width:130px; overflow:hidden; text-overflow:ellipsis;">{{ $order->extracted_city }}</div>
-                                <div style="font-size:0.70rem; color:var(--color-text-muted); line-height:1.1; margin-top:1px;">{{ $order->extracted_pincode }}</div>
+                            <div style="max-width:100%; overflow:hidden;">
+                                <a href="{{ route('orders.show', [$order, 'from' => 'orders']) }}" style="color:var(--color-text); text-decoration:none; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" onmouseover="this.style.color='var(--color-brand)'" onmouseout="this.style.color='var(--color-text)'" title="{{ $order->order_number }}">
+                                    <strong style="font-family:'IBM Plex Mono',monospace; font-size:.80rem; font-weight:700;">{{ $order->order_number }}</strong>
+                                </a>
+                                <div class="muted" style="font-size:.70rem; line-height:1.1; margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="{{ optional($order->project)->name ?? '—' }}">{{ optional($order->project)->name ?? '—' }}</div>
                             </div>
                         </td>
                         <td>
-                            <div style="font-size:0.80rem; font-weight:600; color:var(--color-text); line-height:1.2; white-space:nowrap;">
-                                {{ $order->zone ?: ($order->extracted_zone ?: '—') }}
+                            <div style="font-size:0.80rem; font-weight:700; line-height:1.2; color:var(--color-text); white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis;" title="{{ $order->customer_name }}">{{ $order->customer_name }}</div>
+                            <div class="muted" style="font-size:.70rem; line-height:1.1; margin-top:1px; white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis;">{{ $order->customer_phone ?: 'No phone' }}</div>
+                            @if($order->alternate_phone)
+                                <div class="muted" style="font-size:.67rem; line-height:1; margin-top:1px; white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis;">Alt: {{ $order->alternate_phone }}</div>
+                            @endif
+                        </td>
+                        <td>
+                            <div style="max-width:100%; overflow:hidden;" title="{{ $order->formatted_shipping_address ?: $order->shipping_address }}">
+                                <div style="font-size:0.80rem; font-weight:700; line-height:1.2; color:var(--color-text); white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis;">{{ $order->extracted_city }}</div>
+                                <div style="font-size:0.70rem; color:var(--color-text-muted); line-height:1.1; margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ $order->extracted_pincode }}</div>
+                            </div>
+                        </td>
+                        <td>
+                            @php
+                                $orderZone = $order->zone ?: ($order->extracted_zone ?: '—');
+                                $orderState = $order->state ?: $order->extracted_state;
+                                $displayState = ($orderState && $orderState !== 'Unknown') ? $orderState : '—';
+                            @endphp
+                            <div style="font-size:0.80rem; font-weight:600; color:var(--color-text); line-height:1.2; white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis;">
+                                {{ $orderZone }}
+                            </div>
+                            <div class="muted" style="font-size:0.70rem; line-height:1.1; margin-top:1px; white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis;" title="{{ $displayState }}">
+                                {{ $displayState }}
                             </div>
                         </td>
                         <td>
@@ -1437,7 +1461,7 @@
                                         </button>
                                     @endif
                                     @if($order->current_location)
-                                        <div class="muted" style="font-size:0.65rem; line-height:1; margin-top:2px;" title="Current Location / Hub">
+                                        <div class="muted" style="font-size:0.65rem; line-height:1.15; margin-top:2px; white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis;" title="Current Location / Hub: {{ $order->current_location }}">
                                             📍 {{ $order->current_location }}
                                         </div>
                                     @endif
@@ -1650,6 +1674,14 @@
                                             Cancel Shipment
                                         </button>
                                     @endif
+
+                                    {{-- manual mark RTO delivered (only for RTO in-transit orders) --}}
+                                    @if (strtolower((string)$order->shipment_status) === 'rto' && !$order->isRtoDelivered() && $order->rto_decision !== 'closed')
+                                        <button type="button" class="dropdown-item btn-mark-rto-delivered" style="display:flex; align-items:center; gap:6px; width:100%; text-align:left; border:none; background:none; padding:6px 10px; font-size:0.76rem; color:#047857; font-weight:600; cursor:pointer; transition:background 120ms ease;" onclick="markRtoDeliveredOrder({{ $order->id }}, @js($order->order_number))">
+                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                                            Mark RTO Delivered
+                                        </button>
+                                    @endif
                                 </div>
                             </div>
                         </div>
@@ -1679,6 +1711,11 @@
 
     {{-- Hidden standalone manifest form --}}
     <form method="POST" id="manifest-single-form" style="display:none;">
+        @csrf
+    </form>
+
+    {{-- Hidden standalone mark RTO delivered form --}}
+    <form method="POST" id="mark-rto-delivered-single-form" style="display:none;">
         @csrf
     </form>
 
@@ -2734,7 +2771,25 @@
         });
     };
 
-    // ── Open label sheet (direct print or download) ──────────────────
+    window.markRtoDeliveredOrder = function(orderId, orderNumber) {
+        const form = document.getElementById('mark-rto-delivered-single-form');
+        if (!form) return;
+        const submitAction = () => {
+            form.action = `/orders/${orderId}/rto/mark-delivered`;
+            form.submit();
+        };
+        if (typeof window.customConfirm === 'function') {
+            window.customConfirm({
+                title: 'Mark RTO as Delivered',
+                message: `Confirm that RTO shipment for order <strong>#${orderNumber}</strong> has been received back at your warehouse?`,
+                confirmText: 'Mark RTO Delivered',
+                cancelText: 'Cancel',
+            }, submitAction);
+        } else if (confirm(`Mark RTO order #${orderNumber} as RTO Delivered?`)) {
+            submitAction();
+        }
+    };
+
     window.openLabelSheet = function(mode) {
         const ids = getSelectedOrderIds();
         if (ids.length === 0) { alert('Please select at least one order.'); return; }
@@ -3479,8 +3534,8 @@
         const tr = document.getElementById(`order-row-${orderId}`) || document.querySelector(`tr[data-id="${orderId}"]`);
         if (!tr) return;
 
-        // 1. Update Shipping Status Cell (td index 5)
-        const shippingStatusCell = tr.cells[5];
+        // 1. Update Shipping Status Cell (td index 6)
+        const shippingStatusCell = tr.cells[6];
         if (shippingStatusCell) {
             const courier = orderData.courier_name || '';
             const awb = orderData.awb_number || '';

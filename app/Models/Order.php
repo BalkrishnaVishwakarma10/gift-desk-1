@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 final class Order extends Model
 {
@@ -64,6 +65,7 @@ final class Order extends Model
         'height',
         'weight',
         'city',
+        'state',
         'pincode',
         'zone',
         'amount',
@@ -541,11 +543,25 @@ final class Order extends Model
                 }
             }
 
-            if (empty($order->zone) && ! empty($order->pincode)) {
-                $state = self::getStateFromPincode((string) $order->pincode);
-                if (! empty($state) && $state !== 'Unknown') {
-                    $order->zone = self::getZoneFromState($state) ?: null;
+            $resolvedState = '';
+            if (! empty($order->state) && $order->state !== 'Unknown' && (! $order->isDirty('pincode') || $order->isDirty('state'))) {
+                $resolvedState = trim((string) $order->state);
+            } else {
+                $derived = trim((string) self::getStateFromPincode((string) $order->extracted_pincode));
+                if ($derived === '' || $derived === 'Unknown') {
+                    $derived = trim((string) $order->extracted_state);
                 }
+                if ($derived !== '' && $derived !== 'Unknown') {
+                    $resolvedState = $derived;
+                }
+            }
+
+            if ($resolvedState !== '' && Schema::hasColumn('orders', 'state') && (empty($order->state) || ($order->isDirty('pincode') && ! $order->isDirty('state')))) {
+                $order->state = $resolvedState;
+            }
+
+            if (empty($order->zone) && $resolvedState !== '') {
+                $order->zone = self::getZoneFromState($resolvedState) ?: null;
             }
         });
     }
@@ -1003,6 +1019,24 @@ final class Order extends Model
 
     public static function getStateFromPincode(string $pincode): string
     {
+        static $prefix3Mappings = [
+            '194' => 'Ladakh',
+            '246' => 'Uttarakhand', '248' => 'Uttarakhand', '249' => 'Uttarakhand', '262' => 'Uttarakhand', '263' => 'Uttarakhand',
+            '403' => 'Goa',
+            '605' => 'Puducherry',
+            '737' => 'Sikkim',
+            '744' => 'Andaman and Nicobar Islands',
+            '790' => 'Arunachal Pradesh', '791' => 'Arunachal Pradesh', '792' => 'Arunachal Pradesh',
+            '793' => 'Meghalaya', '794' => 'Meghalaya',
+            '795' => 'Manipur',
+            '796' => 'Mizoram',
+            '797' => 'Nagaland', '798' => 'Nagaland',
+            '799' => 'Tripura',
+            '814' => 'Jharkhand', '815' => 'Jharkhand', '816' => 'Jharkhand',
+            '825' => 'Jharkhand', '826' => 'Jharkhand', '827' => 'Jharkhand', '828' => 'Jharkhand', '829' => 'Jharkhand',
+            '831' => 'Jharkhand', '832' => 'Jharkhand', '833' => 'Jharkhand', '834' => 'Jharkhand', '835' => 'Jharkhand',
+        ];
+
         static $mappings = null;
         if ($mappings === null) {
             $mappings = [
@@ -1018,7 +1052,8 @@ final class Order extends Model
                 '40' => 'Maharashtra', '41' => 'Maharashtra', '42' => 'Maharashtra', '43' => 'Maharashtra', '44' => 'Maharashtra',
                 '45' => 'Madhya Pradesh', '46' => 'Madhya Pradesh', '47' => 'Madhya Pradesh', '48' => 'Madhya Pradesh',
                 '49' => 'Chhattisgarh',
-                '50' => 'Andhra Pradesh', '51' => 'Andhra Pradesh', '52' => 'Andhra Pradesh', '53' => 'Andhra Pradesh',
+                '50' => 'Telangana',
+                '51' => 'Andhra Pradesh', '52' => 'Andhra Pradesh', '53' => 'Andhra Pradesh',
                 '56' => 'Karnataka', '57' => 'Karnataka', '58' => 'Karnataka', '59' => 'Karnataka',
                 '60' => 'Tamil Nadu', '61' => 'Tamil Nadu', '62' => 'Tamil Nadu', '63' => 'Tamil Nadu', '64' => 'Tamil Nadu',
                 '67' => 'Kerala', '68' => 'Kerala', '69' => 'Kerala',
@@ -1030,10 +1065,13 @@ final class Order extends Model
             ];
         }
 
-        $prefix = substr(trim($pincode), 0, 2);
-        if (substr(trim($pincode), 0, 3) === '737') {
-            return 'Sikkim';
+        $cleanPin = trim($pincode);
+        $prefix3 = substr($cleanPin, 0, 3);
+        if ($prefix3 !== '' && isset($prefix3Mappings[$prefix3])) {
+            return $prefix3Mappings[$prefix3];
         }
+
+        $prefix = substr($cleanPin, 0, 2);
 
         return $mappings[$prefix] ?? 'Unknown';
     }
@@ -1092,10 +1130,14 @@ final class Order extends Model
 
     public function getExtractedStateAttribute(): string
     {
-        $address = strtolower($this->shipping_address ?? '');
+        if (! empty($this->attributes['state']) && $this->attributes['state'] !== 'Unknown') {
+            return (string) $this->attributes['state'];
+        }
+
+        $address = strtolower(trim(($this->shipping_address ?? '').' '.($this->address_line2 ?? '')));
         if (! empty($address)) {
             $statesList = [
-                'maharashtra', 'gujarat', 'karnataka', 'haryana', 'punjab', 'rajasthan', 'uttar pradesh', 'uttarpradesh', 'uttarakhand', 'madhya pradesh', 'madhyapradesh', 'tamil nadu', 'tamilnadu', 'kerala', 'andhra pradesh', 'andhrapradesh', 'telangana', 'west bengal', 'westbengal', 'bihar', 'jharkhand', 'odisha', 'orissa', 'delhi', 'goa', 'assam', 'sikkim', 'nagaland', 'mizoram', 'manipur', 'meghalaya', 'tripura', 'arunachal', 'jammu', 'kashmir', 'ladakh',
+                'maharashtra', 'gujarat', 'karnataka', 'haryana', 'punjab', 'rajasthan', 'uttar pradesh', 'uttarpradesh', 'uttarakhand', 'madhya pradesh', 'madhyapradesh', 'tamil nadu', 'tamilnadu', 'kerala', 'andhra pradesh', 'andhrapradesh', 'telangana', 'west bengal', 'westbengal', 'bihar', 'jharkhand', 'odisha', 'orissa', 'delhi', 'goa', 'assam', 'sikkim', 'nagaland', 'mizoram', 'manipur', 'meghalaya', 'tripura', 'arunachal pradesh', 'arunachal', 'jammu and kashmir', 'jammu', 'kashmir', 'ladakh', 'chhattisgarh', 'puducherry', 'chandigarh', 'himachal pradesh',
             ];
             foreach ($statesList as $state) {
                 if (str_contains($address, $state)) {

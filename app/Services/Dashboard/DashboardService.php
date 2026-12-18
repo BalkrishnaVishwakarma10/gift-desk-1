@@ -205,8 +205,7 @@ final class DashboardService implements DashboardServiceInterface
         $orders = Order::query()
             ->with(['project', 'shipmentLogs'])
             ->where(function ($q) {
-                $q->whereIn('shipment_status', ['rto', 'rto_delivered'])
-                    ->orWhere('shipment_status', 'lost')
+                $q->whereIn(DB::raw('LOWER(shipment_status)'), ['rto', 'rto_delivered', 'ndr', 'undelivered', 'delivery_attempted', 'lost'])
                     ->orWhereHas('shipmentLogs', function ($sq) {
                         $sq->where('shipment_status', 'lost');
                     });
@@ -220,6 +219,7 @@ final class DashboardService implements DashboardServiceInterface
             ->get();
 
         $rtoOrders = [];
+        $ndrOrders = [];
         $lostOrders = [];
         $all = [];
 
@@ -227,6 +227,7 @@ final class DashboardService implements DashboardServiceInterface
             $shipmentStatus = strtolower((string) ($order->shipment_status ?? ''));
             $hasLost = $order->hasLostShipment() || $shipmentStatus === 'lost';
             $isRto = $order->isRtoDelivered() || in_array($shipmentStatus, ['rto', 'rto_delivered'], true);
+            $isNdr = in_array($shipmentStatus, ['ndr', 'undelivered', 'delivery_attempted'], true);
 
             if ($isRto) {
                 $type = 'rto';
@@ -234,6 +235,12 @@ final class DashboardService implements DashboardServiceInterface
                 $badgeColor = '#9333ea';
                 $badgeBg = '#f3e8ff';
                 $reason = $order->latest_shipment_log?->remarks ?: 'Parcel returned to origin';
+            } elseif ($isNdr) {
+                $type = 'ndr';
+                $badgeLabel = 'NDR';
+                $badgeColor = '#ea580c';
+                $badgeBg = '#ffedd5';
+                $reason = $order->latest_shipment_log?->remarks ?: ($order->stuck_reason ?: 'Delivery attempt failed (NDR)');
             } elseif ($hasLost && $shipmentStatus !== 'delivered' && $order->rto_decision !== 'closed') {
                 $type = 'lost';
                 $badgeLabel = 'Lost';
@@ -268,6 +275,8 @@ final class DashboardService implements DashboardServiceInterface
 
             if ($type === 'rto') {
                 $rtoOrders[] = $itemData;
+            } elseif ($type === 'ndr') {
+                $ndrOrders[] = $itemData;
             } elseif ($type === 'lost') {
                 $lostOrders[] = $itemData;
             }
@@ -278,9 +287,11 @@ final class DashboardService implements DashboardServiceInterface
         return [
             'total_count' => count($all),
             'rto_count' => count($rtoOrders),
+            'ndr_count' => count($ndrOrders),
             'lost_count' => count($lostOrders),
             'cancelled_count' => 0,
             'rto_orders' => $rtoOrders,
+            'ndr_orders' => $ndrOrders,
             'lost_orders' => $lostOrders,
             'cancelled_orders' => [],
             'all_orders' => $all,
