@@ -277,6 +277,8 @@ final class FulfillmentController extends Controller
             ->orderBy('id', 'asc')
             ->get();
 
+        $siblingKeepsLogs = $this->hasSiblingRequirementWithSpend($reqs, $index, array_filter([$name, $oldName, $specName]));
+
         if ($existingLogs->isNotEmpty()) {
             if ($hasProcurementInputs) {
                 if ($purchasedQty > 0 || $totalAmount > 0) {
@@ -291,13 +293,13 @@ final class FulfillmentController extends Controller
                         'total_amount' => $totalAmount,
                     ]);
 
-                    // Delete any remaining duplicate logs for this item so the total matches exactly
-                    if ($existingLogs->count() > 1) {
+                    // Delete any remaining duplicate logs for this item unless a sibling requirement shares the same name
+                    if ($existingLogs->count() > 1 && ! $siblingKeepsLogs) {
                         $project->procurementLogs()
                             ->whereIn('id', $existingLogs->slice(1)->pluck('id'))
                             ->delete();
                     }
-                } else {
+                } elseif (! $siblingKeepsLogs) {
                     // If user set procured qty and spend to 0, delete logs for this item
                     $project->procurementLogs()
                         ->whereIn('id', $existingLogs->pluck('id'))
@@ -356,8 +358,10 @@ final class FulfillmentController extends Controller
             $specName = trim($matches[1]);
         }
 
-        // Delete any procurement logs associated with this requirement item
-        if ($reqName !== '') {
+        $siblingKeepsLogs = $this->hasSiblingRequirementWithSpend($reqs, $index, array_filter([$reqName, $specName]));
+
+        // Delete any procurement logs associated with this requirement item unless a sibling shares the name
+        if ($reqName !== '' && ! $siblingKeepsLogs) {
             $project->procurementLogs()
                 ->where(function ($q) use ($reqName, $specName) {
                     $q->where('item_name', $reqName);
@@ -436,6 +440,19 @@ final class FulfillmentController extends Controller
     }
 
 
+
+    private function hasSiblingRequirementWithSpend(array $reqs, int $excludeIndex, array $names): bool
+    {
+        return collect($reqs)->contains(function ($r, $i) use ($excludeIndex, $names) {
+            if ($i === $excludeIndex) {
+                return false;
+            }
+            $rName = trim((string) ($r['name'] ?? ''));
+            $matchesName = collect($names)->contains(fn ($n) => $n !== '' && strcasecmp($rName, (string) $n) === 0);
+
+            return $matchesName && ((float) ($r['total_amount'] ?? 0) > 0 || (int) ($r['purchased_qty'] ?? 0) > 0);
+        });
+    }
 
     private function syncFulfillmentFromLogs(Project $project): void
     {

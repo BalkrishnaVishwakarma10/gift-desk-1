@@ -471,5 +471,65 @@ class ProjectFulfillmentTest extends TestCase
         $afterResponse->assertSee('2,100.00');
         $afterResponse->assertDontSee('3,100.00');
     }
+
+    public function test_spend_breakdown_includes_unlogged_requirements_progress_and_duplicate_names_and_survives_project_edit(): void
+    {
+        $project = Project::query()->create([
+            'name' => 'Intas Spend Parity Project',
+            'client_name' => 'Intas Corp',
+            'code' => 'INT-SPEND-1',
+            'project_value' => 100000.00,
+            'project_requirements' => [
+                ['category' => 'other', 'name' => 'Tape', 'quantity' => 15, 'purchased_qty' => 15, 'amount_per_unit' => 85.00, 'total_amount' => 1275.00],
+                ['category' => 'other', 'name' => 'Tape', 'quantity' => 3, 'purchased_qty' => 0, 'amount_per_unit' => 0.00, 'total_amount' => 0.00],
+                ['category' => 'other', 'name' => 'Bamboo Stick', 'quantity' => 100, 'purchased_qty' => 100, 'amount_per_unit' => 12.36, 'total_amount' => 1236.00],
+                ['category' => 'other', 'name' => 'Labour', 'quantity' => 100, 'purchased_qty' => 100, 'amount_per_unit' => 309.00, 'total_amount' => 30900.00],
+            ],
+        ]);
+
+        // Only Bamboo Stick has a procurement log; Tape and Labour spend reside in fulfillment progress / project requirements
+        $project->procurementLogs()->create([
+            'user_id' => $this->user->id,
+            'category' => 'other',
+            'item_name' => 'Bamboo Stick',
+            'quantity_added' => 100,
+            'amount_per_unit' => 12.36,
+            'total_amount' => 1236.00,
+        ]);
+
+        $fulfillment = $project->getOrCreateFulfillment();
+        $fulfillment->update([
+            'requirements_progress' => [
+                ['category' => 'other', 'name' => 'Tape', 'target_qty' => 15, 'purchased_qty' => 15, 'spend_amount' => 1275.00],
+                ['category' => 'other', 'name' => 'Tape', 'target_qty' => 3, 'purchased_qty' => 0, 'spend_amount' => 0.00],
+                ['category' => 'other', 'name' => 'Bamboo Stick', 'target_qty' => 100, 'purchased_qty' => 100, 'spend_amount' => 1236.00],
+                ['category' => 'other', 'name' => 'Labour', 'target_qty' => 100, 'purchased_qty' => 100, 'spend_amount' => 30900.00],
+            ],
+        ]);
+
+        // Simulate Project Edit stripping spend keys from incoming project_requirements payload
+        app(\App\Services\Contracts\ProjectServiceInterface::class)->update($project->fresh(), [
+            'name' => 'Intas Spend Parity Project Updated',
+            'project_requirements' => [
+                ['category' => 'other', 'name' => 'Tape', 'quantity' => 15],
+                ['category' => 'other', 'name' => 'Tape', 'quantity' => 3],
+                ['category' => 'other', 'name' => 'Bamboo Stick', 'quantity' => 100],
+                ['category' => 'other', 'name' => 'Labour', 'quantity' => 100],
+            ],
+        ]);
+
+        $project->refresh();
+        $this->assertEquals(1275.00, (float) $project->project_requirements[0]['total_amount']);
+        $this->assertEquals(30900.00, (float) $project->project_requirements[3]['total_amount']);
+
+        // Resetting the duplicate 0-qty Tape row must not delete Tape (15 qty) spend
+        $this->actingAs($this->user)->post(route('fulfillment.requirements.reset', [$project, 1]))
+            ->assertRedirect(route('fulfillment.show', $project));
+
+        // Expected Total Spent = 1,275 + 1,236 + 30,900 = 33,411.00 (without double counting 1,236)
+        $response = $this->actingAs($this->user)->get(route('fulfillment.show', $project));
+        $response->assertOk();
+        $response->assertSee('33,411.00');
+    }
 }
 
