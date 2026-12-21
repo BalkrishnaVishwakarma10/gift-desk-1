@@ -44,7 +44,7 @@ final class ProjectService implements ProjectServiceInterface
 
     public function update(Project $project, array $data): Project
     {
-        $this->processPlantItems($data);
+        $this->processPlantItems($data, is_array($project->project_requirements) ? $project->project_requirements : []);
 
         $before = $project->toArray();
         $updated = $this->projects->update($project, $data);
@@ -84,25 +84,62 @@ final class ProjectService implements ProjectServiceInterface
         return $updated;
     }
 
-    private function processPlantItems(array &$data): void
+    private function processPlantItems(array &$data, array $existingRequirements = []): void
     {
         if (isset($data['project_requirements']) && is_array($data['project_requirements'])) {
             $cleanedReqs = [];
             $plantItems = [];
             $plantNames = [];
             $brandingArr = [];
+            $usedExistingIndices = [];
 
-            foreach ($data['project_requirements'] as $req) {
+            foreach ($data['project_requirements'] as $reqIdx => $req) {
                 $category = trim((string) ($req['category'] ?? ''));
                 $name = trim((string) ($req['name'] ?? ''));
                 $quantity = max(0, (int) ($req['quantity'] ?? 0));
 
                 if ($category !== '' && $name !== '') {
-                    $cleanedReqs[] = [
+                    $reqEntry = [
                         'category' => $category,
                         'name' => $name,
                         'quantity' => $quantity,
                     ];
+
+                    // Preserve existing procurement spend metadata when updating a project
+                    $matchedExisting = null;
+                    if (
+                        isset($existingRequirements[$reqIdx])
+                        && ! in_array($reqIdx, $usedExistingIndices, true)
+                        && strcasecmp((string) ($existingRequirements[$reqIdx]['category'] ?? ''), $category) === 0
+                        && strcasecmp(trim((string) ($existingRequirements[$reqIdx]['name'] ?? '')), $name) === 0
+                    ) {
+                        $matchedExisting = $existingRequirements[$reqIdx];
+                        $usedExistingIndices[] = $reqIdx;
+                    } else {
+                        foreach ($existingRequirements as $eIdx => $eReq) {
+                            if (in_array($eIdx, $usedExistingIndices, true)) {
+                                continue;
+                            }
+                            if (
+                                strcasecmp((string) ($eReq['category'] ?? ''), $category) === 0
+                                && strcasecmp(trim((string) ($eReq['name'] ?? '')), $name) === 0
+                            ) {
+                                $matchedExisting = $eReq;
+                                $usedExistingIndices[] = $eIdx;
+                                break;
+                            }
+                        }
+                    }
+
+                    if ($matchedExisting !== null) {
+                        foreach (['purchased_qty', 'amount_per_unit', 'total_amount'] as $spendKey) {
+                            if (array_key_exists($spendKey, $matchedExisting)) {
+                                $reqEntry[$spendKey] = $matchedExisting[$spendKey];
+                            }
+                        }
+                    }
+
+                    $cleanedReqs[] = $reqEntry;
 
                     if ($category === 'plants_name') {
                         $plantItems[] = ['name' => $name, 'quantity' => $quantity];

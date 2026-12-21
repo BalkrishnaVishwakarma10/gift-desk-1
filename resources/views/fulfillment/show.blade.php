@@ -78,38 +78,88 @@
                     ],
                 ];
 
-                $loggedItemNames = [];
-                foreach ($project->procurementLogs as $log) {
-                    $cat = strtolower((string) $log->category);
-                    $key = match(true) {
-                        stripos($cat, 'plant') !== false => 'plants',
-                        stripos($cat, 'pot') !== false => 'pots',
-                        stripos($cat, 'box') !== false || stripos($cat, 'pack') !== false => 'boxes',
-                        stripos($cat, 'brand') !== false => 'branding',
+                $resolveSpendCategory = static function (string $cat): string {
+                    $c = strtolower($cat);
+
+                    return match (true) {
+                        str_contains($c, 'plant') => 'plants',
+                        str_contains($c, 'pot') => 'pots',
+                        str_contains($c, 'box') || str_contains($c, 'pack') => 'boxes',
+                        str_contains($c, 'brand') => 'branding',
                         default => 'other',
                     };
-                    $categorySpend[$key]['amount'] += (float) $log->total_amount;
+                };
+
+                $normalizeItemName = static fn (?string $name): string => strtolower(trim((string) $name));
+                $normalizeBaseName = static fn (?string $name): string => trim((string) preg_replace('/\s*\([^)]*\)$/', '', strtolower(trim((string) $name))));
+
+                $logPools = [];
+                foreach ($project->procurementLogs as $log) {
+                    $key = $resolveSpendCategory((string) $log->category);
+                    $amt = (float) $log->total_amount;
+                    $categorySpend[$key]['amount'] += $amt;
                     $categorySpend[$key]['count'] += 1;
-                    $logName = strtolower(trim((string) $log->item_name));
-                    $loggedItemNames[] = $logName;
-                    $loggedItemNames[] = strtolower(trim(preg_replace('/\s*\([^)]*\)$/', '', $logName)));
+
+                    $logPools[] = [
+                        'exact' => $normalizeItemName($log->item_name),
+                        'base' => $normalizeBaseName($log->item_name),
+                        'remaining' => $amt,
+                    ];
                 }
 
-                // Also include any direct requirement spend that was not logged as a batch
-                foreach ($project->requirements_list as $reqItem) {
-                    $reqNameKey = strtolower(trim((string) ($reqItem['name'] ?? '')));
-                    $reqBaseKey = strtolower(trim(preg_replace('/\s*\([^)]*\)$/', '', $reqNameKey)));
-                    $directAmt = (float) ($reqItem['total_amount'] ?? 0);
-                    if ($directAmt > 0 && ! in_array($reqNameKey, $loggedItemNames, true) && ! in_array($reqBaseKey, $loggedItemNames, true)) {
-                        $cat = strtolower((string) ($reqItem['category'] ?? 'other'));
-                        $key = match(true) {
-                            stripos($cat, 'plant') !== false => 'plants',
-                            stripos($cat, 'pot') !== false => 'pots',
-                            stripos($cat, 'box') !== false || stripos($cat, 'pack') !== false => 'boxes',
-                            stripos($cat, 'brand') !== false => 'branding',
-                            default => 'other',
-                        };
-                        $categorySpend[$key]['amount'] += $directAmt;
+                $consumeLogPool = static function (string $field, string $target, float $needed) use (&$logPools): float {
+                    if ($target === '' || $needed <= 0) {
+                        return 0.0;
+                    }
+                    $taken = 0.0;
+                    foreach ($logPools as &$pool) {
+                        if ($pool['remaining'] > 0 && $pool[$field] === $target) {
+                            $take = min($needed - $taken, $pool['remaining']);
+                            $pool['remaining'] -= $take;
+                            $taken += $take;
+                            if ($taken >= $needed) {
+                                break;
+                            }
+                        }
+                    }
+                    unset($pool);
+
+                    return $taken;
+                };
+
+                // Include any requirement spend (from project_requirements or fulfillment.requirements_progress)
+                // that is not already accounted for by procurementLogs
+                $savedProgressList = is_array($fulfillment->requirements_progress) ? $fulfillment->requirements_progress : [];
+                foreach ($project->requirements_list as $reqIdx => $reqItem) {
+                    $reqNameKey = $normalizeItemName($reqItem['name'] ?? '');
+                    $reqBaseKey = $normalizeBaseName($reqItem['name'] ?? '');
+
+                    $savedProg = $savedProgressList[$reqIdx] ?? null;
+                    $progNameKey = $normalizeItemName($savedProg['name'] ?? '');
+                    $progBaseKey = $normalizeBaseName($savedProg['name'] ?? '');
+                    $progMatches = is_array($savedProg) && (
+                        $progNameKey === ''
+                        || $progNameKey === $reqNameKey
+                        || ($reqBaseKey !== '' && $progBaseKey === $reqBaseKey)
+                    );
+
+                    $reqAmt = (float) ($reqItem['total_amount'] ?? 0);
+                    $progAmt = $progMatches ? (float) ($savedProg['spend_amount'] ?? 0) : 0.0;
+                    $directAmt = max($reqAmt, $progAmt);
+
+                    if ($directAmt <= 0) {
+                        continue;
+                    }
+
+                    $covered = $consumeLogPool('exact', $reqNameKey, $directAmt);
+                    if ($covered < $directAmt) {
+                        $covered += $consumeLogPool('base', $reqBaseKey, $directAmt - $covered);
+                    }
+
+                    $unloggedAmt = round($directAmt - $covered, 2);
+                    if ($unloggedAmt > 0) {
+                        $key = $resolveSpendCategory((string) ($reqItem['category'] ?? 'other'));
+                        $categorySpend[$key]['amount'] += $unloggedAmt;
                         $categorySpend[$key]['count'] += 1;
                     }
                 }
@@ -285,7 +335,7 @@
                                             }
                                         }
 
-                                        $spendAmount = (float) ($savedItem['spend_amount'] ?? 0.00);
+                                        $spendAmount = (float) ($savedItem['spend_amount'] ?? ($req['total_amount'] ?? 0.00));
 
                                         $progressPct = (int) min(100, round(($purchasedQty / $targetQty) * 100));
 
