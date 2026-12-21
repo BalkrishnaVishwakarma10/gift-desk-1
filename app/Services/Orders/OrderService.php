@@ -276,6 +276,25 @@ final class OrderService implements OrderServiceInterface
             return $updated;
         });
 
+        if (
+            strtolower((string) ($before['status'] ?? '')) !== 'cancelled'
+            && strtolower((string) ($updated->status ?? '')) === 'cancelled'
+            && ($updated->rto_decision ?? null) !== 'closed'
+        ) {
+            $this->activityLogger->record(
+                module: Module::ORDERS,
+                action: 'cancel_order',
+                previousValue: ['status' => $before['status'] ?? null],
+                newValue: ['status' => $updated->status],
+                status: 'success',
+                metadata: [
+                    'order_id' => $updated->id,
+                    'order_number' => $updated->order_number,
+                    'summary' => "Order #{$updated->order_number} marked as cancelled",
+                ]
+            );
+        }
+
         return $updated;
     }
 

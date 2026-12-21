@@ -373,6 +373,7 @@ class ShipmozoService
                         'ship_id' => $shipId,
                         'reference_id' => $refId,
                         'shipmozo_order_id' => $shipId,
+                        'booked_by' => auth()->id(),
                         'push_response' => $pushResponse,
                     ],
                     'awb_response' => $pushResponse,

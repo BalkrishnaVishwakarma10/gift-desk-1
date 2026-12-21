@@ -958,6 +958,7 @@
                     @php
                         $eventLabel = $event['label'] ?? $event['action'] ?? 'Tracking Event';
                         $eventLocation = $event['location'] ?? '';
+                        $eventUser = ($event['type'] ?? '') !== 'tracking_event' ? ($event['user'] ?? '') : '';
                         $eventDate = $event['date'] ?? null;
                         $isLatest = $index === 0;
                     @endphp
@@ -965,7 +966,7 @@
                         {{-- Bullet Dot --}}
                         <div style="position: absolute; left: -28px; top: 3px; width: 12px; height: 12px; border-radius: 50%; background: {{ $isLatest ? 'var(--color-brand, #2f6d4f)' : '#cbd5e1' }}; border: 2px solid var(--color-surface, #fff); box-shadow: 0 0 0 2px {{ $isLatest ? 'var(--color-brand-soft, #e6f0ea)' : 'transparent' }}; z-index: 2;"></div>
 
-                        {{-- Status & Location --}}
+                        {{-- Status, Location & Gift Desk User --}}
                         <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                             <strong style="font-size: 0.88rem; font-weight: 700; color: var(--color-text);">
                                 {{ $eventLabel }}
@@ -973,6 +974,12 @@
                             @if(!empty($eventLocation))
                                 <span style="font-size: 0.74rem; font-weight: 500; color: var(--color-muted); background: var(--color-surface-alt, #f7f8fa); padding: 1px 6px; border-radius: 4px; border: 1px solid var(--color-border);">
                                     Location: {{ $eventLocation }}
+                                </span>
+                            @endif
+                            @if(!empty($eventUser))
+                                <span style="display: inline-flex; align-items: center; gap: 4px; font-size: 0.74rem; font-weight: 600; color: var(--color-brand, #2f6d4f); background: rgba(47, 109, 79, 0.08); padding: 1px 7px; border-radius: 4px; border: 1px solid rgba(47, 109, 79, 0.18);">
+                                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                                    By: {{ $eventUser }}
                                 </span>
                             @endif
                         </div>
