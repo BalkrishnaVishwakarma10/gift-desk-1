@@ -3702,6 +3702,20 @@
         }, 180);
     };
 
+    function buildOrderNoteHtml(note) {
+        const savedAt = note.created_at_formatted || note.created_at_human || '';
+        const relativeTitle = note.created_at_human || savedAt;
+        return `
+            <div class="note-item" style="background:var(--color-surface-alt, rgba(0,0,0,0.02)); border:1px solid var(--color-border); border-radius:8px; padding:9px 12px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:4px;">
+                    <span style="font-weight:700; font-size:0.78rem; color:var(--color-text);">${escapeNoteHtml(note.user_name)}</span>
+                    <span class="note-timestamp" style="font-size:0.71rem; color:var(--color-muted); white-space:nowrap; font-variant-numeric:tabular-nums;" title="${escapeNoteHtml(relativeTitle)}">${escapeNoteHtml(savedAt)}</span>
+                </div>
+                <div style="font-size:0.82rem; color:var(--color-text); line-height:1.4; white-space:pre-wrap; word-break:break-word;">${escapeNoteHtml(note.note)}</div>
+            </div>
+        `;
+    }
+
     function renderOrderNotes(notes) {
         const listEl = document.getElementById('modal-notes-list');
         if (!listEl) return;
@@ -3717,20 +3731,7 @@
             return;
         }
 
-        let html = '';
-        notes.forEach(n => {
-            html += `
-                <div class="note-item" style="background:var(--color-surface-alt, rgba(0,0,0,0.02)); border:1px solid var(--color-border); border-radius:8px; padding:9px 12px;">
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-                        <span style="font-weight:700; font-size:0.78rem; color:var(--color-text);">${escapeNoteHtml(n.user_name)}</span>
-                        <span style="font-size:0.71rem; color:var(--color-muted);" title="${escapeNoteHtml(n.created_at_formatted)}">${escapeNoteHtml(n.created_at_human || n.created_at_formatted)}</span>
-                    </div>
-                    <div style="font-size:0.82rem; color:var(--color-text); line-height:1.4; white-space:pre-wrap; word-break:break-word;">${escapeNoteHtml(n.note)}</div>
-                </div>
-            `;
-        });
-
-        listEl.innerHTML = html;
+        listEl.innerHTML = notes.map(buildOrderNoteHtml).join('');
         listEl.scrollTop = listEl.scrollHeight;
     }
 
@@ -3790,17 +3791,7 @@
 
                 // Append new note
                 const listEl = document.getElementById('modal-notes-list');
-                const newNoteDiv = document.createElement('div');
-                newNoteDiv.className = 'note-item';
-                newNoteDiv.style.cssText = 'background:var(--color-surface-alt, rgba(0,0,0,0.02)); border:1px solid var(--color-border); border-radius:8px; padding:9px 12px;';
-                newNoteDiv.innerHTML = `
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-                        <span style="font-weight:700; font-size:0.78rem; color:var(--color-text);">${escapeNoteHtml(data.note.user_name)}</span>
-                        <span style="font-size:0.71rem; color:var(--color-muted);" title="${escapeNoteHtml(data.note.created_at_formatted)}">${escapeNoteHtml(data.note.created_at_human || data.note.created_at_formatted)}</span>
-                    </div>
-                    <div style="font-size:0.82rem; color:var(--color-text); line-height:1.4; white-space:pre-wrap; word-break:break-word;">${escapeNoteHtml(data.note.note)}</div>
-                `;
-                listEl.appendChild(newNoteDiv);
+                listEl.insertAdjacentHTML('beforeend', buildOrderNoteHtml(data.note));
                 listEl.scrollTop = listEl.scrollHeight;
 
                 // Update row note badge & button

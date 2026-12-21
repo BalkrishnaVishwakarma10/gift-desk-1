@@ -218,7 +218,7 @@ final class OrderController extends Controller
 
     public function show(Order $order): View
     {
-        $order->load(['project', 'items', 'rtoDecidedByUser', 'orderNotes.user']);
+        $order->load(['project', 'items', 'rtoDecidedByUser', 'orderNotes.user', 'manifest.creator', 'manifestItem.manifest.creator']);
 
         // Fetch ShipmentLog entries
         $shipmentLogs = ShipmentLog::query()
@@ -228,31 +228,57 @@ final class OrderController extends Controller
 
         $isShipmentBooked = $shipmentLogs->isNotEmpty() || ! in_array($order->shipment_status, ['not_booked', null], true);
 
-        // Load all users to look up shipment log actions user names
+        // Load all users to resolve Gift Desk actor names
         $users = User::all()->keyBy('id');
+        $resolveUserName = static fn (mixed $userId = null, ?string $fallbackName = null): ?string =>
+            ($userId !== null && $userId !== '' && $users->has((int) $userId))
+                ? $users->get((int) $userId)->name
+                : (trim((string) ($fallbackName ?? '')) ?: null);
+
+        // Preload order-related ActivityLogs
+        $orderActivityLogs = ActivityLog::query()
+            ->with('user')
+            ->where(function ($query) use ($order) {
+                $query->where('metadata->order_id', $order->id)
+                    ->orWhere('new_value->id', $order->id)
+                    ->orWhere('previous_value->id', $order->id);
+            })
+            ->get();
 
         $initialEvents = [];
         $actionEvents = [];
         $courierEvents = [];
         $seenKeys = [];
 
-        // 1. Order Created lifecycle event
+        // 1. Order Created / Imported lifecycle event
         if ($order->created_at || $order->order_date) {
-            $createLog = ActivityLog::query()
-                ->with(['user'])
-                ->where('module', 'Orders')
-                ->where(function ($query) use ($order) {
-                    $query->where('new_value->id', $order->id)
-                        ->orWhere('metadata->order_id', $order->id);
-                })
-                ->whereIn('action', ['create', 'import'])
-                ->oldest()
+            $createLog = $orderActivityLogs
+                ->filter(fn ($l) => strtolower((string) $l->module) === 'orders' && in_array($l->action, ['create', 'import'], true))
+                ->sortBy('created_at')
                 ->first();
+
+            if (! $createLog && $order->imported_from === 'csv') {
+                $createLog = ActivityLog::query()
+                    ->with('user')
+                    ->whereIn('module', ['orders', 'Orders'])
+                    ->where('action', 'import')
+                    ->latest()
+                    ->limit(50)
+                    ->get()
+                    ->first(function (ActivityLog $log) use ($order): bool {
+                        $meta = is_array($log->metadata) ? $log->metadata : [];
+
+                        return in_array((int) $order->id, array_map('intval', $meta['order_ids'] ?? []), true)
+                            || in_array((string) $order->order_number, $meta['order_numbers'] ?? [], true);
+                    });
+            }
 
             // Sourced directly from orders table
             $createdDate = $order->created_at ?? ($order->order_date ? \Carbon\Carbon::parse($order->order_date) : ($createLog?->created_at ?? now()));
-            $createdUser = $createLog?->user?->name ?? 'System';
-            $createAction = $createLog && $createLog->action === 'import' ? 'Order Imported' : 'Order Created';
+            $createdUser = $resolveUserName($createLog?->user_id, $createLog?->user?->name);
+            $createAction = ($createLog && $createLog->action === 'import') || $order->imported_from === 'csv'
+                ? 'Order Imported'
+                : 'Order Created';
 
             $initialEvents[] = [
                 'type' => 'lifecycle',
@@ -281,11 +307,20 @@ final class OrderController extends Controller
             || in_array(strtolower((string) $order->shipment_status), ['booked', 'manifest_pending', 'manifested', 'shipped', 'in_transit', 'ofd', 'ndr', 'delivered', 'rto', 'rto_delivered', 'cancelled'], true);
 
         if ($hasBooking) {
+            $bookingUserLog = $shipmentLogs
+                ->where('shipment_status', 'booked')
+                ->sortByDesc('id')
+                ->first(fn ($l) => ! empty($l->metadata['booked_by']) || ! empty($l->metadata['user_id']) || ! empty($l->metadata['booked_by_name']))
+                ?? $bookingLog;
+            $bookingActLog = $orderActivityLogs->firstWhere('action', 'manual_booking');
+
             $bookingDate = $bookingLog?->created_at ?? ($order->shipped_at ?? $order->created_at);
             $bookingCourier = $order->courier_name ?: ($bookingLog?->courier_name ?: 'Courier');
             $bookingAwb = $order->awb_number ?: ($bookingLog?->tracking_number ?: '');
-            $bookingUserId = $bookingLog?->metadata['user_id'] ?? $bookingLog?->metadata['booked_by'] ?? null;
-            $bookingUser = $bookingUserId && $users->has($bookingUserId) ? $users->get($bookingUserId)->name : $bookingCourier;
+            $bookingUser = $resolveUserName(
+                $bookingUserLog?->metadata['booked_by'] ?? $bookingUserLog?->metadata['user_id'] ?? $bookingActLog?->user_id,
+                $bookingUserLog?->metadata['booked_by_name'] ?? $bookingActLog?->user?->name
+            );
 
             $bookingDesc = "Shipment booked via {$bookingCourier}" . ($bookingAwb ? " (AWB: {$bookingAwb})" : '');
             $initialEvents[] = [
@@ -323,6 +358,23 @@ final class OrderController extends Controller
                 ? $actualManifestDate
                 : ($actualManifestDate ? \Carbon\Carbon::parse($actualManifestDate) : now());
 
+            $manifestUserLog = $shipmentLogs
+                ->filter(fn ($l) => in_array($l->shipment_status, ['manifested', 'shipped'], true))
+                ->sortByDesc('id')
+                ->first(fn ($l) => ! empty($l->metadata['user_id']) || ! empty($l->metadata['created_by']))
+                ?? $manifestLog;
+            $manifestActLog = $orderActivityLogs->firstWhere('action', 'manifest_order');
+
+            $manifestUser = $resolveUserName(
+                $manifestUserLog?->metadata['user_id']
+                    ?? $manifestUserLog?->metadata['created_by']
+                    ?? $manifestActLog?->user_id
+                    ?? $manifestObj?->created_by,
+                $manifestActLog?->user?->name
+                    ?? $manifestObj?->creator?->name
+                    ?? (($manifestObj?->manager_name && $manifestObj->manager_name !== 'Manager') ? $manifestObj->manager_name : null)
+            );
+
             $manifestCode = $manifestIdVal ? 'MFT-'.str_pad((string) $manifestIdVal, 4, '0', STR_PAD_LEFT) : '';
             $manifestIdRef = $manifestIdVal ? "Manifest #{$manifestIdVal}" : '';
             $manifestDesc = 'Shipment manifested and handed over to courier'.($manifestCode ? " ({$manifestCode}" . ($manifestIdRef ? " · {$manifestIdRef}" : '') . ")" : '');
@@ -338,29 +390,52 @@ final class OrderController extends Controller
                 'description' => $manifestDesc,
                 'details' => $manifestDesc,
                 'status' => 'info',
-                'user' => 'Warehouse',
+                'user' => $manifestUser,
             ];
         }
 
-        // 4. Special internal shipment logs (excluding manifested and booked to prevent duplication)
-        foreach ($shipmentLogs as $log) {
-            if (empty($log->awb_response)) {
-                $logStatus = strtolower((string) $log->shipment_status);
-                if (in_array($logStatus, ['manifested', 'booked', 'shipped'], true)) {
-                    continue; // Skip duplicate manifest or booking entries
-                }
+        $hasReshipActivity = $orderActivityLogs->contains(fn ($l) => $l->action === 'rto_reship');
 
+        // 4. Special internal Gift Desk shipment logs
+        foreach ($shipmentLogs as $log) {
+            $logStatus = strtolower((string) $log->shipment_status);
+            if (in_array($logStatus, ['manifested', 'booked', 'shipped', 'draft'], true)) {
+                continue;
+            }
+            if ($logStatus === 'rto_reship' && $hasReshipActivity) {
+                continue;
+            }
+
+            $meta = is_array($log->metadata) ? $log->metadata : [];
+            $isInternalAction = empty($log->awb_response)
+                || in_array($logStatus, ['cancelled', 'lost', 'rto_reship', 'manifest_pending'], true)
+                || ! empty($meta['user_id']);
+
+            if ($isInternalAction) {
                 $label = match ($logStatus) {
                     'manifest_pending' => 'Shipment Manifest Pending',
                     'cancelled' => 'Shipment Booking Cancelled',
                     'lost' => 'Shipment Marked as Lost',
+                    'rto_delivered' => 'Shipment Marked as RTO Delivered',
                     default => 'Shipment ' . ucwords(str_replace('_', ' ', $logStatus)),
                 };
 
-                $logLocation = match ($logStatus) {
-                    'manifested' => $manifestLocation,
-                    default => $warehouseLocation,
+                $fallbackActLog = match ($logStatus) {
+                    'cancelled' => $orderActivityLogs->firstWhere('action', 'cancel_booking'),
+                    'lost' => $orderActivityLogs->firstWhere('action', 'mark_shipment_lost'),
+                    'rto_delivered' => $orderActivityLogs->firstWhere('action', 'mark_rto_delivered'),
+                    'manifest_pending' => $orderActivityLogs->firstWhere('action', 'manifest_pending'),
+                    default => null,
                 };
+
+                $logUser = $resolveUserName(
+                    $meta['cancelled_by']
+                        ?? $meta['marked_by']
+                        ?? $meta['decided_by']
+                        ?? $meta['user_id']
+                        ?? $fallbackActLog?->user_id,
+                    $meta['marked_by_name'] ?? $meta['decided_by_name'] ?? $fallbackActLog?->user?->name
+                );
 
                 $logDate = $log->created_at ?? now();
                 $actionEvents[] = [
@@ -368,27 +443,21 @@ final class OrderController extends Controller
                     'order_seq' => 4,
                     'label' => $label,
                     'action' => $label,
-                    'location' => $logLocation,
+                    'location' => $warehouseLocation,
                     'timestamp' => $logDate->toIso8601String(),
                     'date' => $logDate,
                     'description' => $log->remarks ?: ($log->cancel_reason ? 'Reason: '.$log->cancel_reason : $label),
                     'details' => $log->remarks ?: $label,
                     'status' => in_array($logStatus, ['cancelled', 'lost', 'damaged'], true) ? 'danger' : 'info',
-                    'user' => $log->courier_name ?: 'Warehouse',
+                    'user' => $logUser,
                 ];
             }
         }
 
-        // 5. Activity Logs for Manifest Cancellation or other special actions
-        $orderActivityLogs = ActivityLog::query()
-            ->where(function ($query) use ($order) {
-                $query->where('metadata->order_id', $order->id)
-                    ->orWhere('new_value->id', $order->id)
-                    ->orWhere('previous_value->id', $order->id);
-            })
-            ->get();
-
+        // 5. Activity Logs for Manifest Cancellation or other Gift Desk special actions
         foreach ($orderActivityLogs as $actLog) {
+            $actUser = $resolveUserName($actLog->user_id, $actLog->user?->name);
+
             if ($actLog->action === 'cancel_manifest') {
                 $manifestId = $actLog->metadata['manifest_id'] ?? null;
                 $actDesc = $actLog->metadata['remarks'] ?? ($manifestId ? "Manifest #{$manifestId} cancelled — reverted to booked" : 'Manifest cancelled');
@@ -403,7 +472,7 @@ final class OrderController extends Controller
                     'description' => $actDesc,
                     'details' => $actDesc,
                     'status' => 'warning',
-                    'user' => $actLog->user?->name ?? 'User',
+                    'user' => $actUser,
                 ];
             } elseif ($actLog->action === 'incident_close') {
                 $disposition = $actLog->metadata['disposition'] ?? ($order->rto_disposition ?? 'closed');
@@ -427,7 +496,7 @@ final class OrderController extends Controller
                     'description' => $reasonNote,
                     'details' => $reasonNote,
                     'status' => 'danger',
-                    'user' => $actLog->user?->name ?? 'User',
+                    'user' => $actUser,
                 ];
             } elseif ($actLog->action === 'rto_reship') {
                 $actionEvents[] = [
@@ -441,7 +510,21 @@ final class OrderController extends Controller
                     'description' => $order->rto_decision_notes ?: 'Order marked for reshipping.',
                     'details' => $order->rto_decision_notes ?: 'Order marked for reshipping.',
                     'status' => 'info',
-                    'user' => $actLog->user?->name ?? 'User',
+                    'user' => $actUser,
+                ];
+            } elseif ($actLog->action === 'cancel_order') {
+                $actionEvents[] = [
+                    'type' => 'activity',
+                    'order_seq' => 6,
+                    'label' => 'Order Cancelled',
+                    'action' => 'Order Cancelled',
+                    'location' => $warehouseLocation,
+                    'timestamp' => $actLog->created_at->toIso8601String(),
+                    'date' => $actLog->created_at,
+                    'description' => "Order #{$order->order_number} marked as cancelled",
+                    'details' => "Order #{$order->order_number} marked as cancelled",
+                    'status' => 'danger',
+                    'user' => $actUser,
                 ];
             }
         }
@@ -1099,8 +1182,9 @@ final class OrderController extends Controller
         $project = Project::query()->find($projectId);
         $projectName = $project?->name ?? "Project #{$projectId}";
 
-        ActivityLogger::withoutAuditing(function () use ($rows, $projectId): void {
-            DB::transaction(function () use ($rows, $projectId): void {
+        $importedOrderIds = [];
+        ActivityLogger::withoutAuditing(function () use ($rows, $projectId, &$importedOrderIds): void {
+            DB::transaction(function () use ($rows, $projectId, &$importedOrderIds): void {
                 foreach ($rows as $row) {
                     $orderRecord = Order::query()->create([
                         'project_id' => $projectId,
@@ -1135,6 +1219,7 @@ final class OrderController extends Controller
                     ]);
 
                     $orderRecord->ensureItemsSynced();
+                    $importedOrderIds[] = $orderRecord->id;
                 }
             });
         });
@@ -1150,6 +1235,7 @@ final class OrderController extends Controller
                 'project_name' => $projectName,
                 'file_name' => $originalFileName,
                 'imported_count' => $rows->count(),
+                'order_ids' => $importedOrderIds,
                 'order_numbers' => $orderNumbers->take(10)->all(),
                 'summary' => "Imported {$rows->count()} orders for project '{$projectName}' from {$originalFileName}",
             ]
