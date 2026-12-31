@@ -1,0 +1,6 @@
+"$schema" = "https://open-api.netlify.com/netlify.schema.json"
+
+[build]
+  command = "composer install --no-dev --optimize-autoloader"
+  publish = "public"
+  environment = { PHP_VERSION = "8.3" }
