@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Modules\Rentals\Models\RentalSite;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -80,6 +81,11 @@ final class Project extends Model
     public function orders(): HasMany
     {
         return $this->hasMany(Order::class);
+    }
+
+    public function rentalSites(): HasMany
+    {
+        return $this->hasMany(RentalSite::class, 'project_id');
     }
 
     public function getRequirementsListAttribute(): array

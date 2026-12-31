@@ -35,6 +35,16 @@ final class AuthService implements AuthServiceInterface
 
         /** @var User $user */
         $user = Auth::user();
+        if ($user->is_active === false) {
+            Auth::guard()->logout();
+            request()->session()->invalidate();
+            request()->session()->regenerateToken();
+
+            throw ValidationException::withMessages([
+                'email' => 'Your account is inactive. Please contact an administrator.',
+            ]);
+        }
+
         $user->forceFill([
             'last_login_at' => now(),
             'last_login_ip' => request()->ip(),

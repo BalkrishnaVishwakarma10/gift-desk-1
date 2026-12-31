@@ -25,6 +25,15 @@ final class AuthenticatedSessionController extends Controller
             $request->string('password')->toString()
         );
 
+        $user = auth()->user();
+        if ($user && $user->isFieldStaff()) {
+            return redirect()->route('rentals.my-visits');
+        }
+
+        if ($request->input('desk') === 'rental_desk') {
+            return redirect()->route('rentals.dashboard');
+        }
+
         return redirect()->route('dashboard');
     }
 

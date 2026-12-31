@@ -406,17 +406,46 @@
     @stack('head')
 </head>
 <body>
+@php
+    $isRentalDesk = request()->routeIs('rentals.*');
+    $deskUser = auth()->user();
+@endphp
 <header class="topnav">
     <div class="topnav-inner">
-        <a class="brand" href="{{ route('dashboard') }}">
+        <a class="brand" href="{{ $deskUser?->isFieldStaff() ? route('rentals.my-visits') : ($isRentalDesk ? route('rentals.dashboard') : route('dashboard')) }}">
             <span class="brand-mark">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.5c-2.5-1.5-4.5-4-4.5-6.5 0-1.5 1-2.5 2.5-2.5 1.5 0 2 3.5 2 9z"/><path d="M12 20.5c2.5-1.5 4.5-4 4.5-6.5 0-1.5-1-2.5-2.5-2.5-1.5 0-2 3.5-2 9z"/></svg>
             </span>
-            <span>{{ config('app.name') }}</span>
+            <span>{{ $isRentalDesk ? 'Rental Desk' : config('app.name') }}</span>
         </a>
 
         <nav class="topnav-links">
-            @if(!isset($activeProject) || !$activeProject)
+            @if($deskUser?->isFieldStaff())
+                <a class="nav-link {{ request()->routeIs('rentals.my-visits') || request()->routeIs('rentals.visits.*') ? 'active' : '' }}" href="{{ route('rentals.my-visits') }}">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="m9 14 2 2 4-4"/></svg>
+                    My Visits
+                </a>
+            @elseif($isRentalDesk)
+                {{-- Dedicated Rental Desk Navigation (separated from Gift Desk) --}}
+                <a class="nav-link {{ request()->routeIs('rentals.dashboard') ? 'active' : '' }}" href="{{ route('rentals.dashboard') }}">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+                    Dashboard
+                </a>
+                <a class="nav-link {{ request()->routeIs('rentals.sites.*') ? 'active' : '' }}" href="{{ route('rentals.sites.index') }}">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-4a3 3 0 0 1 6 0v4"/></svg>
+                    Sites
+                </a>
+                <a class="nav-link {{ request()->routeIs('rentals.visits.*') || request()->routeIs('rentals.my-visits') ? 'active' : '' }}" href="{{ route('rentals.visits.index') }}">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                    Visits
+                </a>
+                @if($deskUser?->isAdmin())
+                    <a class="nav-link {{ request()->routeIs('rentals.staff.*') ? 'active' : '' }}" href="{{ route('rentals.staff.index') }}">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                        Staff
+                    </a>
+                @endif
+            @elseif(!isset($activeProject) || !$activeProject)
                 <a class="nav-link {{ request()->routeIs('dashboard') ? 'active' : '' }}" href="{{ route('dashboard') }}">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
                     Dashboard
@@ -425,7 +454,7 @@
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg>
                     Projects
                 </a>
-                @if(auth()->user()?->isAdmin())
+                @if($deskUser?->isAdmin())
                     <a class="nav-link {{ request()->routeIs('activity-logs.*') ? 'active' : '' }}" href="{{ route('activity-logs.index') }}">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>
                         Activity Logs
@@ -453,10 +482,12 @@
                     </a>
                 @endif
             @endif
+            @if($deskUser && !$deskUser->isFieldStaff() && !$isRentalDesk)
             <button type="button" class="nav-link" id="nav-export-report-btn" onclick="openExportModal()" style="background:transparent; border-top:none; border-left:none; border-right:none; cursor:pointer; font-family:inherit;">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
                 Export Report
             </button>
+            @endif
         </nav>
 
         <div class="topnav-user">
@@ -479,7 +510,7 @@
                     <div class="profile-dropdown-header">
                         <div class="profile-dropdown-name">{{ auth()->user()->name }}</div>
                         <div class="profile-dropdown-email">{{ auth()->user()->email }}</div>
-                        <span class="profile-dropdown-role">{{ auth()->user()->isAdmin() ? 'Admin' : 'Back Office' }}</span>
+                        <span class="profile-dropdown-role">{{ auth()->user()->isAdmin() ? 'Admin' : (auth()->user()->isFieldStaff() ? 'Field Staff' : 'Back Office') }}</span>
                     </div>
 
                     @if(auth()->user()?->isAdmin())
@@ -524,10 +555,19 @@
     </div>
 
     <nav class="mobile-nav" id="mobile-nav">
-        @if(!isset($activeProject) || !$activeProject)
+        @if($deskUser?->isFieldStaff())
+            <a class="nav-link {{ request()->routeIs('rentals.my-visits') || request()->routeIs('rentals.visits.*') ? 'active' : '' }}" href="{{ route('rentals.my-visits') }}">My Visits</a>
+        @elseif($isRentalDesk)
+            <a class="nav-link {{ request()->routeIs('rentals.dashboard') ? 'active' : '' }}" href="{{ route('rentals.dashboard') }}">Dashboard</a>
+            <a class="nav-link {{ request()->routeIs('rentals.sites.*') ? 'active' : '' }}" href="{{ route('rentals.sites.index') }}">Sites</a>
+            <a class="nav-link {{ request()->routeIs('rentals.visits.*') || request()->routeIs('rentals.my-visits') ? 'active' : '' }}" href="{{ route('rentals.visits.index') }}">Visits</a>
+            @if($deskUser?->isAdmin())
+                <a class="nav-link {{ request()->routeIs('rentals.staff.*') ? 'active' : '' }}" href="{{ route('rentals.staff.index') }}">Staff</a>
+            @endif
+        @elseif(!isset($activeProject) || !$activeProject)
             <a class="nav-link {{ request()->routeIs('dashboard') ? 'active' : '' }}" href="{{ route('dashboard') }}">Dashboard</a>
             <a class="nav-link {{ request()->routeIs('projects.*') ? 'active' : '' }}" href="{{ route('projects.index') }}">Projects</a>
-            @if(auth()->user()?->isAdmin())
+            @if($deskUser?->isAdmin())
                 <a class="nav-link {{ request()->routeIs('activity-logs.*') ? 'active' : '' }}" href="{{ route('activity-logs.index') }}">Activity Logs</a>
             @endif
         @else
@@ -541,7 +581,9 @@
                 <a class="nav-link {{ request()->routeIs('fulfillment.*') ? 'active' : '' }}" href="{{ route('fulfillment.show', $activeProject) }}">Fulfillment</a>
             @endif
         @endif
+        @if($deskUser && !$deskUser->isFieldStaff() && !$isRentalDesk)
         <button type="button" class="nav-link" onclick="openExportModal()" style="background:transparent; border:none; cursor:pointer; width:100%; text-align:left;">Export Report</button>
+        @endif
 
         @if(auth()->user()?->isAdmin())
             <a class="nav-link {{ request()->routeIs('profile.edit') ? 'active' : '' }}" href="{{ route('profile.edit') }}">Edit Profile</a>

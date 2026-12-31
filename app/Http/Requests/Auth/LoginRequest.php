@@ -18,6 +18,7 @@ final class LoginRequest extends FormRequest
         return [
             'email' => ['required', 'email'],
             'password' => ['required', 'string', 'min:8'],
+            'desk' => ['nullable', 'string', 'in:gift_desk,rental_desk'],
         ];
     }
 }

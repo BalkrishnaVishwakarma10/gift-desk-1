@@ -48,9 +48,12 @@ Route::get('/portal/projects/{token}', [ClientPortalController::class, 'show'])-
 Route::get('/portal/projects/{token}/export', [ClientPortalController::class, 'export'])->name('portal.project.export');
 
 Route::middleware('auth')->group(static function (): void {
-    // ── Common Authenticated Routes (Admin & Back Office) ──
-    Route::get('/dashboard', DashboardController::class)->name('dashboard');
+    // ── Common Authenticated Routes (All Roles) ──
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
+
+    // ── Office-Only Routes (Admin & Back Office; Field Staff redirected to My Visits) ──
+    Route::middleware('office')->group(static function (): void {
+        Route::get('/dashboard', DashboardController::class)->name('dashboard');
 
     // ── Admin-Only Restricted Routes ──
     Route::middleware('admin')->group(static function (): void {
@@ -179,4 +182,5 @@ Route::middleware('auth')->group(static function (): void {
     Route::post('/manifest/order/{order}/manifest', [ManifestController::class, 'manifestIndividual'])->name('manifest.order.manifest');
     Route::post('/manifest/order/{order}/cancel-booking', [ManifestController::class, 'cancelBookingIndividual'])->name('manifest.order.cancel-booking');
     Route::post('/manifest/bulk-action', [ManifestController::class, 'bulkAction'])->name('manifest.bulk-action');
+    });
 });
