@@ -32,3 +32,6 @@ powershell.cmd
 /storage/app/public/*
 !/storage/app/public/.gitkeep
 /database/dumps/*
+
+# Local Netlify folder
+.netlify
